@@ -227,12 +227,13 @@ public sealed partial class SettingsViewModel
         return PickerShortcut.FromKeyboardEvent(args.Key.ToString(), args.PhysicalKey.ToString(), args.KeySymbol, flags);
     }
 
-    internal static string? ReadRecordedPickerShortcut(KeyEventArgs args)
+    internal static string? ReadRecordedPickerShortcut(KeyEventArgs args, bool allowSpace)
     {
         if (args.Key is Key.None or Key.LeftCtrl or Key.RightCtrl or Key.LeftShift or Key.RightShift or
             Key.LeftAlt or Key.RightAlt or Key.LWin or Key.RWin ||
             LiberCode.Views.WorkspaceShortcutKeys.IsAltGraphText(args)) return null;
         var chord = ReadPickerShortcutEvent(args);
+        if (!allowSpace && chord.Key == "space") return null;
         var localMod = OperatingSystem.IsMacOS() ? PickerShortcutModifiers.Meta : PickerShortcutModifiers.Control;
         var flags = chord.Modifiers;
         var text = ((flags & localMod) != 0 ? "mod+" : "") +

@@ -689,7 +689,8 @@ public partial class SettingsWindow : Window
                 navigation.ApplyThreadNavigationShortcut(row, navigationChord);
             }
         }
-        else if (SettingsViewModel.ReadRecordedPickerShortcut(args) is { } chord)
+        else if (SettingsViewModel.ReadRecordedPickerShortcut(args,
+                     allowSpace: !ReferenceEquals(row, _settings?.PaletteShortcutRow)) is { } chord)
         {
             CancelPickerShortcutRecording();
             if (ReferenceEquals(row, _settings?.PaletteShortcutRow)) _settings?.ApplyPaletteShortcut(chord);

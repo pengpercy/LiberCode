@@ -16,6 +16,8 @@ internal static partial class ChatControlChecks
     // Frozen keybindings.test.ts:293: two chords for the same action. No script or provider.
     internal static void NativeAlternatePickerShortcut()
     {
+        var mod = OperatingSystem.IsMacOS() ? RawInputModifiers.Meta : RawInputModifiers.Control;
+        const string spaceChord = "mod+alt+space";
         const string primary = "keybindings:modelPicker.toggle";
         const string alternate = "keybindings:modelPicker.toggle.alternate";
         const string drawer = "client.shortcuts.localTerminalDrawer";
@@ -84,16 +86,18 @@ internal static partial class ChatControlChecks
                 Record(extra, Key.F7);
                 Require(db.ReadSetting("fixture.retry") == "f7", "an already saved chord needs no duplicate write");
                 Sql("DROP TRIGGER count_retry;");
-                Record(extra, Key.F8);
+                Record(extra, Key.Space, mod | RawInputModifiers.Alt);
+                Require(row.Value == spaceChord && field.Text == spaceChord && db.ReadSetting(alternate) == spaceChord,
+                    "native model picker space chord red: recording physical Mod+Alt+Space saves the canonical alternate");
                 Record(main, Key.F7);
 
-                void Record(Button button, Key key)
+                void Record(Button button, Key key, RawInputModifiers modifiers = RawInputModifiers.None)
                 {
                     button.BringIntoView();
                     Pump(100);
                     Click(settings, button);
                     Require(button.IsFocused, "the real recorder owns keyboard input");
-                    Press(settings, key);
+                    Press(settings, key, modifiers);
                 }
             }
             finally { settings.Close(); }
@@ -112,8 +116,12 @@ internal static partial class ChatControlChecks
                 var popup = composer.FindControl<Avalonia.Controls.Primitives.Popup>("ModelPopup")!;
                 var search = composer.FindControl<ProviderModelPicker>("ModelPicker")!.FindControl<TextBox>("ModelSearchField")!;
                 Toggle(Key.F7, true);
-                Toggle(Key.F8, false);
-                Toggle(Key.F8, true);
+                Require(reopened.ReadSetting(alternate) == spaceChord, "the alternate Space chord is restored from SQLite");
+                Require(editor.Focus(), "the composer owns the plain Space control vector");
+                Press(window, Key.Space);
+                Require(current.IsModelPickerOpen && popup.IsOpen, "plain Space does not toggle an open picker");
+                Toggle(Key.Space, false, mod | RawInputModifiers.Alt);
+                Toggle(Key.Space, true, mod | RawInputModifiers.Alt);
                 Toggle(Key.F7, false);
                 current.Settings.OpenPage("Keybindings");
                 var page = current.Settings.SelectedPage!;
@@ -138,16 +146,15 @@ internal static partial class ChatControlChecks
                     "reset restores the primary even though the alternate held its default");
                 Toggle(Key.F7, false);
                 Toggle(Key.F8, false);
-                var mod = OperatingSystem.IsMacOS() ? RawInputModifiers.Meta : RawInputModifiers.Control;
                 Press(window, Key.M, mod | RawInputModifiers.Shift);
                 Require(current.IsModelPickerOpen && search.IsEffectivelyVisible && editor.Text == "Unsent draft" &&
                     db.ListThreads() is [{ Turns.Count: 0 }], "the default still opens the native picker without sending");
                 Console.WriteLine("Alternate picker: F7/F8 open and close, conflict, denied retry, persisted reload, atomic reset.");
 
-                void Toggle(Key key, bool open)
+                void Toggle(Key key, bool open, RawInputModifiers modifiers = RawInputModifiers.None)
                 {
                     if (!current.IsModelPickerOpen) Require(editor.Focus(), "the composer owns the next shortcut");
-                    Press(window, key);
+                    Press(window, key, modifiers);
                     Require(current.IsModelPickerOpen == open && popup.IsOpen == open && (!open || search.IsEffectivelyVisible),
                         $"{key} routes to the real model picker: expected open={open}");
                 }
@@ -170,8 +177,10 @@ internal static partial class ChatControlChecks
 
         static void Press(Window window, Key key, RawInputModifiers modifiers = RawInputModifiers.None)
         {
-            window.KeyPress(key, modifiers, PhysicalKey.None, null);
-            window.KeyRelease(key, modifiers, PhysicalKey.None, null);
+            var physical = key == Key.Space ? PhysicalKey.Space : PhysicalKey.None;
+            var symbol = key == Key.Space ? " " : null;
+            window.KeyPress(key, modifiers, physical, symbol);
+            window.KeyRelease(key, modifiers, physical, symbol);
             Pump(160);
         }
 

@@ -48,6 +48,32 @@ public sealed class ModelPickerShortcutTests
         Assert.Null(shortcuts.Resolve(chord, pickerOpen, terminalFocus: true, composing: false));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ModifiedSpaceRestoresInTheModelPickerWithoutClaimingTextInput(bool isMac)
+    {
+        var shortcuts = new ModelPickerShortcuts(isMac);
+        var localMod = isMac ? Meta : Control;
+        const string value = "mod+alt+space";
+        var binding = PickerShortcut.FromKeyboardEvent("Space", "Space", " ", localMod | Alt);
+
+        Assert.True(PickerShortcut.TryParse(value, isMac, out var parsed));
+        Assert.Equal(binding, parsed);
+        Assert.Empty(shortcuts.Restore(new Dictionary<string, string> { [ModelPickerShortcuts.Toggle] = value }));
+        Assert.Equal(ModelPickerShortcuts.Toggle, shortcuts.Resolve(binding, false, false, false));
+        Assert.Null(shortcuts.Resolve(binding, false, terminalFocus: true, composing: false));
+        Assert.Null(shortcuts.Resolve(binding, false, terminalFocus: false, composing: true));
+        Assert.Null(Resolve(shortcuts, "Space", None, open: true));
+
+        Assert.False(shortcuts.TrySet(ModelPickerShortcuts.Effort, value, out var error, out var owner));
+        Assert.Equal("conflict", error);
+        Assert.Equal(ModelPickerShortcuts.Toggle, owner);
+        Assert.False(PickerShortcut.TryParse("space", isMac, out _));
+        Assert.False(PickerShortcut.TryParse("alt+space", isMac, out _));
+        Assert.False(PickerShortcut.TryParse("mod+space", isMac, out _));
+    }
+
     [Fact]
     public void RestoredOverridesAreIndependentOfRowOrderAndHonorTerminalAndIme()
     {
