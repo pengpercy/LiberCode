@@ -16,8 +16,16 @@ internal static partial class ChatControlChecks
 {
     internal static void NativeNearestDrawerTerminalExit()
     {
+        CheckNearestDrawerTerminalExit(naturalExit: true);
+        CheckNearestDrawerTerminalExit(naturalExit: false);
+    }
+
+    private static void CheckNearestDrawerTerminalExit(bool naturalExit)
+    {
         const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
         const string project = "offline-nearest-drawer";
+        const string fourthText = "distinct fourth terminal buffer";
+        const string foreignText = "distinct foreign terminal buffer";
         using var fixture = new TempInspectorFindDirectory();
         var engine = new InMemoryOrchestrationEngine();
         var owner = engine.CreateThread(project, "Same checkout", "Current owner", Selection);
@@ -89,37 +97,61 @@ internal static partial class ChatControlChecks
                 "the actual mounted third session is active with correct native ownership");
             Require(workspace.Terminals.SequenceEqual([owned[0], owned[1], foreign, owned[2], owned[3]]) &&
                 workspace.IsTerminalOpen && workspace.SecondaryTerminal is null, "precise pre-exit order and drawer scope");
+            if (!naturalExit)
+            {
+                owned[3].ScreenBuffer.FeedText("\u001b[2J\u001b[H" + fourthText);
+                foreign.ScreenBuffer.FeedText("\u001b[2J\u001b[H" + foreignText);
+                Require(PreservesManualBuffers(), "the newer and foreign screen buffers contain distinct actual terminal text");
+            }
             var buffers = owned.Select(tab => tab.ScreenBuffer).ToArray();
             var outputs = owned.Select(tab => tab.Output).ToArray();
             var foreignBuffer = foreign.ScreenBuffer;
             var foreignOutput = foreign.Output;
 
-            // Feed the existing lifecycle task at its ordinary notification
-            // seam rather than starting a physical terminal or calling close.
-            typeof(MainWindowViewModel).GetMethod("TrackOwnedDrawerTerminalExit", hidden)!.Invoke(workspace, [owned[2]]);
-            var natural = (TaskCompletionSource<int?>)typeof(TerminalTab).GetField("_naturalExit", hidden)!
-                .GetValue(owned[2])!;
-            Require(!natural.Task.IsCompleted && natural.TrySetResult(17),
-                "only the third synthetic backend reports a definitive natural exit");
+            TaskCompletionSource<int?>? natural = null;
+            if (naturalExit)
+            {
+                // Feed the existing lifecycle task at its ordinary notification
+                // seam rather than starting a physical terminal or calling close.
+                typeof(MainWindowViewModel).GetMethod("TrackOwnedDrawerTerminalExit", hidden)!.Invoke(workspace, [owned[2]]);
+                natural = (TaskCompletionSource<int?>)typeof(TerminalTab).GetField("_naturalExit", hidden)!.GetValue(owned[2])!;
+                Require(!natural.Task.IsCompleted && natural.TrySetResult(17),
+                    "only the third synthetic backend reports a definitive natural exit");
+            }
+            else
+            {
+                var close = drawer.FindControl<Button>("TerminalCloseButton")!;
+                WaitFor(() => close is { IsEffectivelyVisible: true, IsEffectivelyEnabled: true, Bounds: { Width: > 0, Height: > 0 } } &&
+                    ReferenceEquals(close.Command, workspace.CloseTerminalCommand) &&
+                    window.InputHitTest(Center(close, window)) is Visual hit && (ReferenceEquals(hit, close) || close.IsVisualAncestorOf(hit)),
+                    "the actual drawer close toolbar button is the physical target while the third owned session is selected");
+                Click(window, close);
+            }
             WaitFor(() => !workspace.Terminals.Contains(owned[2]) && workspace.ActiveTerminal is not null &&
                 ReferenceEquals(canvas.Session, workspace.ActiveTerminal),
-                "the production owned exit observer retires exactly the exited terminal and updates the real drawer");
-            Require(Equals(natural.Task.Result, 17) && workspace.Terminals.SequenceEqual([owned[0], owned[1], foreign, owned[3]]) &&
+                naturalExit ? "the production owned exit observer retires exactly the exited terminal and updates the real drawer" :
+                    "a physical drawer close retires exactly the selected third terminal and updates the real drawer");
+            Require((natural is null || Equals(natural.Task.Result, 17)) && workspace.Terminals.SequenceEqual([owned[0], owned[1], foreign, owned[3]]) &&
                 workspace.IsTerminalOpen && workspace.SecondaryTerminal is null &&
                 workspace.ActiveThread?.ThreadId == owner.ThreadId &&
                 new[] { 0, 1, 3 }.All(i => ReferenceEquals(owned[i].ScreenBuffer, buffers[i]) && owned[i].Output == outputs[i] &&
                     Equals(interactiveRoute.GetValue(owned[i]), route) && NoBackend(owned[i])) &&
                 ReferenceEquals(foreign.ScreenBuffer, foreignBuffer) && foreign.Output == foreignOutput && !foreign.IsSelected &&
                 NoBackend(foreign) && NoBackend(owned[2]) &&
-                Equals(interactiveRoute.GetValue(foreign), route with { ThreadId = peer.ThreadId }) &&
+                Equals(interactiveRoute.GetValue(foreign), route with { ThreadId = peer.ThreadId }) && (naturalExit || PreservesManualBuffers()) &&
                 engine.GetThread(owner.ThreadId)!.Turns.Count == 1 && engine.GetThread(peer.ThreadId)!.Turns.Count == 1,
-                "natural exit keeps exact survivor order, buffers, owner and peer untouched");
+                "closing the third terminal keeps exact survivor order, buffers, owner and peer untouched");
 
-            Console.WriteLine("Native drawer exit preflight: four inert owned tabs and peer; real third-session exit retires only that tab.");
             Require(ReferenceEquals(workspace.ActiveTerminal, owned[1]) && ReferenceEquals(canvas.Session, owned[1]) &&
                 owned[1].IsSelected && !owned[0].IsSelected && !owned[3].IsSelected,
-                "W1201 red: active drawer must select the nearest eligible predecessor after third terminal naturally exits");
-            Console.WriteLine("Native drawer exit accepted: exact second owned terminal selected; newer and peer tabs stay untouched.");
+                naturalExit ? "W1201 red: active drawer must select the nearest eligible predecessor after third terminal naturally exits" :
+                    "native drawer manual close neighbor red: physically closing owned terminal #3 selects eligible #2 rather than #4 or the foreign tab");
+            Console.WriteLine(naturalExit ? "Native drawer exit accepted: exact second owned terminal selected; newer and peer tabs stay untouched." :
+                "Native drawer manual close accepted: exact second owned terminal selected via the real toolbar; newer and peer buffers stay untouched.");
+
+            bool PreservesManualBuffers() =>
+                owned[3].ScreenBuffer.ExtractText(0, 0, 0, fourthText.Length - 1, 0) == fourthText &&
+                foreign.ScreenBuffer.ExtractText(0, 0, 0, foreignText.Length - 1, 0) == foreignText;
         }
         finally
         {

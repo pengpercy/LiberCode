@@ -43,9 +43,9 @@ public sealed partial class MainWindowViewModel
             else if (wasActive && SecondaryTerminal is null && isCurrentOwner && IsTerminalOpen &&
                      !(IsRightPanelOpen && IsInspectorTerminal))
             {
-                // Choose before removing the exiting row: the ordinary close
-                // fallback intentionally has a different ordering policy.
-                ActiveTerminal = FindOwnedDrawerExitSuccessor(terminal, owner);
+                // Choose before removing the row so the neighbor retains its
+                // position and selection does not fall back to an unrelated tab.
+                ActiveTerminal = FindOwnedDrawerSuccessor(terminal, owner);
             }
             RemoveActionTerminal(terminal); // Exact tab reference, never a reused ID or the current close command.
             if (!wasActive && !wasSecondary) return;
@@ -55,9 +55,9 @@ public sealed partial class MainWindowViewModel
         });
     }
 
-    private TerminalTab? FindOwnedDrawerExitSuccessor(TerminalTab exiting, ProjectActionRoute owner)
+    private TerminalTab? FindOwnedDrawerSuccessor(TerminalTab leaving, ProjectActionRoute owner)
     {
-        var index = Terminals.IndexOf(exiting);
+        var index = Terminals.IndexOf(leaving);
         for (var previous = index - 1; previous >= 0; previous--)
             if (IsEligible(Terminals[previous])) return Terminals[previous];
         for (var next = index + 1; index >= 0 && next < Terminals.Count; next++)

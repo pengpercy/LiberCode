@@ -1246,7 +1246,24 @@ public sealed partial class MainWindowViewModel
         if (ActiveTerminal is null)
             return;
         var closing = ActiveTerminal;
+        var ownedDrawerClose = false;
+        if (IsTerminalOpen && !(IsRightPanelOpen && IsInspectorTerminal) && Terminals.Contains(closing) &&
+            closing is { InteractiveRoute: { ThreadId.Length: > 0, Host: null } owner, RemoteHost: null,
+                LifecycleRoute: null, WorkingDirectory.Length: > 0, KeepCompletedInspectorTranscript: false } &&
+            owner.Matches(CurrentInteractiveTerminalRoute()) &&
+            ProjectWorkspace.PathComparer.Equals(closing.WorkingDirectory, owner.Checkout))
+        {
+            // The same locally owned drawer chooses the same neighbor whether
+            // the user closes its active tab or that tab exits naturally.
+            ownedDrawerClose = true;
+            ActiveTerminal = FindOwnedDrawerSuccessor(closing, owner);
+        }
         RemoveActionTerminal(closing);
+        if (ownedDrawerClose)
+        {
+            if (ActiveTerminal is null) IsTerminalOpen = false;
+            RefreshInspectorTabs();
+        }
         if (!Terminals.Any(CanShowActionTerminal))
         {
             IsTerminalOpen = false;
