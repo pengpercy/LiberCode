@@ -1,7 +1,10 @@
 using System.Collections.Specialized;
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Presenters;
 using Avalonia.Controls.Primitives;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -30,7 +33,23 @@ public partial class Composer
         var source = workspace.DraftProject;
         var sourceVisit = workspace.ComposerDraftVisit;
         var catalog = workspace.NewThreadProjectOptions;
-        var menu = new ContextMenu { Placement = PlacementMode.Bottom };
+        var search = new TextBox
+        {
+            Name = "DraftProjectSearchInput", Classes = { "compact" },
+            PlaceholderText = UiText.T("搜索已登记项目…"),
+        };
+        AutomationProperties.SetName(search, search.PlaceholderText);
+        var empty = new TextBlock
+        {
+            Name = "DraftProjectSearchEmpty", IsVisible = false, IsHitTestVisible = false,
+            Classes = { "muted" }, Text = UiText.T("没有匹配的项目"),
+            Margin = new Thickness(4, 2, 4, 4),
+        };
+        var menu = new ContextMenu
+        {
+            Placement = PlacementMode.Bottom, Classes = { "draftProjectPicker" }, MinWidth = 220,
+            Tag = new StackPanel { Spacing = 4, Children = { search, empty } },
+        };
         var rows = new Dictionary<ProjectOption, MenuItem>();
         var divider = new Separator();
         var generation = 0L;
@@ -42,7 +61,71 @@ public partial class Composer
         bool Current() => !retired && trigger.IsAttachedToVisualTree() &&
             ReferenceEquals(trigger.ContextMenu, menu) && trigger.IsEffectivelyVisible &&
             ReferenceEquals(DataContext, workspace) && workspace.IsProjectDraftOpen &&
-            ReferenceEquals(source, workspace.DraftProject) && !workspace.IsOverlayOpen;
+            ReferenceEquals(source, workspace.DraftProject) && workspace.ComposerDraftVisit == sourceVisit &&
+            !workspace.IsOverlayOpen;
+
+        string Query() => search.Text?.Trim() ?? "";
+        bool Matches(ProjectOption project) => project.Name.Contains(Query(), StringComparison.OrdinalIgnoreCase);
+        void RefreshFilter()
+        {
+            var shown = false;
+            foreach (var (project, row) in rows)
+            {
+                row.IsVisible = Matches(project);
+                shown |= row.IsVisible;
+            }
+            divider.IsVisible = shown;
+            empty.IsVisible = !shown && Query().Length != 0;
+        }
+
+        async Task SelectProjectAsync(ProjectOption project, MenuItem item)
+        {
+            if (selecting || !menu.IsOpen || !Current() || rows.GetValueOrDefault(project) != item ||
+                !item.IsVisible || !Matches(project) || !workspace.CanOpenPaletteDraft(project)) return;
+            selecting = true;
+            WatchOwner();
+            try
+            {
+                menu.Close();
+                if (await workspace.OpenConversationStartForAsync(project,
+                    stillAllowed: () => Current() && workspace.CanOpenPaletteDraft(project)) &&
+                    ReferenceEquals(DataContext, workspace) &&
+                    workspace.IsProjectDraftOpen && workspace.DraftProject == project)
+                    Dispatcher.UIThread.Post(() =>
+                    {
+                        if (ReferenceEquals(DataContext, workspace) && workspace.IsProjectDraftOpen &&
+                            workspace.DraftProject == project && !workspace.IsOverlayOpen) TryFocusEditorPreservingSelection();
+                    }, DispatcherPriority.Loaded);
+            }
+            finally
+            {
+                selecting = false;
+                if (!watching) StopWatchingOwner();
+            }
+        }
+
+        search.TextChanged += (_, _) => { if (menu.IsOpen && Current()) RefreshFilter(); };
+        search.AddHandler(KeyDownEvent, async (_, key) =>
+        {
+            if (!menu.IsOpen || !Current() || !search.IsFocused || key.KeyModifiers != KeyModifiers.None ||
+                search.GetVisualDescendants().OfType<TextPresenter>().Any(text => text.PreeditText is { Length: > 0 })) return;
+            if (key.Key == Key.Escape)
+            {
+                key.Handled = true;
+                menu.Close();
+                if (Current()) trigger.Focus();
+            }
+            else if (key.Key is Key.Enter or Key.Down)
+            {
+                key.Handled = true;
+                var eligible = rows.Where(pair => pair.Value.IsVisible && pair.Value.IsEnabled && Matches(pair.Key))
+                    .Take(2).ToArray();
+                if (key.Key == Key.Enter && Query().Length > 0 && eligible.Length == 1)
+                    await SelectProjectAsync(eligible[0].Key, eligible[0].Value);
+                else if (key.Key == Key.Down && eligible.Length != 0)
+                    eligible[0].Value.Focus();
+            }
+        }, RoutingStrategies.Tunnel);
 
         void ReconcileRows()
         {
@@ -63,35 +146,11 @@ public partial class Composer
                 if (rows.ContainsKey(project)) continue;
                 var item = new MenuItem { Header = project.Name, DataContext = project, IsEnabled = project != source };
                 ToolTip.SetTip(item, project.Location);
-                item.Click += async (_, _) =>
-                {
-                    if (selecting || !menu.IsOpen || !Current() || rows.GetValueOrDefault(project) != item ||
-                        !workspace.CanOpenPaletteDraft(project)) return;
-                    selecting = true;
-                    WatchOwner();
-                    try
-                    {
-                        menu.Close();
-                        if (await workspace.OpenConversationStartForAsync(project,
-                            stillAllowed: () => Current() && workspace.CanOpenPaletteDraft(project)) &&
-                            ReferenceEquals(DataContext, workspace) &&
-                            workspace.IsProjectDraftOpen && workspace.DraftProject == project)
-                            Dispatcher.UIThread.Post(() =>
-                            {
-                                if (ReferenceEquals(DataContext, workspace) && workspace.IsProjectDraftOpen &&
-                                    workspace.DraftProject == project && !workspace.IsOverlayOpen) TryFocusEditorPreservingSelection();
-                            }, DispatcherPriority.Loaded);
-                    }
-                    finally
-                    {
-                        selecting = false;
-                        if (!watching) StopWatchingOwner();
-                    }
-                };
+                item.Click += async (_, _) => await SelectProjectAsync(project, item);
                 rows.Add(project, item);
                 menu.Items.Insert(insert++, item);
             }
-            divider.IsVisible = rows.Count > 0;
+            RefreshFilter();
         }
 
         void CatalogChanged(object? owner, NotifyCollectionChangedEventArgs change)
@@ -195,7 +254,8 @@ public partial class Composer
 
             bool HasReturnAnchor() => owner.FocusManager?.GetFocusedElement() is Control
                 { Focusable: true, IsEffectivelyVisible: true, IsEffectivelyEnabled: true } focused &&
-                focused is not MenuItem && !ReferenceEquals(focused, menu) && !menu.IsVisualAncestorOf(focused) &&
+                focused is not MenuItem && !ReferenceEquals(focused, search) &&
+                !ReferenceEquals(focused, menu) && !menu.IsVisualAncestorOf(focused) &&
                 focused.IsAttachedToVisualTree() && ReferenceEquals(TopLevel.GetTopLevel(focused), owner);
 
             bool OwnsInvocation() => Current() && workspace.ComposerDraftVisit == sourceVisit &&
@@ -213,9 +273,19 @@ public partial class Composer
         menu.Opening += (_, opening) =>
         {
             if (!Current()) { opening.Cancel = true; return; }
+            search.Text = "";
             PrepareRows();
         };
-        menu.Opened += (_, _) => WatchMenu();
+        menu.Opened += (_, _) =>
+        {
+            WatchMenu();
+            var visit = generation;
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (generation == visit && menu.IsOpen && Current() && search.IsEffectivelyVisible)
+                    search.Focus();
+            }, DispatcherPriority.Loaded);
+        };
         menu.Closed += (_, _) => StopWatching();
         trigger.ContextMenu = menu;
         PrepareRows();
