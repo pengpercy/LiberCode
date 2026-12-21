@@ -746,6 +746,11 @@
                         <ItemsControl x:Name="FilesContentSearchRows" ItemsSource="{Binding FileContentSearchResults}" Margin="4,4,4,8">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate x:DataType="projects:ProjectContentMatch">
+                                    <StackPanel>
+                                    <local:ProjectContentGroupHeader x:Name="FilesContentSearchGroupHeader"
+                                        Match="{Binding}" Headers="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).ProjectContentReturnedHeaders}"
+                                        Margin="8,6,8,2" FontWeight="SemiBold" FontSize="12"
+                                        TextTrimming="CharacterEllipsis" IsHitTestVisible="False" />
                                     <Button x:Name="FilesContentSearchResult" Classes="ghost" Margin="0,1"
                                             HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
                                             AutomationProperties.Name="{Binding RelativePath}" ToolTip.Tip="{Binding RelativePath}"
@@ -760,6 +765,7 @@
                                                                              TextTrimming="CharacterEllipsis" />
                                         </StackPanel>
                                     </Button>
+                                    </StackPanel>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>

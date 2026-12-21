@@ -82,6 +82,10 @@ internal static partial class ChatControlChecks
                 File.WriteAllText(Path.Combine(root, "b-exact.ts"), string.Concat(Enumerable.Repeat("tagexact\n", 100)) +
                     string.Concat(Enumerable.Repeat("xtagexact\n", 51)));
                 File.WriteAllText(Path.Combine(root, "z-other.ts"), "tagdense\ntagexact\n");
+                var firstGroup = Directory.CreateDirectory(Path.Combine(root, "left"));
+                var secondGroup = Directory.CreateDirectory(Path.Combine(root, "right"));
+                File.WriteAllText(Path.Combine(firstGroup.FullName, "same.ts"), "groupprobe, groupprobe\ngroupprobe\n");
+                File.WriteAllText(Path.Combine(secondGroup.FullName, "same.ts"), "header\ngroupprobe\n");
             }
             if (checkComposition)
                 foreach (var name in new[] { "c.ts", "b.ts", "a.ts" })
@@ -288,6 +292,19 @@ internal static partial class ChatControlChecks
                     var capWholeWord = Visible<ToggleButton>("FilesContentSearchWholeWord")!;
                     if (capWholeWord.IsChecked != true) Activate(capWholeWord);
                     Require(capWholeWord.IsChecked == true, "the real Contents query uses the whole-word selector");
+                    Enter(query, "groupprobe");
+                    WaitFor(() => Snapshot().SequenceEqual(["left/same.ts:1:0-10,12-22",
+                        "left/same.ts:2:0-10", "right/same.ts:2:0-10"]) && Buttons().Length == 3,
+                        "the physical query returns ordered rows from two different files sharing a basename");
+                    WaitFor(() => Headers().Length == 2,
+                        "native project content group headers red: each exact file path has a mounted returned-row count");
+                    var headers = Headers();
+                    Require(HeadingCounts("left/same.ts", 2, "right/same.ts", 1) &&
+                        headers.All(header => !header.IsHitTestVisible),
+                        "headings distinguish directories, count matching lines not highlight spans, and are never selectable results");
+                    Require(Buttons().Select(button => button.CommandParameter)
+                        .SequenceEqual(vm.FileContentSearchResults, ReferenceEqualityComparer.Instance),
+                        "group headers do not replace or reorder any raw navigation result");
                     Enter(query, "tagdense");
                     WaitFor(() => vm.FileContentSearchResults.Any(row => row.RelativePath == "z-other.ts" && row.LineNumber == 1) &&
                         Buttons().Any(button => Read(button.DataContext, "RelativePath") is "z-other.ts"),
@@ -302,6 +319,8 @@ internal static partial class ChatControlChecks
                     Require(dense.Select(row => row.LineNumber).SequenceEqual(Enumerable.Range(1, 100)) &&
                         vm.FileContentSearchResults.Count == 101 && Partial(notice),
                         "W1116 red: a dense file yields only its first hundred matching rows, with the sibling and partial notice.");
+                    WaitFor(() => HeadingCounts("a-dense.ts", 100, "z-other.ts", 1),
+                        "the same mounted headings report returned rows only without hiding the partial-result notice");
                     Enter(query, "tagexact");
                     WaitFor(() => vm.FileContentSearchResults.Any(row => row.RelativePath == "z-other.ts" && row.LineNumber == 2) &&
                         Buttons().Any(button => Read(button.DataContext, "RelativePath") is "z-other.ts" &&
@@ -315,8 +334,19 @@ internal static partial class ChatControlChecks
                     WaitFor(() => vm.ActiveInspectorFile is { LineRange: "2", Column: 1 } selected &&
                         selected.FullPath == Path.Combine(root, "z-other.ts"),
                         "the actual independent result opens its verified local line and column");
-                    Console.WriteLine("W1116 native Files search: dense-file cap, exact-count completeness and sibling navigation passed.");
+                    Console.WriteLine("W1116 native Files search: returned rows per exact file, dense-file cap, exact-count completeness and sibling navigation passed.");
                     return;
+
+                    TextBlock[] Headers() => inspector.GetVisualDescendants().OfType<TextBlock>()
+                        .Where(header => header.Name == "FilesContentSearchGroupHeader" && header.IsEffectivelyVisible &&
+                            header.Bounds.Width > 0).ToArray();
+
+                    bool HeadingCounts(string left, int leftCount, string right, int rightCount)
+                    {
+                        var labels = Headers().Select(header => header.Text).ToArray();
+                        return labels.SequenceEqual([$"{left} · 已返回 {leftCount} 条结果", $"{right} · 已返回 {rightCount} 条结果"]) ||
+                            labels.SequenceEqual([$"{left} · {leftCount} returned results", $"{right} · {rightCount} returned results"]);
+                    }
                 }
                 if (checkComposition)
                 {

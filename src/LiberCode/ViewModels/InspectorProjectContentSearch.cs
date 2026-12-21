@@ -21,7 +21,29 @@ public sealed partial class MainWindowViewModel
     [ObservableProperty] private bool _fileContentSearchWholeWord;
     [ObservableProperty] private bool _fileContentSearchUseRegex;
     [ObservableProperty] private string _fileContentSearchStatus = "";
-    [ObservableProperty] private IReadOnlyList<ProjectContentMatch> _fileContentSearchResults = [];
+    private sealed record ProjectContentPresentation(IReadOnlyList<ProjectContentMatch> Results,
+        IReadOnlyDictionary<ProjectContentMatch, string> Headers);
+
+    private ProjectContentPresentation _projectContentPresentation = new([], new Dictionary<ProjectContentMatch, string>());
+    public IReadOnlyList<ProjectContentMatch> FileContentSearchResults => _projectContentPresentation.Results;
+    public IReadOnlyDictionary<ProjectContentMatch, string> ProjectContentReturnedHeaders => _projectContentPresentation.Headers;
+
+    private void PublishProjectContentResults(IReadOnlyList<ProjectContentMatch> results)
+    {
+        var groups = new Dictionary<string, (ProjectContentMatch First, int Count)>(StringComparer.Ordinal);
+        foreach (var hit in results)
+            groups[hit.RelativePath] = groups.TryGetValue(hit.RelativePath, out var previous)
+                ? (previous.First, previous.Count + 1) : (hit, 1);
+        var headers = new Dictionary<ProjectContentMatch, string>(groups.Count, ReferenceEqualityComparer.Instance);
+        foreach (var (path, (first, count)) in groups)
+            headers.Add(first, string.Format(UiText.T("{0} · 已返回 {1} 条结果"), path, count));
+
+        // Both presentation views belong to the same immutable published list.
+        // If an old control sees the new index first, exact-reference lookup is empty.
+        _projectContentPresentation = new(results, headers);
+        OnPropertyChanged(nameof(ProjectContentReturnedHeaders));
+        OnPropertyChanged(nameof(FileContentSearchResults));
+    }
 
     public bool CanSearchProjectContent => CaptureProjectSearchScope() is not null;
 
@@ -54,7 +76,7 @@ public sealed partial class MainWindowViewModel
         _projectSearchScope = null;
         old?.Cancel();
         _projectSearchTargets.Clear();
-        FileContentSearchResults = [];
+        PublishProjectContentResults([]);
         FileContentSearchStatus = "";
     }
 
@@ -90,7 +112,9 @@ public sealed partial class MainWindowViewModel
                 ProjectContentSearch.SearchAsync(scope.Checkout.Root, query, matchCase, wholeWord, work.Token, useRegex), work.Token);
             if (!OwnsProjectSearch(scope, work) || work.IsCancellationRequested) return;
             foreach (var hit in result.Matches) _projectSearchTargets.Add(hit);
-            FileContentSearchResults = result.Matches;
+            PublishProjectContentResults(result.Matches);
+            if (!OwnsProjectSearch(scope, work) || work.IsCancellationRequested ||
+                !ReferenceEquals(FileContentSearchResults, result.Matches)) return;
             var status = result.RootUnavailable ? UiText.T("无法读取当前项目文件") :
                 result.IsIncomplete ? UiText.T("仅显示部分搜索结果") :
                 result.Matches.Count == 0 ? UiText.T("没有匹配结果") : "";
