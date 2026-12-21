@@ -2583,6 +2583,7 @@ Git 索引已锁定。请等待其他 Git 操作完成后重试。	Git's index i
 色相	Hue
 请输入六位十六进制颜色。	Enter a six-digit hex color.
 复制标题为 Markdown	Copy heading as Markdown
+复制链接为 Markdown	Copy link as Markdown
 复制所选文字	Copy selected text
 本机麦克风	Local microphone
 麦克风	Microphone

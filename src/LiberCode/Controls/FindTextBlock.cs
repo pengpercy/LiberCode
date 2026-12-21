@@ -160,7 +160,12 @@ public sealed partial class FindTextBlock : SelectableTextBlock
         // An enabled citation button owns its press, including the drag
         // threshold. Do not move text selection capture onto the parent.
         if (InlineFileChip.IsEditorCitationPointerSource(e.Source) || InlineCodeSelection.OwnsInput(e.Source)) return;
-        var isLeft = e.GetCurrentPoint(this).Properties.IsLeftButtonPressed;
+        var pointer = e.GetCurrentPoint(this).Properties;
+        // The selectable paragraph would otherwise capture the right press
+        // and receive the menu request instead of the exact embedded link.
+        if (pointer.PointerUpdateKind == PointerUpdateKind.RightButtonPressed &&
+            ChatBrowserLink.OwnsMarkdownCopyPointerSource(this, e.Source)) return;
+        var isLeft = pointer.IsLeftButtonPressed;
         if (isLeft) SelectionOwner?.ClearBlockSelection();
         base.OnPointerPressed(e);
         if (!IsSourceLine && isLeft && e.ClickCount == 3 && e.Pointer.Type == PointerType.Mouse &&
