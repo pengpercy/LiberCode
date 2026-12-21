@@ -257,8 +257,19 @@
             <Border Classes="rule" Margin="0,2,0,0" />
         </StackPanel>
         <StackPanel IsVisible="{Binding IsLive}" Spacing="4">
-            <TextBlock Text="{Binding LiveWorkedDuration}" Classes="muted" FontSize="13" FontFeatures="tnum"
-                       Margin="4,1,4,2" />
+            <ToggleButton x:Name="LiveTurnWorkDisclosure" Classes="ghost row" Padding="4,1,4,2"
+                          HorizontalAlignment="Left" IsChecked="{Binding IsLiveWorkDisclosureOpen, Mode=OneWay}"
+                          AutomationProperties.Name="{Binding LiveWorkedDuration}" Click="ToggleLiveWorkDisclosure">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <TextBlock Text="{Binding LiveWorkedDuration}" Classes="muted" FontSize="13" FontFeatures="tnum" />
+                    <Panel Width="12" VerticalAlignment="Center">
+                        <local:SymbolIcon Classes="icon" IconKey="ChevronIcon" Width="9" Height="9"
+                                          IsVisible="{Binding !IsLiveWorkDisclosureOpen}" />
+                        <local:SymbolIcon Classes="icon" IconKey="DownIcon" Width="9" Height="9"
+                                          IsVisible="{Binding IsLiveWorkDisclosureOpen}" />
+                    </Panel>
+                </StackPanel>
+            </ToggleButton>
             <Border Classes="rule" />
             <Grid x:Name="LiveWorkStatusRow" IsVisible="{Binding ShowLiveStatusRow}" ColumnDefinitions="16,*" ColumnSpacing="6"
                   MinHeight="24" Margin="4,0">
@@ -352,7 +363,7 @@
                         </DataTemplate>
                     </ItemsControl.DataTemplates>
                 </ItemsControl>
-                <ItemsControl Grid.Row="1" ItemsSource="{Binding ViewedImages}" IsVisible="{Binding ShowWorkDetails}">
+                <ItemsControl Grid.Row="1" ItemsSource="{Binding ViewedImages}" IsVisible="{Binding ShowWorkImages}">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
                     </ItemsControl.ItemsPanel>

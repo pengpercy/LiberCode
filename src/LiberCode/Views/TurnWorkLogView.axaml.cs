@@ -1,3 +1,4 @@
+using Avalonia.Controls.Primitives;
 using System.ComponentModel;
 using Avalonia;
 using Avalonia.Controls;
@@ -37,7 +38,7 @@ public partial class TurnWorkLogView : UserControl
     {
         if (_viewedImageGalleryLifetime is not null || !_attached ||
             sender is not Button { DataContext: SentAttachmentViewModel clicked, IsEffectivelyEnabled: true } button ||
-            DataContext is not ChatTurnViewModel turn || !ReferenceEquals(turn, _turn) || !turn.ShowWorkDetails ||
+            DataContext is not ChatTurnViewModel turn || !ReferenceEquals(turn, _turn) || !turn.ShowWorkImages ||
             !button.IsEffectivelyVisible || !this.IsVisualAncestorOf(button) ||
             TopLevel.GetTopLevel(button) is not Window { IsVisible: true } owner ||
             !ReferenceEquals(TopLevel.GetTopLevel(this), owner)) return;
@@ -104,6 +105,18 @@ public partial class TurnWorkLogView : UserControl
         AfterDisclosureFrame(owner, () => group.FinishInteractiveExpansion(revision));
     }
 
+    private void ToggleLiveWorkDisclosure(object? sender, RoutedEventArgs e)
+    {
+        if (!_attached || sender is not ToggleButton { IsEffectivelyVisible: true } header ||
+            !ReferenceEquals(header, LiveTurnWorkDisclosure) ||
+            DataContext is not ChatTurnViewModel { IsLive: true } turn ||
+            !ReferenceEquals(turn, _turn) || !ReferenceEquals(header.DataContext, turn)) return;
+
+        this.FindAncestorOfType<MessagesTimeline>()?.OnUserWorkDisclosureToggle(turn, header, liveAggregate: true);
+        turn.ToggleLiveWorkDisclosure();
+        e.Handled = true;
+    }
+
     private void ToggleWorkDisclosure(object? sender, RoutedEventArgs e)
     {
         if (DataContext is not ChatTurnViewModel turn || !turn.ToggleWorkCommand.CanExecute(null)) return;
@@ -159,7 +172,7 @@ public partial class TurnWorkLogView : UserControl
         if (ReferenceEquals(sender, _turn))
         {
             if (e.PropertyName == nameof(ChatTurnViewModel.ViewedImages) ||
-                ((e.PropertyName is nameof(ChatTurnViewModel.ShowWorkDetails) or null) && _turn?.ShowWorkDetails != true))
+                ((e.PropertyName is nameof(ChatTurnViewModel.ShowWorkImages) or null) && _turn?.ShowWorkImages != true))
                 _viewedImageGalleryLifetime?.Cancel();
         }
         if (e.PropertyName is nameof(ChatTurnViewModel.IsLive) or null)

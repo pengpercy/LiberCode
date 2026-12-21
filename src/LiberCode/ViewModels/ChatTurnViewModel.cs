@@ -478,7 +478,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
     public bool ShowWorkRowsDisclosure => ShowWorkDetails || (_hasFailedCommandTail && _collapsedFailedCommandTail.Count != 0);
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowWorkHeader), nameof(ShowWorkDetails), nameof(ShowWorkRowsDisclosure), nameof(PresentedWorkRows), nameof(ShowCollapsedSteers), nameof(HasFinalReply), nameof(CanForkResponse))]
+    [NotifyPropertyChangedFor(nameof(ShowWorkHeader), nameof(ShowWorkDetails), nameof(ShowWorkRowsDisclosure), nameof(PresentedWorkRows), nameof(ShowWorkImages), nameof(ShowCollapsedSteers), nameof(HasFinalReply), nameof(CanForkResponse))]
     [NotifyPropertyChangedFor(nameof(CanRefillPrompt), nameof(CanEditPrompt), nameof(ShowTerminalStatus), nameof(RunInterruption), nameof(ShowUsageLimitWarning), nameof(ShowProviderRetry),
         nameof(ProviderRetryLabel), nameof(ProviderRetryFailed), nameof(ProviderRetryDetail),
         nameof(HasProviderRetryDetail))]
@@ -502,13 +502,14 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
     private IReadOnlyList<object> _collapsedFailedCommandTail = [];
     private bool HasWorkRows => _workRows.Count > 0;
     public IReadOnlyList<object> PresentedWorkRows => IsPreparingWorkRows ? []
+        : IsLive && !IsLiveWorkDisclosureOpen ? _unfoldedLiveRows
         : _hasFailedCommandTail && !ShowWorkDetails ? _collapsedFailedCommandTail
         : _hasPresentedWork || ShowWorkDetails ? _workRows : [];
     public IReadOnlyList<TurnActivityViewModel> VisibleActivities => _visibleActivities;
     public void ShowLiveStage(int count) => SetLiveActivities(Activities.Take(count).Select(activity => activity.Item).ToArray());
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowWorkDetails), nameof(ShowWorkRowsDisclosure), nameof(PresentedWorkRows), nameof(ShowCollapsedSteers))]
+    [NotifyPropertyChangedFor(nameof(ShowWorkDetails), nameof(ShowWorkRowsDisclosure), nameof(PresentedWorkRows), nameof(ShowWorkImages), nameof(ShowCollapsedSteers))]
     private bool _isWorkExpanded;
 
     partial void OnIsWorkExpandedChanged(bool value)
@@ -532,12 +533,18 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
             _hasPresentedWork = true;
             CancelWorkPreparation();
         }
+        if (!value)
+        {
+            _liveWorkCollapsed = false;
+            _unfoldedLiveRows.Clear();
+        }
         RefreshUserDelivery();
         RefreshLiveWorkTail();
     }
 
     private TurnActivityGroupViewModel? _liveTail;
-    public bool ShowLiveStatusRow => HasLiveActivity && !_compactionOwnsSlot && _liveTail?.HasLiveHeader != true;
+    public bool ShowLiveStatusRow => HasLiveActivity && !_compactionOwnsSlot &&
+        (!IsLiveWorkDisclosureOpen || _liveTail?.HasLiveHeader != true);
 
     private void RefreshLiveWorkTail()
     {
@@ -684,10 +691,12 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
             _workGroups.Remove(stale);
         _collapsedFailedCommandTail = collapsedTail;
         TimelineWorkCollections.Reconcile(_workRows, rows);
+        RefreshUnfoldedLiveRows();
         RefreshViewedImages();
         RefreshLiveWorkTail();
         OnPropertyChanged(nameof(ShowWorkHeader));
         OnPropertyChanged(nameof(ShowWorkDetails));
+        OnPropertyChanged(nameof(ShowWorkImages));
         OnPropertyChanged(nameof(HasFailedCommandTail));
         OnPropertyChanged(nameof(ShowWorkRowsDisclosure));
         OnPropertyChanged(nameof(PresentedWorkRows));

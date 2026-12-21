@@ -1384,15 +1384,15 @@ public partial class MessagesTimeline : UserControl
         return true;
     }
 
-    internal void OnUserWorkDisclosureToggle(ChatTurnViewModel turn, Button header)
+    internal void OnUserWorkDisclosureToggle(ChatTurnViewModel turn, Button header, bool liveAggregate = false)
     {
         var group = header.DataContext as TurnActivityGroupViewModel;
-        // Expanding work in the live tail is not navigation when the user is
-        // already following the end. Let ordinary layout repair keep following.
-        if (group is { IsExpanded: false } && turn.IsLive &&
+        // Toggling the aggregate or expanding a nested group in the live tail
+        // is not navigation when the user is already following the end.
+        if ((liveAggregate || group is { IsExpanded: false }) && turn.IsLive &&
             _workspace is { ActiveThread: not null } workspace &&
             ReferenceEquals(workspace.ActiveTurns.LastOrDefault(), turn) &&
-            turn.PresentedWorkRows.Any(row => ReferenceEquals(row, group)) &&
+            (liveAggregate || turn.PresentedWorkRows.Any(row => ReferenceEquals(row, group))) &&
             OwnsViewport(_follow.Visit) && header.IsEffectivelyVisible &&
             header.TranslatePoint(default, TurnList) is not null &&
             _follow.Mode == TimelineFollowMode.FollowingEnd && IsAtLogicalEnd() &&
