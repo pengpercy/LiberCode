@@ -1,12 +1,17 @@
+using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
+using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Avalonia.VisualTree;
 using LiberCode.Contracts;
 using LiberCode.Controls;
 using LiberCode.Core.Orchestration;
 using LiberCode.Core.Persistence;
 using LiberCode.ViewModels;
+using LiberCode.Views;
 using System.Reflection;
 
 namespace LiberCode.ChatUi.Smoke;
@@ -48,7 +53,92 @@ internal static partial class ChatControlChecks
         finally { window.Close(); }
         T3NativeCodexCitationRoute();
         T3RenderedWindowsPathSpellings();
+        NativeCompletedMarkdownReferenceLinks();
         Console.WriteLine("T3 Markdown destinations: rendered balanced paths, safe referenced-file range, and browser route capture.");
+    }
+
+    private static void NativeCompletedMarkdownReferenceLinks()
+    {
+        const string destination = "https://reference.fixture.invalid/private-definition-target";
+        const string afterLink = "after-link-needle";
+        const string afterDefinition = "after-definition-needle";
+        const string visibleFirst = "Begin 😀 Guide " + afterLink + ".";
+        const string fenceDefinition = "[fenced-only]: https://fence.fixture.invalid/should-remain-code";
+        const string source = "Begin 😀 [Guide][docs] " + afterLink + ".\r\n\r\n" +
+            "[docs]: " + destination + "\r\n\r\n" + afterDefinition + "\r\n\r\n" +
+            "[Not a fence reference][fenced-only] [Unsafe label][unsafe]\r\n\r\n" +
+            "[unsafe]: javascript:blocked-in-fixture\r\n\r\n" +
+            "```txt\r\n" + fenceDefinition + "\r\n```";
+        var engine = new InMemoryOrchestrationEngine();
+        var thread = engine.CreateThread("reference-links", "Fixture", "Completed reference link", Selection);
+        var saved = engine.AppendTurn(thread.ThreadId, "A prior local prompt.", source, Selection);
+        var workspace = new MainWindowViewModel(engine, staticPreview: true) { ActiveThread = engine.GetThread(thread.ThreadId) };
+        var timeline = new MessagesTimeline { DataContext = workspace };
+        var window = new Window { Width = 1100, Height = 790, Content = timeline, DataContext = workspace };
+        var launches = new List<Uri>();
+        ChatBrowserLink.SetLauncher(window, launches.Add);
+        window.Show();
+        window.Activate();
+        try
+        {
+            MarkdownBody? completed = null;
+            WaitFor(() => (completed = timeline.GetVisualDescendants().OfType<MarkdownBody>().SingleOrDefault(body =>
+                body.IsEffectivelyVisible && body.SourceText == source &&
+                body.Turn is { HasFinalReply: true } owner && owner.Record.TurnId == saved.TurnId)) is not null,
+                "the real completed assistant body is mounted with original CRLF Markdown");
+            var body = completed!;
+            Require(launches.Count == 0 && engine.GetThread(thread.ThreadId)?.Turns.Single().AssistantMarkdown == source,
+                "rendering has not opened anything or modified the original completed turn");
+
+            var urls = body.GetVisualDescendants().OfType<Button>().Where(button =>
+                button.IsEffectivelyVisible && button.Classes.Contains("chatWebLink")).ToArray();
+            Require(urls.Length == 1 && AutomationProperties.GetName(urls[0]) == "Guide",
+                "native Markdown reference semantic red: only the safe full reference activates, not hidden definitions, unsafe targets or fenced labels");
+            var renderedText = string.Join("\n", body.GetVisualDescendants().OfType<TextBlock>()
+                .Where(text => text.IsEffectivelyVisible)
+                .Select(text => (text.Text ?? "") + string.Concat(text.Inlines?.OfType<Run>().Select(run => run.Text) ?? [])));
+            Require(!renderedText.Contains("[docs]:", StringComparison.Ordinal) &&
+                !renderedText.Contains(destination, StringComparison.Ordinal) &&
+                renderedText.Contains(fenceDefinition, StringComparison.Ordinal),
+                "the real body hides its definition while plain fenced definition text remains visible and inert");
+            Require(Find(afterLink) is [{ IsUser: false, Occurrence: 0 } linkHit] &&
+                linkHit.Offset == visibleFirst.IndexOf(afterLink, StringComparison.Ordinal) &&
+                Find(afterDefinition) is [{ IsUser: false, Occurrence: 0 } laterHit] &&
+                laterHit.Offset == visibleFirst.Length + 1 && Find("private-definition-target").Length == 0 &&
+                Find("should-remain-code") is [{ IsUser: false }],
+                "projected UTF-16 offsets account for surrogate characters, shorter reference labels and hidden definition rows");
+
+            Press(urls[0]);
+            Require(launches.Select(uri => uri.AbsoluteUri).SequenceEqual([destination]),
+                "actual mouse activation sends only the exact safe target to the inert browser recorder");
+            var copy = timeline.GetVisualDescendants().OfType<Button>().Single(button =>
+                button.IsEffectivelyVisible && button.Content is SymbolIcon { IconKey: "CopyMessageIcon" } &&
+                button.GetVisualAncestors().OfType<StackPanel>().Any(parent => parent.Classes.Contains("assistantActions")) &&
+                button.DataContext is ChatTurnViewModel owner && owner.Record.TurnId == saved.TurnId);
+            var clipboard = window.Clipboard!;
+            clipboard.SetTextAsync("untouched prior clipboard").GetAwaiter().GetResult();
+            Press(copy);
+            WaitFor(() => clipboard.TryGetTextAsync().GetAwaiter().GetResult() == source,
+                "the completed native Copy Message action preserves exact original Markdown, definitions, fences and CRLF");
+            Require(launches.Count == 1 && body.SourceText == source &&
+                engine.GetThread(thread.ThreadId)?.Turns.Single().AssistantMarkdown == source,
+                "selection and copy do not dispatch another URL or rewrite the transcript");
+            Console.WriteLine("Native completed Markdown references: exact physical link activation, inert code and unsafe targets, unclobbered raw copy and Find offsets.");
+
+            ThreadFindHit[] Find(string query) => ThreadFind.TranscriptHits(saved.TurnId, "", source,
+                [], [], [], [], [], text => text, query, CancellationToken.None, webReferenceLinks: true).ToArray();
+            void Press(Button control)
+            {
+                control.BringIntoView();
+                WaitFor(() => control.IsEffectivelyVisible && control.IsEffectivelyEnabled &&
+                    control.IsArrangeValid && control.Bounds.Width > 0 && control.Bounds.Height > 0 &&
+                    window.InputHitTest(Center(control, window)) is Visual hit &&
+                    (ReferenceEquals(hit, control) || control.IsVisualAncestorOf(hit)),
+                    "the exact mounted control receives the native pointer gesture");
+                Click(window, control);
+            }
+        }
+        finally { window.Close(); }
     }
 
     private static void T3RenderedWindowsPathSpellings()

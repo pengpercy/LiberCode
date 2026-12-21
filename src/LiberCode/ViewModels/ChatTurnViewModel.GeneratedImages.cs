@@ -17,6 +17,12 @@ public sealed partial class ChatTurnViewModel
 
     public string AssistantDisplayMarkdown => _generatedProjection ?? AssistantMessage;
 
+    // Reference links need the same original text in the renderer and its
+    // ordinal Find projection. Generated image hosts may rewrite that text.
+    internal bool SupportsCompletedWebReferences => HasReferenceLinkSource(Record);
+    internal static bool HasReferenceLinkSource(ChatTurnRecord record) =>
+        !record.Activities.Any(item => item.GeneratedImage?.MimeType == "image/png");
+
     internal SentAttachmentViewModel? ResolveGeneratedImageRenderTarget(string destination) =>
         _generatedRenderTargets.GetValueOrDefault(destination);
 

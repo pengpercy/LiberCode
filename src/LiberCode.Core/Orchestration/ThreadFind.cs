@@ -35,7 +35,7 @@ public static class ThreadFind
         IReadOnlyList<TurnProgressMessage> progress, IReadOnlyList<TurnActivityItem> activities,
         IReadOnlyList<InlineFileReference> files, IReadOnlyList<MessageAttachment> attachments,
         IReadOnlyList<string> nativeSteerInputs, Func<string, string> translateMarkdown, string query,
-        CancellationToken cancellation)
+        CancellationToken cancellation, bool webReferenceLinks = false)
     {
         foreach (var match in AttachmentHits(turnId, attachments, query, cancellation))
             yield return match;
@@ -59,7 +59,8 @@ public static class ThreadFind
         }
         foreach (var match in PlansUntil(activities.Count))
             yield return match;
-        foreach (var match in Blocks(VisibleMarkdownBlocks(assistant, files, cancellation)))
+        foreach (var match in Blocks(VisibleMarkdownBlocks(assistant, files, cancellation,
+                     webReferenceLinks ? ReadWebReferenceLinks(assistant, cancellation) : null)))
             yield return match;
 
         IEnumerable<ThreadFindHit> PlansUntil(int end)
@@ -105,11 +106,14 @@ public static class ThreadFind
     // The order and boundaries mirror the renderer's selectable text blocks.
     // This keeps ordinal matches aligned with highlighting and scroll targets.
     public static IEnumerable<string> VisibleMarkdownBlocks(string source, IReadOnlyList<InlineFileReference>? files = null,
-        CancellationToken cancellation = default)
+        CancellationToken cancellation = default, WebReferenceLinks? webReferences = null)
     {
         cancellation.ThrowIfCancellationRequested();
         if (string.IsNullOrEmpty(source)) yield break;
         var lines = SplitLines(MaskMarkdownFrontmatter(source, cancellation));
+        if (webReferences is not null)
+            foreach (var line in webReferences.DefinitionLines)
+                if ((uint)line < (uint)lines.Length) lines[line] = "";
         for (var row = 0; row < lines.Length;)
         {
             cancellation.ThrowIfCancellationRequested();
@@ -167,7 +171,7 @@ public static class ThreadFind
             }
             else if (HeadingLevel(line) is var level && level > 0)
             {
-                yield return VisibleInline(line[(level + 1)..], files, cancellation);
+                yield return VisibleInline(line[(level + 1)..], files, cancellation, webReferences: webReferences);
                 row++;
             }
             else if (TryReadStandaloneImage(line, out _, out _))
@@ -187,22 +191,22 @@ public static class ThreadFind
                     cancellation.ThrowIfCancellationRequested();
                     block.Append('\n').Append(lines[row].Trim());
                 }
-                yield return VisibleInline(block.ToString(), files, cancellation);
+                yield return VisibleInline(block.ToString(), files, cancellation, webReferences: webReferences);
             }
         }
     }
 
     private static string VisibleInline(string source, IReadOnlyList<InlineFileReference>? files, CancellationToken cancellation,
-        bool inert = false)
+        bool inert = false, WebReferenceLinks? webReferences = null)
     {
         if (source.AsSpan().IndexOfAny("`*[<~\\$") < 0 && !source.Contains(CodexCitationPrefix, StringComparison.Ordinal)) return source;
         var text = new StringBuilder(source.Length);
-        AppendVisibleInline(text, source, files, cancellation, inert);
+        AppendVisibleInline(text, source, files, cancellation, inert, webReferences);
         return text.ToString();
     }
 
     private static void AppendVisibleInline(StringBuilder text, string line, IReadOnlyList<InlineFileReference>? files,
-        CancellationToken cancellation, bool inert)
+        CancellationToken cancellation, bool inert, WebReferenceLinks? webReferences)
     {
         for (var i = 0; i < line.Length;)
         {
@@ -242,6 +246,11 @@ public static class ThreadFind
                 if (reference is not null) text.Append(FileReferenceLabel(reference));
                 else text.Append(link.Label);
                 i = link.End;
+            }
+            else if (!inert && webReferences is not null && webReferences.TryReadLink(line, i, out var webReference))
+            {
+                text.Append(webReference.Label);
+                i = webReference.End;
             }
             else if (!inert && TryReadCodexFileCitation(line, i, out var citation))
             {
