@@ -113,6 +113,7 @@ internal static partial class ChatControlChecks
                       <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
                       <Default Extension="xml" ContentType="application/xml"/>
                       <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
+                      <Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>
                       <Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
                       <Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
                     </Types>
@@ -133,7 +134,13 @@ internal static partial class ChatControlChecks
                     <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
                       <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
                       <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/>
+                      <Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
                     </Relationships>
+                    """),
+                ("xl/styles.xml", """
+                    <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+                      <cellXfs count="2"><xf numFmtId="0"/><xf numFmtId="14" applyNumberFormat="1"/></cellXfs>
+                    </styleSheet>
                     """),
                 ("xl/worksheets/sheet1.xml", """
                     <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1">
@@ -144,6 +151,8 @@ internal static partial class ChatControlChecks
                     <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1">
                       <c r="A1" t="inlineStr"><is><t>Research &amp; design XLSX</t></is></c>
                       <c r="B1"><v>42</v></c><c r="C1"><f>1+1</f><v>99</v></c>
+                    </row><row r="2">
+                      <c r="A2" s="1"><v>46023</v></c><c r="B2"><v>46023</v></c>
                     </row></sheetData></worksheet>
                     """));
             var xlsxBytes = File.ReadAllBytes(xlsx);
@@ -207,6 +216,9 @@ internal static partial class ChatControlChecks
                 !vm.CanStartInspectorTextEdit && !vm.IsInspectorTextEditing &&
                 File.ReadAllBytes(xlsx).SequenceEqual(xlsxBytes),
                 "XLSX respects the workbook's first declared sheet, shows cached values only, and never edits the file");
+            Require(fileLines.GetVisualDescendants().OfType<FindTextBlock>()
+                    .Any(line => line.IsEffectivelyVisible && line.Text?.EndsWith("1/1/2026\t46023", StringComparison.Ordinal) == true),
+                "native XLSX cached date red: built-in short-date serial 46023 displays January 1 beside the same ordinary number");
 
             var sheetPicker = inspector.FindControl<ComboBox>("InspectorXlsxSheetChoice");
             Require(sheetPicker is { IsEffectivelyVisible: true, IsEffectivelyEnabled: true },

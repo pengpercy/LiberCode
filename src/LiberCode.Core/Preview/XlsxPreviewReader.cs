@@ -14,6 +14,7 @@ public static class XlsxPreviewReader
     public const int MaximumColumns = 50;
     public const int MaximumCellCharacters = 2048;
     private const int MaxPartBytes = 4 * 1024 * 1024;
+    private const int MaxStylesBytes = 128 * 1024;
     private const int MaxSharedStrings = 50_000;
     private static readonly XNamespace Main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
     private static readonly XNamespace OfficeRelationships = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
@@ -33,27 +34,29 @@ public static class XlsxPreviewReader
         private readonly SheetChoice _first;
         private readonly int _budget;
         private readonly bool _hasOtherSheets;
+        private readonly XlsxPreviewDates? _dates;
 
         internal Workbook(LocalArchivePreview archive, SheetChoice first, IReadOnlyList<SheetChoice> choices,
-            int budget, bool hasOtherSheets)
+            int budget, bool hasOtherSheets, XlsxPreviewDates? dates)
         {
             _archive = archive;
             _first = first;
             Choices = choices;
             _budget = budget;
             _hasOtherSheets = hasOtherSheets;
+            _dates = dates;
         }
 
         public IReadOnlyList<SheetChoice> Choices { get; }
 
         public XlsxSheetPreview ReadFirst(CancellationToken token = default) =>
-            ReadWorksheet(_archive, _first, _budget, _hasOtherSheets, token);
+            ReadWorksheet(_archive, _first, _budget, _hasOtherSheets, _dates, token);
 
         public XlsxSheetPreview ReadSheet(SheetChoice choice, CancellationToken token = default)
         {
             token.ThrowIfCancellationRequested();
             if (!Choices.Any(candidate => ReferenceEquals(candidate, choice))) throw InvalidWorkbook();
-            return ReadWorksheet(_archive, choice, _budget, false, token);
+            return ReadWorksheet(_archive, choice, _budget, false, _dates, token);
         }
     }
 
@@ -114,7 +117,38 @@ public static class XlsxPreviewReader
             }
             if (options.Count == 0 || !ReferenceEquals(options[0], firstChoice)) options.Clear();
         }
-        return new(archive, firstChoice, options.AsReadOnly(), remainingBytes, declared.Skip(1).Any());
+        var dates = ReadOptionalDates();
+        return new(archive, firstChoice, options.AsReadOnly(), remainingBytes, declared.Skip(1).Any(), dates);
+
+        XlsxPreviewDates? ReadOptionalDates()
+        {
+            const string stylePath = "xl/styles.xml";
+            var styles = relationships.Elements(PackageRelationships + "Relationship")
+                .Where(item => (string?)item.Attribute("Type") == OfficeRelationships.NamespaceName + "/styles")
+                .Take(2).ToArray();
+            if (styles.Length != 1 ||
+                (string?)styles[0].Attribute("TargetMode") is not (null or "Internal") ||
+                (string?)styles[0].Attribute("Target") is not ("styles.xml" or "/xl/styles.xml"))
+                return null;
+
+            var entry = archive.Entries.FirstOrDefault(item => item.Path == stylePath && !item.Directory);
+            if (entry is null || entry.Size is <= 0 or > MaxStylesBytes) return null;
+            var parts = options.Select(option => option.Part).ToHashSet(StringComparer.Ordinal);
+            parts.Add(firstChoice.Part);
+            var largestWorksheet = archive.Entries.Where(item => !item.Directory && parts.Contains(item.Path))
+                .Select(item => item.Size).DefaultIfEmpty().Max();
+            var sharedSize = archive.Entries.FirstOrDefault(item => item.Path == "xl/sharedStrings.xml" &&
+                !item.Directory)?.Size ?? 0;
+            // Optional display metadata must not crowd out any admitted
+            // worksheet or shared string part in the existing read budget.
+            if (entry.Size > remainingBytes - largestWorksheet - sharedSize) return null;
+            try
+            {
+                return XlsxPreviewDates.Create(workbook, ReadPart(archive, stylePath, Main + "styleSheet",
+                    ref remainingBytes, token));
+            }
+            catch (InvalidDataException) { return null; }
+        }
 
         SheetChoice? Choice(XElement item) =>
             (string?)item.Attribute("name") is { Length: > 0 and <= 128 } name &&
@@ -142,7 +176,7 @@ public static class XlsxPreviewReader
     }
 
     private static XlsxSheetPreview ReadWorksheet(LocalArchivePreview archive, SheetChoice choice, int remainingBytes,
-        bool truncated, CancellationToken token)
+        bool truncated, XlsxPreviewDates? dates, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
         var name = choice.Name;
@@ -176,11 +210,14 @@ public static class XlsxPreviewReader
                 if (column > MaximumColumns) { truncated = true; break; }
                 while (values.Count < column - 1) values.Add("");
                 var cached = cell.Element(Main + "v")?.Value ?? "";
-                var value = (string?)cell.Attribute("t") switch
+                var type = (string?)cell.Attribute("t");
+                var value = type switch
                 {
                     "s" => StringAt(cached),
                     "inlineStr" => StringContent(cell.Element(Main + "is")),
-                    null or "n" or "str" or "b" or "e" or "d" => cached,
+                    null or "n" => dates?.FormatCachedInteger(type, (string?)cell.Attribute("s"), cached,
+                        cell.Element(Main + "f") is not null) ?? cached,
+                    "str" or "b" or "e" or "d" => cached,
                     _ => ""
                 };
                 var length = Math.Min(value.Length, MaximumCellCharacters);
