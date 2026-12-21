@@ -74,6 +74,7 @@ public partial class RightPanelTabs : UserControl
         AttachedToVisualTree += (_, _) => _workspace?.SetFileTreeDirectoryLoadSurface(this, attached: true);
         DetachedFromVisualTree += (_, _) =>
         {
+            RetireDiffJumpOpening();
             RetireIssueCommentIntent();
             CloseFileTreePathHint();
             _workspace?.SetFileTreeDirectoryLoadSurface(this, attached: false);
@@ -83,6 +84,7 @@ public partial class RightPanelTabs : UserControl
         SideChat.AddHandler(PointerPressedEvent, FindTextBlock.DismissSelectionOnBackgroundPress, RoutingStrategies.Tunnel);
         DataContextChanged += (_, _) =>
         {
+            RetireDiffJumpOpening();
             RetireIssueCommentIntent();
             CloseFileTreePathHint();
             CloseSideModelFlyout();
@@ -277,6 +279,8 @@ public partial class RightPanelTabs : UserControl
     {
         if (sender is MainWindowViewModel workspace && ReferenceEquals(workspace, _workspace))
         {
+            if (_diffJumpOpening is { } diffJump && !HasCurrentDiffJumpOpening(diffJump))
+                RetireDiffJumpOpening();
             if (args.PropertyName is nameof(MainWindowViewModel.IsFileContentSearchMode) or
                 nameof(MainWindowViewModel.IsFilesTab) or nameof(MainWindowViewModel.IsRightPanelOpen) or
                 nameof(MainWindowViewModel.ActiveThread) or nameof(MainWindowViewModel.DraftProject))

@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using LiberCode.Core.Projects;
 using LiberCode.ViewModels;
@@ -113,20 +114,118 @@ public partial class RightPanelTabs
         scroll.Offset = new Vector(scroll.Offset.X, Math.Clamp(offset, 0, max));
     }
 
+    private sealed record DiffJumpOpening(Flyout Flyout, StackPanel Content, MainWindowViewModel Workspace,
+        MainWindowViewModel.DiffReadingScope Scope, long Visit, string Compare, int Frame);
+    private DiffJumpOpening? _diffJumpOpening;
+
+    private void DiffJumpOpened(object? sender, EventArgs args)
+    {
+        _diffJumpOpening = null;
+        if (sender is not Flyout { IsOpen: true, Content: StackPanel content } flyout ||
+            !ReferenceEquals(flyout, DiffJumpToFile.Flyout) ||
+            _workspace is not { CurrentDiffJumpFrame: { } frame, CurrentDiffReadingScope: { } scope } owner) return;
+        var opening = new DiffJumpOpening(flyout, content, owner, scope, owner.ComposerDraftVisit,
+            owner.DiffCompareRef, frame);
+        _diffJumpOpening = opening;
+        var initialFocus = TopLevel.GetTopLevel(content)?.FocusManager?.GetFocusedElement();
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (!OwnsDiffJumpOpening(opening)) return;
+            var focus = TopLevel.GetTopLevel(content)?.FocusManager?.GetFocusedElement();
+            if (focus is Visual focused && content.IsVisualAncestorOf(focused) &&
+                !ReferenceEquals(focus, initialFocus) && focused is not CheckBox { Name: "DiffFolderCollapseMode" })
+                return;
+            if (CurrentDiffJumpButtons(opening).FirstOrDefault() is { } first)
+                FocusDiffJumpRow(first);
+        }, DispatcherPriority.Input);
+    }
+
+    private void DiffJumpClosed(object? sender, EventArgs args)
+    {
+        if (ReferenceEquals(sender, _diffJumpOpening?.Flyout)) _diffJumpOpening = null;
+    }
+
+    private bool OwnsDiffJumpOpening(DiffJumpOpening opening) =>
+        HasCurrentDiffJumpOpening(opening) && opening.Content.IsEffectivelyVisible;
+
+    private bool HasCurrentDiffJumpOpening(DiffJumpOpening opening) =>
+        ReferenceEquals(opening, _diffJumpOpening) && ReferenceEquals(opening.Workspace, _workspace) &&
+        ReferenceEquals(opening.Flyout, DiffJumpToFile.Flyout) && opening.Flyout.IsOpen &&
+        ReferenceEquals(opening.Flyout.Content, opening.Content) &&
+        opening.Workspace.CurrentDiffJumpFrame == opening.Frame &&
+        opening.Workspace.CurrentDiffReadingScope == opening.Scope &&
+        opening.Workspace.ComposerDraftVisit == opening.Visit && opening.Workspace.DiffCompareRef == opening.Compare;
+
+    private void RetireDiffJumpOpening()
+    {
+        if (_diffJumpOpening is not { } opening) return;
+        _diffJumpOpening = null;
+        if (opening.Flyout.IsOpen) opening.Flyout.Hide();
+    }
+
+    private static IEnumerable<Button> CurrentDiffJumpButtons(DiffJumpOpening opening)
+    {
+        var owner = opening.Workspace;
+        var currentFiles = new HashSet<DiffFileGroupViewModel>(owner.InspectorDiffFiles, ReferenceEqualityComparer.Instance);
+        foreach (var button in opening.Content.GetVisualDescendants().OfType<Button>())
+        {
+            if (!button.IsEffectivelyVisible || !button.IsEffectivelyEnabled || !button.Focusable ||
+                !button.GetVisualAncestors().OfType<Grid>().Any(row => row.Name == "DiffJumpRow"))
+                continue;
+            if (button is ToggleButton { Name: "ToggleDiffJumpDirectory", DataContext: DiffJumpRow directory } &&
+                owner.OwnsCurrentDiffJumpDirectory(directory) ||
+                button is { Name: "DiffJumpFile", DataContext: DiffFileGroupViewModel { IsShown: true } file } &&
+                currentFiles.Contains(file))
+                yield return button;
+        }
+    }
+
+    private static void FocusDiffJumpRow(Button target)
+    {
+        if (target.Focus(NavigationMethod.Directional)) target.BringIntoView();
+    }
+
+    private void HandleDiffJumpKeys(object? sender, KeyEventArgs args)
+    {
+        if (args.Handled || args.KeyModifiers != KeyModifiers.None || args.Key is not (Key.Up or Key.Down) ||
+            _diffJumpOpening is not { } opening || !ReferenceEquals(sender, opening.Content) ||
+            !OwnsDiffJumpOpening(opening) ||
+            TopLevel.GetTopLevel(opening.Content)?.FocusManager?.GetFocusedElement() is not Button focused)
+            return;
+        var buttons = CurrentDiffJumpButtons(opening).ToArray();
+        var index = Array.IndexOf(buttons, focused);
+        if (index < 0) return;
+        args.Handled = true;
+        var next = Math.Clamp(index + (args.Key == Key.Up ? -1 : 1), 0, buttons.Length - 1);
+        if (next != index) FocusDiffJumpRow(buttons[next]);
+    }
+
     private void ToggleDiffJumpDirectoryClick(object? sender, RoutedEventArgs args)
     {
-        if (sender is not ToggleButton { IsEffectivelyVisible: true, IsEffectivelyEnabled: true, DataContext: DiffJumpRow row } ||
-            DiffJumpToFile.Flyout is not { IsOpen: true } || _workspace is not { } owner) return;
-        owner.ToggleDiffJumpFolder(row);
+        if (sender is not ToggleButton { DataContext: DiffJumpRow row } button ||
+            _diffJumpOpening is not { } restore || !OwnsDiffJumpOpening(restore) ||
+            !CurrentDiffJumpButtons(restore).Contains(button)) return;
+        var restoreFocus = button.IsFocused;
+        restore.Workspace.ToggleDiffJumpFolder(row);
+        if (!restoreFocus) return;
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (!OwnsDiffJumpOpening(restore)) return;
+            var focus = TopLevel.GetTopLevel(restore.Content)?.FocusManager?.GetFocusedElement();
+            if (focus is Visual focused && !ReferenceEquals(focus, sender) && restore.Content.IsVisualAncestorOf(focused))
+                return;
+            var replacement = CurrentDiffJumpButtons(restore).OfType<ToggleButton>().FirstOrDefault(button =>
+                button.DataContext is DiffJumpRow candidate && candidate.Node.Path == row.Node.Path);
+            if (replacement is not null) FocusDiffJumpRow(replacement);
+        }, DispatcherPriority.Input);
     }
 
     private void JumpToDiffFileClick(object? sender, RoutedEventArgs args)
     {
-        if (sender is not Button { DataContext: DiffFileGroupViewModel { IsShown: true } file } ||
-            DiffJumpToFile.Flyout is not { IsOpen: true } flyout ||
-            _workspace is not { HasCurrentDiffReadingRows: true, CurrentDiffReadingScope: { } scope } owner ||
-            !owner.InspectorDiffFiles.Any(row => ReferenceEquals(file, row))) return;
-        if (TryRevealDiffHeader(owner, scope, file)) flyout.Hide();
+        if (sender is not Button { DataContext: DiffFileGroupViewModel { IsShown: true } file } button ||
+            _diffJumpOpening is not { } opening || !OwnsDiffJumpOpening(opening) ||
+            !CurrentDiffJumpButtons(opening).Contains(button)) return;
+        if (TryRevealDiffHeader(opening.Workspace, opening.Scope, file)) opening.Flyout.Hide();
     }
 
     private bool TryRevealDiffHeader(MainWindowViewModel owner, MainWindowViewModel.DiffReadingScope scope,

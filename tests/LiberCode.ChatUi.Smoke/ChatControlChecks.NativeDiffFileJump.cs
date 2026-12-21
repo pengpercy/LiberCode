@@ -3,6 +3,9 @@ using System.Reflection;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.Input.Raw;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
 using LiberCode.Core.Orchestration;
@@ -98,6 +101,71 @@ internal static partial class ChatControlChecks
                 !chosen.IsExpanded && vm.IsDiffTab && vm.ActiveInspectorFile is null &&
                 vm.InspectorDiffFiles.Contains(chosen) && vm.InspectorDiffFiles.Count == paths.Length,
                 "the same basename in another folder is not selected and file opening, expansion and active view do not change");
+            // Reopen using the real toolbar hit, then drive only native popup keys.
+            scroll.Offset = default;
+            Wait(() => scroll.Offset.Y < 5 && Header(chosen).TranslatePoint(default, scroll) is { Y: > 230 },
+                "the second real navigator visit starts before both identical basenames");
+            OpenFromToolbar();
+            Button[] FileButtons() => content.GetVisualDescendants().OfType<Button>()
+                .Where(button => button.IsEffectivelyVisible && button.IsEffectivelyEnabled &&
+                    button.DataContext is DiffFileGroupViewModel { IsShown: true }).ToArray();
+            Wait(() => flyout.IsOpen && FileButtons().Length == paths.Length - 1,
+                "the true toolbar click opens the existing visible, enabled file choices");
+            var ordered = FileButtons();
+            var first = ordered[0];
+            Wait(() => first.IsFocused,
+                "native Changes jump keyboard red: the physically opened navigator focuses its first available file row");
+            Press(first, Key.Down, PhysicalKey.ArrowDown);
+            Wait(() => ordered[1].IsFocused, "Down moves actual focus to the next enabled file in popup order");
+            Press(ordered[1], Key.Up, PhysicalKey.ArrowUp);
+            Wait(() => first.IsFocused, "Up moves actual focus back to the previous enabled file");
+            var targetIndex = Array.FindIndex(ordered, button => ReferenceEquals(button.DataContext, chosen));
+            var duplicateIndex = Array.FindIndex(ordered, button => ReferenceEquals(button.DataContext, sameName));
+            Require(targetIndex > duplicateIndex && duplicateIndex >= 0, "the exact requested full path follows the other same-name file");
+            for (var i = 1; i <= targetIndex; i++)
+            {
+                Press(ordered[i - 1], Key.Down, PhysicalKey.ArrowDown);
+                var current = ordered[i];
+                Wait(() => current.IsFocused, "physical Down focuses the exact popup row " + AutomationProperties.GetName(current));
+            }
+            Require(!ordered[duplicateIndex].IsFocused && AutomationProperties.GetName(ordered[targetIndex]) == requested,
+                "arrow traversal owns the right full path, not the earlier identical basename");
+            Press(ordered[targetIndex], Key.Enter, PhysicalKey.Enter);
+            Wait(() => !flyout.IsOpen && Header(chosen).TranslatePoint(default, scroll) is { Y: >= -2 and <= 6 },
+                "physical Enter activates the focused path and aligns its actual Changes header");
+            Require(Header(sameName).TranslatePoint(default, scroll) is { Y: < -12 } && scroll.Offset.Y > 200 &&
+                !chosen.IsExpanded && vm.IsDiffTab && vm.ActiveInspectorFile is null,
+                "keyboard jumping keeps the other same name offscreen and does not open or expand a file");
+
+            var beforeEscape = scroll.Offset;
+            var selectedFileBeforeEscape = vm.ActiveInspectorFile;
+            var disclosuresBeforeEscape = vm.InspectorDiffFiles.Select(file => (file.RelativePath, file.IsExpanded)).ToArray();
+            OpenFromToolbar();
+            Wait(() => flyout.IsOpen && FileButtons().FirstOrDefault() is { IsFocused: true },
+                "reopening by real toolbar click focuses the first available popup row");
+            Press(FileButtons()[0], Key.Escape, PhysicalKey.Escape);
+            Wait(() => !flyout.IsOpen, "physical Escape dismisses the existing Changes navigator without selecting any row");
+            Require(scroll.Offset == beforeEscape && vm.IsDiffTab && ReferenceEquals(vm.ActiveInspectorFile, selectedFileBeforeEscape) &&
+                vm.InspectorDiffFiles.Select(file => (file.RelativePath, file.IsExpanded)).SequenceEqual(disclosuresBeforeEscape),
+                "Escape leaves the exact Changes viewport, file selection, and all disclosures unchanged");
+
+            void OpenFromToolbar()
+            {
+                var toolbarPoint = Center(jump, window);
+                Require(window.InputHitTest(toolbarPoint) is Visual hit &&
+                    (ReferenceEquals(hit, jump) || jump.IsVisualAncestorOf(hit)), "the actual Changes jump toolbar receives the physical pointer");
+                window.MouseMove(toolbarPoint);
+                window.MouseDown(toolbarPoint, MouseButton.Left);
+                window.MouseUp(toolbarPoint, MouseButton.Left);
+            }
+
+            static void Press(Button row, Key key, PhysicalKey physical)
+            {
+                var inputHost = TopLevel.GetTopLevel(row) ?? throw new InvalidOperationException("The focused row has no input host.");
+                inputHost.KeyPress(key, RawInputModifiers.None, physical, null);
+                inputHost.KeyRelease(key, RawInputModifiers.None, physical, null);
+            }
+
             Require(Git("rev-parse", "HEAD") == head && Git("diff", "--no-ext-diff", "HEAD") == patch &&
                 index.SequenceEqual(File.ReadAllBytes(Path.Combine(fixture.FullName, ".git", "index"))) &&
                 !File.Exists(Path.Combine(fixture.FullName, ".git", "FETCH_HEAD")),

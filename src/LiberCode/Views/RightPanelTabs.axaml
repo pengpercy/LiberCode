@@ -254,8 +254,8 @@
                                     ToolTip.Tip="{local:UiString '跳转到改动文件'}" AutomationProperties.Name="{local:UiString '跳转到改动文件'}">
                                 <local:SymbolIcon Classes="icon" IconKey="SearchIcon" Width="13" Height="13" />
                                 <Button.Flyout>
-                                    <Flyout Placement="BottomEdgeAlignedRight">
-                                        <StackPanel Width="270" x:DataType="vm:MainWindowViewModel">
+                                    <Flyout Placement="BottomEdgeAlignedRight" Opened="DiffJumpOpened" Closed="DiffJumpClosed">
+                                        <StackPanel Width="270" x:DataType="vm:MainWindowViewModel" KeyDown="HandleDiffJumpKeys">
                                         <CheckBox x:Name="DiffFolderCollapseMode" IsChecked="{Binding DiffFolderCollapseMode, Mode=TwoWay}"
                                                   Content="{local:UiString '允许折叠文件夹'}" />
                                         <ScrollViewer MaxHeight="260" VerticalScrollBarVisibility="Auto">
@@ -284,7 +284,7 @@
                                                                             HorizontalContentAlignment="Stretch">
                                                                 <ContentControl.ContentTemplate>
                                                                     <DataTemplate x:DataType="vm:DiffFileGroupViewModel">
-                                                                        <Button Classes="ghost row" IsVisible="{Binding IsShown}"
+                                                                        <Button x:Name="DiffJumpFile" Classes="ghost row" IsVisible="{Binding IsShown}"
                                                                                 HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
                                                                                 ToolTip.Tip="{Binding DisplayPath}" AutomationProperties.Name="{Binding DisplayPath}"
                                                                                 Click="JumpToDiffFileClick">
