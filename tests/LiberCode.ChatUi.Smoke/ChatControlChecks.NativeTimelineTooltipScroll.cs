@@ -16,16 +16,26 @@ internal static partial class ChatControlChecks
 {
     internal static void NativeTimelineTooltipScroll()
     {
-        Run(keyboard: false);
-        Run(keyboard: true);
+        Run(keyboard: false, citations: false);
+        Run(keyboard: true, citations: false);
         Console.WriteLine("Native timeline tooltip accepted: one-pixel movement dismisses mouse origin and preserves actual Tab-tooltip origin.");
+        Run(keyboard: false, citations: true);
+        Run(keyboard: true, citations: true);
+        Console.WriteLine("Native timeline citation tooltip accepted: exact quote and two file labels from real pointer hover and Tab focus.");
 
-        static void Run(bool keyboard)
+        static void Run(bool keyboard, bool citations)
         {
+            // Frozen timelineMinimapItems.test.ts:12; these hrefs are inert fixture text, not navigable sources.
+            const string quoteText = "The cache misses on a cold start.";
+            const string inline = "Where do [README.md](t3-context://v1/file/readme) and [math.ts](src/math.ts) cover this?";
+            const string expectedPrompt = quoteText + " Where do README.md and math.ts cover this?";
+            var quote = new AssistantQuoteLink("env-1", "thread-1", "assistant-1", new(quoteText, 0, quoteText.Length, "", ""))
+                .Serialize() ?? throw new InvalidOperationException("Unable to encode the frozen inert quote.");
+            var authored = quote + "\n" + inline;
             var engine = new InMemoryOrchestrationEngine();
             var thread = engine.CreateThread("rail-tooltip-scroll", "Fixture", "Owned timeline", Selection);
             for (var i = 0; i < 34; ++i)
-                engine.AppendTurn(thread.ThreadId, $"Native inert request {i:D2}",
+                engine.AppendTurn(thread.ThreadId, citations ? authored : $"Native inert request {i:D2}",
                     $"Native inert answer {i:D2}.\n\nA second line makes the real viewport scroll.", Selection);
             var workspace = new MainWindowViewModel(engine, staticPreview: true)
             {
@@ -36,6 +46,8 @@ internal static partial class ChatControlChecks
             var rail = timeline.FindControl<TimelineMinimapRail>("Minimap")!;
             var previous = timeline.FindControl<Button>("MinimapPrevious")!;
             var window = new Window { Content = timeline, Width = 760, Height = 480 };
+            var launches = new List<Uri>();
+            ChatBrowserLink.SetLauncher(window, launches.Add);
             try
             {
                 window.Show();
@@ -66,6 +78,7 @@ internal static partial class ChatControlChecks
                     WaitFor(() => rail.IsFocused && origins.Count == 1 && origins[0] == NavigationMethod.Tab &&
                         ToolTip.GetIsOpen(rail),
                         "a real Tab key traverses from the ordinary preceding control, and opens its actual rail ToolTip");
+                    if (citations) AssertTooltipContent("Tab-only focus");
                 }
                 else
                 {
@@ -89,11 +102,18 @@ internal static partial class ChatControlChecks
                 WaitFor(() => ToolTip.GetIsOpen(rail) &&
                     rail.GetValue(ToolTipDiagnostics.ToolTipProperty) is ToolTip { IsEffectivelyVisible: true },
                     "the real hovered native Tooltip materializes through the dispatcher timer");
+                // Rich quote bubbles have different line heights. Keep the established
+                // mid-viewport one-DIP fixture independent of this text projection proof.
+                if (citations)
+                {
+                    AssertTooltipContent("pointer hover");
+                    return;
+                }
                 var before = scroll.Offset;
                 var expected = before.Y + 1;
-                Require(expected < scroll.ScrollBarMaximum.Y &&
-                    origins[^1] == (keyboard ? NavigationMethod.Tab : NavigationMethod.Pointer),
-                    "one-pixel movement is available and the current native focus modality was observed");
+                Require(expected < scroll.ScrollBarMaximum.Y, "the actual viewport has one DIP of downward movement available");
+                Require(origins[^1] == (keyboard ? NavigationMethod.Tab : NavigationMethod.Pointer),
+                    "the current native focus modality was observed");
                 if (!keyboard)
                     Console.WriteLine("Native timeline tooltip preflight: mouse-origin focus and real hovered rail tooltip survive setup before one-pixel movement.");
 
@@ -117,6 +137,25 @@ internal static partial class ChatControlChecks
 
                 bool OwnsHit() => window.InputHitTest(at) is Visual hit &&
                     (ReferenceEquals(hit, rail) || rail.IsVisualAncestorOf(hit));
+
+                void AssertTooltipContent(string origin)
+                {
+                    WaitFor(() => rail.PreviewTurn is { } turn &&
+                        rail.GetValue(ToolTipDiagnostics.ToolTipProperty) is ToolTip { IsEffectivelyVisible: true } popup &&
+                        popup.GetVisualDescendants().OfType<TextBlock>().Any(block => block.IsEffectivelyVisible &&
+                            ReferenceEquals(block.DataContext, turn) && block.Text == expectedPrompt),
+                        $"native minimap citation tooltip red: the real {origin} popup renders the quoted original and exact two file labels as text");
+                    var selected = rail.PreviewTurn!;
+                    var tooltip = (ToolTip)rail.GetValue(ToolTipDiagnostics.ToolTipProperty)!;
+                    var lines = tooltip.GetVisualDescendants().OfType<TextBlock>().Where(block => block.IsEffectivelyVisible).ToArray();
+                    Require(lines.Any(block => ReferenceEquals(block.DataContext, selected) && block.Text == selected.Summary) &&
+                        lines.All(block => block.Text is not { } text ||
+                            !text.Contains("t3-citation:", StringComparison.Ordinal) && !text.Contains("t3-context:", StringComparison.Ordinal) &&
+                            !text.Contains("src/math.ts", StringComparison.Ordinal)) &&
+                        selected.Record.UserMessage == authored && engine.GetThread(thread.ThreadId)!.Turns
+                            .Single(turn => turn.TurnId == selected.Record.TurnId).UserMessage == authored && launches.Count == 0,
+                        "the popup belongs to that exact recorded turn, never exposes destination text, rewrites the message, or opens a link");
+                }
             }
             finally { window.Close(); }
         }
