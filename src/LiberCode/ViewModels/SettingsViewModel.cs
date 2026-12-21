@@ -892,6 +892,9 @@ public sealed partial class SettingsViewModel : ViewModelBase
                     SettingRowViewModel.Informational("命令面板", OperatingSystem.IsMacOS() ? "⌘⇧P" : "Ctrl+Shift+P"),
                     SettingRowViewModel.Informational("搜索会话", OperatingSystem.IsMacOS() ? "⌘K" : "Ctrl+K"),
                     SettingRowViewModel.Informational("新建会话", OperatingSystem.IsMacOS() ? "⌘N" : "Ctrl+N"),
+                    new(SidebarToggleShortcutLabel, OperatingSystem.IsMacOS()
+                        ? "使用 ⌘B 展开或收起侧边栏。关闭后仍可使用工具栏按钮。"
+                        : "使用 Ctrl+B 展开或收起侧边栏。关闭后仍可使用工具栏按钮。", true),
                     new(ThreadPanelShortcutLabel, OperatingSystem.IsMacOS()
                         ? "将 ⌘⇧B 改为 ⌘⌥⇧B。已有快捷键优先。"
                         : "将 Ctrl+Shift+B 改为 Ctrl+Alt+Shift+B。已有快捷键优先。", false),

@@ -65,6 +65,7 @@ public sealed partial class SettingsViewModel
                 .Prepend((PaletteBindingKey, DefaultPaletteBinding))
                 .Prepend((DrawerShortcutKey, "false"))
                 .Prepend((ThreadPanelShortcutKey, "false"))
+                .Prepend((SidebarToggleShortcutKey, "true"))
                 .Prepend((ThreadNextKey, "off"))
                 .Prepend((ThreadPreviousKey, "off")));
         }

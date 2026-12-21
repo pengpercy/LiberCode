@@ -22,6 +22,9 @@
 侧边栏	Sidebar
 关闭右侧检查器	Close right sidebar
 切换侧边栏	Toggle sidebar
+侧边栏切换快捷键	Sidebar toggle shortcut
+使用 ⌘B 展开或收起侧边栏。关闭后仍可使用工具栏按钮。	Use ⌘B to show or hide the sidebar. The toolbar button still works when turned off.
+使用 Ctrl+B 展开或收起侧边栏。关闭后仍可使用工具栏按钮。	Use Ctrl+B to show or hide the sidebar. The toolbar button still works when turned off.
 发现新版本	New version available
 右侧检查器	Toggle right sidebar
 搜索会话	Search conversations

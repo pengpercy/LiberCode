@@ -1429,7 +1429,8 @@ public partial class MainWindow : Window
                 }
                 // Only an owned, focused canvas can route Cmd+B through the terminal guard.
                 // Ctrl+B, F6 and all other terminal input keep their original routing.
-                if (_macSidebarShortcuts && IsActive && args.KeyModifiers == KeyModifiers.Meta &&
+                if (workspace.Settings.SidebarToggleShortcutEnabled && _macSidebarShortcuts && IsActive &&
+                    args.KeyModifiers == KeyModifiers.Meta &&
                     !Sidebar.IsSearchFocused && !workspace.IsSettingsOpen && !workspace.IsThreadFindOpen &&
                     origin is TerminalCanvas { IsFocused: true, IsEffectivelyVisible: true, IsEffectivelyEnabled: true, Session: { } tab } &&
                     (ReferenceEquals(tab, workspace.ActiveTerminal) || ReferenceEquals(tab, workspace.SecondaryTerminal)) &&
@@ -1484,7 +1485,8 @@ public partial class MainWindow : Window
             // Configured picker and project chords already had first refusal.
             // A text selection belongs to the editor; do not hide its host.
             // Check before visibility so the same chord can reopen the sidebar.
-            if (WorkspaceShortcutKeys.MatchesPrimary(args, "b", macPrimary: _macSidebarShortcuts))
+            if (workspace.Settings.SidebarToggleShortcutEnabled &&
+                WorkspaceShortcutKeys.MatchesPrimary(args, "b", macPrimary: _macSidebarShortcuts))
             {
                 ToggleSidebar();
                 return;
