@@ -371,6 +371,7 @@ public sealed partial class MarkdownBody : ContentControl
                 !source.Contains(NativeThreadLinks.HostedPrefix, StringComparison.Ordinal)))
         {
             _canReusePrefix = true;
+            ScheduleSettledDisclosureTransfer(source);
             return;
         }
         if (source.Length == 0 && _renderedBody is null)
@@ -380,6 +381,7 @@ public sealed partial class MarkdownBody : ContentControl
             _renderedFiles = files;
             _renderedOpenExternally = openExternally;
             _renderedTurn = turn;
+            ScheduleSettledDisclosureTransfer(source);
             return;
         }
         var held = CaptureLiveSelection();
@@ -409,6 +411,7 @@ public sealed partial class MarkdownBody : ContentControl
         }
         finally { _previousTypeScriptFence = null; }
         if (held is not null) RestoreLiveSelection(held);
+        ScheduleSettledDisclosureTransfer(source);
     }
 
     private int _pendingQuotedFenceLine = -1;
@@ -467,7 +470,7 @@ public sealed partial class MarkdownBody : ContentControl
         if (append && previousFold is not null && keep == previousFold.BlockIndex &&
             (disclosures = ReadDisclosures(maskedSource, streaming: true)).TryGetValue(previousFold.Line, out var tail))
         {
-            previousFold.Update(source[tail.Body]);
+            previousFold.Update(source[tail.Body], tail);
             _renderedBlocks[keep] = (tail.NextLine, _renderedBlocks[keep].FindCount);
             keep++;
             _liveFold = previousFold;
@@ -519,7 +522,7 @@ public sealed partial class MarkdownBody : ContentControl
             else if (!InsideMarkdownDisclosure && IsDisclosureStart(lines[lineIndex]) &&
                      (disclosures ??= ReadDisclosures(maskedSource, IsStreamingReply)).TryGetValue(lineIndex, out var disclosure))
             {
-                body.Children.Add(BuildDisclosure(disclosure.Summary, source[disclosure.Body],
+                body.Children.Add(BuildDisclosure(disclosure, source[disclosure.Body],
                     IsStreamingReply ? lineIndex : null));
                 lineIndex = disclosure.NextLine;
             }

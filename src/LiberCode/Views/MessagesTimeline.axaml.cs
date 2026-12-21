@@ -189,6 +189,13 @@ public partial class MessagesTimeline : UserControl
     private bool OwnsViewport(long visit) => _attachedView && _openingThreadId is null && _workspace is not null &&
         _follow.Owns(visit, _workspace.ActiveThread?.ThreadId);
 
+    internal long? LiveMarkdownDisclosureVisit(ChatTurnViewModel turn)
+    {
+        var visit = _follow.Visit;
+        return OwnsViewport(visit) && _workspace!.ActiveTurns.Any(candidate => ReferenceEquals(candidate, turn))
+            ? visit : null;
+    }
+
     private static string RowKey(ChatTurnViewModel turn) =>
         turn.Record.Execution?.ApplicationRunId ?? turn.Record.TurnId;
 

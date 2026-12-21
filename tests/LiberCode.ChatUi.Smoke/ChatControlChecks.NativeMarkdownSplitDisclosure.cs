@@ -1,3 +1,4 @@
+using System.Reflection;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
@@ -63,6 +64,7 @@ internal static partial class ChatControlChecks
         }
         finally { window.Close(); }
         StreamingMarkdownDisclosure();
+        SettledMarkdownDisclosure();
 
         ToggleButton[] Headers() => markdown.GetVisualDescendants().OfType<ToggleButton>()
             .Where(button => button.Classes.Contains("markdownDisclosureToggle") && button.IsEffectivelyVisible).ToArray();
@@ -80,6 +82,88 @@ internal static partial class ChatControlChecks
             markdown.SourceText = text;
             Pump(110);
         }
+    }
+
+    private static void SettledMarkdownDisclosure()
+    {
+        const string planBody = "Owned Plan body.";
+        const string revisedBody = "Revised Plan body.";
+        const string after = "Following prose stays outside the fold.";
+        const string exact = "<details>\n<summary>Plan</summary>\n\n" + planBody + "\n\n</details>\n\n" + after;
+        const string revised = "<details>\n<summary>Plan</summary>\n\n" + revisedBody + "\n\n</details>\n\n" + after;
+        Check(changed: false);
+        Check(changed: true);
+
+        void Check(bool changed)
+        {
+            var engine = new InMemoryOrchestrationEngine();
+            var thread = engine.CreateThread("fold-settle", "Fixture", "Settled streaming details", Selection);
+            var adding = engine.AppendTurn(thread.ThreadId, "Show the exact Plan", "", Selection,
+                execution: new(Selection, null, null, Status: ThreadStatus.Running));
+            var workspace = new MainWindowViewModel(engine, staticPreview: true) { ActiveThread = engine.GetThread(thread.ThreadId) };
+            var live = workspace.ActiveTurns.Single(turn => turn.Record.TurnId == adding.TurnId);
+            live.IsLive = true;
+            live.StreamingText = exact;
+            var timeline = new MessagesTimeline { DataContext = workspace };
+            var window = new Window { Width = 1100, Height = 810, Content = timeline };
+            try
+            {
+                window.Show(); window.Activate();
+                MarkdownBody? streaming = null;
+                ToggleButton? opening = null;
+                WaitFor(() => (streaming = Rendered(live, true, exact)) is not null &&
+                    (opening = Header(streaming)) is { IsChecked: false, Bounds: { Width: > 0, Height: > 0 } } &&
+                    window.InputHitTest(Center(opening, window)) is Avalonia.Visual hit &&
+                    (ReferenceEquals(opening, hit) || opening.IsVisualAncestorOf(hit)),
+                    "the real streaming Plan starts collapsed and has a native pointer hit before settlement");
+                Require(Visible(streaming!, after) && !Visible(streaming!, planBody),
+                    "following prose is already separate from the streaming Plan body");
+                Click(window, opening!);
+                WaitFor(() => Header(streaming!) is { IsChecked: true } && Visible(streaming!, planBody) && Visible(streaming!, after),
+                    "the user physically opened the exact safe Plan and both parts are shown before settlement");
+
+                var finalSource = changed ? revised : exact;
+                var completed = adding with { AssistantMarkdown = finalSource, Execution = adding.Execution! with { Status = ThreadStatus.Completed } };
+                typeof(ChatTurnViewModel).GetMethod("Complete", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(live, [completed]);
+                MarkdownBody? settled = null;
+                WaitFor(() => !live.IsLive && !streaming!.IsEffectivelyVisible &&
+                    (settled = Rendered(live, false, finalSource)) is not null && !ReferenceEquals(streaming, settled) &&
+                    Header(settled) is not null && Visible(settled, after),
+                    "the same exact model now mounts its distinct completed Markdown view and still shows following prose");
+                Require(ReferenceEquals(workspace.ActiveTurns.Single(), live) && live.Record.TurnId == adding.TurnId &&
+                    live.Record.AssistantMarkdown == finalSource,
+                    "normal completion preserved the actual turn model and the original final Markdown bytes");
+                if (changed)
+                    Require(Header(settled!) is { IsChecked: false } && !Visible(settled!, revisedBody) && !Visible(settled!, planBody),
+                        "a revised final body with the same Plan summary does not inherit streaming expansion");
+                else
+                {
+                    WaitFor(() => Rendered(live, false, exact) is { } current && !ReferenceEquals(current, streaming) &&
+                        Header(current) is { IsChecked: true } && Visible(current, planBody) && Visible(current, after),
+                        "native settled Markdown disclosure red: the identical final Plan stays open in the same turn's distinct completed view");
+
+                    var unrelated = new ChatTurnViewModel(engine.AppendTurn(thread.ThreadId, "Another turn", exact, Selection));
+                    workspace.ActiveTurns.Add(unrelated);
+                    MarkdownBody? unrelatedBody = null;
+                    WaitFor(() => (unrelatedBody = Rendered(unrelated, false, exact)) is not null && Header(unrelatedBody) is not null,
+                        "a separate real completed turn mounts the identical Plan in the same timeline");
+                    Require(Header(unrelatedBody!) is { IsChecked: false } && !Visible(unrelatedBody!, planBody) && Visible(unrelatedBody!, after),
+                        "even identical source and summary do not transfer expansion to a different actual turn");
+                }
+            }
+            finally { window.Close(); }
+
+            MarkdownBody? Rendered(ChatTurnViewModel turn, bool streaming, string source) =>
+                timeline.GetVisualDescendants().OfType<MarkdownBody>().SingleOrDefault(body => body.IsEffectivelyVisible &&
+                    body.IsStreamingReply == streaming && ReferenceEquals(body.Turn, turn) && body.SourceText == source &&
+                    (streaming ? body.Name == "StreamingAssistantMessage" : body.FindAncestorOfType<CitationResponseTarget>() is not null));
+        }
+
+        static ToggleButton? Header(MarkdownBody body) => body.GetVisualDescendants().OfType<ToggleButton>()
+            .SingleOrDefault(button => button.Classes.Contains("markdownDisclosureToggle") && button.IsEffectivelyVisible &&
+                AutomationProperties.GetName(button) == "Plan");
+        static bool Visible(MarkdownBody body, string text) => body.GetVisualDescendants().OfType<FindTextBlock>()
+            .Any(block => block.IsEffectivelyVisible && (block.Inlines?.Text ?? block.Text) == text);
     }
 
     private static void StreamingMarkdownDisclosure()
