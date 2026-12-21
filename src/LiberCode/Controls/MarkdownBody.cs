@@ -423,12 +423,15 @@ public sealed partial class MarkdownBody : ContentControl
             ? ReadWebReferenceLinks(maskedSource) : null;
         // Reference definitions may resolve earlier text, so an append is not
         // safe if either revision has one. Streaming never enters this branch.
-        var append = reusePrefix && _webReferences is not { Definitions.Count: > 0 } &&
+        var hadLocalFootnotes = _localFootnotes is not null;
+        var append = reusePrefix && !hadLocalFootnotes && OwnsLocalFootnotePreview is null && _webReferences is not { Definitions.Count: > 0 } &&
             previousReferences is not { Definitions.Count: > 0 } &&
             _renderedBody is not null && ReferenceEquals(files, _renderedFiles) &&
             _renderedFrontmatterEnd == frontmatterEnd &&
             source.StartsWith(_renderedSource, StringComparison.Ordinal);
         var lines = SplitLines(maskedSource);
+        _localFootnotes = OwnsLocalFootnotePreview is not null && source.Contains("[^", StringComparison.Ordinal)
+            ? new LocalFootnoteRender(ReadFootnotes(source), source) : null;
         if (_webReferences is { Definitions.Count: > 0 } references)
             for (var row = 0; row < lines.Length; row++)
                 if (references.IsDefinitionLine(row)) lines[row] = "";
@@ -555,6 +558,12 @@ public sealed partial class MarkdownBody : ContentControl
                 body.Children.Add(quote);
                 lineIndex = quoted.NextLine;
             }
+            else if (_localFootnotes is { } footnotes &&
+                     footnotes.Definitions.TryGetValue(lineIndex, out var footnote))
+            {
+                body.Children.Add(LocalFootnoteDefinition(footnotes, footnote, InlineText(line, files)));
+                lineIndex++;
+            }
             else if (IsTableStart(lines, lineIndex))
             {
                 body.Children.Add(BuildTable(lines, ref lineIndex, files));
@@ -599,13 +608,15 @@ public sealed partial class MarkdownBody : ContentControl
                        (InsideMarkdownDisclosure || !IsDisclosureStart(lines[lineIndex])) &&
                        !TryReadNativeDisplayMath(lines, lineIndex, out _, out _) && !TryReadCodexArtifactCard(lines[lineIndex], 0, out _) &&
                        !IsGithubAlertStart(lines, lineIndex) &&
+                       _localFootnotes?.Definitions.ContainsKey(lineIndex) != true &&
                        HeadingLevel(lines[lineIndex].Trim()) == 0 && ListMarker(lines[lineIndex]) is null && !IsTableStart(lines, lineIndex) &&
                        !TryReadStandaloneImage(lines[lineIndex].Trim(), out _, out _))
                     paragraph.Add(lines[lineIndex].Trim());
                 var prose = InertAttachment && JoinGitLabProse && paragraph.Count > 1
                     ? GitLabParagraph(lines, firstParagraphLine, paragraph) : string.Join('\n', paragraph);
                 var paragraphControl = InlineText(prose, files,
-                    threadLiteralLines: threadLiteralLines, threadFirstLine: firstParagraphLine, allowWebReferences: true);
+                    threadLiteralLines: threadLiteralLines, threadFirstLine: firstParagraphLine, allowWebReferences: true,
+                    localFootnotes: MapLocalFootnoteReferences(lines, firstParagraphLine, lineIndex));
                 paragraphControl.IsRichListParagraph = !InertAttachment;
                 body.Children.Add(paragraphControl);
             }
@@ -1086,7 +1097,7 @@ public sealed partial class MarkdownBody : ContentControl
 
     private FindTextBlock InlineText(string text, IReadOnlyList<InlineFileReference> files, bool isProse = true, bool inert = false,
         bool[]? threadLiteralLines = null, int threadFirstLine = -1, bool rtlListProse = false,
-        bool allowWebReferences = false)
+        bool allowWebReferences = false, IReadOnlyDictionary<int, FootnoteReference>? localFootnotes = null)
     {
         inert |= InertAttachment;
         var block = new FindTextBlock { SelectionOwner = this, FindQuery = FindQuery, TextWrapping = TextWrapping.Wrap, Inlines = new InlineCollection() };
@@ -1105,7 +1116,14 @@ public sealed partial class MarkdownBody : ContentControl
             Inline? inline = null;
             string? inlineLabel = null;
             int? textLength = null;
-            if (!inert && readThreads &&
+            if (_localFootnotes is { } footnotes && localFootnotes?.TryGetValue(index, out var reference) == true &&
+                text.AsSpan(index).StartsWith("[^" + reference.Id + "]", StringComparison.OrdinalIgnoreCase))
+            {
+                end = index + reference.Id.Length + 3;
+                inline = CreateLocalFootnoteReference(footnotes, reference);
+                inlineLabel = text[index..end]; // Preserve the original marker in selection/copy.
+            }
+            else if (!inert && readThreads &&
                 TryBuildNativeThreadInline(block, text, index, threadLiteralLines, threadFirstLine, out inline, out inlineLabel, out end))
             {
                 // A transcript reference is never delegated to URL/file navigation.

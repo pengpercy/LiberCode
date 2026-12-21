@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Text;
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
 using Avalonia.Controls.Primitives;
@@ -37,6 +38,12 @@ internal static partial class ChatControlChecks
         const string taskProse = "npm تشغيل الأوامر من المجلد الرئيسي ";
         const string guardSource = "- A plain English list item\n\n" +
             "- [ ] " + taskProse + "`npm --version` [دليل](guide.md)\n\n" + "```\n" + code + "\n```";
+        const string referenceText = "First footnote reference";
+        const string definitionText = "The original note definition.";
+        var padding = string.Join("\n\n", Enumerable.Range(0, 30).Select(index => $"Filler paragraph {index}."));
+        var footnoteSource = referenceText + "[^note].\n\n" + padding +
+            "\n\nSecond footnote reference[^note].\n\nEscaped \\[^note], code `[^note]`, [link](https://example.invalid/[^note])." +
+            "\n\n" + padding + "\n\n```md\n[^note]: fence is literal\n```\n\n[^note]: " + definitionText + "\n";
         var utf8 = new UTF8Encoding(false, true);
         var folder = Directory.CreateTempSubdirectory("lc-native-files-list-bidi-");
         try
@@ -44,9 +51,11 @@ internal static partial class ChatControlChecks
             var checkout = folder.CreateSubdirectory("checkout");
             var path = Path.Combine(checkout.FullName, "mixed.md");
             var nextPath = Path.Combine(checkout.FullName, "guards.md");
+            var footnotePath = Path.Combine(checkout.FullName, "footnotes.md");
             byte[] exact = utf8.GetBytes(source), guardBytes = utf8.GetBytes(guardSource);
             File.WriteAllBytes(path, exact);
             File.WriteAllBytes(nextPath, guardBytes);
+            File.WriteAllText(footnotePath, footnoteSource, utf8);
             var database = Path.Combine(folder.FullName, "fixture.db");
             using var store = new SqliteOrchestrationEngine(database);
             using var reader = SqliteOrchestrationEngine.OpenCurrentSchema(database);
@@ -146,7 +155,80 @@ internal static partial class ChatControlChecks
 
                 Console.WriteLine("Native local Markdown list accepted: both frozen RTL rows, native Latin glyph order, exact clipboard and source, LTR gutter/code/tasks unchanged.");
 
-                MarkdownBody OpenPreview(string expectedPath, string expectedText)
+                back = pane.GetVisualDescendants().OfType<Button>().Single(button =>
+                    button.IsEffectivelyVisible && ReferenceEquals(button.Command, workspace.BackToInspectorFileTreeCommand));
+                Click(window, back);
+                WaitFor(() => tree.IsEffectivelyVisible && !workspace.IsInspectorTextEditing,
+                    "the existing Back action restores the owned Files tree before opening footnotes");
+                var footnotes = OpenPreview(footnotePath, footnoteSource, selectPrefix: referenceText.Length);
+                var viewport = pane.FindControl<ScrollViewer>("InspectorFileViewport")!;
+                var referenceButtons = footnotes.GetVisualDescendants().OfType<Button>()
+                    .Where(item => item.Classes.Contains("file-markdown-footnote-ref")).ToArray();
+                var definitionRows = footnotes.GetVisualDescendants().OfType<Control>()
+                    .Where(item => item.Classes.Contains("file-markdown-footnote-definition")).ToArray();
+                Require(referenceButtons.Length == 2 && definitionRows.Length == 1,
+                    "Files footnote red: two real in-document references navigate to one definition, while the escaped/code/link/fence shapes stay passive");
+                var definition = definitionRows.Single();
+                var footnoteBack = footnotes.GetVisualDescendants().OfType<Button>()
+                    .Single(item => item.Classes.Contains("file-markdown-footnote-back"));
+                Require(referenceButtons.All(item =>
+                        AutomationProperties.GetName(item) is "Go to footnote note" or "跳到脚注 note") &&
+                    AutomationProperties.GetName(footnoteBack) is "Return to footnote reference note" or "返回脚注引用 note",
+                    "reference and return buttons announce the local footnote id");
+                Require(definition.GetVisualDescendants().Prepend(definition).OfType<TextBlock>().Any(row =>
+                    (row.Text ?? row.Inlines?.Text ?? "").Contains(definitionText, StringComparison.Ordinal)),
+                    "the single owned destination displays the actual definition body");
+
+                var firstReference = referenceButtons[0];
+                var secondReference = referenceButtons[1];
+                secondReference.BringIntoView();
+                WaitFor(() => IsPointerTarget(secondReference) && !IsPointerTarget(firstReference) && !IsPointerTarget(footnoteBack),
+                    "the second occurrence and neither the first reference nor its far-away definition is in view");
+                var secondOffset = viewport.Offset.Y;
+                Click(window, secondReference);
+                WaitFor(() => IsPointerTarget(footnoteBack) && viewport.Offset.Y > secondOffset + 100,
+                    "physically activating the second reference scrolls the same preview to the definition");
+                Click(window, footnoteBack);
+                WaitFor(() => IsPointerTarget(secondReference) && !IsPointerTarget(firstReference),
+                    "the real Back pointer action returns to the second occurrence, not the first reference");
+                firstReference.BringIntoView();
+                WaitFor(() => IsPointerTarget(firstReference), "the first reference is a real native pointer target");
+                Click(window, firstReference);
+                WaitFor(() => IsPointerTarget(footnoteBack), "the first reference navigates to the same owned definition");
+                Click(window, footnoteBack);
+                WaitFor(() => IsPointerTarget(firstReference) && !IsPointerTarget(secondReference),
+                    "the same Back action now remembers and returns to the first exact occurrence");
+                Require(ReferenceEquals(host.Child, footnotes) && workspace.ActiveInspectorFile?.FullPath == footnotePath &&
+                    workspace.ActiveThread?.ThreadId == thread.ThreadId && workspace.InspectorTextDraft == footnoteSource,
+                    "navigation changes only the local rendered viewport, not the file, visit, or draft");
+                Click(window, eye);
+                WaitFor(() => editor.IsEffectivelyVisible && editor.Text == footnoteSource && !host.IsEffectivelyVisible,
+                    "return to the existing source editor without rewriting its Markdown");
+                Require(editor.SelectionStart == 0 && editor.SelectionEnd == referenceText.Length,
+                    "preview footnote navigation preserves the existing source selection");
+                Require(editor.Focus() && editor.IsFocused, "the existing source editor owns keyboard input for raw copy");
+                clipboard.SetTextAsync("previous clipboard").GetAwaiter().GetResult();
+                var sourceMods = Application.Current?.PlatformSettings?.HotkeyConfiguration.SelectAll
+                    .FirstOrDefault(key => key.Key == Key.A)?.KeyModifiers;
+                Require(sourceMods is KeyModifiers.Meta or KeyModifiers.Control, "the source editor has a real Select All gesture");
+                Press(Key.A, PhysicalKey.A, sourceMods == KeyModifiers.Meta ? RawInputModifiers.Meta : RawInputModifiers.Control);
+                Press(Key.C, PhysicalKey.C, ClipboardModifier(Key.C));
+                WaitFor(() => clipboard.TryGetTextAsync().GetAwaiter().GetResult() == footnoteSource,
+                    "the existing source copy returns the exact original footnote syntax and literal guards");
+                Require(writes == 0 && File.ReadAllBytes(footnotePath).SequenceEqual(utf8.GetBytes(footnoteSource)) &&
+                    reader.GetThread(thread.ThreadId) is { Turns.Count: 0 } && reader.ReadComposerQueue().Count == 0,
+                    "navigating and copying footnotes neither writes the file nor submits activity");
+
+                bool IsPointerTarget(Control target)
+                {
+                    if (!target.IsEffectivelyVisible || target.Bounds.Width <= 0 || target.Bounds.Height <= 0 ||
+                        target.TranslatePoint(new Point(target.Bounds.Width / 2, target.Bounds.Height / 2), window) is not { } point ||
+                        window.InputHitTest(point) is not Visual hit) return false;
+                    return ReferenceEquals(target, hit) || target.IsVisualAncestorOf(hit);
+                }
+
+
+                MarkdownBody OpenPreview(string expectedPath, string expectedText, int selectPrefix = 0)
                 {
                     Button? file = null;
                     WaitFor(() => (file = tree.GetVisualDescendants().OfType<Button>()
@@ -162,6 +244,11 @@ internal static partial class ChatControlChecks
                     WaitFor(() => editor.IsEffectivelyVisible && editor.Text == expectedText && eye.IsEffectivelyVisible &&
                         eye.IsEffectivelyEnabled && eye.IsChecked != true,
                         "the actual source editor owns the precise disk text and the normal preview action");
+                    if (selectPrefix != 0)
+                    {
+                        editor.SelectionStart = 0;
+                        editor.SelectionEnd = selectPrefix;
+                    }
                     Click(window, eye);
                     WaitFor(() => host.IsEffectivelyVisible && !editor.IsEffectivelyVisible &&
                         host.Child is MarkdownBody mounted && mounted.SourceText == expectedText,
