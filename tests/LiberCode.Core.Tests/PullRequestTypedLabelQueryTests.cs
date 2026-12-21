@@ -67,6 +67,71 @@ public sealed class PullRequestTypedLabelQueryTests
         Assert.Same(rows[7], Assert.Single(rows.Where(include.Matches)));
     }
 
+    [Fact]
+    public void FrozenPositiveLabelQualifierGroupsAreAndedWithAlternativesInsideEachGroup()
+    {
+        var rows = new[]
+        {
+            Item(1, "First", ["bug", "b"]),
+            Item(2, "Second", ["BUG", "A"]),
+            Item(3, "Third", ["bug", "a", "b"]),
+            Item(4, "No alternatives", ["bug"]),
+            Item(5, "No bug", ["a", "b"]),
+            Item(6, "A comma is one distinct label", ["bug", "a,b"]),
+            Item(7, "Known empty metadata", []),
+            Item(8, "Unknown metadata", null),
+            Item(9, "label:bug label:a,b shown in the title is not a label", [])
+        };
+        var query = new PullRequestListQuery("label:bug label:a,b");
+        var winners = query.RankMatches(rows.Where(query.Matches), row => row);
+        Assert.Collection(winners, row => Assert.Same(rows[0], row), row => Assert.Same(rows[1], row),
+            row => Assert.Same(rows[2], row));
+    }
+
+    [Fact]
+    public void AlternativesCombineWithExistingExactExclusionsAndResidualText()
+    {
+        var rows = new[]
+        {
+            Item(1, "Fix the parser", ["bug", "a", "WIP"]),
+            Item(2, "Parser rewrite", ["bug", "b"]),
+            Item(3, "Fix the parser", ["bug", "b", "wip followup"]),
+            Item(4, "Fix the parser", ["a"]),
+            Item(5, "Fix the parser", null),
+        };
+        var query = new PullRequestListQuery("label:bug -label:wip label:a,b Fix the parser");
+        Assert.Same(rows[2], Assert.Single(query.RankMatches(rows.Where(query.Matches), row => row)));
+    }
+
+    [Fact]
+    public void QuotedCommaRemainsAnExactLabelForInclusionAndExclusion()
+    {
+        var rows = new[]
+        {
+            Item(1, "Exact", ["bug", "a,b"]),
+            Item(2, "Separate", ["bug", "a", "b"]),
+            Item(3, "Empty", []),
+            Item(4, "Unknown", null),
+        };
+        var include = new PullRequestListQuery("""label:bug label:"a,b" """);
+        Assert.Same(rows[0], Assert.Single(rows.Where(include.Matches)));
+        var exclude = new PullRequestListQuery("""label:bug -label:"a,b" """);
+        Assert.Same(rows[1], Assert.Single(rows.Where(exclude.Matches)));
+    }
+
+    [Theory]
+    [InlineData("-label:a,b")]
+    [InlineData("label:a,")]
+    [InlineData("label:,b")]
+    [InlineData("label:a,,b")]
+    public void MalformedAndNegativeUnquotedAlternativesStayLiteral(string token)
+    {
+        var query = new PullRequestListQuery(token);
+        Assert.True(query.Matches(Item(1, $"Document the literal {token}", null)));
+        Assert.False(query.Matches(Item(2, "No mention in visible text", ["a", "b", "a,b"])));
+        Assert.False(query.Matches(Item(3, "Also no literal", [])));
+    }
+
     private static PullRequestDetail Item(int number, string title, IReadOnlyList<string>? labels) =>
         new(number, title, "OPEN", "", "fixture/repository", "feature", "main", "", 1, 0, 1, "", null, Labels: labels);
 }
