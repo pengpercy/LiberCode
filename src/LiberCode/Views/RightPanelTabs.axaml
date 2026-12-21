@@ -753,7 +753,7 @@
                                                 <TextBlock Text="{Binding RelativePath}" TextTrimming="CharacterEllipsis" />
                                                 <TextBlock Grid.Column="1" Classes="muted" Text="{Binding LineNumber}" />
                                             </Grid>
-                                            <TextBlock Text="{Binding Line}" Classes="muted" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding DisplaySnippet}" Classes="muted" TextTrimming="CharacterEllipsis" />
                                         </StackPanel>
                                     </Button>
                                 </DataTemplate>

@@ -6,8 +6,14 @@ using LiberCode.Core.Preview;
 
 namespace LiberCode.Core.Projects;
 
+/// <summary>A source match with absolute UTF-16 line ranges and a separate presentation snippet.</summary>
 public sealed record ProjectContentMatch(string RelativePath, int LineNumber, string Line,
-    IReadOnlyList<FileWordRange> Ranges, string Sha256);
+    IReadOnlyList<FileWordRange> Ranges, string Sha256)
+{
+    // Keep Line as the existing presentation value. Neither display property
+    // is a source snapshot or the coordinate space of Ranges.
+    public string DisplaySnippet => Line;
+}
 
 public sealed record ProjectContentSearchResult(IReadOnlyList<ProjectContentMatch> Matches,
     bool IsIncomplete, bool RootUnavailable, bool IsLiteralFallback = false);
@@ -23,7 +29,8 @@ public static class ProjectContentSearch
     private const int MaxPathBytes = 4095;
     private const int MaxMatches = 500;
     private const int MaxMatchesPerFile = 100;
-    private const int MaxLineLength = 4096;
+    private const int MaxDisplaySnippetLength = 256;
+    private const int DisplayContextBeforeMatch = 40;
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
     private static string Helper => Path.Combine(AppContext.BaseDirectory, "libercode-workspace-search");
 
@@ -88,13 +95,16 @@ public static class ProjectContentSearch
                     {
                         token.ThrowIfCancellationRequested();
                         lineNumber++;
-                        if (line.Length > MaxLineLength) { incomplete = true; continue; }
+                        // The decoded line is already bounded by the verified
+                        // per-file byte cap. Match against it intact so regex
+                        // anchors, whole words and UTF-16 offsets stay correct.
                         bool clipped;
                         var ranges = literal is not null
                             ? literal.Find(line, out clipped, token)
                             : pattern is null
                                 ? VisibleFileContents.FindLiteral(line, query, wholeWord, matchCase, out clipped)
                                 : pattern.Find(line, out clipped, token);
+                        token.ThrowIfCancellationRequested();
                         if (ranges.Count == 0) continue;
                         // Only a further eligible row proves anything was
                         // omitted; exactly 100 hits still constitutes a complete file.
@@ -105,7 +115,7 @@ public static class ProjectContentSearch
                         }
                         incomplete |= clipped;
                         digest ??= Convert.ToHexString(SHA256.HashData(bytes));
-                        matches.Add(new(relative, lineNumber, line, ranges, digest));
+                        matches.Add(new(relative, lineNumber, DisplaySnippet(line, ranges[0].Start), ranges, digest));
                         fileMatches++;
                     }
                 }
@@ -113,6 +123,20 @@ public static class ProjectContentSearch
             finally { Stop(helper); }
         }
         catch (Exception error) when (IsUnavailable(error)) { return new([], false, true); }
+    }
+
+    private static string DisplaySnippet(string line, int firstMatchStart)
+    {
+        if (line.Length <= MaxDisplaySnippetLength) return line;
+        // Reserve both omission markers without shifting source coordinates.
+        var start = Math.Max(0, firstMatchStart - DisplayContextBeforeMatch);
+        var end = Math.Min(line.Length, start + MaxDisplaySnippetLength - 2);
+        if (InsideSurrogatePair(line, start)) start++;
+        if (InsideSurrogatePair(line, end)) end--;
+        return string.Concat(start == 0 ? "" : "…", line.AsSpan(start, end - start), end == line.Length ? "" : "…");
+
+        static bool InsideSurrogatePair(string text, int index) =>
+            index > 0 && index < text.Length && char.IsSurrogatePair(text, index - 1);
     }
 
     public static async Task<VerifiedProjectContentPreview?> OpenVerifiedPreviewAsync(string root,

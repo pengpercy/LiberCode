@@ -51,6 +51,17 @@ internal static partial class ChatControlChecks
                 File.WriteAllText(Path.Combine(root, "excluded.md"), "needles éneedle unneedle");
                 File.WriteAllText(Path.Combine(root, "needle-filename.txt"), "Filename match only.");
             }
+            const string cutoffWord = "edgecutoff";
+            const string lateWord = "zLateFixtureNeedle";
+            const string longName = "long-line.ts";
+            var longPath = Path.Combine(root, longName);
+            // The trailing X belongs to the same word and sits just after UTF-16
+            // column 4096. The emoji before it distinguishes UTF-16 from scalar
+            // and UTF-8 byte offsets for the later genuine hit.
+            var longLine = "\U0001F680" + new string('x', 4083) + " " + cutoffWord + "X " +
+                new string('y', 431) + " " + lateWord + " valid-right-context " + new string('z', 720);
+            if (!checkRegex && !checkComposition && !checkFileCap && !checkUnicodeCapitals && !checkLegacy)
+                File.WriteAllText(longPath, "preamble\n" + longLine + "\n");
             const string sourceLine = "call(Foo(bar));";
             var calls = Path.Combine(root, "src", "calls.ts");
             if (checkRegex)
@@ -400,7 +411,48 @@ internal static partial class ChatControlChecks
                     "the real scoped result opens the existing file preview at matched line two");
                 Require(File.ReadAllText(notes) == "needle on its own\n" && File.ReadAllText(words) == "header\nneedle, Needle\n",
                     "searching and opening a result preserve exact local bytes");
-                Console.WriteLine("Native Files Contents: default filename mode, exact case/whole-word ranges, scoped preview line.");
+                var returnToResults = inspector.GetVisualDescendants().OfType<Button>().Single(button =>
+                    button.IsEffectivelyVisible && ReferenceEquals(button.Command, vm.CloseFileCommand) &&
+                    ReferenceEquals(button.CommandParameter, vm.ActiveInspectorFile));
+                Activate(returnToResults);
+                WaitFor(() => !vm.IsFileViewerVisible && vm.OpenFiles.Count == 0 &&
+                    Visible<TextBox>("FilesContentSearchField") is not null,
+                    "close the ordinary result and return to the same mounted Contents search");
+                var longQuery = Visible<TextBox>("FilesContentSearchField")!;
+                var runningSearch = typeof(MainWindowViewModel).GetField("_projectSearchWork", hidden)!;
+                Require(wholeWord.IsChecked == true && longLine.IndexOf(cutoffWord, StringComparison.Ordinal) + cutoffWord.Length == 4096,
+                    "the real Whole Word option tests a word that appears complete at the old line cutoff");
+                Enter(longQuery, cutoffWord);
+                WaitFor(() => vm.FileContentSearchQuery == cutoffWord && runningSearch.GetValue(vm) is null,
+                    "the cutoff-prefix query settles through the ordinary mounted search input");
+                Require(vm.FileContentSearchResults.Count == 0 && Buttons().Length == 0 && vm.OpenFiles.Count == 0,
+                    "cutting the original line for display never fabricates a whole-word result at UTF-16 offset 4096");
+                var utf16Start = longLine.IndexOf(lateWord, StringComparison.Ordinal);
+                Require(utf16Start > 4096, "the genuine result lies beyond the old long-line cap");
+                Enter(longQuery, lateWord);
+                WaitFor(() => vm.FileContentSearchQuery == lateWord && runningSearch.GetValue(vm) is null,
+                    "the beyond-cutoff query settles through the same visible search input");
+                Require(vm.FileContentSearchResults is [{ RelativePath: longName, LineNumber: 2 }],
+                    "native long-line semantic red: the true post-4096 match must appear in the project result list");
+                var matched = vm.FileContentSearchResults.Single();
+                Require(matched.Ranges is [var original] && original.Start == utf16Start &&
+                    original.End == utf16Start + lateWord.Length, "the result receipt uses exact full-line UTF-16 offsets");
+                WaitFor(() => Buttons() is [var loaded] && Read(loaded.DataContext, "RelativePath") is longName,
+                    "the exact late result has one real mounted row");
+                var late = Buttons().Single();
+                Require(late.GetVisualDescendants().OfType<TextBlock>().Any(text =>
+                    text.IsEffectivelyVisible && text.Text is { Length: <= 256 } snippet &&
+                    snippet.Contains(lateWord, StringComparison.Ordinal) && snippet.Length < longLine.Length),
+                    "the mounted result supplies a bounded display snippet centered on the actual late hit");
+                Activate(late);
+                WaitFor(() => vm.ActiveInspectorFile is { LineRange: "2" } selected &&
+                    selected.FullPath == longPath && selected.Column == utf16Start + 1 && vm.IsFileViewerVisible &&
+                    vm.InspectorFileLines.Any(line => line is { Number: 2, IsTarget: true } && line.Text == longLine),
+                    "clicking the real late result opens the full verified line at the exact original one-based UTF-16 column");
+                Require(File.ReadAllText(longPath) == "preamble\n" + longLine + "\n" &&
+                    database.GetThread(thread.ThreadId)?.Turns.Count == 0 && database.ReadComposerQueue().Count == 0,
+                    "the long-line search and click leave source bytes and conversation history unchanged");
+                Console.WriteLine("Native Files Contents: default filename, exact word options, bounded long-line snippet and absolute UTF-16 navigation.");
 
                 T? Visible<T>(string name) where T : Control => inspector.GetVisualDescendants().OfType<T>()
                     .SingleOrDefault(control => control.IsEffectivelyVisible && control.Name == name);

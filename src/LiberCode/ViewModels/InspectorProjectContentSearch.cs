@@ -143,6 +143,8 @@ public sealed partial class MainWindowViewModel
                 return;
             }
             var preview = new ContentPreview(file.Text, FormatInspectorText(new(file.Text, false)), IsUtf8: false);
+            // The list shows a bounded snippet, but navigation always uses
+            // the verified full source and the original line's UTF-16 range.
             await OpenFileInRightPanelCoreAsync(new InlineFileReference(Path.GetFileName(file.FullPath),
                 file.FullPath, hit.LineNumber.ToString(CultureInfo.InvariantCulture), "", "", hit.Ranges[0].Start + 1),
                 Current, searchPreview: preview);
