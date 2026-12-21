@@ -2837,6 +2837,11 @@ if (only == "native-pr-anchor-input-and-cancellation")
     ChatControlChecks.NativePrAnchorInputAndCancellation();
     return 0;
 }
+if (only == "native-pr-summary-literal-comments")
+{
+    ChatControlChecks.NativePrSummaryCommentExcerpts(args.Contains("--dark", StringComparer.Ordinal), literalComments: true);
+    return 0;
+}
 if (only == "native-pr-summary-comment-excerpts")
 {
     ChatControlChecks.NativePrSummaryCommentExcerpts(args.Contains("--dark", StringComparer.Ordinal));

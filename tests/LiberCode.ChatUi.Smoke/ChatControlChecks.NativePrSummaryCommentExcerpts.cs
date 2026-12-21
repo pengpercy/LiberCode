@@ -13,11 +13,15 @@ namespace LiberCode.ChatUi.Smoke;
 
 internal static partial class ChatControlChecks
 {
-    internal static void NativePrSummaryCommentExcerpts(bool dark)
+    internal static void NativePrSummaryCommentExcerpts(bool dark, bool literalComments = false)
     {
-        const string firstBody = "<!-- hidden -->\n> [!WARNING]\n**Guard** [this](https://example.com).";
-        const string secondBody = "<a href=\"https://example.com\"><img src=\"badge.svg\" /></a>\n" +
-            "<strong>Tasks keep the wrong computer</strong>";
+        var firstBody = literalComments
+            ? "<!-- hidden bot bookkeeping -->\nUseful example.\n\n```html\n<!-- kept -->\n```"
+            : "<!-- hidden -->\n> [!WARNING]\n**Guard** [this](https://example.com).";
+        var secondBody = literalComments
+            ? "Avoid `foo.\n\n<!-- another bot state -->\nSee `bar` and `` a ` <!-- b --> ``.\n\n```html\n" +
+                "<!-- unfinished inside closed code\n```\nRemark survives.\n<!-- discarded later -->\n\n```html\n<!-- hidden unfinished -->"
+            : "<a href=\"https://example.com\"><img src=\"badge.svg\" /></a>\n<strong>Tasks keep the wrong computer</strong>";
         const string firstCaption = "Guard this.";
         const string secondCaption = "Tasks keep the wrong computer";
         var first = new PullRequestCommentItem("First fixture", firstBody, DateTimeOffset.UnixEpoch.AddDays(2));
@@ -58,12 +62,18 @@ internal static partial class ChatControlChecks
                 "W1092 red: each mounted Summary comment needs its own excerpt disclosure button.");
 
             ClickDisclosure(0);
+            WaitFor(() => !MountedBody(first) && VisibleBody(second),
+                "the actual first disclosure is closed before checking text in the compact excerpt");
             WaitFor(() => HasButtonLabel(0, firstCaption) && !MountedBody(first) && VisibleBody(second),
-                "first collapse displays the exact inert alert excerpt, unmounts its rich body, and preserves the second row");
+                literalComments
+                    ? "native PR excerpt literal comment red: collapsed code keeps its literal comment and hides prose bookkeeping"
+                    : "first collapse displays the exact inert alert excerpt, unmounts its rich body, and preserves the second row");
             ClickDisclosure(1);
             WaitFor(() => HasButtonLabel(0, firstCaption) && HasButtonLabel(1, secondCaption) &&
                 !MountedBody(first) && !MountedBody(second),
-                "second collapse displays the exact inert image-free HTML excerpt without either rich comment body");
+                literalComments
+                    ? "closed inline code keeps its literal comment; stray backticks and unfinished fences do not protect bot metadata"
+                    : "second collapse displays the exact inert image-free HTML excerpt without either rich comment body");
             OpenTab("Activity");
             WaitFor(() => workspace.IsPrActivitySubTab && VisibleBody(first) && VisibleBody(second) &&
                 Disclosures().Length == 0, "actual Activity is unaffected by two Summary collapse toggles");
@@ -78,7 +88,7 @@ internal static partial class ChatControlChecks
             WaitFor(() => VisibleBody(first) && VisibleBody(second),
                 "clicking the second compact excerpt restores both exact originals");
             Require(ReferenceEquals(workspace.SelectedPullRequest, pr) &&
-                detail.Comments is [{ Body: firstBody }, { Body: secondBody }],
+                detail.Comments is { } recorded && recorded.Select(comment => comment.Body).SequenceEqual([firstBody, secondBody]),
                 "disclosure and tab changes preserve selected PR and stored comment source");
             Console.WriteLine("W1092 native PR Summary: both exact plain excerpts, independently restored originals, Activity unchanged.");
 
@@ -92,9 +102,24 @@ internal static partial class ChatControlChecks
             Button[] Disclosures() => inspector.GetVisualDescendants().OfType<Button>().Where(b =>
                 b.IsEffectivelyVisible && b.Name == "PrSummaryCommentDisclosure").ToArray();
 
-            bool HasButtonLabel(int index, string label) => Disclosures().ElementAtOrDefault(index) is { } button &&
-                (button.Content is string text && text == label ||
-                 button.GetVisualDescendants().OfType<TextBlock>().Any(block => block.IsEffectivelyVisible && block.Text == label));
+            bool HasButtonLabel(int index, string label)
+            {
+                if (Disclosures().ElementAtOrDefault(index) is not { } button) return false;
+                bool Accept(string? text)
+                {
+                    if (!literalComments) return text == label;
+                    if (text is null || text.Contains("bot", StringComparison.Ordinal) ||
+                        text.Contains("hidden unfinished", StringComparison.Ordinal) ||
+                        text.Contains("unfinished inside closed code", StringComparison.Ordinal) ||
+                        text.Contains("discarded later", StringComparison.Ordinal)) return false;
+                    return index == 0 ? text.Contains("Useful example.", StringComparison.Ordinal) &&
+                        text.Contains("<!-- kept -->", StringComparison.Ordinal) :
+                        text.Contains("Avoid", StringComparison.Ordinal) && text.Contains("<!-- b -->", StringComparison.Ordinal) &&
+                        text.Contains("Remark survives.", StringComparison.Ordinal);
+                }
+                return Accept(button.Content as string) ||
+                    button.GetVisualDescendants().OfType<TextBlock>().Any(block => block.IsEffectivelyVisible && Accept(block.Text));
+            }
 
             bool HitReady(Button button) => window.IsActive && button.IsEffectivelyVisible &&
                 button.Bounds.Width > 0 && button.Bounds.Height > 0 &&
