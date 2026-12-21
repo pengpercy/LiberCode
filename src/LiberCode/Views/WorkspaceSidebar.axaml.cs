@@ -20,6 +20,9 @@ namespace LiberCode.Views;
 
 public partial class WorkspaceSidebar : UserControl
 {
+    internal (double Left, double Width, double GlyphSize) FooterSettingsSlot =>
+        (SidebarFooter.Padding.Left, SidebarSettingsButton.Width, SidebarSettingsGlyph.Width);
+
     private void CaptureNewConversationRelease(object? sender, PointerReleasedEventArgs args)
     {
         if (!ReferenceEquals(sender, NewConversationButton) || args.InitialPressMouseButton != MouseButton.Left ||

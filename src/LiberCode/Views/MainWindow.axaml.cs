@@ -5,6 +5,7 @@ using Avalonia;
 using Avalonia.Animation;
 using Avalonia.Animation.Easings;
 using Avalonia.Controls;
+using Avalonia.Controls.Chrome;
 using Avalonia.Controls.Presenters;
 using Avalonia.Data;
 using LiberCode.Controls;
@@ -133,6 +134,22 @@ public partial class MainWindow : Window
         ApplyDesktopChrome(this, titleBarHeight: 44);
         SmallAppIcon.IsVisible = !DesktopWindowChrome.ButtonsOnLeft;
         DesktopWindowChrome.AttachCaptionSpace(this, LeftCaptionSpace, RightCaptionSpace);
+        if (DesktopWindowChrome.LinuxButtonSide == CaptionButtonSide.Right)
+        {
+            // Use the footer's leading tool slot when no native caption
+            // buttons reserve the left edge. Keep branding in the drag area.
+            var (left, width, glyphSize) = Sidebar.FooterSettingsSlot;
+            LeadingToolbarControls.Children.Remove(SidebarToggleButton);
+            Grid.SetColumn(SmallAppIcon, 1);
+            SidebarToggleButton.Margin = new Thickness(left, 0, 0, 0);
+            SidebarToggleButton.Width = width;
+            SidebarToggleButton.HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left;
+            SidebarToggleButton.VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center;
+            WindowDecorationProperties.SetElementRole(SidebarToggleButton, WindowDecorationsElementRole.User);
+            if (SidebarToggleButton.Content is SymbolIcon glyph)
+                glyph.Width = glyph.Height = glyphSize;
+            LeadingToolbar.Children.Insert(LeadingToolbar.Children.IndexOf(SmallAppIcon), SidebarToggleButton);
+        }
         if (DesktopWindowChrome.LinuxButtonSide == CaptionButtonSide.Left)
         {
             // Keep the sidebar's body divider below the toolbar when its controls need more room.

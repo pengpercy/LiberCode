@@ -121,20 +121,23 @@
         <Border Grid.Column="1" Grid.ColumnSpan="2" Classes="toolbarDivider" />
         <!-- Keep window controls reachable even while their corresponding body columns are at zero width. -->
         <Grid Grid.ColumnSpan="3" ColumnDefinitions="Auto,*,Auto">
-            <Grid x:Name="LeadingToolbar" ColumnDefinitions="Auto,Auto,*" VerticalAlignment="Stretch">
-                <Border x:Name="LeadingToolbarSurface" Grid.ColumnSpan="3" Background="{DynamicResource SidebarBackgroundBrush}"
+            <Grid x:Name="LeadingToolbar" ColumnDefinitions="Auto,Auto,Auto,*" VerticalAlignment="Stretch">
+                <Border x:Name="LeadingToolbarSurface" Grid.ColumnSpan="4" Background="{DynamicResource SidebarBackgroundBrush}"
                         IsVisible="False" IsHitTestVisible="False" />
                 <Border x:Name="LeftCaptionSpace" IsHitTestVisible="False" />
                 <Image x:Name="SmallAppIcon" Source="/Assets/Branding/app_icon.png" Width="20" Height="20" Margin="14,0,8,0"
                        IsHitTestVisible="False" />
-                <StackPanel Grid.Column="1" Classes="windowControls" Orientation="Horizontal" Spacing="3" Margin="5,0,7,0" VerticalAlignment="Center"
+                <StackPanel x:Name="LeadingToolbarControls" Grid.Column="2" Classes="windowControls"
+                            Orientation="Horizontal" Spacing="3" Margin="5,0,7,0" VerticalAlignment="Center"
                             chrome:WindowDecorationProperties.ElementRole="User">
-                    <Button Classes="ghost tool" ToolTip.Tip="{local:UiString '切换侧边栏'}" AutomationProperties.Name="{local:UiString '切换侧边栏'}" Command="{Binding ToggleSidebarCommand}" ><local:SymbolIcon Classes="icon" IconKey="SidebarIcon" /></Button>
+                    <Button x:Name="SidebarToggleButton" Classes="ghost tool"
+                            ToolTip.Tip="{local:UiString '切换侧边栏'}" AutomationProperties.Name="{local:UiString '切换侧边栏'}"
+                            Command="{Binding ToggleSidebarCommand}"><local:SymbolIcon Classes="icon" IconKey="SidebarIcon" /></Button>
                     <TextBlock Classes="windowTitle" Text="LiberCode" FontWeight="SemiBold" FontSize="12" Margin="4,0,4,0"/>
                     <Button Classes="ghost tool" Width="24" Height="24" ToolTip.Tip="{local:UiString '上一个会话'}" AutomationProperties.Name="{local:UiString '上一个会话'}" Click="PreviousThread"><local:SymbolIcon Classes="icon xs" IconKey="LeftIcon" /></Button>
                     <Button Classes="ghost tool" Width="24" Height="24" ToolTip.Tip="{local:UiString '下一个会话'}" AutomationProperties.Name="{local:UiString '下一个会话'}" Click="NextThread"><local:SymbolIcon Classes="icon xs" IconKey="RightIcon" /></Button>
                 </StackPanel>
-                <Border x:Name="LeadingToolbarDivider" Grid.Column="2" Classes="windowDivider" IsVisible="False" />
+                <Border x:Name="LeadingToolbarDivider" Grid.Column="3" Classes="windowDivider" IsVisible="False" />
             </Grid>
             <Grid Grid.Column="1" x:Name="AppUpdateToolbarAnchor" ColumnDefinitions="*,Auto" Margin="12,0,8,0">
                 <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">

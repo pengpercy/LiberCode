@@ -610,13 +610,13 @@
                 </Button>
             </StackPanel>
 
-            <Border Grid.Row="4" BorderBrush="{DynamicResource ToolbarDividerBrush}" BorderThickness="0,1,0,0" Padding="8,0,7,0">
+            <Border x:Name="SidebarFooter" Grid.Row="4" BorderBrush="{DynamicResource ToolbarDividerBrush}" BorderThickness="0,1,0,0" Padding="8,0,7,0">
                 <Grid ColumnDefinitions="Auto,*,Auto" VerticalAlignment="Center">
                     <StackPanel Orientation="Horizontal" Spacing="4">
-                        <Button Classes="ghost tool" Width="27" Height="30"
+                        <Button x:Name="SidebarSettingsButton" Classes="ghost tool" Width="27" Height="30"
                                 ToolTip.Tip="{local:UiString '设置'}" AutomationProperties.Name="{local:UiString '设置'}"
                                 Command="{Binding ToggleSettingsCommand}">
-                            <local:SymbolIcon Classes="icon" Width="15" Height="15" IconKey="WorkspaceSettingsIcon" />
+                            <local:SymbolIcon x:Name="SidebarSettingsGlyph" Classes="icon" Width="15" Height="15" IconKey="WorkspaceSettingsIcon" />
                         </Button>
                         <Button x:Name="SidebarPullRequestsButton" Classes="ghost tool" Width="27" Height="30"
                                 ToolTip.Tip="{local:UiString '拉取请求'}" AutomationProperties.Name="{local:UiString '拉取请求'}"
