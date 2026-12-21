@@ -3,6 +3,7 @@ using System.Reflection;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Input.Raw;
@@ -148,6 +149,71 @@ internal static partial class ChatControlChecks
             Require(scroll.Offset == beforeEscape && vm.IsDiffTab && ReferenceEquals(vm.ActiveInspectorFile, selectedFileBeforeEscape) &&
                 vm.InspectorDiffFiles.Select(file => (file.RelativePath, file.IsExpanded)).SequenceEqual(disclosuresBeforeEscape),
                 "Escape leaves the exact Changes viewport, file selection, and all disclosures unchanged");
+
+            // Bulk disclosure is local to the files the user can see. Keep the one
+            // hidden test file expanded to make the old direction and mutation fail.
+            var hideTests = panel.FindControl<ToggleButton>("HideDiffTestFilesToggle")!;
+            var testRow = vm.InspectorDiffFiles.Single(row => row.RelativePath == "tests/ui/chord.test.ts");
+            var bulk = panel.GetVisualDescendants().OfType<Button>().Single(button =>
+                button.IsEffectivelyVisible && ReferenceEquals(button.Command, vm.CollapseAllDiffFilesCommand));
+            Require(hideTests.IsChecked == true && !testRow.IsShown && vm.IsDiffTab,
+                "the earlier real navigator check already hid the loaded test file");
+            ClickPhysical(hideTests);
+            Wait(() => hideTests.IsChecked == false && testRow.IsShown && Header(testRow).IsEffectivelyVisible,
+                "the existing button physically restores the exact mounted test row");
+            if (vm.InspectorDiffFiles.Any(row => row.IsExpanded)) ClickPhysical(bulk);
+            Wait(() => vm.InspectorDiffFiles.All(row => !row.IsExpanded), "all actual file folds are initially closed");
+            var testDisclosure = Header(testRow).GetVisualDescendants().OfType<Button>().Single(button =>
+                ReferenceEquals(button.Command, vm.ToggleDiffFileExpandedCommand));
+            testDisclosure.BringIntoView();
+            ClickPhysical(testDisclosure);
+            Wait(() => testRow.IsExpanded && vm.InspectorDiffFiles.Count(row => row.IsExpanded) == 1,
+                "a real per-file action expands only the exact test file");
+            ClickPhysical(hideTests);
+            Wait(() => hideTests.IsChecked == true && !testRow.IsShown && testRow.IsExpanded &&
+                vm.InspectorDiffFiles.Any(row => row.IsShown) &&
+                vm.InspectorDiffFiles.Where(row => row.IsShown).All(row => !row.IsExpanded),
+                "physical Hide Test Files retains the hidden file's fold and leaves all shown files collapsed");
+            ClickPhysical(bulk);
+            Require(testRow.IsExpanded && vm.InspectorDiffFiles.Where(row => row.IsShown).All(row => row.IsExpanded),
+                "native Changes visible-only bulk disclosure red: the first toolbar click expands only shown files despite the hidden expanded test");
+            ClickPhysical(bulk);
+            Wait(() => testRow.IsExpanded && vm.InspectorDiffFiles.Where(row => row.IsShown).All(row => !row.IsExpanded),
+                "the second native bulk gesture collapses only the shown files");
+            ClickPhysical(hideTests);
+            Wait(() => hideTests.IsChecked == false && testRow.IsShown && testRow.IsExpanded,
+                "restoring the filter reveals the original expanded test file without toggling its fold");
+            Header(testRow).BringIntoView();
+            Wait(() => Header(testRow).GetVisualDescendants().OfType<Grid>()
+                .Any(row => row.Name == "DiffChangeLineRow" && row.IsEffectivelyVisible),
+                "the original expanded test body renders when its existing row returns to the viewport");
+            Require(vm.IsDiffTab && vm.ActiveInspectorFile is null && vm.InspectorDiffFiles.Count == paths.Length,
+                "bulk disclosure changes neither file selection, Changes mode nor the represented files");
+
+            void ClickPhysical(Button button)
+            {
+                Point? point = null;
+                Wait(() =>
+                {
+                    if (!button.IsEffectivelyVisible || !button.IsEffectivelyEnabled ||
+                        button.Bounds is not { Width: > 0, Height: > 0 }) return false;
+                    foreach (var x in new[] { .5, .25, .75 })
+                    foreach (var y in new[] { .5, .25, .75 })
+                    {
+                        if (button.TranslatePoint(new Point(button.Bounds.Width * x, button.Bounds.Height * y), window) is { } at &&
+                            window.InputHitTest(at) is Visual hit && (ReferenceEquals(hit, button) || button.IsVisualAncestorOf(hit)))
+                        {
+                            point = at;
+                            return true;
+                        }
+                    }
+                    return false;
+                }, "the actual Changes toolbar or exact file disclosure owns the physical pointer");
+                window.MouseMove(point!.Value);
+                window.MouseDown(point.Value, MouseButton.Left);
+                window.MouseUp(point.Value, MouseButton.Left);
+                Pump(110);
+            }
 
             void OpenFromToolbar()
             {

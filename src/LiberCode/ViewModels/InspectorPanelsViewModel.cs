@@ -499,8 +499,9 @@ public sealed partial class MainWindowViewModel
     [RelayCommand]
     private void CollapseAllDiffFiles()
     {
-        var anyExpanded = InspectorDiffFiles.Any(f => f.IsExpanded);
-        foreach (var file in InspectorDiffFiles)
+        var shown = InspectorDiffFiles.Where(file => file.IsShown).ToArray();
+        var anyExpanded = shown.Any(file => file.IsExpanded);
+        foreach (var file in shown)
             SetDiffFileExpanded(file, !anyExpanded);
     }
 
