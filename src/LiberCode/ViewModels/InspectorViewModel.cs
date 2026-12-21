@@ -1,5 +1,6 @@
 using LiberCode.Providers;
 using LiberCode.Core.Projects;
+using Avalonia;
 using Avalonia.Media.Imaging;
 using System.Collections.ObjectModel;
 using Avalonia.Threading;
@@ -569,8 +570,14 @@ public sealed partial class MainWindowViewModel
     private int _fileRequest;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasMediaPreview))]
+    [NotifyPropertyChangedFor(nameof(HasMediaPreview), nameof(HasInspectorImageNaturalDimensions))]
     private Bitmap? _inspectorImage;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasInspectorImageNaturalDimensions))]
+    private string _inspectorImageNaturalDimensions = "";
+
+    public bool HasInspectorImageNaturalDimensions => InspectorImage is not null && InspectorImageNaturalDimensions.Length > 0;
 
     [ObservableProperty]
     private string _inspectorWorkspaceStatus = "";
@@ -697,6 +704,7 @@ public sealed partial class MainWindowViewModel
         InspectorStyledDocument = null;
         _liveFileText = "";
         var previous = InspectorImage;
+        InspectorImageNaturalDimensions = "";
         InspectorImage = null;
         if (previous is not null)
             Dispatcher.UIThread.Post(previous.Dispose, DispatcherPriority.Background);
@@ -746,6 +754,7 @@ public sealed partial class MainWindowViewModel
         InspectorDocxSelection? docxSelection = null;
         InspectorDocxMediaPreview? docxMedia = null;
         Bitmap? image = null;
+        PixelSize? imageNaturalSize = null;
         StyledTextDocument? richText = null;
         LocalArchivePreview? archive = null;
         XlsxPreviewReader.Workbook? workbook = null;
@@ -764,7 +773,7 @@ public sealed partial class MainWindowViewModel
             if (route is not { Kind: WorkspaceFilePreviewKind.File, Path: { } full })
                 text = UiText.T("无法读取当前项目文件");
             else if (LocalMediaPreviewSource.IsRasterCandidate(full))
-                (image, text) = await LoadInspectorRasterAsync(full, allowedRoots);
+                (image, text, imageNaturalSize) = await LoadInspectorRasterAsync(full, allowedRoots);
             else if (GetExtendedInspectorFormat(full) is { } format)
             {
                 ExtendedInspectorContent? content = null;
@@ -851,7 +860,15 @@ public sealed partial class MainWindowViewModel
             SetInspectorArchive(archive);
             if (workbook is not null && projectId is not null)
                 InstallInspectorWorkbook(workbook, file, projectId, root, request, visit, text);
+            if (request != _fileRequest || !ReferenceEquals(ActiveInspectorFile, file))
+            {
+                image?.Dispose();
+                return;
+            }
             InspectorImage = image;
+            if (request == _fileRequest && ReferenceEquals(ActiveInspectorFile, file) && ReferenceEquals(InspectorImage, image))
+                InspectorImageNaturalDimensions = image is not null && imageNaturalSize is { } size
+                    ? $"{size.Width:N0} × {size.Height:N0}" : "";
             OnPropertyChanged(nameof(InspectorFileText));
             OnPropertyChanged(nameof(InspectorFileLines));
         });

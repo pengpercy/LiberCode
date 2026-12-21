@@ -928,6 +928,8 @@
                                     </TextBlock.ContextMenu>
                                 </TextBlock>
                                 <TextBlock Text="{Binding ActiveInspectorFile?.FileSizeLabel}" Classes="muted" FontSize="10.5" IsVisible="{Binding !!ActiveInspectorFile?.FileSizeLabel}" />
+                                <TextBlock x:Name="InspectorImageNaturalDimensions" Text="{Binding InspectorImageNaturalDimensions}"
+                                           Classes="muted" FontSize="10.5" IsVisible="{Binding HasInspectorImageNaturalDimensions}" />
                             </StackPanel>
                             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="3">
                                 <Button Name="EditInspectorText" Classes="ghost tool" Height="24"
