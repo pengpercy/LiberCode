@@ -2621,3 +2621,5 @@ Git 索引已锁定。请等待其他 Git 操作完成后重试。	Git's index i
 输入新名称，或输入现有分组的名称	Enter a new or existing group name
 会话分组名称	Conversation group name
 无法保存会话分组，请重新打开会话菜单后再试。	Could not save the conversation group. Reopen the conversation menu and try again.
+重命名会话分组…	Rename conversation group…
+输入新的会话分组名称	Enter the new group name

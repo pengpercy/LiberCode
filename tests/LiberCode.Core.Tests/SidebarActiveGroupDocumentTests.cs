@@ -110,6 +110,56 @@ public sealed class SidebarActiveGroupDocumentTests
         finally { folder.Delete(recursive: true); }
     }
 
+    [Fact]
+    public void RenamePreservesGroupIdentityAndMembersAndRejectsAStalePeer()
+    {
+        var folder = Directory.CreateTempSubdirectory("lc-sidebar-active-group-rename-");
+        try
+        {
+            var path = Path.Combine(folder.FullName, "settings.db");
+            using var owner = new SqliteOrchestrationEngine(path);
+            using var peer = SqliteOrchestrationEngine.OpenCurrentSchema(path);
+            Assert.True(Apply(owner, raw => SidebarActiveGroupDocument.SetEnabled(raw, Guid.Empty, true)));
+            Add("p1", "one", "Café");
+            Add("p1", "two", "CAFÉ");
+            Add("p1", "other", "Separate");
+            Add("p2", "another-project", "Release");
+            var before = Read(peer);
+            var project = before.Projects.Single(x => x.ProjectId == "p1");
+            var group = project.Groups.Single(x => x.Name == "Café");
+            var sibling = project.Groups.Single(x => x.Name == "Separate");
+            const string foldKey = "sidebar.active-conversation-group-folds.v1";
+            owner.WriteSetting(foldKey, "unrelated fold preference stays exact");
+            Assert.False(Apply(owner, raw => SidebarActiveGroupDocument.Rename(raw, before.Revision, "p2", group.Id, "Wrong project")));
+            Assert.False(Apply(owner, raw => SidebarActiveGroupDocument.Rename(raw, before.Revision, "p1", group.Id, "  ")));
+            Assert.False(Apply(owner, raw => SidebarActiveGroupDocument.Rename(raw, before.Revision, "p1", group.Id, " Cafe\u0301 ")));
+            Assert.False(Apply(owner, raw => SidebarActiveGroupDocument.Rename(raw, before.Revision, "p1", sibling.Id, "CAFÉ")));
+            Assert.True(Apply(owner, raw => SidebarActiveGroupDocument.Rename(raw, before.Revision, "p1", group.Id, " café ")));
+            Assert.False(Apply(peer, raw => SidebarActiveGroupDocument.Rename(raw, before.Revision, "p1", group.Id, "Stale")));
+            var caseChanged = Read(peer);
+            Assert.Equal("café", caseChanged.Projects.Single(x => x.ProjectId == "p1").Groups.Single(g => g.Id == group.Id).Name);
+            Assert.True(Apply(peer, raw => SidebarActiveGroupDocument.Rename(raw, caseChanged.Revision, "p1", group.Id, " Release ")));
+            using var reopened = SqliteOrchestrationEngine.OpenCurrentSchema(path);
+            var after = Read(reopened);
+            var p1 = after.Projects.Single(x => x.ProjectId == "p1");
+            Assert.Equal(new SidebarActiveGroup(group.Id, "Release"), p1.Groups.Single(g => g.Id == group.Id));
+            Assert.Equal(sibling, p1.Groups.Single(g => g.Id == sibling.Id));
+            Assert.Equal(project.Members, p1.Members);
+            var p2 = after.Projects.Single(x => x.ProjectId == "p2");
+            Assert.Equal(before.Projects.Single(x => x.ProjectId == "p2").Groups, p2.Groups);
+            Assert.Equal(before.Projects.Single(x => x.ProjectId == "p2").Members, p2.Members);
+            Assert.Equal("unrelated fold preference stays exact", reopened.ReadSetting(foldKey));
+
+            void Add(string projectId, string threadId, string label)
+            {
+                var state = Read(owner);
+                Assert.True(Apply(owner, raw => SidebarActiveGroupDocument.Move(raw, state.Revision,
+                    projectId, threadId, null, label, null)));
+            }
+        }
+        finally { folder.Delete(recursive: true); }
+    }
+
     [Theory]
     [InlineData("not json")]
     [InlineData("{\"Version\":1,\"Version\":1,\"Revision\":\"b21fb7e8-11e2-455d-bc3a-6973792ecdc0\",\"Enabled\":false,\"Projects\":[]}")]

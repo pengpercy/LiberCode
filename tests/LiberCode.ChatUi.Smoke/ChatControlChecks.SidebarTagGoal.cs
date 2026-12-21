@@ -6,6 +6,7 @@ using Avalonia.Input.Raw;
 using Avalonia.Headless;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
+using LiberCode.Core.Orchestration;
 using LiberCode.Core.Persistence;
 using LiberCode.ViewModels;
 using LiberCode.Views;
@@ -164,8 +165,42 @@ internal static partial class ChatControlChecks
                     Rows(secondSidebar).Select(RowId).ToHashSet().SetEquals([a.ThreadId, other.ThreadId]),
                     "a new mounted workspace and engine restore the exact group folded, not its transient reveal");
                 Require(reopened.ReadSetting(foldKey) == savedFold, "reopening reads but does not rewrite the saved fold choice");
+                var beforeRename = reopened.ReadSetting(membershipKey);
+                Require(SidebarActiveGroupDocument.TryRead(beforeRename, out var groupBeforeRename),
+                    "load the exact established group identity for the rename check");
+                var beforeProject = groupBeforeRename.Projects.Single(x => x.ProjectId == a.ProjectId);
+                var beforeGroupId = beforeProject.Groups.Single(x => x.Name == groupName).Id;
+                var disclosureForRename = SidebarDisclosure(secondSidebar)!;
+                var headerPoint = Hit(disclosureForRename, secondWindow);
+                secondWindow.MouseMove(headerPoint);
+                secondWindow.MouseDown(headerPoint, MouseButton.Right);
+                secondWindow.MouseUp(headerPoint, MouseButton.Right);
+                MenuItem? rename = null;
+                WaitUntil(() => (rename = secondWindow.OpenedPopups.Select(x => x.Child).OfType<ContextMenu>()
+                        .Where(x => x.IsOpen).SelectMany(x => x.Items.OfType<MenuItem>())
+                        .SingleOrDefault(x => x.Name == "SidebarRenameActiveGroup" && x.IsEffectivelyEnabled)) is not null,
+                    "native sidebar active group rename red: the actual folded group header offers its own rename menu");
+                Activate(rename!);
+                Window? editor = null;
+                WaitUntil(() => (editor = secondWindow.OwnedWindows.SingleOrDefault(x => x.Name == "SidebarRenameActiveGroupEditor" &&
+                    x.IsVisible)) is not null, "renaming opens an actually owned native editor");
+                var labelInput = editor!.GetVisualDescendants().OfType<TextBox>().Single(x => x.Name == "SidebarRenameActiveGroupName");
+                Require(labelInput.Text == groupName && labelInput.Focus(), "the rename dialog starts with the current exact name");
+                const string renamed = "Release review";
+                labelInput.SelectAll();
+                editor.KeyTextInput(renamed);
+                WaitUntil(() => labelInput.Text == renamed, "native keyboard input edits the actual group name field");
+                Activate(editor.GetVisualDescendants().OfType<Button>().Single(x => x.Name == "ConfirmSidebarRenameActiveGroup"));
+                WaitUntil(() => !editor.IsVisible && Headers(secondSidebar).Single().Text == renamed &&
+                    SidebarDisclosure(secondSidebar) is { IsChecked: false } &&
+                    !Rows(secondSidebar).Any(x => RowId(x) == b.ThreadId), "renaming updates the folded header without revealing the hidden member");
+                Require(reopened.ReadSetting(foldKey) == savedFold &&
+                    SidebarActiveGroupDocument.TryRead(reopened.ReadSetting(membershipKey), out var groupAfterRename) &&
+                    groupAfterRename.Projects.Single(x => x.ProjectId == a.ProjectId).Groups.Any(x => x.Id == beforeGroupId && x.Name == renamed) &&
+                    groupAfterRename.Projects.Single(x => x.ProjectId == a.ProjectId).Members.SequenceEqual(beforeProject.Members),
+                    "rename preserves the same durable group ID, hidden membership and exact saved fold");
                 Activate(SidebarDisclosure(secondSidebar)!);
-                WaitUntil(() => GroupMembers(secondSidebar, groupName).SequenceEqual([b.ThreadId]) &&
+                WaitUntil(() => GroupMembers(secondSidebar, renamed).SequenceEqual([b.ThreadId]) &&
                     Rows(secondSidebar).Select(RowId).ToHashSet().SetEquals([a.ThreadId, b.ThreadId, other.ThreadId]),
                     "a newly mounted sidebar and a reopened engine restore exactly the saved membership");
                 Require(reopened.GetThread(a.ThreadId)?.ProjectId == a.ProjectId &&

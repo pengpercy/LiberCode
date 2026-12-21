@@ -38,6 +38,30 @@ public sealed partial class MainWindowViewModel
         catch (Exception error) when (error is DbException or IOException or UnauthorizedAccessException) { return null; }
     }
 
+    internal SidebarActiveGroupMenu? CaptureSidebarActiveGroupRename(SidebarActiveGroupSection section)
+    {
+        if (section.FoldKey is not { } key || section.Name is null ||
+            !SidebarActiveGroupSections.Any(current => ReferenceEquals(current, section)) ||
+            section.Rows.FirstOrDefault(CanGroupSidebarActiveRow) is not { } witness ||
+            CaptureSidebarActiveGroupMenu(witness) is not { State.Enabled: true } menu ||
+            !SidebarActiveGroupSections.Any(current => ReferenceEquals(current, section)) ||
+            menu.CurrentGroup != key.GroupId || witness.Thread.ProjectId != key.ProjectId ||
+            !menu.State.Projects.Any(project => project.ProjectId == key.ProjectId &&
+                project.Groups.Any(group => group.Id == key.GroupId && group.Name == section.Name))) return null;
+        return menu;
+    }
+
+    internal bool RenameSidebarActiveGroup(SidebarActiveGroupSection section, SidebarActiveGroupMenu menu, string name)
+    {
+        if (section.FoldKey is not { } key || section.Name is null ||
+            !SidebarActiveGroupSections.Any(current => ReferenceEquals(current, section)) ||
+            menu.CurrentGroup != key.GroupId || menu.Row.Thread.ProjectId != key.ProjectId) return false;
+        if (name == section.Name)
+            return menu.Visit == ComposerDraftVisit && CanGroupSidebarActiveRow(menu.Row);
+        return ApplySidebarActiveGroups(menu, raw => SidebarActiveGroupDocument.Rename(raw, menu.State.Revision,
+            key.ProjectId, key.GroupId, name));
+    }
+
     internal bool SetSidebarActiveGroupsEnabled(SidebarActiveGroupMenu menu, bool enabled) =>
         ApplySidebarActiveGroups(menu, raw => SidebarActiveGroupDocument.SetEnabled(raw, menu.State.Revision, enabled));
 

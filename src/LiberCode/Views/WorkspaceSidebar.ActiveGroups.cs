@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -43,6 +44,32 @@ public partial class WorkspaceSidebar
             target.Thread.IsPinned || target.Thread.IsSettled) return false;
         return workspace.VisibleRecentThreads.Any(row => ReferenceEquals(row, target)) &&
             workspace.VisibleRecentThreads.Any(row => ReferenceEquals(row.Thread, source));
+    }
+
+    private void OpenSidebarActiveGroupHeaderMenu(object? sender, ContextRequestedEventArgs args)
+    {
+        _sidebarActiveGroupMenuEpoch++;
+        if (sender is not ToggleButton { DataContext: SidebarActiveGroupSection section, IsEffectivelyVisible: true } header ||
+            Workspace is not { } workspace || TopLevel.GetTopLevel(this) is not Window owner ||
+            workspace.CaptureSidebarActiveGroupRename(section) is not { } receipt) return;
+
+        var epoch = _sidebarActiveGroupMenuEpoch;
+        bool OwnsHeader() => _sidebarActiveGroupMenuEpoch == epoch && ReferenceEquals(Workspace, workspace) &&
+            owner.IsVisible && ReferenceEquals(TopLevel.GetTopLevel(this), owner) && header.IsAttachedToVisualTree() &&
+            header.IsEffectivelyVisible && ReferenceEquals(header.DataContext, section);
+        var pointer = args.TryGetPosition(header, out _);
+        var popup = new ContextMenu { Placement = pointer ? PlacementMode.Pointer : PlacementMode.Bottom };
+        BindThreadMenuSpaceActivation(popup);
+        var rename = Add(popup, "重命名会话分组…", async () =>
+        {
+            if (!OwnsHeader() || section.Name is not { } before) return;
+            await PreviewDialog.RenameSidebarActiveGroupAsync(owner, before, name =>
+                OwnsHeader() && workspace.RenameSidebarActiveGroup(section, receipt, name));
+        });
+        rename.Name = "SidebarRenameActiveGroup";
+        args.Handled = true;
+        popup.Open(header);
+        if (!pointer) rename.Focus();
     }
 
     private void AddSidebarActiveGroupMenu(ContextMenu menu, MainWindowViewModel workspace, Button rowButton, ThreadRow row)

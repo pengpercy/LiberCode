@@ -426,6 +426,7 @@
                                 <StackPanel>
                                     <ToggleButton x:Name="SidebarActiveGroupDisclosure" IsVisible="{Binding !!Name}"
                                                   IsChecked="{Binding !IsCollapsed, Mode=OneWay}" Click="ToggleSidebarGroupDisclosure"
+                                                  ContextRequested="OpenSidebarActiveGroupHeaderMenu"
                                                   Classes="shelfDisclosure" Theme="{StaticResource ShelfDisclosureTheme}"
                                                   HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
                                                   AutomationProperties.Name="{Binding Name}" Margin="2,4,2,2">

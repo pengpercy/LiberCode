@@ -97,6 +97,28 @@ public static class SidebarActiveGroupDocument
         return Save(state with { Revision = Guid.NewGuid(), Projects = projects.ToArray() });
     }
 
+    public static string? Rename(string? raw, Guid expectedRevision, string projectId, Guid groupId, string? requestedName)
+    {
+        if (!IsId(projectId) || groupId == Guid.Empty || requestedName is null ||
+            NormalizeName(requestedName) is not { } name ||
+            !TryRead(raw, out var state) || !state.Enabled || state.Revision != expectedRevision)
+            return null;
+
+        var projectIndex = Array.FindIndex(state.Projects, item => item.ProjectId == projectId);
+        if (projectIndex < 0) return null;
+        var project = state.Projects[projectIndex];
+        var groupIndex = Array.FindIndex(project.Groups, item => item.Id == groupId);
+        if (groupIndex < 0 || project.Groups[groupIndex].Name == name ||
+            project.Groups.Any(group => group.Id != groupId && StringComparer.OrdinalIgnoreCase.Equals(group.Name, name)))
+            return null;
+
+        var groups = project.Groups.ToArray();
+        groups[groupIndex] = groups[groupIndex] with { Name = name };
+        var projects = state.Projects.ToArray();
+        projects[projectIndex] = project with { Groups = groups };
+        return Save(state with { Revision = Guid.NewGuid(), Projects = projects });
+    }
+
     private static string? Save(SidebarActiveGroupState state)
     {
         if (!IsValid(state)) return null;
