@@ -441,6 +441,24 @@ public sealed partial class MainWindowViewModel
     public bool CanOpenPreviewSideThread => IsImportedPreview && SideThread is { } thread &&
         thread.ThreadId != ActiveThread?.ThreadId && _delegations.FindByChild(thread.ThreadId) is not null;
 
+    internal Task<bool> OpenHistoricalChildInMainAsync(AgentRunRow row)
+    {
+        var child = CurrentChild();
+        return child is null ? Task.FromResult(false) : SelectThreadAfterDraftAsync(child, fromSidebar: false,
+            stillAvailable: () => CurrentChild()?.ThreadId == child.ThreadId);
+
+        ThreadRecord? CurrentChild()
+        {
+            if (FindCurrentAgentRow(row) is not { IsNative: false, IsActive: false, ChildThreadId: { } childId } task ||
+                ActiveThread is not { } parent || _archivedThreads.Contains(childId) ||
+                !Projects.Any(project => project.Id == parent.ProjectId && !project.IsRemote && !project.IsArchived))
+                return null;
+
+            return Threads.FirstOrDefault(child => child.ThreadId == childId && child.ProjectId == parent.ProjectId &&
+                child.ImportedConversation is null && child.ThreadId != task.ParentThreadId);
+        }
+    }
+
     internal void OpenAgentRun(AgentRunRow row, bool inMainPane)
     {
         if (FindCurrentAgentRow(row) is not { } task) return;

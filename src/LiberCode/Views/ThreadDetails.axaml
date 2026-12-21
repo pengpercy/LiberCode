@@ -44,7 +44,7 @@
         </DataTemplate>
         <DataTemplate x:Key="AgentRunTemplate" x:DataType="vm:AgentRunRow">
             <Grid ColumnDefinitions="*,Auto" Margin="0,1">
-                <Button Classes="ghost row" Padding="6,4" HorizontalAlignment="Stretch"
+                <local:AgentRunButton Classes="ghost row agentRunRow" Padding="6,4" HorizontalAlignment="Stretch"
                         HorizontalContentAlignment="Stretch" Click="OpenAgentRun" ContextRequested="AgentRunMenu"
                         Loaded="AttachAgentHoverCard">
                     <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="7">
@@ -53,7 +53,7 @@
                         <local:AgentElapsedTextBlock Grid.Column="2" AgentTask="{Binding Task}" Classes="muted mono" FontSize="10" />
                         <TextBlock Grid.Column="3" Text="{Binding Status}" Classes="muted" FontSize="10" />
                     </Grid>
-                </Button>
+                </local:AgentRunButton>
                 <Button Grid.Column="1" Classes="ghost" IsVisible="{Binding CanStop}" Padding="5,2"
                         Content="{local:UiString '停止'}"
                         Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).StopAgentRunCommand}"

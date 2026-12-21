@@ -342,10 +342,19 @@ public partial class ThreadDetails : UserControl
         GitActionsDropdownButton.Flyout?.Hide();
     }
 
-    private void OpenAgentRun(object? sender, RoutedEventArgs args)
+    private async void OpenAgentRun(object? sender, RoutedEventArgs args)
     {
-        if (sender is Button { DataContext: AgentRunRow row } && DataContext is MainWindowViewModel workspace)
-            workspace.OpenAgentRun(row, inMainPane: false);
+        if (sender is not AgentRunButton { DataContext: AgentRunRow row } button ||
+            DataContext is not MainWindowViewModel workspace) return;
+
+        if (button.CurrentClickIntent == AgentRunButton.ClickIntent.Cancelled) return;
+        if (button.CurrentClickIntent == AgentRunButton.ClickIntent.MainPane &&
+            row.Task is { IsNative: false, IsActive: false })
+        {
+            await workspace.OpenHistoricalChildInMainAsync(row);
+            return;
+        }
+        workspace.OpenAgentRun(row, inMainPane: false);
     }
 
     private void AgentRunMenu(object? sender, ContextRequestedEventArgs args)
