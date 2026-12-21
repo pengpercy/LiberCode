@@ -1,5 +1,6 @@
 using Avalonia.Input;
-using Avalonia.Interactivity;
+using Avalonia.Headless;
+using Avalonia.Input.Raw;
 using LiberCode.Core.Persistence;
 using Microsoft.Data.Sqlite;
 using System.Collections.ObjectModel;
@@ -87,6 +88,7 @@ internal static partial class ChatControlChecks
             var composer = new Composer { DataContext = vm };
             var window = new Window { Width = 900, Height = 620, Content = composer };
             window.Show();
+            window.Activate();
             try
             {
                 Pump(320);
@@ -107,29 +109,37 @@ internal static partial class ChatControlChecks
                     BEGIN SELECT RAISE(ABORT, 'inert fixture rollback'); END;
                     """;
                 trap.ExecuteNonQuery();
-                PressStash();
+                PressStash(input);
                 Require(input.IsEffectivelyVisible && input.Text == edited && vm.QueuedPrompts.Single() == original &&
                     store.ReadComposerQueue().Single().Text == "original" && store.ListThreadComposerStash(thread.ThreadId).Count == 0,
                     "a failure deleting the queue source must roll back the stash insertion and keep the edit open");
                 trap.CommandText = "DROP TRIGGER keep_fixture_queued;";
                 trap.ExecuteNonQuery();
-                PressStash();
+                PressStash(input);
                 Require(!input.IsEffectivelyVisible && vm.QueuedEditText.Length == 0 &&
                     store.ListThreadComposerStash(thread.ThreadId).SingleOrDefault()?.Preview == edited,
                     "Mod+S puts the edited queued text into stash and clears the queued editor.");
                 Require(vm.QueuedPrompts.Count == 0 && store.ReadComposerQueue().Count == 0 &&
                     vm.ComposerText == "separate native draft" && store.GetThread(thread.ThreadId)!.Turns.Count == 0,
                     "queued edit stash moves once, preserving the unrelated input and sending nothing");
-                PressStash();
-                Require(store.ListThreadComposerStash(thread.ThreadId).Count == 1, "a duplicate event cannot move the same edit twice");
+                // The successful move returns focus to the ordinary editor, where a new
+                // Mod+S is a different, deliberate stash command. Repeat from the
+                // mounted toolbar instead: there is no longer a queue editor to own it.
+                var toolbar = composer.FindControl<Button>("ModelPickerButton")!;
+                Require(toolbar.Focus(), "an existing toolbar button takes focus after the queue editor closes");
+                PressStash(toolbar);
+                Require(store.ListThreadComposerStash(thread.ThreadId).Count == 1 &&
+                    vm.ComposerText == "separate native draft" && store.GetThread(thread.ThreadId)!.Turns.Count == 0,
+                    "a duplicate native chord without the queue editor cannot move the same edit twice");
 
-                void PressStash()
+                void PressStash(Control expectedFocus)
                 {
-                    input.RaiseEvent(new KeyEventArgs
-                    {
-                        RoutedEvent = InputElement.KeyDownEvent, Key = Key.S,
-                        KeyModifiers = OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control
-                    });
+                    Require(expectedFocus.IsEffectivelyVisible && expectedFocus.IsFocused &&
+                        ReferenceEquals(window.FocusManager?.GetFocusedElement(), expectedFocus),
+                        "the physical stash chord starts from the exact mounted focus owner");
+                    var modifier = OperatingSystem.IsMacOS() ? RawInputModifiers.Meta : RawInputModifiers.Control;
+                    window.KeyPress(Key.S, modifier, PhysicalKey.S, "s");
+                    window.KeyRelease(Key.S, modifier, PhysicalKey.S, "s");
                     Pump(100);
                 }
             }
