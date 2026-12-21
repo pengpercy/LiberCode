@@ -244,9 +244,9 @@
     <StackPanel Spacing="2">
         <StackPanel IsVisible="{Binding ShowWorkHeader}">
             <Button x:Name="TurnWorkHeader" Classes="ghost row workRow workHeader" Click="ToggleWorkDisclosure" Cursor="Hand"
-                    AutomationProperties.Name="{Binding WorkedDuration}">
+                    AutomationProperties.Name="{Binding WorkDisclosureLabel}">
                 <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="4">
-                    <TextBlock Text="{Binding WorkedDuration}" Classes="muted workDuration" FontSize="13" />
+                    <TextBlock Text="{Binding WorkDisclosureLabel}" Classes="muted workDuration" FontSize="13" />
                     <Panel Grid.Column="1" Width="12">
                         <local:SymbolIcon Classes="icon" IconKey="ChevronIcon" Width="9" Height="9" IsVisible="{Binding !IsWorkDisclosureOpen}" />
                         <local:SymbolIcon Classes="icon" IconKey="DownIcon" Width="9" Height="9" IsVisible="{Binding IsWorkDisclosureOpen}" />

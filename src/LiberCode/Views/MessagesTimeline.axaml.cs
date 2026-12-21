@@ -119,6 +119,7 @@ public partial class MessagesTimeline : UserControl
         {
             if (_rebuildMinimapVisit == visit) _rebuildMinimapVisit = -1;
             if (!OwnsViewport(visit)) return;
+            RefreshInterruptedWorkFolds();
             RebuildMinimap();
             ObserveNewLiveTurn();
             UpdateScrollButton();
@@ -267,6 +268,7 @@ public partial class MessagesTimeline : UserControl
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
         _attachedView = false;
+        ClearInterruptedWorkFolds();
         ObserveCitationFocusWindow(null);
         ObserveAssistantProgressTail();
         CancelOwnedAttachmentPreview();
@@ -295,6 +297,7 @@ public partial class MessagesTimeline : UserControl
         if (!ReferenceEquals(_workspace, workspace))
         {
             ResetAssistantProgressAnnouncements();
+            ClearInterruptedWorkFolds();
             CancelOwnedAttachmentPreview();
             CancelConversationOpening();
             ClearFindPlanReveal();
@@ -327,7 +330,10 @@ public partial class MessagesTimeline : UserControl
     {
         if (sender is not MainWindowViewModel workspace || !ReferenceEquals(workspace, _workspace)) return;
         if (args.PropertyName is nameof(MainWindowViewModel.ActiveThread) or nameof(MainWindowViewModel.ComposerDraftVisit))
+        {
             ObserveAssistantProgressTail();
+            RefreshInterruptedWorkFolds();
+        }
         if (args.PropertyName == nameof(MainWindowViewModel.ActiveThread) &&
             (_openingThreadId is not null || _threadId != workspace.ActiveThread?.ThreadId))
         {
@@ -543,6 +549,7 @@ public partial class MessagesTimeline : UserControl
         if (_threadId != nextThreadId) _manuallyExpandedPlans.Clear();
         _threadId = nextThreadId;
         var position = _follow.Open(_threadId);
+        RefreshInterruptedWorkFolds();
         ResetAnchor();
         _viewportIndex = 0;
         _hasMeasuredTimeline = false;

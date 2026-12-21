@@ -419,7 +419,9 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
     {
         var wasProviderTurnEnded = ProviderTurnEnded;
         var previousQueueStart = LocalQueuedTimelineRunStarted;
+        var previousSuccessor = StartedSuccessorRunId;
         Record = Record with { Execution = execution };
+        if (previousSuccessor != StartedSuccessorRunId) OnPropertyChanged(nameof(StartedSuccessorRunId));
         if (previousQueueStart != LocalQueuedTimelineRunStarted)
             OnPropertyChanged(nameof(LocalQueuedTimelineRunStarted));
         RefreshScheduledPrompt();
@@ -472,8 +474,8 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
     }
     public ProviderDriverKind? Driver => Enum.TryParse<ProviderDriverKind>(Record.ProviderLabel, out var kind) ? kind : null;
     public bool ShowWorkHeader => HasWorkRows && !IsLive &&
-        (_hasFailedCommandTail || IsUsageLimitFailure || Record.Execution?.Status is not (ThreadStatus.Interrupted or ThreadStatus.Cancelled or ThreadStatus.Failed));
-    public bool ShowWorkDetails => HasWorkRows && (!ShowWorkHeader || IsWorkDisclosureOpen);
+        (HasInterruptedWorkFold || _hasFailedCommandTail || IsUsageLimitFailure || Record.Execution?.Status is not (ThreadStatus.Interrupted or ThreadStatus.Cancelled or ThreadStatus.Failed));
+    public bool ShowWorkDetails => HasWorkRows && (HasInterruptedWorkFold || !ShowWorkHeader || IsWorkDisclosureOpen);
     public bool HasFailedCommandTail => _hasFailedCommandTail;
     public bool ShowWorkRowsDisclosure => ShowWorkDetails || (_hasFailedCommandTail && _collapsedFailedCommandTail.Count != 0);
 
@@ -503,6 +505,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
     private bool HasWorkRows => _workRows.Count > 0;
     public IReadOnlyList<object> PresentedWorkRows => IsPreparingWorkRows ? []
         : IsLive && !IsLiveWorkDisclosureOpen ? _unfoldedLiveRows
+        : IsInterruptedWorkFoldClosed ? _workRowsOutsideInterruptedFold
         : _hasFailedCommandTail && !ShowWorkDetails ? _collapsedFailedCommandTail
         : _hasPresentedWork || ShowWorkDetails ? _workRows : [];
     public IReadOnlyList<TurnActivityViewModel> VisibleActivities => _visibleActivities;
@@ -692,6 +695,8 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
         _collapsedFailedCommandTail = collapsedTail;
         TimelineWorkCollections.Reconcile(_workRows, rows);
         RefreshUnfoldedLiveRows();
+        RefreshInterruptedWorkRows();
+        OnPropertyChanged(nameof(WorkDisclosureLabel));
         RefreshViewedImages();
         RefreshLiveWorkTail();
         OnPropertyChanged(nameof(ShowWorkHeader));
@@ -924,6 +929,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
         OnPropertyChanged(nameof(ReplyTo));
         OnPropertyChanged(nameof(WorkTimestamp));
         OnPropertyChanged(nameof(WorkedDuration));
+        OnPropertyChanged(nameof(WorkDisclosureLabel));
         NotifyTerminalStatus();
         NotifyUsageLimitPresentation();
         NotifyLiveElapsed();
@@ -966,6 +972,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
         OnPropertyChanged(nameof(AssistantDisplayMarkdown));
         OnPropertyChanged(nameof(HasAssistantText));
         OnPropertyChanged(nameof(WorkedDuration));
+        OnPropertyChanged(nameof(WorkDisclosureLabel));
         NotifyTerminalStatus();
         NotifyUsageLimitPresentation();
         NotifyLiveElapsed();

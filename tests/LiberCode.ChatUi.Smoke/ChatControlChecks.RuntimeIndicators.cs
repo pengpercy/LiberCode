@@ -1,6 +1,8 @@
 using System.Reflection;
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.VisualTree;
 using LiberCode.Contracts;
@@ -128,5 +130,100 @@ internal static partial class ChatControlChecks
             temporary.Delete(true);
         }
         Console.WriteLine("Runtime indicators: persisted interruption, ordered account handoff, and compact running command");
+        NativeInterruptedWorkFold();
+    }
+
+    private static void NativeInterruptedWorkFold()
+    {
+        // Frozen MessagesTimeline.logic.test.ts:1931, plus a not-yet-started queued successor.
+        const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
+        const string project = "native-interrupted-work-fold";
+        const string stoppedReply = "The interrupted partial reply remains visible.";
+        const string nextReply = "Only the successor authored this reply.";
+        const string commandOne = "old-work-one";
+        const string commandTwo = "old-work-two";
+        using var fixture = new TempInspectorFindDirectory();
+        using var store = new SqliteOrchestrationEngine(Path.Combine(fixture.Root.FullName, "interrupted-fold.sqlite"));
+        store.WriteSettings([("project.location:" + project, fixture.Root.FullName),
+            ("providers.enableUpdateChecks", "false"), ("providers.configured", "[]")]);
+        var model = new ModelSelection("codex-fixture", ProviderDriverKind.Codex, "fixture", "");
+        var thread = store.CreateThread(project, "Offline", "Interrupted work", model);
+        var time = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        var stamp = time.ToString("O");
+        var before = store.AppendTurn(thread.ThreadId, "Stopped prompt", stoppedReply, model, activities:
+            [new(commandOne, ActivityKind.Command, "Read first fixture", "", time.AddSeconds(2).ToString("O"), Lifecycle: TurnActivityLifecycle.Completed),
+             new(commandTwo, ActivityKind.Command, "Read second fixture", "", time.AddSeconds(4).ToString("O"), Lifecycle: TurnActivityLifecycle.Completed)],
+            execution: new(model, null, null, Status: ThreadStatus.Interrupted, Started: true,
+                ApplicationRunId: Guid.NewGuid().ToString("N"), UserMessageAt: time, ProviderCompletedAt: time.AddSeconds(5))
+                { CodexUserStoppedNativeTurnId = Guid.NewGuid().ToString("N") },
+            workLog: new(stamp, 4000, [], stoppedReply, ActivityDurationMilliseconds: 4000));
+        var vm = new MainWindowViewModel(store) { ActiveThread = store.GetThread(thread.ThreadId) };
+        typeof(SettingsViewModel).GetMethod("StopProviderBackgroundRefresh", hidden)!.Invoke(vm.Settings, null);
+        var stopped = vm.ActiveTurns.Single(turn => turn.Record.TurnId == before.TurnId);
+        var timeline = new MessagesTimeline { DataContext = vm };
+        var window = new Window { Content = timeline, Width = 1060, Height = 920 };
+        try
+        {
+            window.Show(); window.Activate();
+            WaitFor(() => Header() is null && WorkVisible() && VisibleReply(stopped, stoppedReply) && InterruptionVisible(),
+                "the exact persisted started-and-interrupted turn displays its expanded work, partial reply and stop result");
+            var queuedAt = time.AddSeconds(10);
+            var queued = store.AppendTurn(thread.ThreadId, "Successor prompt", "", model,
+                execution: new(model, null, null, Status: ThreadStatus.Starting, Started: false,
+                    ComposerQueueId: Guid.NewGuid(), ApplicationRunId: Guid.NewGuid().ToString("N"), UserMessageAt: queuedAt));
+            var successor = new ChatTurnViewModel(queued) { IsLive = true };
+            vm.ActiveTurns.Add(successor);
+            WaitFor(() => WorkLog(successor) is not null && Header() is null && WorkVisible() &&
+                successor.Record.Execution is { Started: false, ComposerQueueId: not null },
+                "the later queued-but-unstarted turn actually mounts without folding the prior interrupted work");
+
+            var started = queued.Execution! with { Started = true, Status = ThreadStatus.Running };
+            typeof(ChatTurnViewModel).GetMethod("SetExecution", hidden)!.Invoke(successor, [started]);
+            WaitFor(() => Header() is not null && !WorkVisible() && VisibleReply(stopped, stoppedReply),
+                "native interrupted work fold red: a later real started execution folds only the earlier interrupted work");
+            var foldedName = AutomationProperties.GetName(Header()!);
+            Require(foldedName is not null && foldedName.Contains('4') &&
+                (foldedName.Contains("You stopped after", StringComparison.Ordinal) || foldedName.Contains("停止了运行", StringComparison.Ordinal)),
+                "the collapsed native header reports the measured four-second user stop, not an ordinary completed work label");
+            var completed = queued with
+            {
+                AssistantMarkdown = nextReply,
+                Execution = started with { Status = ThreadStatus.Completed, ProviderCompletedAt = time.AddSeconds(14) },
+                WorkLog = new(queuedAt.ToString("O"), 4000, [], nextReply),
+            };
+            typeof(ChatTurnViewModel).GetMethod("Complete", hidden)!.Invoke(successor, [completed]);
+            WaitFor(() => VisibleReply(successor, nextReply) && VisibleReply(stopped, stoppedReply) && Header() is not null && !WorkVisible(),
+                "the successor settles its own separate visible reply without unfolding the prior work or losing its partial reply");
+
+            Header()!.BringIntoView();
+            Button? header = null;
+            WaitFor(() => (header = Header()) is { Bounds: { Width: > 0, Height: > 0 } } &&
+                header.TranslatePoint(new Point(header.Bounds.Width / 2, header.Bounds.Height / 2), window) is { } point &&
+                window.InputHitTest(point) is Visual hit && (ReferenceEquals(hit, header) || header.IsVisualAncestorOf(hit)),
+                "the interrupted turn's new fold header is a real visible and hittable pointer target");
+            Click(window, header!);
+            WaitFor(() => WorkVisible() && VisibleReply(stopped, stoppedReply) && VisibleReply(successor, nextReply),
+                "real pointer reopen restores the exact stopped activity group while both replies stay separate");
+            Require(stopped.Record.Activities.Select(activity => activity.Id).SequenceEqual([commandOne, commandTwo]) &&
+                vm.ActiveThread?.ThreadId == thread.ThreadId && ReferenceEquals(vm.ActiveTurns[0], stopped) &&
+                ReferenceEquals(vm.ActiveTurns[1], successor), "the disclosure never replaces the active owner, work data or either actual turn");
+        }
+        finally
+        {
+            window.Close();
+            typeof(MainWindowViewModel).GetMethod("CloseOrchestration", hidden)!.Invoke(vm, []);
+        }
+
+        TurnWorkLogView? WorkLog(ChatTurnViewModel turn) => timeline.GetVisualDescendants().OfType<TurnWorkLogView>().SingleOrDefault(view =>
+            view.IsEffectivelyVisible && ReferenceEquals(view.DataContext, turn));
+        Button? Header() => WorkLog(stopped)?.FindControl<Button>("TurnWorkHeader") is { IsEffectivelyVisible: true } button ? button : null;
+        bool WorkVisible() => WorkLog(stopped)?.GetVisualDescendants().OfType<Button>().Any(button =>
+            button.IsEffectivelyVisible && button.Bounds is { Width: > 0, Height: > 0 } && button.Classes.Contains("workGroupHeader") &&
+            button.DataContext is TurnActivityGroupViewModel group &&
+            group.Entries.Select(entry => entry.Item.Id).SequenceEqual([commandOne, commandTwo])) == true;
+        bool InterruptionVisible() => timeline.GetVisualDescendants().OfType<TextBlock>().Any(text =>
+            text.IsEffectivelyVisible && text.Name == "RunInterruptedLabel");
+        bool VisibleReply(ChatTurnViewModel turn, string source) => timeline.GetVisualDescendants().OfType<MarkdownBody>().Any(body =>
+            body.IsEffectivelyVisible && ReferenceEquals(body.Turn, turn) && body.SourceText == source);
     }
 }

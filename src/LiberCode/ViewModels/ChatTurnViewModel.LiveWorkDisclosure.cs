@@ -8,7 +8,7 @@ public sealed partial class ChatTurnViewModel
     private readonly ObservableCollection<object> _unfoldedLiveRows = [];
 
     public bool IsLiveWorkDisclosureOpen => !_liveWorkCollapsed;
-    public bool ShowWorkImages => ShowWorkDetails && (!IsLive || IsLiveWorkDisclosureOpen);
+    public bool ShowWorkImages => ShowWorkDetails && (!IsLive || IsLiveWorkDisclosureOpen) && !IsInterruptedWorkFoldClosed;
 
     internal void ToggleLiveWorkDisclosure()
     {
