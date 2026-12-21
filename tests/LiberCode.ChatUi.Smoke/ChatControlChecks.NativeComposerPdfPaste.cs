@@ -4,10 +4,12 @@ using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Input.Raw;
+using Avalonia.Media.Imaging;
 using Avalonia.Platform.Storage;
 using LiberCode.Core.Persistence;
 using LiberCode.ViewModels;
 using LiberCode.Views;
+using SkiaSharp;
 
 namespace LiberCode.ChatUi.Smoke;
 
@@ -43,6 +45,9 @@ internal static partial class ChatControlChecks
                 "explicit paste-as-text",
                 "normal matching filename",
                 "file-only clipboard",
+                "ordinary text-only shift paste",
+                "Word-like shift paste",
+                "image-only shift paste",
             }.ToDictionary(label => label, label =>
             {
                 var owner = store.CreateThread("fixture", "Fixture", label, Selection);
@@ -60,17 +65,90 @@ internal static partial class ChatControlChecks
                 var clipboard = window.Clipboard ?? throw new InvalidOperationException("Headless clipboard unavailable.");
                 var editor = composer.FindControl<TextBox>("MessageInput")!;
                 Paste("plain-text shortcut with no text", null, asText: true, before, attach: false);
-                Paste("plain-text shortcut with ordinary non-PDF", "notes.txt", asText: true, before, attach: false, nonPdfOnly: true);
-                Paste("plain-text shortcut with mixed files", pdfName, asText: true, before, attach: false, mixed: true);
-                Console.WriteLine("W1136 explicit unsupported clipboard compatibility controls passed.");
+                Console.WriteLine("W1136 no-text explicit clipboard compatibility control passed.");
                 Paste("CRLF-only text", "\r\n", asText: false, "L\nR", attach: false);
                 Paste("explicit paste-as-text", pdfName, asText: true, "Lreport.pdfR", attach: false);
                 Paste("normal matching filename", pdfName, asText: false, before, attach: true);
                 Paste("file-only clipboard", null, asText: false, before, attach: true);
 
+                ShiftPasteLiteral("ordinary text-only shift paste", "first\r\nsecond\rthird", "Lfirst\nsecond\nthirdR");
+                Paste("plain-text shortcut with ordinary non-PDF", "notes.txt", asText: true, "Lnotes.txtR", attach: false, nonPdfOnly: true);
+                Paste("plain-text shortcut with mixed files", pdfName, asText: true, "Lreport.pdfR", attach: false, mixed: true);
+                ShiftPasteLiteral("Word-like shift paste", "see original\r\nwords", "Lsee original\nwordsR", rich: true);
+                ShiftPasteLiteral("image-only shift paste", null, before, rich: true);
                 Require(store.ReadComposerDraft(other.ThreadId) == "Do not change." &&
                     store.ReadComposerQueue().Count == 0 && store.ListThreads().All(thread => thread.Turns.Count == 0),
                     "clipboard routing neither changes another draft nor sends or queues any turn");
+
+                void ShiftPasteLiteral(string label, string? text, string expected, bool rich = false)
+                {
+                    var active = vm.Threads.Single(thread => thread.ThreadId == pasteOwners[label].ThreadId);
+                    vm.ActiveThread = active;
+                    Pump(150);
+                    Require(editor.Focus() && editor.IsFocused && editor.Text == before && vm.Attachments.Count == 0,
+                        "the real native composer owns the exact initial selected draft for " + label);
+                    editor.SelectionStart = 1;
+                    editor.SelectionEnd = 4;
+                    var formats = new DataTransfer();
+                    var htmlFormat = DataFormat.CreateStringPlatformFormat(OperatingSystem.IsMacOS() ? "public.html" :
+                        OperatingSystem.IsWindows() ? "HTML Format" : "text/html");
+                    const string html = "<p>see <a href='https://example.invalid/inert'>original</a><br>words</p>";
+                    if (text is not null)
+                    {
+                        var item = new DataTransferItem();
+                        item.SetText(text);
+                        if (rich) item.Set(htmlFormat, html);
+                        formats.Add(item);
+                    }
+                    if (rich)
+                    {
+                        using var pixels = new SKBitmap(5, 4);
+                        pixels.Erase(SKColors.Navy);
+                        using var png = pixels.Encode(SKEncodedImageFormat.Png, 100);
+                        var pngBytes = png.ToArray();
+                        formats.Add(DataTransferItem.Create(DataFormat.Bitmap, () =>
+                        {
+                            using var stream = new MemoryStream(pngBytes, writable: false);
+                            return new Bitmap(stream);
+                        }));
+                    }
+                    clipboard.SetDataAsync(formats).GetAwaiter().GetResult();
+                    Require(clipboard.TryGetTextAsync().GetAwaiter().GetResult() == text,
+                        "the isolated native clipboard advertises exactly the independently supplied text flavor or none");
+                    if (rich)
+                    {
+                        using var announced = clipboard.TryGetDataAsync().GetAwaiter().GetResult();
+                        Require(announced is not null && announced.Formats.Contains(DataFormat.Bitmap) &&
+                            (text is null || announced.TryGetValueAsync(htmlFormat).GetAwaiter().GetResult() == html),
+                            "the actual clipboard also exposes the independent synthetic image and, where supplied, Word-like HTML flavors");
+                    }
+                    Require(editor.IsFocused && editor.SelectionStart == 1 && editor.SelectionEnd == 4 &&
+                        vm.ActiveThread?.ThreadId == active.ThreadId && !vm.IsAttachmentImporting,
+                        "the real composer still owns the same exact selected range before the physical shortcut");
+                    var shiftPaste = ClipboardModifier(Key.V) | RawInputModifiers.Shift;
+                    window.KeyPress(Key.V, shiftPaste, PhysicalKey.V, null);
+                    window.KeyRelease(Key.V, shiftPaste, PhysicalKey.V, null);
+                    Pump(400);
+                    for (var i = 0; i < 60 && vm.IsAttachmentImporting; ++i) Pump(50);
+                    Require(editor.Text == expected && vm.ComposerText == expected && vm.Attachments.Count == 0 &&
+                        !vm.IsAttachmentImporting && vm.ActiveThread?.ThreadId == active.ThreadId,
+                        $"native composer plain paste red: {label} uses literal normalized text only and never attaches, actual: " +
+                        System.Text.Json.JsonSerializer.Serialize(editor.Text));
+                    if (text is null)
+                        Require(editor.SelectionStart == 1 && editor.SelectionEnd == 4,
+                            "an image-only plain-text clipboard does not replace the existing text or selection");
+                    var elapsed = System.Diagnostics.Stopwatch.StartNew();
+                    while (elapsed.Elapsed < TimeSpan.FromSeconds(5) && store.ReadComposerDraft(active.ThreadId) != expected)
+                    {
+                        using var slice = new CancellationTokenSource(TimeSpan.FromMilliseconds(35));
+                        Avalonia.Threading.Dispatcher.UIThread.MainLoop(slice.Token);
+                        Pump(10);
+                    }
+                    using var reopened = SqliteOrchestrationEngine.OpenCurrentSchema(Path.Combine(root.FullName, "fixture.db"));
+                    var saved = reopened.ReadFullComposerDraftState(active.ThreadId)!.Value;
+                    Require(saved.Body == expected && saved.ReplyTurnId is null && saved.Attachments.Count == 0,
+                        "the exact draft persists normalized plain text only, without bitmap, HTML, or file attachment");
+                }
 
                 void Paste(string label, string? text, bool asText, string expected, bool attach, bool nonPdfOnly = false, bool mixed = false)
                 {
