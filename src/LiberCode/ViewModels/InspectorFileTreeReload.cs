@@ -115,8 +115,9 @@ public sealed partial class MainWindowViewModel
     private void ApplyFileTreeReload(FileTreeReloadOwner owner,
         IReadOnlyDictionary<string, IReadOnlyList<LocalFileTreeEntry>> listings, HashSet<string> ignoredNames, bool hasGitMarker)
     {
+        var directoryReadsIdle = _fileTreeDirectoryLoads.Count == 0;
         RetireFileTreeDirectoryLoads();
-        if (TryApplyOwnedFileTreeDelta(owner, listings, ignoredNames, hasGitMarker)) return;
+        if (TryApplyOwnedFileTreeDelta(owner, listings, ignoredNames, hasGitMarker, directoryReadsIdle)) return;
 
         var current = CaptureLoadedFileTreeFolders();
         var failed = CaptureFailedFileTreeFolders();

@@ -37,29 +37,57 @@ public sealed partial class MainWindowViewModel
     }
 
     private bool TryApplyOwnedFileTreeDelta(FileTreeReloadOwner owner,
-        IReadOnlyDictionary<string, IReadOnlyList<LocalFileTreeEntry>> listings, HashSet<string> ignoredNames, bool hasGitMarker)
+        IReadOnlyDictionary<string, IReadOnlyList<LocalFileTreeEntry>> listings, HashSet<string> ignoredNames,
+        bool hasGitMarker, bool directoryReadsIdle)
     {
         if (!OwnsFileTreeReload(owner) || !owner.HasSnapshot || !IsRightPanelOpen || !IsFilesTab ||
             !IsFileTreeVisible || !string.IsNullOrWhiteSpace(FileTreeSearchQuery) || _fileMentionDrag is not null ||
             hasGitMarker != (_fileTreeDecorationLifetime is not null) || !_gitignoreNames.SetEquals(ignoredNames) ||
             listings.Count > LocalFileTreeRemovalPlan.MaxDirectories) return false;
-        var prior = new Dictionary<string, IReadOnlyList<LocalFileTreeEntry>>(StringComparer.Ordinal);
+        var unchanged = directoryReadsIdle && !hasGitMarker && !IsFileContentSearchMode && !IsImportedPreview;
         var folders = new Dictionary<string, (string Full, List<FileTreeNode> Nodes, FileTreeNode? Folder)>(StringComparer.Ordinal);
         var pending = new Queue<(string Relative, string Full, List<FileTreeNode> Nodes, FileTreeNode? Folder)>();
         pending.Enqueue(("", owner.Root, _fileTreeRoots, null));
         var total = 0;
         while (pending.TryDequeue(out var folder))
         {
-            if (prior.Count >= LocalFileTreeRemovalPlan.MaxDirectories ||
+            if (folders.Count >= LocalFileTreeRemovalPlan.MaxDirectories ||
                 folder.Nodes.Count > LocalFileTreeRemovalPlan.MaxEntries - total ||
                 !folders.TryAdd(folder.Relative, (folder.Full, folder.Nodes, folder.Folder))) return false;
             total += folder.Nodes.Count;
-            prior.Add(folder.Relative, folder.Nodes.Select(node =>
-                new LocalFileTreeEntry(node.Name, node.FullPath, node.RelativePath, node.IsDirectory)).ToArray());
-            foreach (var node in folder.Nodes)
+            IReadOnlyList<LocalFileTreeEntry>? entries = null;
+            if (unchanged && (!listings.TryGetValue(folder.Relative, out entries) || entries.Count != folder.Nodes.Count))
+                unchanged = false;
+            for (var index = 0; index < folder.Nodes.Count; index++)
+            {
+                var node = folder.Nodes[index];
+                if (unchanged)
+                {
+                    var entry = entries![index];
+                    unchanged = node.Name == entry.Name && node.FullPath == entry.FullPath &&
+                        node.RelativePath == entry.RelativePath && node.IsDirectory == entry.IsDirectory &&
+                        !node.HasDirectoryLoadError && !node.IsDirectoryLoading &&
+                        (!node.IsDirectory || !node.IsExpanded || node.ChildrenLoaded);
+                }
                 if (node.IsDirectory && node.ChildrenLoaded)
                     pending.Enqueue((node.RelativePath, node.FullPath, node.Children, node));
+            }
         }
+
+        var visibleIndex = 0;
+        if (unchanged && folders.Count == listings.Count && MatchesVisible(_fileTreeRoots) &&
+            visibleIndex == VisibleFileTreeNodes.Count &&
+            (_selectedFileTreeNode is null || VisibleFileTreeNodes.Contains(_selectedFileTreeNode)))
+        {
+            // File bytes may have changed even though their paths did not.
+            ResetVisibleContents();
+            return true;
+        }
+
+        var prior = new Dictionary<string, IReadOnlyList<LocalFileTreeEntry>>(folders.Count, StringComparer.Ordinal);
+        foreach (var (key, folder) in folders)
+            prior.Add(key, folder.Nodes.Select(node =>
+                new LocalFileTreeEntry(node.Name, node.FullPath, node.RelativePath, node.IsDirectory)).ToArray());
 
         var removal = LocalFileTreeRemovalPlan.TryCreate(prior, listings);
         var addition = removal is null && !IsFileContentSearchMode && !IsImportedPreview
@@ -150,6 +178,17 @@ public sealed partial class MainWindowViewModel
                 var retained = folders[key];
                 RequestFileTreeDecoration(owner.Root, retained.Full, retained.Nodes);
             }
+        }
+
+        bool MatchesVisible(List<FileTreeNode> siblings)
+        {
+            foreach (var node in siblings)
+            {
+                if (visibleIndex >= VisibleFileTreeNodes.Count ||
+                    !ReferenceEquals(node, VisibleFileTreeNodes[visibleIndex++])) return false;
+                if (node.IsDirectory && node.IsExpanded && !MatchesVisible(node.Children)) return false;
+            }
+            return true;
         }
 
         void AddVisible(List<FileTreeNode> siblings)

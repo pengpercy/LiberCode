@@ -13,8 +13,98 @@ namespace LiberCode.ChatUi.Smoke;
 
 internal static partial class ChatControlChecks
 {
+    private static void NativeFilesIdenticalRefreshPreservesRows()
+    {
+        const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
+        using var fixture = new TempInspectorFindDirectory();
+        var root = fixture.Root.CreateSubdirectory("plain-files");
+        var src = root.CreateSubdirectory("src");
+        var mass = src.CreateSubdirectory("mass");
+        var keep = src.CreateSubdirectory("keep");
+        const int numberOfFiles = 1024;
+        for (var i = 0; i < numberOfFiles; i++)
+            File.WriteAllText(Path.Combine(mass.FullName, $"w{i:D4}.ts"), "export {};\n");
+        var original = Path.Combine(keep.FullName, "live.ts");
+        File.WriteAllText(original, "export const unchanged = true;\n");
+        File.WriteAllText(Path.Combine(root.FullName, "root.ts"), "export {};\n");
+        Require(!Directory.Exists(Path.Combine(root.FullName, ".git")), "the no-decoration fixture really is not a Git repository");
+
+        using var store = new SqliteOrchestrationEngine(Path.Combine(fixture.Root.FullName, "identical-files.db"));
+        store.WriteSetting("providers.enableUpdateChecks", "false");
+        store.WriteSetting("providers.configured", "[]");
+        const string project = "files-unchanged";
+        store.WriteSetting("project.location:" + project, root.FullName);
+        var thread = store.CreateThread(project, "Fixture", "Unchanged Files refresh", Selection);
+        var vm = new MainWindowViewModel(store) { ActiveThread = thread, IsRightPanelOpen = true, IsTerminalOpen = false };
+        typeof(SettingsViewModel).GetMethod("StopProviderBackgroundRefresh", hidden)!.Invoke(vm.Settings, null);
+        var window = new MainWindow { Width = 1360, Height = 900, DataContext = vm };
+        try
+        {
+            window.Show();
+            window.Activate();
+            vm.SelectInspectorTabCommand.Execute("Files");
+            var panel = window.FindControl<RightPanelTabs>("Inspector")!;
+            Click(window, Row("src"));
+            Click(window, Row("src/mass"));
+            WaitFor(() => vm.VisibleFileTreeNodes.Count == numberOfFiles + 4,
+                "the actual expanded large folder publishes every real file before we refresh it");
+            Click(window, Row("src/keep"));
+            WaitFor(() => vm.VisibleFileTreeNodes.Count == numberOfFiles + 5 && Find("src/keep/live.ts") is not null,
+                "the second actual expanded directory publishes its own visible file");
+            var retained = vm.VisibleFileTreeNodes.ToArray();
+            var selected = (FileTreeNode)Row("src/keep").CommandParameter!;
+            Require(selected.IsSelected && selected.IsExpanded, "the active selection is a mounted expanded directory");
+
+            // Observe the already-existing scan sequence; do not inject result
+            // rows or a completion. Absence of a collection notification alone
+            // cannot prove that a clicked refresh actually finished.
+            var ownerField = typeof(MainWindowViewModel).GetField("_fileTreeReload", hidden)!;
+            var owner = ownerField.GetValue(vm)!;
+            var sequence = (LocalFileTreeReadSequence)owner.GetType().GetProperty("Sequence")!.GetValue(owner)!;
+            var requested = typeof(LocalFileTreeReadSequence).GetField("_requested", hidden)!;
+            var previous = (long)requested.GetValue(sequence)!;
+            Require(!sequence.IsPending, "the first live native scan has already settled");
+            var refresh = panel.GetVisualDescendants().OfType<Button>().Single(button => button.IsEffectivelyVisible &&
+                button.IsEffectivelyEnabled && ReferenceEquals(button.Command, vm.RefreshFileTreeCommand));
+            var events = new List<NotifyCollectionChangedAction>();
+            NotifyCollectionChangedEventHandler observe = (_, args) => events.Add(args.Action);
+            vm.VisibleFileTreeNodes.CollectionChanged += observe;
+            try
+            {
+                Require(window.InputHitTest(Center(refresh, window)) is Visual hit &&
+                    (ReferenceEquals(hit, refresh) || refresh.IsVisualAncestorOf(hit)),
+                    "the mounted Files refresh button owns the physical hit");
+                Click(window, refresh);
+                WaitFor(() => ReferenceEquals(owner, ownerField.GetValue(vm)) &&
+                    (long)requested.GetValue(sequence)! > previous && !sequence.IsPending,
+                    "a new scan triggered by the real refresh publishes and settles on the same owned tree");
+                Require(events.Count == 0 && vm.VisibleFileTreeNodes.SequenceEqual(retained, ReferenceEqualityComparer.Instance),
+                    "native identical Files refresh red: a completed unchanged scan must not recreate rows or reset the projection");
+                Require(ReferenceEquals(Row("src/keep").CommandParameter, selected) && selected.IsSelected && selected.IsExpanded &&
+                    File.ReadAllText(original) == "export const unchanged = true;\n",
+                    "refresh leaves the real selection, expansion and file bytes intact");
+            }
+            finally { vm.VisibleFileTreeNodes.CollectionChanged -= observe; }
+
+            Button? Find(string path) => panel.GetVisualDescendants().OfType<Button>().SingleOrDefault(row =>
+                row.IsEffectivelyVisible && row.Bounds.Height > 0 && row.Classes.Contains("file-tree-row") &&
+                row.CommandParameter is FileTreeNode node && node.RelativePath.Replace('\\', '/') == path);
+            Button Row(string path)
+            {
+                WaitFor(() => Find(path) is not null, "native Files has a mounted row for " + path);
+                return Find(path)!;
+            }
+        }
+        finally
+        {
+            window.Close();
+            typeof(MainWindowViewModel).GetMethod("CloseOrchestration", hidden)!.Invoke(vm, null);
+        }
+    }
+
     internal static void NativeFilesRefreshRetainsExpandedRows()
     {
+        NativeFilesIdenticalRefreshPreservesRows();
         // Native UI witness for the refresh-retention portion of frozen
         // useDirectoryEntries.browser.test.tsx:122 (b50027fc2380fd93).
         const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
