@@ -98,6 +98,7 @@ public partial class RightPanelTabs
             body.AdoptUnchangedTasks(previous);
         _previewTaskScope = scope;
         InspectorMarkdownHost.Child = body;
+        RefreshMarkdownHeadingNavigation();
         if (reset && large && workspace is not null) QueueAutoMarkdownPreview(workspace);
     }
 

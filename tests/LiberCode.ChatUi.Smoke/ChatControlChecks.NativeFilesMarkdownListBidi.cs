@@ -59,6 +59,17 @@ internal static partial class ChatControlChecks
             var path = Path.Combine(checkout.FullName, "mixed.md");
             var nextPath = Path.Combine(checkout.FullName, "guards.md");
             var footnotePath = Path.Combine(checkout.FullName, "footnotes.md");
+            const string duplicateHeading = "Repeated topic";
+            var headingsPath = Path.Combine(checkout.FullName, "headings.md");
+            var headingsSource = "# " + duplicateHeading + "\n\nFirst section.\n\n" + padding +
+                "\n\n```md\n# This is literal fenced code\n```\n\n# " + duplicateHeading +
+                "\n\nSecond section.\n\n" + padding + "\n";
+            var headingsBytes = utf8.GetBytes(headingsSource);
+            File.WriteAllBytes(headingsPath, headingsBytes);
+            var largeHeadingsPath = Path.Combine(checkout.FullName, "large-headings.md");
+            var largeHeadingsBytes = utf8.GetBytes("# Large first heading\n\n" +
+                string.Concat(Enumerable.Repeat(new string('k', 120) + "\n\n", 8704)) + "# Large last heading\n");
+            File.WriteAllBytes(largeHeadingsPath, largeHeadingsBytes);
             byte[] exact = utf8.GetBytes(source), guardBytes = utf8.GetBytes(guardSource);
             File.WriteAllBytes(path, exact);
             File.WriteAllBytes(nextPath, guardBytes);
@@ -268,6 +279,99 @@ internal static partial class ChatControlChecks
                 Require(writes == 0 && File.ReadAllBytes(footnotePath).SequenceEqual(utf8.GetBytes(footnoteSource)) &&
                     reader.GetThread(thread.ThreadId) is { Turns.Count: 0 } && reader.ReadComposerQueue().Count == 0,
                     "navigating and copying footnotes neither writes the file nor submits activity");
+
+                BackToTree();
+                var headingBody = OpenPreview(headingsPath, headingsSource);
+                var headings = headingBody.GetVisualDescendants().OfType<FindTextBlock>()
+                    .Where(block => Text(block) == duplicateHeading).ToArray();
+                WaitFor(() => headings.Length == 2 &&
+                    headings[0].TranslatePoint(default, viewport) is { Y: >= 0 } firstPlace && firstPlace.Y < viewport.Viewport.Height &&
+                    headings[1].TranslatePoint(default, viewport) is { Y: var secondTop } && secondTop > viewport.Viewport.Height,
+                    "the real small Files preview renders equal headings in source order with only the first in the initial viewport");
+                var navigation = pane.FindControl<Button>("InspectorMarkdownHeadingNavigation");
+                Require(navigation is { IsEffectivelyVisible: true, IsEffectivelyEnabled: true, Flyout: Flyout },
+                    "native Files Markdown heading navigation red: the real current rendered file has a mounted heading navigation action");
+                var jump = (Flyout)navigation!.Flyout!;
+                PhysicalClick(navigation);
+                Button[] choices = [];
+                WaitFor(() => jump.IsOpen && jump.Content is Control popup &&
+                    (choices = popup.GetVisualDescendants().OfType<Button>()
+                        .Where(button => button.Name == "InspectorMarkdownHeadingTarget" && button.IsEffectivelyVisible).ToArray()).Length == 2,
+                    "the physically opened heading menu presents the two actual headings, excluding the literal fenced line");
+                Require(choices.All(button => button.Content is TextBlock { Text: duplicateHeading }),
+                    "both same-caption targets remain separately selectable in order");
+                var beforeHeadingJump = viewport.Offset.Y;
+                var currentFiles = workspace.OpenFiles.ToArray();
+                PhysicalClick(choices[1]);
+                WaitFor(() => !jump.IsOpen && headings[1].IsFocused && viewport.Offset.Y > beforeHeadingJump + 100 &&
+                    headings[1].TranslatePoint(default, viewport) is { Y: var reached } && reached >= 0 &&
+                    reached + headings[1].Bounds.Height <= viewport.Viewport.Height &&
+                    headings[0].TranslatePoint(default, viewport) is { Y: < -10 },
+                    "choosing the second actual popup row focuses the exact second heading inside the current viewport, not its identical title");
+                Require(ReferenceEquals(host.Child, headingBody) && workspace.ActiveInspectorFile?.FullPath == headingsPath &&
+                    workspace.OpenFiles.SequenceEqual(currentFiles) && workspace.InspectorTextDraft == headingsSource &&
+                    File.ReadAllBytes(headingsPath).SequenceEqual(headingsBytes),
+                    "heading navigation opens no other file and leaves the original bytes and draft untouched");
+                Click(window, eye);
+                WaitFor(() => editor.IsEffectivelyVisible && !navigation.IsEffectivelyVisible && !jump.IsOpen,
+                    "returning to source hides the rendered heading menu and its old popup");
+                BackToTree();
+                _ = OpenPreview(nextPath, guardSource);
+                Require(!navigation.IsEffectivelyVisible && !jump.IsOpen,
+                    "a different ordinary preview without headings cannot offer the prior file's heading targets");
+                BackToTree();
+                Button? largeRow = null;
+                WaitFor(() => (largeRow = tree.GetVisualDescendants().OfType<Button>().SingleOrDefault(button =>
+                    button.IsEffectivelyVisible && button.DataContext is FileTreeNode node && node.FullPath == largeHeadingsPath)) is not null,
+                    "the actual registered local Files tree exposes the larger Markdown file");
+                Click(window, largeRow!);
+                WaitFor(() => workspace.ActiveInspectorFile?.FullPath == largeHeadingsPath &&
+                    eye.IsEffectivelyVisible && eye.IsEffectivelyEnabled && !workspace.CanStartInspectorTextEdit,
+                    "the real large Markdown owner has existing scoped read-only preview but cannot use the small editor");
+                Click(window, eye);
+                var full = pane.FindControl<ScrollViewer>("InspectorReadOnlyMarkdownViewport")!;
+                var sections = pane.FindControl<ItemsControl>("InspectorReadOnlyMarkdownRows")!;
+                WaitFor(() => full.IsEffectivelyVisible && sections.ItemCount > 0 && !navigation.IsEffectivelyVisible &&
+                    !jump.IsOpen && !host.IsEffectivelyVisible,
+                    "the existing mounted large-file preview never advertises stale small-document heading navigation");
+                Require(writes == 0 && File.ReadAllBytes(headingsPath).SequenceEqual(headingsBytes) &&
+                    File.ReadAllBytes(largeHeadingsPath).SequenceEqual(largeHeadingsBytes) &&
+                    reader.GetThread(thread.ThreadId) is { Turns.Count: 0 } && reader.ReadComposerQueue().Count == 0,
+                    "local heading traversal and document switches leave bytes, messages, and queue unchanged");
+
+                void BackToTree()
+                {
+                    var backButton = pane.GetVisualDescendants().OfType<Button>().Single(button =>
+                        button.IsEffectivelyVisible && ReferenceEquals(button.Command, workspace.BackToInspectorFileTreeCommand));
+                    Click(window, backButton);
+                    WaitFor(() => tree.IsEffectivelyVisible && !workspace.IsInspectorTextEditing && !workspace.IsFileViewerVisible,
+                        "actual Back returns to the current Files tree and releases the old preview");
+                }
+
+                static void PhysicalClick(Button button)
+                {
+                    var top = TopLevel.GetTopLevel(button) ?? throw new InvalidOperationException("The heading control is not mounted.");
+                    Point? point = null;
+                    WaitFor(() =>
+                    {
+                        if (!button.IsEffectivelyVisible || !button.IsEffectivelyEnabled ||
+                            button.Bounds is not { Width: > 0, Height: > 0 }) return false;
+                        foreach (var x in new[] { .5, .25, .75 })
+                        foreach (var y in new[] { .5, .25, .75 })
+                        {
+                            if (button.TranslatePoint(new Point(button.Bounds.Width * x, button.Bounds.Height * y), top) is { } at &&
+                                top.InputHitTest(at) is Visual hit && (ReferenceEquals(button, hit) || button.IsVisualAncestorOf(hit)))
+                            {
+                                point = at;
+                                return true;
+                            }
+                        }
+                        return false;
+                    }, "the real heading control owns the popup's physical pointer hit");
+                    top.MouseMove(point!.Value);
+                    top.MouseDown(point.Value, MouseButton.Left);
+                    top.MouseUp(point.Value, MouseButton.Left);
+                }
 
                 bool IsPointerTarget(Control target)
                 {

@@ -71,9 +71,14 @@ public partial class RightPanelTabs : UserControl
         {
             if (args.Key == Key.Escape) _fileTreeSearchEscapeHeld = false;
         }, RoutingStrategies.Tunnel, handledEventsToo: true);
-        AttachedToVisualTree += (_, _) => _workspace?.SetFileTreeDirectoryLoadSurface(this, attached: true);
+        AttachedToVisualTree += (_, _) =>
+        {
+            _workspace?.SetFileTreeDirectoryLoadSurface(this, attached: true);
+            RefreshMarkdownHeadingNavigation();
+        };
         DetachedFromVisualTree += (_, _) =>
         {
+            RetireMarkdownHeadingNavigation();
             RetireFileTreeCopyPath();
             RetireDiffJumpOpening();
             RetireIssueCommentIntent();
@@ -351,6 +356,10 @@ public partial class RightPanelTabs : UserControl
             or nameof(MainWindowViewModel.IsFileViewerVisible) or nameof(MainWindowViewModel.IsRightPanelOpen)
             or nameof(MainWindowViewModel.ActiveRightPanelTab)))
             RefreshInspectorMarkdown(reset: true);
+        if (args.PropertyName is nameof(MainWindowViewModel.IsFilesTab) or nameof(MainWindowViewModel.IsRightPanelOpen)
+            or nameof(MainWindowViewModel.IsFileViewerVisible) or nameof(MainWindowViewModel.ComposerDraftVisit)
+            or nameof(MainWindowViewModel.IsSavingInspectorText) or nameof(MainWindowViewModel.IsInspectorTextWriteLocked))
+            RefreshMarkdownHeadingNavigation();
         ObserveInspectorEditUndo(args.PropertyName);
         if (ObserveInspectorTerminalFocusChange(args.PropertyName)) return;
         ObserveInspectorSourceViewport(args.PropertyName);

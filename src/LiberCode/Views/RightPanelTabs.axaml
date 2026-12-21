@@ -938,6 +938,15 @@
                                               IsVisible="False" Click="ToggleInspectorMarkdownPreview">
                                     <local:SymbolIcon Classes="icon xs" IconKey="WorkEyeIcon" />
                                 </ToggleButton>
+                                <Button x:Name="InspectorMarkdownHeadingNavigation" Classes="ghost tool" Width="24" Height="24"
+                                        ToolTip.Tip="{local:UiString '跳转到标题'}" AutomationProperties.Name="{local:UiString '跳转到标题'}"
+                                        IsVisible="False">
+                                    <local:SymbolIcon Classes="icon xs" IconKey="ListIcon" />
+                                    <Button.Flyout>
+                                        <Flyout Placement="BottomEdgeAlignedRight" Opening="OpenMarkdownHeadingNavigation"
+                                                Closed="CloseMarkdownHeadingNavigation" />
+                                    </Button.Flyout>
+                                </Button>
                                 <Button Name="ReloadInspectorText" Classes="ghost tool" Width="24" Height="24"
                                         ToolTip.Tip="{local:UiString '从磁盘重新加载'}" AutomationProperties.Name="{local:UiString '从磁盘重新加载'}"
                                         Command="{Binding ReloadInspectorTextFromDiskCommand}" IsVisible="{Binding IsInspectorTextEditing}"
