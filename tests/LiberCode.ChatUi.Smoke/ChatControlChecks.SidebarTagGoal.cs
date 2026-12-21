@@ -1,3 +1,5 @@
+using Avalonia;
+using Avalonia.Input;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Interactivity;
@@ -10,8 +12,170 @@ namespace LiberCode.ChatUi.Smoke;
 
 internal static partial class ChatControlChecks
 {
+    private static void NativeSidebarActiveGroups()
+    {
+        const System.Reflection.BindingFlags hidden = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        var fixture = Directory.CreateTempSubdirectory("libercode-active-group-sidebar-");
+        try
+        {
+            var path = Path.Combine(fixture.FullName, "workspace.db");
+            using var store = new SqliteOrchestrationEngine(path);
+            store.WriteSetting("providers.enableUpdateChecks", "false");
+            store.WriteSetting("providers.configured", "[]");
+            store.WriteSetting("project.location:group-a", fixture.CreateSubdirectory("a").FullName);
+            store.WriteSetting("project.location:group-b", fixture.CreateSubdirectory("b").FullName);
+            var a = store.CreateThread("group-a", "Same project label", "Same conversation label", Selection);
+            var b = store.CreateThread("group-a", "Same project label", "Same conversation label", Selection);
+            var other = store.CreateThread("group-b", "Same project label", "Same conversation label", Selection);
+            store.WriteComposerDraft(a.ThreadId, "first untouched draft");
+            store.WriteComposerDraft(b.ThreadId, "second untouched draft");
+            const string groupName = "Current review";
+            var scope = new MainWindowViewModel(store) { ActiveThread = a };
+            var sidebar = new WorkspaceSidebar { DataContext = scope };
+            var window = new Window { Width = 730, Height = 840, Content = sidebar };
+            window.Show();
+            window.Activate();
+            try
+            {
+                WaitUntil(() => a.ProjectId == scope.ActiveThread?.ProjectId &&
+                    Rows(sidebar).Select(RowId).ToHashSet().SetEquals([a.ThreadId, b.ThreadId, other.ThreadId]),
+                    "both local projects' real Active rows are mounted without grouping");
+                var initial = OpenRow(a.ThreadId);
+                Require(initial.Items.OfType<MenuItem>().Any(i => i.Header is "重命名" or "Rename"),
+                    "the physical current row exposes its ordinary context actions");
+                var enable = initial.Items.OfType<MenuItem>().SingleOrDefault(i => i.Name == "SidebarEnableActiveGroups");
+                Require(enable is { IsEffectivelyVisible: true, IsEffectivelyEnabled: true } &&
+                    !initial.Items.OfType<MenuItem>().Any(i => i.Name == "SidebarAssignActiveGroup"),
+                    "native sidebar active group red: a real local Active row offers opt-in but no mutation while disabled");
+                Activate(enable!);
+                WaitUntil(() => !initial.IsOpen, "enabling the feature closes the native row menu");
+                Require(Rows(sidebar).Select(RowId).ToHashSet().SetEquals([a.ThreadId, b.ThreadId, other.ThreadId]) &&
+                    Headers(sidebar).Length == 0, "opt-in alone does not add headers, rows or a fake group");
+
+                Assign(a.ThreadId, groupName);
+                WaitUntil(() => GroupMembers(sidebar, groupName).SequenceEqual([a.ThreadId]),
+                    "the actual grouped section contains only the first exact Active conversation");
+                Assign(b.ThreadId, "  CURRENT REVIEW  ");
+                WaitUntil(() => GroupMembers(sidebar, groupName).ToHashSet().SetEquals([a.ThreadId, b.ThreadId]) &&
+                    Headers(sidebar).Length == 1 && Rows(sidebar).Select(RowId).Distinct().Count() == 3,
+                    "same-project case-varied name joins the existing section, with no duplicated real row");
+                Require(Rows(sidebar).Any(x => RowId(x) == other.ThreadId) &&
+                    !GroupMembers(sidebar, groupName).Contains(other.ThreadId),
+                    "the same-titled conversation in another project stays outside the group");
+
+                var menu = OpenRow(a.ThreadId);
+                Activate(menu.Items.OfType<MenuItem>().Single(x => x.Name == "SidebarRemoveActiveGroup"));
+                WaitUntil(() => GroupMembers(sidebar, groupName).SequenceEqual([b.ThreadId]) &&
+                    Rows(sidebar).Count(x => RowId(x) == a.ThreadId) == 1,
+                    "physical removal returns only the exact row to the ordinary Active list");
+                Require(scope.ActiveThread?.ThreadId == a.ThreadId, "organizing the sidebar never switches the current conversation");
+
+                void Assign(string id, string value)
+                {
+                    var menu = OpenRow(id);
+                    Activate(menu.Items.OfType<MenuItem>().Single(x => x.Name == "SidebarAssignActiveGroup"));
+                    Window? dialog = null;
+                    WaitUntil(() => (dialog = window.OwnedWindows.SingleOrDefault(x => x.Name == "SidebarActiveGroupEditor" &&
+                        x.IsEffectivelyVisible)) is not null, "the actual named-group input is attached to this owner window");
+                    var input = dialog!.GetVisualDescendants().OfType<TextBox>().Single(x => x.Name == "SidebarActiveGroupName");
+                    Require(input.Focus(), "the real group name editor accepts keyboard text");
+                    input.SelectAll();
+                    dialog.KeyTextInput(value);
+                    WaitUntil(() => input.Text == value, "the exact entered group name belongs to the native editor");
+                    Activate(dialog.GetVisualDescendants().OfType<Button>().Single(x => x.Name == "ConfirmSidebarActiveGroup"));
+                    WaitUntil(() => !dialog.IsVisible, "explicit Save closes the owned group dialog");
+                }
+
+                ContextMenu OpenRow(string id)
+                {
+                    var row = Rows(sidebar).Single(x => RowId(x) == id);
+                    row.BringIntoView();
+                    var at = Hit(row, window);
+                    window.MouseMove(at);
+                    window.MouseDown(at, MouseButton.Right);
+                    window.MouseUp(at, MouseButton.Right);
+                    ContextMenu? menu = null;
+                    WaitUntil(() => (menu = window.OpenedPopups.Select(p => p.Child).OfType<ContextMenu>()
+                        .SingleOrDefault(x => x.IsOpen)) is not null, "right click opened the real native Active row menu");
+                    return menu!;
+                }
+            }
+            finally
+            {
+                foreach (var child in window.OwnedWindows.ToArray()) child.Close();
+                window.Close();
+                typeof(MainWindowViewModel).GetMethod("CloseOrchestration", hidden)!.Invoke(scope, null);
+            }
+
+            using var reopened = SqliteOrchestrationEngine.OpenCurrentSchema(path);
+            var restored = new MainWindowViewModel(reopened) { ActiveThread = reopened.GetThread(a.ThreadId) };
+            var secondSidebar = new WorkspaceSidebar { DataContext = restored };
+            var secondWindow = new Window { Width = 730, Height = 840, Content = secondSidebar };
+            secondWindow.Show();
+            try
+            {
+                WaitUntil(() => GroupMembers(secondSidebar, groupName).SequenceEqual([b.ThreadId]) &&
+                    Rows(secondSidebar).Select(RowId).ToHashSet().SetEquals([a.ThreadId, b.ThreadId, other.ThreadId]),
+                    "a newly mounted sidebar and a reopened engine restore exactly the saved membership");
+                Require(reopened.GetThread(a.ThreadId)?.ProjectId == a.ProjectId &&
+                    reopened.GetThread(b.ThreadId)?.ProjectId == b.ProjectId &&
+                    reopened.GetThread(other.ThreadId)?.ProjectId == other.ProjectId &&
+                    reopened.ReadComposerDraft(a.ThreadId) == "first untouched draft" &&
+                    reopened.ReadComposerDraft(b.ThreadId) == "second untouched draft" &&
+                    reopened.ReadComposerQueue().Count == 0 && reopened.ListThreads().All(t => t.Turns.Count == 0),
+                    "the feature does not modify real project ownership, drafts, conversation history, or the send queue");
+            }
+            finally
+            {
+                secondWindow.Close();
+                typeof(MainWindowViewModel).GetMethod("CloseOrchestration", hidden)!.Invoke(restored, null);
+            }
+        }
+        finally { fixture.Delete(recursive: true); }
+
+        static Button[] Rows(Visual ancestor) => ancestor.GetVisualDescendants().OfType<Button>()
+            .Where(x => x.IsEffectivelyVisible && x.Classes.Contains("threadRow") && x.DataContext is ThreadRow).ToArray();
+        static string RowId(Button button) => ((ThreadRow)button.DataContext!).Thread.ThreadId;
+        static TextBlock[] Headers(Visual parent) => parent.GetVisualDescendants().OfType<TextBlock>()
+            .Where(x => x.IsEffectivelyVisible && x.Name == "SidebarActiveGroupHeader").ToArray();
+        static string[] GroupMembers(Visual parent, string name) => Headers(parent)
+            .Where(x => x.Text == name).SelectMany(x => Rows(x.GetVisualParent()!).Select(RowId)).ToArray();
+        static void Activate(Control action)
+        {
+            var host = TopLevel.GetTopLevel(action)!;
+            var at = Hit(action, host);
+            host.MouseMove(at);
+            host.MouseDown(at, MouseButton.Left);
+            host.MouseUp(at, MouseButton.Left);
+            Pump(90);
+        }
+        static Point Hit(Control control, TopLevel top)
+        {
+            Point? at = null;
+            WaitUntil(() =>
+            {
+                foreach (var x in new[] { .5, .25, .75 })
+                foreach (var y in new[] { .5, .25, .75 })
+                    if (control.TranslatePoint(new Point(control.Bounds.Width * x, control.Bounds.Height * y), top) is { } p &&
+                        top.InputHitTest(p) is Visual hit && (ReferenceEquals(hit, control) || control.IsVisualAncestorOf(hit)))
+                    {
+                        at = p;
+                        return true;
+                    }
+                return false;
+            }, "the actual row, popup item or dialog action owns the physical hit point");
+            return at!.Value;
+        }
+        static void WaitUntil(Func<bool> ready, string description)
+        {
+            for (var i = 0; i < 160 && !ready(); i++) Pump(20);
+            Require(ready(), description);
+        }
+    }
+
     internal static void SidebarTagGoal()
     {
+        NativeSidebarActiveGroups();
         LocalThreadCommands();
         LocalAgentActivity();
         var folder = Directory.CreateTempSubdirectory("libercode-sidebar-tags-");

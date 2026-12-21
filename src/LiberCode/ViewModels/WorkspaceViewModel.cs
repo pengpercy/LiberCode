@@ -1515,6 +1515,7 @@ public sealed partial class MainWindowViewModel
         OnPropertyChanged(nameof(RunningMoreLabel));
         OnPropertyChanged(nameof(CanShowMoreSettled));
         OnPropertyChanged(nameof(SettledMoreLabel));
+        RefreshSidebarActiveGroupProjection();
     }
 
     private static string ShowMoreLabel(int hiddenCount, int pageCount) =>

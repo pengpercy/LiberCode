@@ -418,7 +418,19 @@
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
-                    <ItemsControl ItemsSource="{Binding VisibleRecentThreads}" ItemTemplate="{StaticResource SessionRow}" />
+                    <ItemsControl ItemsSource="{Binding VisibleRecentThreads}" ItemTemplate="{StaticResource SessionRow}"
+                                  IsVisible="{Binding !HasSidebarActiveGroupSections}" />
+                    <ItemsControl ItemsSource="{Binding SidebarActiveGroupSections}" IsVisible="{Binding HasSidebarActiveGroupSections}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:SidebarActiveGroupSection">
+                                <StackPanel>
+                                    <TextBlock x:Name="SidebarActiveGroupHeader" Text="{Binding Name}" IsVisible="{Binding !!Name}"
+                                               Classes="muted" FontSize="12" Margin="8,8,8,3" TextTrimming="CharacterEllipsis" />
+                                    <ItemsControl ItemsSource="{Binding Rows}" ItemTemplate="{StaticResource SessionRow}" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
                 </StackPanel>
             </ScrollViewer>
 

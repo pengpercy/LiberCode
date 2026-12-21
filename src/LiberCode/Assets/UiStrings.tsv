@@ -2614,3 +2614,10 @@ Git 索引已锁定。请等待其他 Git 操作完成后重试。	Git's index i
 跳转到标题	Jump to heading
 粘贴为纯文本	Paste as Plain Text
 加载此处省略的轮次	Load skipped turns here
+启用会话分组（实验）	Enable conversation groups (experimental)
+关闭会话分组（实验）	Disable conversation groups (experimental)
+加入会话分组…	Add to conversation group…
+移出会话分组	Remove from conversation group
+输入新名称，或输入现有分组的名称	Enter a new or existing group name
+会话分组名称	Conversation group name
+无法保存会话分组，请重新打开会话菜单后再试。	Could not save the conversation group. Reopen the conversation menu and try again.

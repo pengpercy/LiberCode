@@ -1,0 +1,132 @@
+using LiberCode.Contracts;
+using LiberCode.Core.Orchestration;
+using LiberCode.Core.Persistence;
+using Xunit;
+
+namespace LiberCode.Core.Tests;
+
+public sealed class SidebarActiveGroupDocumentTests
+{
+    private const string Key = SidebarActiveGroupDocument.Key;
+
+    [Fact]
+    public void DisabledModeAndOldPopupNeverWriteAndCurrentMembershipPersistsAcrossOpenEngines()
+    {
+        var folder = Directory.CreateTempSubdirectory("lc-sidebar-active-groups-");
+        try
+        {
+            var path = Path.Combine(folder.FullName, "settings.db");
+            using var owner = new SqliteOrchestrationEngine(path);
+            using var peer = SqliteOrchestrationEngine.OpenCurrentSchema(path);
+            var selection = new ModelSelection("fixture", ProviderDriverKind.Codex, "local-fixture", "");
+            var first = owner.CreateThread("p1", "Fixture", "First", selection);
+            var second = owner.CreateThread("p1", "Fixture", "Second", selection);
+            var differentProject = owner.CreateThread("p2", "Fixture", "Other", selection);
+            owner.WriteComposerDraft(first.ThreadId, "unsent, unchanged");
+            owner.WriteSetting("unrelated", "keep");
+            Assert.False(Apply(owner, raw => SidebarActiveGroupDocument.Move(raw, Guid.Empty, "p1",
+                first.ThreadId, null, "Review", null)));
+            Assert.Null(owner.ReadSetting(Key));
+
+            Assert.True(Apply(owner, raw => SidebarActiveGroupDocument.SetEnabled(raw, Guid.Empty, true)));
+            var enabled = Read(peer);
+            Assert.True(Apply(owner, raw => SidebarActiveGroupDocument.Move(raw, enabled.Revision, "p1",
+                first.ThreadId, null, "  Cafe\u0301  ", null)));
+            var created = Read(peer);
+            var group = Assert.Single(Assert.Single(created.Projects).Groups);
+            Assert.Equal("Café", group.Name);
+            Assert.True(Apply(peer, raw => SidebarActiveGroupDocument.Move(raw, created.Revision, "p1",
+                second.ThreadId, null, "CAFÉ", null)));
+            var joined = Read(owner);
+            Assert.Single(Assert.Single(joined.Projects).Groups);
+            Assert.Equal(2, Assert.Single(joined.Projects).Members.Length);
+            Assert.False(Apply(peer, raw => SidebarActiveGroupDocument.Move(raw, joined.Revision, "p2",
+                differentProject.ThreadId, null, null, group.Id)));
+            Assert.False(Apply(peer, raw => SidebarActiveGroupDocument.Move(raw, joined.Revision, "p2",
+                first.ThreadId, null, "Foreign", null)));
+
+            Assert.True(Apply(peer, raw => SidebarActiveGroupDocument.SetEnabled(raw, joined.Revision, false)));
+            var disabled = Read(owner);
+            var offBytes = owner.ReadSetting(Key);
+            Assert.False(Apply(owner, raw => SidebarActiveGroupDocument.Move(raw, disabled.Revision, "p1",
+                first.ThreadId, group.Id, null, null)));
+            Assert.Equal(offBytes, owner.ReadSetting(Key));
+            Assert.True(Apply(owner, raw => SidebarActiveGroupDocument.SetEnabled(raw, disabled.Revision, true)));
+            Assert.False(Apply(peer, raw => SidebarActiveGroupDocument.Move(raw, joined.Revision, "p1",
+                first.ThreadId, group.Id, null, null)));
+            var current = Read(peer);
+            Assert.True(Apply(peer, raw => SidebarActiveGroupDocument.Move(raw, current.Revision, "p1",
+                first.ThreadId, group.Id, null, null)));
+
+            using var reopened = SqliteOrchestrationEngine.OpenCurrentSchema(path);
+            var project = Assert.Single(Read(reopened).Projects);
+            Assert.Equal("p1", project.ProjectId);
+            Assert.Equal(group, Assert.Single(project.Groups));
+            Assert.Equal(new SidebarActiveGroupMember(second.ThreadId, group.Id), Assert.Single(project.Members));
+            Assert.Equal("p1", reopened.GetThread(first.ThreadId)!.ProjectId);
+            Assert.Equal("p2", reopened.GetThread(differentProject.ThreadId)!.ProjectId);
+            Assert.Equal("unsent, unchanged", reopened.ReadComposerDraft(first.ThreadId));
+            Assert.Equal("keep", reopened.ReadSetting("unrelated"));
+        }
+        finally { folder.Delete(recursive: true); }
+    }
+
+    [Fact]
+    public async Task CompetingVisibleMembershipWritesFromTwoOwnersAdmitOnlyTheFirstRevision()
+    {
+        var folder = Directory.CreateTempSubdirectory("lc-sidebar-active-group-concurrency-");
+        try
+        {
+            var path = Path.Combine(folder.FullName, "settings.db");
+            using var first = new SqliteOrchestrationEngine(path);
+            using var second = SqliteOrchestrationEngine.OpenCurrentSchema(path);
+            Assert.True(Apply(first, raw => SidebarActiveGroupDocument.SetEnabled(raw, Guid.Empty, true)));
+            var initial = Read(second);
+            Assert.True(Apply(first, raw => SidebarActiveGroupDocument.Move(raw, initial.Revision, "project", "thread",
+                null, "Before", null)));
+            var existing = Read(second);
+            var old = Assert.Single(Assert.Single(existing.Projects).Groups).Id;
+            using var start = new Barrier(2);
+            var destinations = await Task.WhenAll(
+                Task.Run(() => Attempt(first, "After")),
+                Task.Run(() => Attempt(second, null))).WaitAsync(TimeSpan.FromSeconds(12));
+            Assert.Single(destinations, result => result);
+            var saved = Read(second);
+            if (destinations[0])
+            {
+                var project = Assert.Single(saved.Projects);
+                Assert.Equal("After", Assert.Single(project.Groups).Name);
+                Assert.Single(project.Members);
+            }
+            else Assert.Empty(saved.Projects);
+
+            bool Attempt(SqliteOrchestrationEngine engine, string? name)
+            {
+                Assert.True(start.SignalAndWait(TimeSpan.FromSeconds(5)));
+                return Apply(engine, raw => SidebarActiveGroupDocument.Move(raw, existing.Revision, "project", "thread",
+                    old, name, null));
+            }
+        }
+        finally { folder.Delete(recursive: true); }
+    }
+
+    [Theory]
+    [InlineData("not json")]
+    [InlineData("{\"Version\":1,\"Version\":1,\"Revision\":\"b21fb7e8-11e2-455d-bc3a-6973792ecdc0\",\"Enabled\":false,\"Projects\":[]}")]
+    [InlineData("{\"Version\":9,\"Revision\":\"b21fb7e8-11e2-455d-bc3a-6973792ecdc0\",\"Enabled\":true,\"Projects\":[]}")]
+    public void InvalidBytesAreNotInterpretedAsAnEmptyLayout(string raw)
+    {
+        Assert.False(SidebarActiveGroupDocument.TryRead(raw, out _));
+        Assert.Null(SidebarActiveGroupDocument.SetEnabled(raw, Guid.Empty, true));
+        Assert.Null(SidebarActiveGroupDocument.Move(raw, Guid.Empty, "project", "thread", null, "New", null));
+    }
+
+    private static bool Apply(SqliteOrchestrationEngine store, Func<string?, string?> change) =>
+        store.TryTransformSetting(Key, change, timeoutSeconds: 1);
+
+    private static SidebarActiveGroupState Read(SqliteOrchestrationEngine store)
+    {
+        Assert.True(SidebarActiveGroupDocument.TryRead(store.ReadSetting(Key), out var state));
+        return state;
+    }
+}

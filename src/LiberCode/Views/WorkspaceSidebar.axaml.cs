@@ -1043,6 +1043,14 @@ public partial class WorkspaceSidebar : UserControl
         var after = args.GetPosition(button).Y >= button.Bounds.Height / 2;
         ClearDropHighlight(button);
         args.Handled = true;
+        if (IsGroupedActiveRankDrop(Workspace, row, source))
+        {
+            ClearActiveSettledPreview();
+            ClearSettledDropPreview();
+            ClearPinDropPreview();
+            args.DragEffects = DragDropEffects.None;
+            return;
+        }
         if (row.Thread.IsSettled && SettledShelfRows.IsVisualAncestorOf(button) && source is { IsSettled: false, IsPinned: false })
         {
             ClearSettledDropPreview();
@@ -1093,7 +1101,8 @@ public partial class WorkspaceSidebar : UserControl
         ClearActiveSettledPreview();
         ClearSettledDropPreview();
         ClearPinDropPreview();
-        if (ResolveRowDrop(args.DataTransfer, consume: true) is not { } source || !ReferenceEquals(button.DataContext, row))
+        if (ResolveRowDrop(args.DataTransfer, consume: true) is not { } source || !ReferenceEquals(button.DataContext, row) ||
+            IsGroupedActiveRankDrop(Workspace, row, source))
             return;
         if (!source.IsSettled && !source.IsPinned && row.Thread.IsSettled && SettledShelfRows.IsVisualAncestorOf(button))
         {
@@ -1131,6 +1140,7 @@ public partial class WorkspaceSidebar : UserControl
 
     private void RequestMenu(object? sender, ContextRequestedEventArgs args)
     {
+        _sidebarActiveGroupMenuEpoch++;
         if (sender is not Button button || Workspace is not { } workspace)
             return;
         var row = button.DataContext switch
@@ -1214,6 +1224,7 @@ public partial class WorkspaceSidebar : UserControl
             Add(menu, "重命名", () => BeginRename(button, row), button.DataContext is ThreadRow);
             AddThreadTagMenu(menu, workspace, thread);
             AddThreadGoalMenu(menu, workspace, thread);
+            AddSidebarActiveGroupMenu(menu, workspace, button, row);
             Add(menu, "重新生成标题", () => workspace.RenameThread(thread,
                 thread.Turns.FirstOrDefault()?.UserMessage.Split('\n')[0] ?? thread.Title), thread.Turns.Count > 0);
             if (!row.IsRunning && thread.Status == ThreadStatus.Completed)
