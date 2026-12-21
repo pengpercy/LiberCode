@@ -70,6 +70,8 @@ public sealed partial class FindTextBlock : SelectableTextBlock
     {
         if (change.Property == FindQueryProperty || change.Property == TextProperty)
             _findSpans = null;
+        if (change.Property == DataContextProperty || change.Property == TextProperty)
+            _sourceSelectionMark = null;
         base.OnPropertyChanged(change);
         if (change.Property == ChatPlainTextProperty)
         {
@@ -392,9 +394,27 @@ public sealed partial class FindTextBlock : SelectableTextBlock
             System.Diagnostics.Trace.TraceWarning("Unable to copy chat selection.");
     }
 
+    private (int Start, int Length)? _sourceSelectionMark;
+
+    internal void MarkSourceSelection(int start, int length)
+    {
+        (int, int)? mark = length > 0 ? (start, length) : null;
+        if (mark == _sourceSelectionMark) return;
+        _sourceSelectionMark = mark;
+        InvalidateVisual();
+    }
+
+    internal int SourceCaretAt(Point position)
+    {
+        var hit = TextLayout.HitTestPoint(position - new Point(Padding.Left, Padding.Top)).CharacterHit;
+        var offset = Math.Clamp(hit.FirstCharacterIndex + hit.TrailingLength, 0, TextLength);
+        return Text is { } text && offset > 0 && offset < text.Length &&
+            char.IsHighSurrogate(text[offset - 1]) && char.IsLowSurrogate(text[offset]) ? offset - 1 : offset;
+    }
+
     protected override void RenderTextLayout(DrawingContext context, Point origin)
     {
-        if (IsSourceLine && _findSpans is null) { base.RenderTextLayout(context, origin); return; }
+        if (IsSourceLine && _findSpans is null && _sourceSelectionMark is null) { base.RenderTextLayout(context, origin); return; }
         var query = IsSourceLine ? FindQuery : FindQuery?.Trim();
         if (query is { Length: > 0 } &&
             this.TryFindResource("WarningSurfaceBrush", out var resource) && resource is IBrush brush)
@@ -409,8 +429,8 @@ public sealed partial class FindTextBlock : SelectableTextBlock
                 }
         }
         // Draw the selection behind the text with rounded corners while retaining Avalonia's text layout.
-        var start = Math.Min(SelectionStart, SelectionEnd);
-        var length = Math.Abs(SelectionEnd - SelectionStart);
+        var (start, length) = _sourceSelectionMark ??
+            (Math.Min(SelectionStart, SelectionEnd), Math.Abs(SelectionEnd - SelectionStart));
         if (length > 0 && SelectionBrush is { } selectionBrush)
             foreach (var rect in TextLayout.HitTestTextRange(start, length))
                 context.FillRectangle(selectionBrush, rect.Translate(new Vector(origin.X, origin.Y)), cornerRadius: 2);

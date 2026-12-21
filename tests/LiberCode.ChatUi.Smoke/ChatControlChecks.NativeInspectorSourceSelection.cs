@@ -26,7 +26,7 @@ internal static partial class ChatControlChecks
         {
             var checkout = temp.CreateSubdirectory("checkout");
             var path = Path.Combine(checkout.FullName, "notes.txt");
-            var source = string.Concat(Enumerable.Range(1, 301).Select(i => $"line {i}\n"));
+            var source = string.Concat(Enumerable.Range(1, 301).Select(i => $"line {i}\r\n"));
             File.WriteAllText(path, source);
             using var store = new SqliteOrchestrationEngine(Path.Combine(temp.FullName, "fixture.sqlite"));
             store.WriteSetting($"project.location:{project}", checkout.FullName);
@@ -40,6 +40,7 @@ internal static partial class ChatControlChecks
             try
             {
                 window.Show();
+                window.Activate();
                 Pump(150);
                 vm.SelectInspectorTabCommand.Execute("Files");
                 Button? FileRow() => panel.GetVisualDescendants().OfType<Button>().SingleOrDefault(button =>
@@ -106,9 +107,36 @@ internal static partial class ChatControlChecks
                 Reset();
                 Press(Key.C, PhysicalKey.C);
                 Require(Read() == "line", "a partial native text selection owns ordinary copy instead of the file");
-                Press(Key.A, PhysicalKey.A);
+                viewport.Offset = default;
+                Pump(120);
+                Point ClickableLineStart(int number)
+                {
+                    var line = lines.GetVisualDescendants().OfType<SelectableTextBlock>()
+                        .Single(row => row.DataContext is InspectorFileLine f && f.Number == number);
+                    var origin = line.TranslatePoint(new Point(1, 8), window)!.Value;
+                    Require(window.InputHitTest(origin) == line,
+                        "the real pointer is over the selected source line");
+                    return origin;
+                }
+                var dragStart = ClickableLineStart(2);
+                var dragEnd = ClickableLineStart(4);
+                Reset();
+                window.MouseMove(dragStart);
+                window.MouseDown(dragStart, MouseButton.Left);
+                window.MouseMove(dragEnd, RawInputModifiers.LeftMouseButton);
+                window.MouseUp(dragEnd, MouseButton.Left);
+                Pump(80);
+                Require(Read() == sentinel, "a mounted source drag does not write without copy");
+                Press(Key.C, PhysicalKey.C);
+                Await(() => !vm.CopyingInspectorContents, "range copy settles");
+                Require(Read() == "line 2\r\nline 3\r\n",
+                    "native source viewport drag red: copying from line 2 to line 4 returns only the selected source span");
                 Reset();
                 File.AppendAllText(path, "not in the selected snapshot");
+                Press(Key.C, PhysicalKey.C);
+                Await(() => !vm.CopyingInspectorContents, "copy of a stale source range settles");
+                Require(Read() == sentinel, "changed file bytes do not enter a stale source range copy");
+                Press(Key.A, PhysicalKey.A);
                 Press(Key.C, PhysicalKey.C);
                 Await(() => !vm.CopyingInspectorContents, "the changed-file read settles");
                 Require(Read() == sentinel && store.GetThread(thread.ThreadId)!.Turns.Count == 0,

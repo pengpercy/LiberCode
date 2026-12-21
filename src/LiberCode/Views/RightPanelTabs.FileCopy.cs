@@ -24,7 +24,7 @@ public partial class RightPanelTabs
         void Supersede() => superseded = true;
         bool ViewIsCurrent() => !superseded && IsEffectivelyVisible && owner.IsVisible && ReferenceEquals(DataContext, workspace) &&
             ReferenceEquals(TopLevel.GetTopLevel(this), owner) &&
-            (selection is null || OwnsSourceSelection(selection)) &&
+            (selection is null || (selection.Range is null || owner.IsActive) && OwnsSourceSelection(selection)) &&
             (ownsRendered is null || ownsRendered());
 
         // Subscribe before the VM publishes its busy state. Revoke only a
@@ -36,7 +36,7 @@ public partial class RightPanelTabs
             {
                 if (!ViewIsCurrent()) return Task.FromResult(false);
                 writes.Starting -= Supersede;
-                return WriteInspectorClipboardAsync(owner, text);
+                return WriteInspectorClipboardAsync(owner, selection?.Range is { } range ? selection.Text[range] : text);
             }, selection?.Text ?? renderedLiteral);
         }
         finally { writes.Starting -= Supersede; }
