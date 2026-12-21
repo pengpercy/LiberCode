@@ -424,9 +424,20 @@
                         <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="vm:SidebarActiveGroupSection">
                                 <StackPanel>
-                                    <TextBlock x:Name="SidebarActiveGroupHeader" Text="{Binding Name}" IsVisible="{Binding !!Name}"
-                                               Classes="muted" FontSize="12" Margin="8,8,8,3" TextTrimming="CharacterEllipsis" />
-                                    <ItemsControl ItemsSource="{Binding Rows}" ItemTemplate="{StaticResource SessionRow}" />
+                                    <ToggleButton x:Name="SidebarActiveGroupDisclosure" IsVisible="{Binding !!Name}"
+                                                  IsChecked="{Binding !IsCollapsed, Mode=OneWay}" Click="ToggleSidebarGroupDisclosure"
+                                                  Classes="shelfDisclosure" Theme="{StaticResource ShelfDisclosureTheme}"
+                                                  HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                                                  AutomationProperties.Name="{Binding Name}" Margin="2,4,2,2">
+                                        <Grid ColumnDefinitions="16,*" Margin="6,2" ColumnSpacing="4">
+                                            <local:SymbolIcon Classes="icon xs" IconKey="ChevronIcon" IsVisible="{Binding IsCollapsed}" />
+                                            <local:SymbolIcon Classes="icon xs" IconKey="DownIcon" IsVisible="{Binding !IsCollapsed}" />
+                                            <TextBlock Grid.Column="1" x:Name="SidebarActiveGroupHeader" Text="{Binding Name}"
+                                                       Classes="muted" FontSize="12" TextTrimming="CharacterEllipsis" />
+                                        </Grid>
+                                    </ToggleButton>
+                                    <ItemsControl ItemsSource="{Binding Rows}" ItemTemplate="{StaticResource SessionRow}"
+                                                  IsVisible="{Binding !IsCollapsed}" />
                                 </StackPanel>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>

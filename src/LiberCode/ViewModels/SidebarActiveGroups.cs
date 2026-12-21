@@ -3,13 +3,18 @@ using LiberCode.Core.Orchestration;
 
 namespace LiberCode.ViewModels;
 
-public sealed record SidebarActiveGroupSection(string? Name, IReadOnlyList<ThreadRow> Rows);
+public sealed record SidebarActiveGroupSection(string? Name, IReadOnlyList<ThreadRow> Rows,
+    SidebarActiveGroupFoldKey? FoldKey = null, bool IsCollapsed = false);
 internal sealed record SidebarActiveGroupMenu(ThreadRow Row, long Visit, SidebarActiveGroupState State, Guid? CurrentGroup);
 
 public sealed partial class MainWindowViewModel
 {
     private bool _sidebarActiveGroupsLoaded;
     private SidebarActiveGroupState? _sidebarActiveGroups;
+    private SidebarActiveGroupFoldState? _sidebarActiveGroupFold;
+    private bool _sidebarActiveGroupFoldLoaded;
+    private string? _sidebarGroupVisitThread;
+    private SidebarActiveGroupFoldKey? _temporarilyRevealedSidebarGroup;
     private IReadOnlyList<SidebarActiveGroupSection> _sidebarActiveGroupSections = [];
     public IReadOnlyList<SidebarActiveGroupSection> SidebarActiveGroupSections => _sidebarActiveGroupSections;
     public bool HasSidebarActiveGroupSections => _sidebarActiveGroupSections.Count != 0;
@@ -74,6 +79,48 @@ public sealed partial class MainWindowViewModel
             _delegations.FindByChild(thread.ThreadId) is null;
     }
 
+    internal IEnumerable<ThreadRow> SidebarPresentedRecentThreads() =>
+        HasSidebarActiveGroupSections
+            ? SidebarActiveGroupSections.SelectMany(section => section.IsCollapsed
+                ? section.Rows.Where(row => row.IsSelected) : section.Rows)
+            : VisibleRecentThreads;
+
+    internal bool ToggleSidebarActiveGroupFold(SidebarActiveGroupSection source)
+    {
+        if (source.FoldKey is not { } key || PersistentEngine is not { } store || IsSearchingThreads ||
+            !SidebarActiveGroupSections.Any(section => ReferenceEquals(section, source)) ||
+            _sidebarActiveGroupFold is not { } expected) return false;
+        try
+        {
+            var desired = !source.IsCollapsed;
+            if (!SidebarActiveGroupFold.TryRead(store.ReadSetting(SidebarActiveGroupFold.Key), out var current)) return false;
+            if (desired != current.Collapsed.Contains(key))
+            {
+                if (current.Revision != expected.Revision || !store.TryTransformSetting(SidebarActiveGroupFold.Key,
+                    raw => SidebarActiveGroupFold.Change(raw, expected.Revision, key, desired), timeoutSeconds: 1))
+                    return false;
+            }
+            if (_temporarilyRevealedSidebarGroup == key) _temporarilyRevealedSidebarGroup = null;
+            _sidebarActiveGroupFoldLoaded = false;
+            RefreshSidebarActiveGroupProjection();
+            return true;
+        }
+        catch (Exception error) when (error is DbException or IOException or UnauthorizedAccessException) { return false; }
+    }
+
+    private void LoadSidebarActiveGroupFold()
+    {
+        if (_sidebarActiveGroupFoldLoaded) return;
+        _sidebarActiveGroupFoldLoaded = true;
+        _sidebarActiveGroupFold = null;
+        try
+        {
+            if (PersistentEngine is { } store && SidebarActiveGroupFold.TryRead(store.ReadSetting(SidebarActiveGroupFold.Key), out var saved))
+                _sidebarActiveGroupFold = saved;
+        }
+        catch (Exception error) when (error is DbException or IOException or UnauthorizedAccessException) { }
+    }
+
     private void RefreshSidebarActiveGroupProjection()
     {
         if (!_sidebarActiveGroupsLoaded)
@@ -91,15 +138,29 @@ public sealed partial class MainWindowViewModel
 
         if (_sidebarActiveGroups is not { Enabled: true, Projects.Length: > 0 } state)
         {
+            _temporarilyRevealedSidebarGroup = null;
+            _sidebarGroupVisitThread = null;
             SetSidebarActiveGroupProjection([]);
             return;
         }
+        LoadSidebarActiveGroupFold();
         var memberships = new Dictionary<(string ProjectId, string ThreadId), SidebarActiveGroup>();
         foreach (var project in state.Projects)
         {
             var groups = project.Groups.ToDictionary(group => group.Id);
             foreach (var member in project.Members)
                 memberships[(project.ProjectId, member.ThreadId)] = groups[member.GroupId];
+        }
+
+        var activeThreadId = ActiveThread?.ThreadId;
+        if (!string.Equals(activeThreadId, _sidebarGroupVisitThread, StringComparison.Ordinal))
+        {
+            // Search or another explicit navigation can select a hidden
+            // member. Only a new visit reveals it; this never writes a fold.
+            _sidebarGroupVisitThread = activeThreadId;
+            _temporarilyRevealedSidebarGroup = ActiveThread is { } active &&
+                memberships.TryGetValue((active.ProjectId, active.ThreadId), out var activeGroup)
+                    ? new(active.ProjectId, activeGroup.Id) : null;
         }
 
         var named = new Dictionary<(string ProjectId, Guid GroupId), (string Name, List<ThreadRow> Rows)>();
@@ -131,7 +192,10 @@ public sealed partial class MainWindowViewModel
             else if (shown.Add(key))
             {
                 var group = named[key];
-                sections.Add(new(group.Name, group.Rows));
+                var foldKey = new SidebarActiveGroupFoldKey(key.ProjectId, key.GroupId);
+                var collapsed = _sidebarActiveGroupFold?.Collapsed.Contains(foldKey) == true &&
+                    _temporarilyRevealedSidebarGroup != foldKey;
+                sections.Add(new(group.Name, group.Rows, foldKey, collapsed));
             }
         }
         SetSidebarActiveGroupProjection(sections);
@@ -141,6 +205,7 @@ public sealed partial class MainWindowViewModel
     {
         if (_sidebarActiveGroupSections.Count == sections.Count &&
             _sidebarActiveGroupSections.Zip(sections).All(pair => pair.First.Name == pair.Second.Name &&
+                pair.First.FoldKey == pair.Second.FoldKey && pair.First.IsCollapsed == pair.Second.IsCollapsed &&
                 pair.First.Rows.SequenceEqual(pair.Second.Rows, ReferenceEqualityComparer.Instance)))
             return;
         _sidebarActiveGroupSections = sections;

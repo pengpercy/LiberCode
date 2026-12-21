@@ -1,4 +1,7 @@
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Interactivity;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using LiberCode.Controls;
 using LiberCode.ViewModels;
@@ -8,6 +11,30 @@ namespace LiberCode.Views;
 public partial class WorkspaceSidebar
 {
     private long _sidebarActiveGroupMenuEpoch;
+
+    private void ToggleSidebarGroupDisclosure(object? sender, RoutedEventArgs args)
+    {
+        if (sender is not ToggleButton { DataContext: SidebarActiveGroupSection { FoldKey: { } key } section } button ||
+            Workspace is not { } workspace || !button.IsEffectivelyVisible) return;
+        var focused = button.IsFocused;
+        var host = TopLevel.GetTopLevel(this);
+        args.Handled = true;
+        if (!workspace.ToggleSidebarActiveGroupFold(section))
+        {
+            button.SetCurrentValue(ToggleButton.IsCheckedProperty, !section.IsCollapsed);
+            return;
+        }
+        if (!focused || host is null) return;
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (!ReferenceEquals(workspace, Workspace) || !ReferenceEquals(host, TopLevel.GetTopLevel(this)) ||
+                host.FocusManager?.GetFocusedElement() is { } focus && !ReferenceEquals(focus, button)) return;
+            var current = this.GetVisualDescendants().OfType<ToggleButton>().FirstOrDefault(control =>
+                control.Name == "SidebarActiveGroupDisclosure" && control.IsEffectivelyVisible &&
+                control.DataContext is SidebarActiveGroupSection active && active.FoldKey == key);
+            current?.Focus();
+        }, DispatcherPriority.Loaded);
+    }
 
     private bool IsGroupedActiveRankDrop(MainWindowViewModel? workspace, ThreadRow target, LiberCode.Contracts.ThreadRecord? source)
     {

@@ -1,6 +1,8 @@
 using Avalonia;
 using Avalonia.Input;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Input.Raw;
 using Avalonia.Headless;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
@@ -30,6 +32,9 @@ internal static partial class ChatControlChecks
             store.WriteComposerDraft(a.ThreadId, "first untouched draft");
             store.WriteComposerDraft(b.ThreadId, "second untouched draft");
             const string groupName = "Current review";
+            const string foldKey = "sidebar.active-conversation-group-folds.v1";
+            const string membershipKey = "sidebar.active-conversation-groups.v1";
+            string? savedFold = null;
             var scope = new MainWindowViewModel(store) { ActiveThread = a };
             var sidebar = new WorkspaceSidebar { DataContext = scope };
             var window = new Window { Width = 730, Height = 840, Content = sidebar };
@@ -69,6 +74,47 @@ internal static partial class ChatControlChecks
                     Rows(sidebar).Count(x => RowId(x) == a.ThreadId) == 1,
                     "physical removal returns only the exact row to the ordinary Active list");
                 Require(scope.ActiveThread?.ThreadId == a.ThreadId, "organizing the sidebar never switches the current conversation");
+
+                var disclosure = SidebarDisclosure(sidebar);
+                Require(disclosure is { IsChecked: true, IsEffectivelyEnabled: true },
+                    "native sidebar active group disclosure red: the visible named group has an expanded native disclosure");
+                var membership = store.ReadSetting(membershipKey);
+                Activate(disclosure!);
+                WaitUntil(() => !Rows(sidebar).Any(x => RowId(x) == b.ThreadId) &&
+                    Rows(sidebar).Select(RowId).ToHashSet().SetEquals([a.ThreadId, other.ThreadId]),
+                    "physical header toggle collapses only the real group member");
+                savedFold = store.ReadSetting(foldKey);
+                Require(!string.IsNullOrEmpty(savedFold) && store.ReadSetting(membershipKey) == membership,
+                    "folding saves only a presentation preference, not membership");
+
+                var search = sidebar.FindControl<TextBox>("ThreadSearchField")!;
+                var searchRows = sidebar.FindControl<ItemsControl>("ThreadSearchList")!;
+                Activate(search);
+                WaitUntil(() => search.IsFocused, "native sidebar search owns keyboard focus");
+                window.KeyTextInput("Same conversation label");
+                Button? match = null;
+                WaitUntil(() => (match = searchRows.GetVisualDescendants().OfType<Button>().SingleOrDefault(x =>
+                    x.IsEffectivelyVisible && x.DataContext is SidebarSearchRow hit && hit.Row.Thread.ThreadId == b.ThreadId)) is not null,
+                    "the real search can still locate the exact durable member in a folded group");
+                Activate(match!);
+                WaitUntil(() => scope.ActiveThread?.ThreadId == b.ThreadId && search.Text == "Same conversation label",
+                    "explicit search-result click selects the exact member and keeps the native query until Escape");
+                // Existing search retains its query on row selection. Return to
+                // the ordinary sidebar through its actual escape gesture.
+                Activate(search);
+                WaitUntil(() => search.IsFocused, "the original search control owns the Escape route");
+                window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+                window.KeyRelease(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+                WaitUntil(() => !searchRows.IsEffectivelyVisible && string.IsNullOrEmpty(search.Text) &&
+                    GroupMembers(sidebar, groupName).SequenceEqual([b.ThreadId]),
+                    "a search visit temporarily reveals the actual selected group member");
+                Require(store.ReadSetting(foldKey) == savedFold && store.ReadSetting(membershipKey) == membership,
+                    "the temporary reveal never overwrites the explicit fold or group membership");
+                Activate(Rows(sidebar).Single(x => RowId(x) == a.ThreadId));
+                WaitUntil(() => scope.ActiveThread?.ThreadId == a.ThreadId && !Rows(sidebar).Any(x => RowId(x) == b.ThreadId),
+                    "leaving the revealed member restores its saved folded state");
+                Require(store.ReadSetting(foldKey) == savedFold && store.ReadSetting(membershipKey) == membership,
+                    "leaving the temporary visit requires no persistence write");
 
                 void Assign(string id, string value)
                 {
@@ -114,6 +160,11 @@ internal static partial class ChatControlChecks
             secondWindow.Show();
             try
             {
+                WaitUntil(() => SidebarDisclosure(secondSidebar) is { IsChecked: false } &&
+                    Rows(secondSidebar).Select(RowId).ToHashSet().SetEquals([a.ThreadId, other.ThreadId]),
+                    "a new mounted workspace and engine restore the exact group folded, not its transient reveal");
+                Require(reopened.ReadSetting(foldKey) == savedFold, "reopening reads but does not rewrite the saved fold choice");
+                Activate(SidebarDisclosure(secondSidebar)!);
                 WaitUntil(() => GroupMembers(secondSidebar, groupName).SequenceEqual([b.ThreadId]) &&
                     Rows(secondSidebar).Select(RowId).ToHashSet().SetEquals([a.ThreadId, b.ThreadId, other.ThreadId]),
                     "a newly mounted sidebar and a reopened engine restore exactly the saved membership");
@@ -138,8 +189,11 @@ internal static partial class ChatControlChecks
         static string RowId(Button button) => ((ThreadRow)button.DataContext!).Thread.ThreadId;
         static TextBlock[] Headers(Visual parent) => parent.GetVisualDescendants().OfType<TextBlock>()
             .Where(x => x.IsEffectivelyVisible && x.Name == "SidebarActiveGroupHeader").ToArray();
+        static ToggleButton? SidebarDisclosure(Visual parent) => parent.GetVisualDescendants().OfType<ToggleButton>()
+            .SingleOrDefault(x => x.IsEffectivelyVisible && x.Name == "SidebarActiveGroupDisclosure");
         static string[] GroupMembers(Visual parent, string name) => Headers(parent)
-            .Where(x => x.Text == name).SelectMany(x => Rows(x.GetVisualParent()!).Select(RowId)).ToArray();
+            .Where(x => x.Text == name).SelectMany(x => Rows(x.GetVisualAncestors().OfType<StackPanel>()
+                .First(panel => panel.Children.OfType<ItemsControl>().Any())).Select(RowId)).ToArray();
         static void Activate(Control action)
         {
             var host = TopLevel.GetTopLevel(action)!;
