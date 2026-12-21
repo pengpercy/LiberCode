@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Globalization;
 using CommunityToolkit.Mvvm.Input;
 using LiberCode.Contracts;
 using LiberCode.Core.Git;
@@ -16,6 +17,27 @@ public sealed partial class MainWindowViewModel
 
     internal bool OwnsDiffLineCopy(DiffFileGroupViewModel file, DiffLine line) =>
         OwnsDiffContent(file) && file.DisplayRows.Any(item => ReferenceEquals(item, line));
+
+    internal sealed record DiffLineReview(string Path, int Number, string Source, Func<bool> Current);
+
+    internal DiffLineReview? CaptureDiffLineReview(DiffFileGroupViewModel file, DiffLine line)
+    {
+        if (file is not { Status: "M", IsBinary: false } || file.ReviewEntry is
+                { PathIsWorkingDirectoryRelative: true } or { IsGitLink: true } or
+                { LineCountsUnavailable: true } or { OmitsDisplayedLines: true } ||
+            line.Marker is not ("+" or " ") || line.CutNote is not null ||
+            !int.TryParse(line.Number, NumberStyles.None, CultureInfo.InvariantCulture, out var number) || number <= 0 ||
+            !file.Lines.Any(candidate => ReferenceEquals(candidate, line)) ||
+            _diffProjectionScope is not { } scope || CurrentProject is not { IsRemote: false } project)
+            return null;
+
+        var request = _diffRowsRequest;
+        var visit = ComposerDraftVisit;
+        bool Current() => _diffRowsRequest == request && ComposerDraftVisit == visit &&
+            _diffProjectionScope == scope && ReferenceEquals(CurrentProject, project) &&
+            OwnsDiffLineCopy(file, line);
+        return Current() ? new(file.RelativePath, number, line.Source, Current) : null;
+    }
 
     private bool OwnsDiffContent(DiffFileGroupViewModel file) =>
         DiffEntryStillCurrent() && !IsDiffLoading && !IsImportedPreview && !IsOrchestrationClosing &&

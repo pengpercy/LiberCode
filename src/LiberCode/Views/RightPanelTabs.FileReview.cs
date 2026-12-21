@@ -43,13 +43,23 @@ public partial class RightPanelTabs
         };
     }
 
-    private async Task ShowFileReviewAsync(Window owner, MainWindowViewModel.ReviewCopySource source, long visit)
+    private sealed record ReviewCopyDialogSource(
+        MainWindowViewModel Workspace, string RelativePath, int Rows, int? FixedLine, Func<bool> Current,
+        Func<CancellationToken, Task<bool>> Revalidate, Func<int, int, string, FileReviewComment?> Create);
+
+    private Task ShowFileReviewAsync(Window owner, MainWindowViewModel.ReviewCopySource source, long visit) =>
+        ShowReviewCopyDialogAsync(owner, new(source.Workspace, source.RelativePath, source.Rows, null,
+            () => FileLines.IsEffectivelyVisible && InspectorFileTitle.IsEffectivelyVisible && source.Current(),
+            source.Revalidate, (first, last, note) =>
+                FileReviewComment.Create(source.RelativePath, source.Source, first, last, note)), visit);
+
+    private async Task ShowReviewCopyDialogAsync(Window owner, ReviewCopyDialogSource source, long visit)
     {
         var workspace = source.Workspace;
         bool OwnsSource() => ReferenceEquals(_workspace, workspace) && ReferenceEquals(DataContext, workspace) &&
             visit == _reviewViewGeneration &&
             owner.IsVisible && ReferenceEquals(TopLevel.GetTopLevel(this), owner) &&
-            FileLines.IsEffectivelyVisible && InspectorFileTitle.IsEffectivelyVisible && source.Current();
+            source.Current();
         if (!OwnsSource() || workspace.CopyingInspectorContents) return;
 
         var first = new TextBox { Name = "ReviewStartLine", Width = 64, MaxLength = 10, Text = "1" };
@@ -74,8 +84,15 @@ public partial class RightPanelTabs
                 Margin = new Thickness(18), Spacing = 10, Children =
                 {
                     new TextBlock { Text = source.RelativePath, TextTrimming = TextTrimming.CharacterEllipsis },
+                    new TextBlock
+                    {
+                        Name = "DiffReviewLineLabel",
+                        IsVisible = source.FixedLine is not null,
+                        Text = source.FixedLine is { } number ? FormattableString.Invariant($"L{number}") : "",
+                    },
                     new StackPanel
                     {
+                        IsVisible = source.FixedLine is null,
                         Orientation = Orientation.Horizontal, Spacing = 8, Children =
                         {
                             new TextBlock { Text = UiText.IsEnglish ? "Lines" : "行号", VerticalAlignment = VerticalAlignment.Center },
@@ -85,7 +102,7 @@ public partial class RightPanelTabs
                     },
                     new TextBlock
                     {
-                        IsVisible = source.Rows > FileReviewComment.MaximumSelectedLines,
+                        IsVisible = source.FixedLine is null && source.Rows > FileReviewComment.MaximumSelectedLines,
                         Text = UiText.IsEnglish
                             ? $"Select up to {FileReviewComment.MaximumSelectedLines} lines from the full file."
                             : $"可从完整文件中选取最多 {FileReviewComment.MaximumSelectedLines} 行。"
@@ -120,11 +137,16 @@ public partial class RightPanelTabs
         copy.Click += async (_, _) =>
         {
             if (!copy.IsEnabled || !MaySubmit()) return;
-            if (!int.TryParse(first.Text, NumberStyles.None, CultureInfo.InvariantCulture, out var start) ||
-                !int.TryParse(last.Text, NumberStyles.None, CultureInfo.InvariantCulture, out var end) ||
-                FileReviewComment.Create(source.RelativePath, source.Source, start, end, note.Text ?? "") is not { } comment)
+            var comment = source.FixedLine is { } line
+                ? source.Create(line, line, note.Text ?? "")
+                : int.TryParse(first.Text, NumberStyles.None, CultureInfo.InvariantCulture, out var start) &&
+                  int.TryParse(last.Text, NumberStyles.None, CultureInfo.InvariantCulture, out var end)
+                    ? source.Create(start, end, note.Text ?? "")
+                    : null;
+            if (comment is null)
             {
-                status.Text = UiText.IsEnglish ? "Enter a valid line range and a note." : "请输入有效行号范围和备注。";
+                status.Text = source.FixedLine is not null ? UiText.T("撰写审查备注") :
+                    UiText.IsEnglish ? "Enter a valid line range and a note." : "请输入有效行号范围和备注。";
                 return;
             }
             if (!workspace.TryBeginInspectorCopy())

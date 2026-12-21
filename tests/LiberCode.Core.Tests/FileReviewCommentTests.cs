@@ -71,4 +71,37 @@ public sealed class FileReviewCommentTests
         Assert.Null(FileReviewComment.Create("a.ts", new string('\n', 200), 1, 201, "note"));
         Assert.Null(FileReviewComment.Create("a.ts", new string('a', 65537), 1, 1, "note"));
     }
+
+    [Fact]
+    public void ExactReviewedLineKeepsItsRealCoordinateAndLiteralTrailingWhitespace()
+    {
+        const string source = " ````\t ";
+        const string note = "Keep this line.\n```\n# Literal note heading";
+        var comment = Assert.IsType<FileReviewComment>(
+            FileReviewComment.CreateSingleReviewedLine("src/````.ts", 1_000_001, source, note));
+
+        Assert.Equal("L1000001", comment.Range);
+        Assert.Equal(source, comment.Source);
+        Assert.Equal("`````text\nsrc/````.ts L1000001\n" + note + "\n`````\n\n`````ts\n" + source + "\n`````",
+            comment.ToMarkdown());
+
+        // The older file-range formatter intentionally trims only the code fence's end.
+        var legacy = Assert.IsType<FileReviewComment>(FileReviewComment.Create("src/a.ts", source, 1, 1, "note"));
+        Assert.Equal(source, legacy.Source);
+        Assert.Equal("`````ts\n ````\n`````", legacy.FormatSource());
+    }
+
+    [Theory]
+    [InlineData("/abs/a.ts", 1, "one line", "note")]
+    [InlineData("../a.ts", 1, "one line", "note")]
+    [InlineData("src\\a.ts", 1, "one line", "note")]
+    [InlineData("src/a.ts", 0, "one line", "note")]
+    [InlineData("src/a.ts", 1, "one\r\ntwo", "note")]
+    [InlineData("src/a.ts", 1, "not text\0", "note")]
+    [InlineData("src/a.ts", 1, "one line", "   ")]
+    public void ExactReviewedLineRejectsInvalidPathsCoordinatesAndNonliteralInputs(string path, int line, string source,
+        string note)
+    {
+        Assert.Null(FileReviewComment.CreateSingleReviewedLine(path, line, source, note));
+    }
 }
