@@ -116,7 +116,7 @@ public sealed partial class MainWindowViewModel
         IReadOnlyDictionary<string, IReadOnlyList<LocalFileTreeEntry>> listings, HashSet<string> ignoredNames, bool hasGitMarker)
     {
         RetireFileTreeDirectoryLoads();
-        if (TryApplySingleFileTreeRemoval(owner, listings, ignoredNames, hasGitMarker)) return;
+        if (TryApplyOwnedFileTreeDelta(owner, listings, ignoredNames, hasGitMarker)) return;
 
         var current = CaptureLoadedFileTreeFolders();
         var failed = CaptureFailedFileTreeFolders();

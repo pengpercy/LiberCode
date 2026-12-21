@@ -9,6 +9,18 @@ public sealed partial class MainWindowViewModel
 {
     private sealed class VisibleFileTreeCollection : ObservableCollection<FileTreeNode>
     {
+        public void InsertSubtree(int index, FileTreeNode[] nodes)
+        {
+            CheckReentrancy();
+            if (Items is List<FileTreeNode> rows)
+                rows.InsertRange(index, nodes);
+            else
+                for (var i = 0; i < nodes.Length; i++) Items.Insert(index + i, nodes[i]);
+            OnPropertyChanged(new PropertyChangedEventArgs(nameof(Count)));
+            OnPropertyChanged(new PropertyChangedEventArgs("Item[]"));
+            OnCollectionChanged(new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Add, nodes, index));
+        }
+
         public void RemoveSubtree(int index, int length)
         {
             CheckReentrancy();
@@ -24,7 +36,7 @@ public sealed partial class MainWindowViewModel
         }
     }
 
-    private bool TryApplySingleFileTreeRemoval(FileTreeReloadOwner owner,
+    private bool TryApplyOwnedFileTreeDelta(FileTreeReloadOwner owner,
         IReadOnlyDictionary<string, IReadOnlyList<LocalFileTreeEntry>> listings, HashSet<string> ignoredNames, bool hasGitMarker)
     {
         if (!OwnsFileTreeReload(owner) || !owner.HasSnapshot || !IsRightPanelOpen || !IsFilesTab ||
@@ -32,33 +44,39 @@ public sealed partial class MainWindowViewModel
             hasGitMarker != (_fileTreeDecorationLifetime is not null) || !_gitignoreNames.SetEquals(ignoredNames) ||
             listings.Count > LocalFileTreeRemovalPlan.MaxDirectories) return false;
         var prior = new Dictionary<string, IReadOnlyList<LocalFileTreeEntry>>(StringComparer.Ordinal);
-        var folders = new Dictionary<string, (string Full, List<FileTreeNode> Nodes)>(StringComparer.Ordinal);
-        var pending = new Queue<(string Relative, string Full, List<FileTreeNode> Nodes)>();
-        pending.Enqueue(("", owner.Root, _fileTreeRoots));
+        var folders = new Dictionary<string, (string Full, List<FileTreeNode> Nodes, FileTreeNode? Folder)>(StringComparer.Ordinal);
+        var pending = new Queue<(string Relative, string Full, List<FileTreeNode> Nodes, FileTreeNode? Folder)>();
+        pending.Enqueue(("", owner.Root, _fileTreeRoots, null));
         var total = 0;
         while (pending.TryDequeue(out var folder))
         {
             if (prior.Count >= LocalFileTreeRemovalPlan.MaxDirectories ||
                 folder.Nodes.Count > LocalFileTreeRemovalPlan.MaxEntries - total ||
-                !folders.TryAdd(folder.Relative, (folder.Full, folder.Nodes))) return false;
+                !folders.TryAdd(folder.Relative, (folder.Full, folder.Nodes, folder.Folder))) return false;
             total += folder.Nodes.Count;
             prior.Add(folder.Relative, folder.Nodes.Select(node =>
                 new LocalFileTreeEntry(node.Name, node.FullPath, node.RelativePath, node.IsDirectory)).ToArray());
             foreach (var node in folder.Nodes)
                 if (node.IsDirectory && node.ChildrenLoaded)
-                    pending.Enqueue((node.RelativePath, node.FullPath, node.Children));
+                    pending.Enqueue((node.RelativePath, node.FullPath, node.Children, node));
         }
 
-        if (LocalFileTreeRemovalPlan.TryCreate(prior, listings) is not { } plan ||
-            !folders.TryGetValue(plan.ParentRelativePath, out var parent) ||
-            parent.Nodes[plan.ChildIndex] is not { IsDirectory: true } target ||
-            target.RelativePath != plan.SubtreeRelativePath) return false;
+        var removal = LocalFileTreeRemovalPlan.TryCreate(prior, listings);
+        var addition = removal is null && !IsFileContentSearchMode && !IsImportedPreview
+            ? LocalFileTreeAdditionPlan.TryCreate(prior, listings) : null;
+        if (removal is null && addition is null) return false;
 
         // Validate the flattened view before a single collection event. No
         // inferred edits to a stale search, expansion or recycled presentation.
         var visible = new List<FileTreeNode>();
         AddVisible(_fileTreeRoots);
         if (!visible.SequenceEqual(VisibleFileTreeNodes)) return false;
+        if (addition is not null) return ApplyAddition(addition);
+        if (removal is not { } plan || !folders.TryGetValue(plan.ParentRelativePath, out var parent) ||
+            (uint)plan.ChildIndex >= (uint)parent.Nodes.Count ||
+            parent.Nodes[plan.ChildIndex] is not { IsDirectory: true } target ||
+            target.RelativePath != plan.SubtreeRelativePath) return false;
+
         var first = visible.IndexOf(target);
         var length = 0;
         if (first >= 0)
@@ -67,9 +85,7 @@ public sealed partial class MainWindowViewModel
             while (first + length < visible.Count && visible[first + length].Depth > target.Depth) length++;
         }
 
-        CancelFileTreeDecoration();
-        if (hasGitMarker)
-            _fileTreeDecorationLifetime = CancellationTokenSource.CreateLinkedTokenSource(_hostLifetime.Token);
+        RetireDecoration();
         parent.Nodes.RemoveAt(plan.ChildIndex);
         if (first >= 0)
         {
@@ -77,13 +93,64 @@ public sealed partial class MainWindowViewModel
                 SelectFileTreeNode(null);
             _visibleFileTreeNodes.RemoveSubtree(first, length);
         }
-        ResetVisibleContents();
-        foreach (var key in listings.Keys)
-        {
-            var retained = folders[key];
-            RequestFileTreeDecoration(owner.Root, retained.Full, retained.Nodes);
-        }
+        FinishDelta();
         return true;
+
+        bool ApplyAddition(LocalFileTreeAddition insert)
+        {
+            if (!folders.TryGetValue(insert.ParentRelativePath, out var folder) || insert.Entries.Count == 0 ||
+                (uint)insert.ChildIndex > (uint)folder.Nodes.Count) return false;
+
+            var directory = folder.Folder;
+            var depth = directory is null ? 0 : directory.Depth + 1;
+            var folderIndex = directory is null ? -1 : visible.IndexOf(directory);
+            int? insertAt = null;
+            if (directory is null || folderIndex >= 0 && directory.IsExpanded)
+            {
+                if (insert.ChildIndex < folder.Nodes.Count)
+                {
+                    var next = visible.IndexOf(folder.Nodes[insert.ChildIndex]);
+                    if (next <= folderIndex) return false;
+                    insertAt = next;
+                }
+                else if (folder.Nodes.Count > 0)
+                {
+                    var previous = visible.IndexOf(folder.Nodes[^1]);
+                    if (previous <= folderIndex) return false;
+                    var afterSubtree = previous + 1;
+                    while (afterSubtree < visible.Count && visible[afterSubtree].Depth > depth) afterSubtree++;
+                    insertAt = afterSubtree;
+                }
+                else insertAt = folderIndex + 1;
+            }
+
+            // Unchanged nodes, including mounted selection and expanded
+            // relatives, keep their identities. Added directories start lazy.
+            var added = insert.Entries.Select(entry => CreateUnfilteredFileTreeNode(
+                entry.Name, entry.FullPath, entry.RelativePath, entry.IsDirectory, depth)).ToArray();
+            RetireDecoration();
+            folder.Nodes.InsertRange(insert.ChildIndex, added);
+            if (insertAt is { } index) _visibleFileTreeNodes.InsertSubtree(index, added);
+            FinishDelta();
+            return true;
+        }
+
+        void RetireDecoration()
+        {
+            CancelFileTreeDecoration();
+            if (hasGitMarker)
+                _fileTreeDecorationLifetime = CancellationTokenSource.CreateLinkedTokenSource(_hostLifetime.Token);
+        }
+
+        void FinishDelta()
+        {
+            ResetVisibleContents();
+            foreach (var key in listings.Keys)
+            {
+                var retained = folders[key];
+                RequestFileTreeDecoration(owner.Root, retained.Full, retained.Nodes);
+            }
+        }
 
         void AddVisible(List<FileTreeNode> siblings)
         {
