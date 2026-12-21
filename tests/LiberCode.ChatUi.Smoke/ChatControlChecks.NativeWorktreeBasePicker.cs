@@ -28,6 +28,9 @@ internal static partial class ChatControlChecks
             Git("add", "--", "tracked.txt");
             Git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "-c",
                 "commit.gpgsign=false", "commit", "-qm", "Initial");
+            const string sigmaBranch = "feature/ΟΣΑ";
+            const string sigmaRef = "refs/heads/" + sigmaBranch;
+            Git("branch", sigmaBranch);
             Git("branch", "develop");
             Git("branch", OperatingSystem.IsLinux() ? "Main" : "Main-nav");
             Git("remote", "add", "origin", Path.Combine(root.FullName, "inert"));
@@ -107,6 +110,28 @@ internal static partial class ChatControlChecks
             manual.Text = "handwritten/custom";
             Wait(() => options.BaseBranch == "handwritten/custom" && Selected(options) is null,
                 "ordinary manual input remains available and clears prior exact-picker ownership");
+
+            // Frozen baseRefChoices.test.ts:6–24, on the worktree base
+            // picker itself rather than the separate checkout switcher.
+            Click(window, invoke!);
+            Wait(() => search.IsEffectivelyVisible && Shows(sigmaBranch),
+                "worktree base picker loads the real local Greek branch");
+            Require(search.Focus(), "the worktree base search accepts input");
+            foreach (var query in new[] { "feature/ΟΣ", "feature/οσ" })
+            {
+                search.SelectAll();
+                window.KeyTextInput(query);
+                Wait(() => search.Text == query && choices.Items.Count == 1 &&
+                    choices.SelectedItem is GitDiffBaseReference { Label: sigmaBranch, FullName: sigmaRef },
+                    $"worktree base query {query} returns only the original Greek label and exact full ref");
+            }
+            var beforeSigmaEnter = changes;
+            window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+            window.KeyRelease(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+            Wait(() => options.BaseBranch == sigmaBranch && !search.IsEffectivelyVisible,
+                "Enter chooses the Greek base without changing its casing");
+            Require(changes == beforeSigmaEnter + 1 && Selected(options) == sigmaRef,
+                "Enter applies one exact full Greek ref to the draft only");
 
             Require(Git("symbolic-ref", "HEAD") == head && Git("for-each-ref", "--format=%(refname)%09%(objectname)") == refs &&
                 File.ReadAllBytes(Path.Combine(repo, ".git", "index")).SequenceEqual(index) &&

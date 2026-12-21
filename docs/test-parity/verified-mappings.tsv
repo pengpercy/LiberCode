@@ -7114,7 +7114,7 @@ c2781489e3692d0a	native/hyprland-snap-shot/src/feedback.rs	677	gap_confirmed		No
 b511a62ee7cea9a5	native/hyprland-snap-shot/src/feedback.rs	728	gap_confirmed		No screenshot geometry flight into composer.
 da42b92a07afec81	native/hyprland-snap-shot/src/ipc.rs	274	gap_confirmed		No capture-window rectangle DTO validating finite dimensions and negative origins.
 3a5e3921b187700c	apps/web/src/components/chat/McpAppFrame.browser.test.tsx	133	gap_confirmed		Native attachments are not browser app frames with unchanged content height when adding an optional border.
-476331a6ab5ac89f	apps/web/src/lib/baseRefChoices.test.ts	6	gap_confirmed		Native plain input lacks the branch-picker Greek sigma filter.
+476331a6ab5ac89f	apps/web/src/lib/baseRefChoices.test.ts	6	verified	tests/LiberCode.ChatUi.Smoke/ChatControlChecks.NativeWorktreeBasePicker.cs::native-worktree-base-search	The mounted worktree base picker matches both frozen Greek sigma queries and preserves the exact local branch label and full ref. Enter updates only the draft; HEAD, refs and index are unchanged.
 f36f80c5905171a4	apps/web/src/environmentGrouping.test.ts	94	gap_confirmed		Native picker ranks concrete entries, not preferred environment checkout with logical fallback.
 2ca188cee41eb0ed	apps/web/src/uiStateStore.test.ts	66	partial_verified		Native order parser drops blank IDs but is not an aggregate parser for visit times, expansion and defaults.
 4b71f7d829158111	apps/server/src/environment/ServerEnvironment.test.ts	302	partial_verified		Native stored host label falls back to machine name but does not react to a live custom-name setting.
