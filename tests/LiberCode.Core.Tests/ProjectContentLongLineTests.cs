@@ -37,6 +37,39 @@ public sealed class ProjectContentLongLineTests
         finally { root.Delete(recursive: true); }
     }
 
+    [Fact]
+    public async Task DisplayRangesRespectAClippedSurrogateAndKeepLaterSourceMatches()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        Assert.True(ProjectContentSearch.IsSupported);
+        var fixture = Directory.CreateTempSubdirectory("libercode-content-highlight-");
+        try
+        {
+            // Exactly 39 UTF-16 units lie between the end of this emoji and
+            // the first hit. The normal 40-unit crop starts on its low surrogate.
+            var line = new string('x', 500) + "\U0001F680" + new string('y', 38) +
+                " needle " + new string('z', 206) + "\U0001F680" + new string('z', 104) + " needle";
+            await File.WriteAllTextAsync(Path.Combine(fixture.FullName, "long.ts"), line + "\n");
+            var result = await ProjectContentSearch.SearchAsync(fixture.FullName, "n[e]edle", matchCase: true,
+                wholeWord: true, useRegex: true);
+            Assert.False(result.RootUnavailable);
+            Assert.False(result.IsLiteralFallback);
+            var hit = Assert.Single(result.Matches);
+            Assert.StartsWith("…", hit.DisplaySnippet);
+            Assert.EndsWith("…", hit.DisplaySnippet);
+            Assert.DoesNotContain(hit.DisplaySnippet, char.IsSurrogate);
+            var display = Assert.Single(hit.DisplayMatchRanges);
+            Assert.Equal(new FileWordRange(40, 46), display);
+            Assert.Equal("needle", hit.DisplaySnippet[display.Start..display.End]);
+            Assert.Equal(2, hit.Ranges.Count);
+            Assert.Equal(line.IndexOf("needle", StringComparison.Ordinal), hit.Ranges[0].Start);
+            Assert.Equal(line.LastIndexOf("needle", StringComparison.Ordinal), hit.Ranges[1].Start);
+            var opened = await ProjectContentSearch.OpenVerifiedPreviewAsync(fixture.FullName, hit);
+            Assert.Equal(line + "\n", opened?.Text);
+        }
+        finally { fixture.Delete(recursive: true); }
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

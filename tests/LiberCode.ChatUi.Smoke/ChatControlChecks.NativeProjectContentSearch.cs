@@ -1,12 +1,15 @@
 using System.Collections;
 using System.Reflection;
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Documents;
 using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Presenters;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Input.Raw;
+using Avalonia.Media;
 using Avalonia.VisualTree;
 using LiberCode.Core.Persistence;
 using LiberCode.ViewModels;
@@ -20,6 +23,10 @@ internal static partial class ChatControlChecks
         bool checkUnicodeCapitals = false, bool checkLegacy = false)
     {
         // Frozen workspace Files/Contents case 7a888e5aa4ef2947.
+        static Run[] Marks(TextBlock text) => text.Inlines?.OfType<Run>()
+            .Where(run => run.Background is not null && run.FontWeight == FontWeight.SemiBold).ToArray() ?? [];
+        static string InlineText(TextBlock text) => string.Concat(text.Inlines?.OfType<Run>().Select(run => run.Text) ?? []);
+        static string Printed(TextBlock text) => string.IsNullOrEmpty(text.Text) ? InlineText(text) : text.Text;
         var fixture = Directory.CreateTempSubdirectory("libercode-project-contents-");
         const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
         try
@@ -142,7 +149,7 @@ internal static partial class ChatControlChecks
                         vm.FileContentSearchResults.All(row => row.RelativePath == "latin1.ts"),
                         "neither literal nor regex search returns the ASCII needle from the NUL file");
                     var legacyHitRow = Buttons().Single(button => Read(button.DataContext, "LineNumber") is 2);
-                    Require(legacyHitRow.GetVisualDescendants().OfType<TextBlock>().Any(text => text.Text == "caf�� needle needle"),
+                    Require(legacyHitRow.GetVisualDescendants().OfType<TextBlock>().Any(text => Printed(text) == "caf�� needle needle"),
                         "the mounted result renders replacement glyphs and unchanged surrounding text");
                     Activate(legacyHitRow);
                     WaitFor(() => vm.IsFileViewerVisible && vm.ActiveInspectorFile is { LineRange: "2", Column: 7 } selected &&
@@ -251,7 +258,7 @@ internal static partial class ChatControlChecks
                     WaitFor(() => Snapshot().SequenceEqual(["notes.md:4:2-6"]),
                         "the Greek result mounts at the frozen UTF-16 rather than UTF-8 offsets");
                     var result = Buttons().Single();
-                    Require(result.GetVisualDescendants().OfType<TextBlock>().Any(text => text.Text == "η οδος εδω"),
+                    Require(result.GetVisualDescendants().OfType<TextBlock>().Any(text => Printed(text) == "η οδος εδω"),
                         "actual result renders the exact Greek line");
                     Activate(result);
                     WaitFor(() => vm.ActiveInspectorFile is { LineRange: "4", Column: 3 } active &&
@@ -378,6 +385,9 @@ internal static partial class ChatControlChecks
                     Enter(query, emptyQuery);
                     WaitFor(() => Snapshot().SequenceEqual(["src/calls.ts:1:5-8"]) && !InvalidWarning(),
                         "valid regex is evaluated as a pattern, not literal text, and clears the earlier warning");
+                    WaitFor(() => Buttons() is [var regexHit] && regexHit.GetVisualDescendants().OfType<TextBlock>()
+                        .Any(text => text.IsEffectivelyVisible && Marks(text) is [var regexMark] && regexMark.Text == "Foo"),
+                        "the real result highlights the exact matched Foo text, not the regex pattern");
                     Enter(query, invalid);
                     WaitFor(() => Snapshot().SequenceEqual([expected]) && InvalidWarning(),
                         "return to the frozen invalid query before opening its mounted result");
@@ -403,7 +413,7 @@ internal static partial class ChatControlChecks
                     Snapshot().SequenceEqual(["notes.md:1:0-6", "words.ts:2:0-6,8-14"]),
                     "settled case-insensitive workspace results expose exact paths, lines and match ranges");
                 var target = Buttons().Single(button => Read(button.DataContext, "RelativePath") is "words.ts");
-                Require(target.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text == "needle, Needle"),
+                Require(target.GetVisualDescendants().OfType<TextBlock>().Any(text => Printed(text) == "needle, Needle"),
                     "the native result renders its exact source preview");
                 Activate(target);
                 WaitFor(() => vm.ActiveInspectorFile?.FullPath == words && vm.IsFileViewerVisible &&
@@ -440,10 +450,16 @@ internal static partial class ChatControlChecks
                 WaitFor(() => Buttons() is [var loaded] && Read(loaded.DataContext, "RelativePath") is longName,
                     "the exact late result has one real mounted row");
                 var late = Buttons().Single();
-                Require(late.GetVisualDescendants().OfType<TextBlock>().Any(text =>
-                    text.IsEffectivelyVisible && text.Text is { Length: <= 256 } snippet &&
-                    snippet.Contains(lateWord, StringComparison.Ordinal) && snippet.Length < longLine.Length),
-                    "the mounted result supplies a bounded display snippet centered on the actual late hit");
+                var displayed = late.GetVisualDescendants().OfType<TextBlock>().Single(text =>
+                    text.IsEffectivelyVisible && Printed(text) is { Length: <= 256 } snippet &&
+                    snippet.Contains(lateWord, StringComparison.Ordinal) && snippet.Length < longLine.Length);
+                Require(Printed(displayed) == matched.DisplaySnippet &&
+                    matched.DisplaySnippet.StartsWith('…') && matched.DisplaySnippet.EndsWith('…'),
+                    "the mounted result supplies the exact bounded excerpt and its omission markers");
+                Require(Marks(displayed) is [var mark] && mark.Text == lateWord &&
+                    AutomationProperties.GetName(displayed) == matched.DisplaySnippet &&
+                    string.Concat(displayed.Inlines!.OfType<Run>().Select(run => run.Text)) == matched.DisplaySnippet,
+                    "native project content match highlight red: only the true matched substring in the clipped result is marked");
                 Activate(late);
                 WaitFor(() => vm.ActiveInspectorFile is { LineRange: "2" } selected &&
                     selected.FullPath == longPath && selected.Column == utf16Start + 1 && vm.IsFileViewerVisible &&

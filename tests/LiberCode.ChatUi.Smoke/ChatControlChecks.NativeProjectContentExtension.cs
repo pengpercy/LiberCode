@@ -1,6 +1,7 @@
 using System.Reflection;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Documents;
 using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Input;
@@ -91,7 +92,9 @@ internal static partial class ChatControlChecks
                 WaitFor(() => Snapshot().SequenceEqual(["words.ts:2:0-6,8-14"]),
                     "restore the scoped literal search before clicking its only result");
                 var row = Rows().Single();
-                Require(row.GetVisualDescendants().OfType<TextBlock>().Any(block => block.Text == "needle, needle."),
+                Require(row.GetVisualDescendants().OfType<TextBlock>().Any(block => block.IsEffectivelyVisible &&
+                    (string.IsNullOrEmpty(block.Text)
+                        ? string.Concat(block.Inlines?.OfType<Run>().Select(run => run.Text) ?? []) : block.Text) == "needle, needle."),
                     "the physical result shows the unchanged TypeScript line");
                 Press(row);
                 WaitFor(() => vm.ActiveInspectorFile is { LineRange: "2", Column: 1 } hit && hit.FullPath == words &&

@@ -13,6 +13,7 @@ public sealed record ProjectContentMatch(string RelativePath, int LineNumber, st
     // Keep Line as the existing presentation value. Neither display property
     // is a source snapshot or the coordinate space of Ranges.
     public string DisplaySnippet => Line;
+    public IReadOnlyList<FileWordRange> DisplayMatchRanges { get; init; } = [];
 }
 
 public sealed record ProjectContentSearchResult(IReadOnlyList<ProjectContentMatch> Matches,
@@ -115,7 +116,9 @@ public static class ProjectContentSearch
                         }
                         incomplete |= clipped;
                         digest ??= Convert.ToHexString(SHA256.HashData(bytes));
-                        matches.Add(new(relative, lineNumber, DisplaySnippet(line, ranges[0].Start), ranges, digest));
+                        var display = ProjectSnippet(line, ranges);
+                        matches.Add(new(relative, lineNumber, display.Text, ranges, digest)
+                            { DisplayMatchRanges = display.Ranges });
                         fileMatches++;
                     }
                 }
@@ -125,15 +128,42 @@ public static class ProjectContentSearch
         catch (Exception error) when (IsUnavailable(error)) { return new([], false, true); }
     }
 
-    private static string DisplaySnippet(string line, int firstMatchStart)
+    private static (string Text, IReadOnlyList<FileWordRange> Ranges) ProjectSnippet(string line,
+        IReadOnlyList<FileWordRange> sourceRanges)
     {
-        if (line.Length <= MaxDisplaySnippetLength) return line;
-        // Reserve both omission markers without shifting source coordinates.
-        var start = Math.Max(0, firstMatchStart - DisplayContextBeforeMatch);
-        var end = Math.Min(line.Length, start + MaxDisplaySnippetLength - 2);
-        if (InsideSurrogatePair(line, start)) start++;
-        if (InsideSurrogatePair(line, end)) end--;
-        return string.Concat(start == 0 ? "" : "…", line.AsSpan(start, end - start), end == line.Length ? "" : "…");
+        var start = 0;
+        var end = line.Length;
+        if (line.Length > MaxDisplaySnippetLength)
+        {
+            // Reserve both omission markers; opening the match still uses the
+            // unchanged source ranges, not these presentation coordinates.
+            start = Math.Max(0, sourceRanges[0].Start - DisplayContextBeforeMatch);
+            end = Math.Min(line.Length, start + MaxDisplaySnippetLength - 2);
+            if (InsideSurrogatePair(line, start)) start++;
+            if (InsideSurrogatePair(line, end)) end--;
+        }
+
+        var prefix = start == 0 ? "" : "…";
+        var suffix = end == line.Length ? "" : "…";
+        var marks = new List<FileWordRange>();
+        var offset = prefix.Length - start;
+        foreach (var range in sourceRanges)
+        {
+            var first = Math.Max(start, range.Start);
+            var last = Math.Min(end, range.End);
+            if (first >= last) continue;
+            if (InsideSurrogatePair(line, first)) first++;
+            if (InsideSurrogatePair(line, last)) last--;
+            if (first >= last) continue;
+            var clipped = new FileWordRange(first + offset, last + offset);
+            if (marks.Count > 0 && marks[^1].End >= clipped.Start)
+                marks[^1] = new(marks[^1].Start, Math.Max(marks[^1].End, clipped.End));
+            else
+                marks.Add(clipped);
+        }
+        var text = prefix.Length == 0 && suffix.Length == 0 ? line :
+            string.Concat(prefix, line.AsSpan(start, end - start), suffix);
+        return (text, marks.ToArray());
 
         static bool InsideSurrogatePair(string text, int index) =>
             index > 0 && index < text.Length && char.IsSurrogatePair(text, index - 1);
