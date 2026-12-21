@@ -356,13 +356,69 @@ internal static partial class ChatControlChecks
                         vm.InspectorFileLines.Any(line => line is { Number: 1, IsTarget: true } && line.Text == "計画") &&
                         database.GetThread(thread.ThreadId)!.Turns.Count == 0,
                         "the same owned result path opens at the frozen line exactly once and replaces the search surface");
-                    Console.WriteLine("W1076 project keyboard: preedit yields; plain Enter opens the first owned result exactly once.");
+                    ReenterContents();
+                    var beforeUp = Requests();
+                    Press(Key.Up);
+                    var pickedLast = Selected() is "c.ts";
+                    Require(vm.ActiveInspectorFile is null && Requests() == beforeUp && query.IsFocused,
+                        "using an arrow in the real focused editor does not open or move keyboard focus");
+                    Press(Key.Enter);
+                    WaitFor(() => vm.ActiveInspectorFile is { LineRange: "1", Column: 1 } last &&
+                        last.FullPath == Path.Combine(root, "c.ts") && vm.IsFileViewerVisible,
+                        "native project content keyboard selection red: Up from the first real result wraps and Enter opens c.ts");
+                    Require(pickedLast && Requests() == beforeUp + 1 && vm.OpenFiles.Count == 1,
+                        "the exact final row was visibly selected before Enter and opened only once");
+
+                    ReenterContents();
+                    var beforeDown = Requests();
+                    Press(Key.Down);
+                    Require(Selected() is "b.ts" && vm.ActiveInspectorFile is null && Requests() == beforeDown &&
+                        query.IsFocused, "Down selects the exact second visible row without opening it");
+                    Press(Key.Enter);
+                    WaitFor(() => vm.ActiveInspectorFile is { LineRange: "1", Column: 1 } second &&
+                        second.FullPath == Path.Combine(root, "b.ts") && vm.IsFileViewerVisible,
+                        "Enter opens the selected second result's verified first line");
+                    Require(Requests() == beforeDown + 1 && database.GetThread(thread.ThreadId)!.Turns.Count == 0 &&
+                        new[] { "a.ts", "b.ts", "c.ts" }.All(name => File.ReadAllText(Path.Combine(root, name)) == "計画\n"),
+                        "keyboard navigation opens only the intended file and never edits or starts a turn");
+                    Console.WriteLine("W1076 project keyboard: preedit yields; default and wrapped/current owned results open exactly once.");
                     return;
+
+                    object? Selected() => Buttons().SingleOrDefault(button => button.Classes.Contains("selected")) is { } selectedButton
+                        ? Read(selectedButton.DataContext, "RelativePath") : null;
+
+                    void ReenterContents()
+                    {
+                        var close = inspector.GetVisualDescendants().OfType<Button>().Single(button =>
+                            button.IsEffectivelyVisible && ReferenceEquals(button.Command, vm.CloseFileCommand) &&
+                            ReferenceEquals(button.CommandParameter, vm.ActiveInspectorFile));
+                        Activate(close);
+                        WaitFor(() => vm.OpenFiles.Count == 0 && vm.ActiveInspectorFile is null &&
+                            Visible<TextBox>("FilesContentSearchField") is not null,
+                            "closing through the real file button returns to the Contents results");
+                        query = Visible<TextBox>("FilesContentSearchField")!;
+                        Require(query.Focus(), "the reopened actual input takes focus before starting a new query");
+                        query.SelectAll();
+                        window.KeyPress(Key.Back, RawInputModifiers.None, PhysicalKey.Backspace, null);
+                        window.KeyRelease(Key.Back, RawInputModifiers.None, PhysicalKey.Backspace, null);
+                        WaitFor(() => string.IsNullOrEmpty(query.Text) && vm.FileContentSearchResults.Count == 0,
+                            "changing the query invalidates the previous exact results and their selection");
+                        Enter(query, "計画");
+                        WaitFor(() => query.IsFocused && Snapshot().SequenceEqual(["a.ts:1:0-2", "b.ts:1:0-2", "c.ts:1:0-2"]),
+                            "the same view has a fresh exact ordered result list and the input keeps focus");
+                    }
 
                     void Press(Key key)
                     {
-                        window.KeyPress(key, RawInputModifiers.None, default, null);
-                        window.KeyRelease(key, RawInputModifiers.None, default, null);
+                        var physical = key switch
+                        {
+                            Key.Up => PhysicalKey.ArrowUp,
+                            Key.Down => PhysicalKey.ArrowDown,
+                            Key.Enter => PhysicalKey.Enter,
+                            _ => default,
+                        };
+                        window.KeyPress(key, RawInputModifiers.None, physical, null);
+                        window.KeyRelease(key, RawInputModifiers.None, physical, null);
                         Pump(90);
                     }
                 }

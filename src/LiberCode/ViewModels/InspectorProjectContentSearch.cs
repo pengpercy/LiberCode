@@ -119,6 +119,10 @@ public sealed partial class MainWindowViewModel
         finally { if (ReferenceEquals(_projectSearchWork, work)) _projectSearchWork = null; }
     }
 
+    internal bool OwnsProjectContentKeyboardResult(IReadOnlyList<ProjectContentMatch> results, ProjectContentMatch hit) =>
+        IsFileContentSearchMode && ReferenceEquals(results, FileContentSearchResults) && _projectSearchTargets.Contains(hit) &&
+        _projectSearchScope is { } scope && scope == CaptureProjectSearchScope();
+
     [RelayCommand]
     private async Task OpenFileContentSearchResultAsync(ProjectContentMatch? hit)
     {

@@ -9,6 +9,7 @@ using Avalonia.Interactivity;
 using Avalonia.Threading;
 using LiberCode.Controls;
 using LiberCode.Core.Git;
+using LiberCode.Core.Projects;
 using LiberCode.ViewModels;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
@@ -64,7 +65,9 @@ public partial class RightPanelTabs : UserControl
         WireReadOnlyMarkdown();
         WireFileTreePathHints();
         WireInspectorFileTabReorder();
-        FilesContentSearchField.AddHandler(KeyDownEvent, RouteProjectContentSearchEnter, RoutingStrategies.Tunnel);
+        FilesContentSearchField.AddHandler(KeyDownEvent, RouteProjectContentSearchKey, RoutingStrategies.Tunnel);
+        FilesContentSearchField.LostFocus += (_, _) => ClearProjectContentKeyboardSelection();
+        FilesContentSearchRows.DetachedFromVisualTree += (_, _) => ClearProjectContentKeyboardSelection();
         FileTreeSearchField.AddHandler(KeyDownEvent, RouteFilenameSearchNavigation, RoutingStrategies.Tunnel);
         FileTreeSearchField.LostFocus += (_, _) => _fileTreeSearchEscapeHeld = false;
         FileTreeSearchField.AddHandler(KeyUpEvent, (_, args) =>
@@ -90,6 +93,7 @@ public partial class RightPanelTabs : UserControl
         SideChat.AddHandler(PointerPressedEvent, FindTextBlock.DismissSelectionOnBackgroundPress, RoutingStrategies.Tunnel);
         DataContextChanged += (_, _) =>
         {
+            ClearProjectContentKeyboardSelection();
             RetireFileTreeCopyPath();
             RetireDiffJumpOpening();
             RetireIssueCommentIntent();
@@ -221,24 +225,76 @@ public partial class RightPanelTabs : UserControl
     private bool FilenameEditorComposing() => FileTreeSearchField.GetVisualDescendants().OfType<TextPresenter>()
         .Any(presenter => presenter.PreeditText is { Length: > 0 });
 
-    private void RouteProjectContentSearchEnter(object? sender, KeyEventArgs args)
+    private IReadOnlyList<ProjectContentMatch>? _projectContentKeyboardRows;
+    private ProjectContentMatch? _projectContentKeyboardHit;
+    private Button? _projectContentKeyboardButton;
+
+    private void RouteProjectContentSearchKey(object? sender, KeyEventArgs args)
     {
-        // Do not route arrows, IME-processed/dead-key sentinels, or modifiers.
-        // Native preedit is not the committed search text and owns Enter.
-        if (args.Handled || args.Key != Key.Enter || args.KeyModifiers != KeyModifiers.None ||
-            !ReferenceEquals(sender, FilesContentSearchField) || !FilesContentSearchField.IsFocused ||
-            !FilesContentSearchField.IsEffectivelyVisible || !FilesContentSearchField.IsEffectivelyEnabled ||
-            FilesContentSearchField.GetVisualDescendants().OfType<TextPresenter>()
-                .Any(presenter => presenter.PreeditText is { Length: > 0 }) ||
-            _workspace is not { IsFileTreeVisible: true, IsFileContentSearchMode: true, CanSearchProjectContent: true } workspace ||
-            !string.Equals(FilesContentSearchField.Text, workspace.FileContentSearchQuery, StringComparison.Ordinal) ||
-            workspace.FileContentSearchResults.FirstOrDefault() is not { } first)
+        // The editor owns preedit and processed/dead keys, as well as modified gestures.
+        if (args.Handled || args.KeyModifiers != KeyModifiers.None ||
+            args.Key is not (Key.Up or Key.Down or Key.Enter) ||
+            !ReferenceEquals(sender, FilesContentSearchField) ||
+            !FilesContentSearchField.IsFocused || !FilesContentSearchField.IsEffectivelyVisible ||
+            !FilesContentSearchField.IsEffectivelyEnabled || ProjectContentEditorComposing() ||
+            TopLevel.GetTopLevel(this) is not MainWindow { IsActive: true } window ||
+            _workspace is not { IsFilesTab: true, IsRightPanelOpen: true, IsFileTreeVisible: true,
+                IsFileContentSearchMode: true, IsSettingsOpen: false, IsOverlayOpen: false, IsModelPickerOpen: false } workspace ||
+            !ReferenceEquals(DataContext, workspace) ||
+            !string.Equals(FilesContentSearchField.Text, workspace.FileContentSearchQuery, StringComparison.Ordinal))
             return;
 
-        var open = workspace.OpenFileContentSearchResultCommand;
-        if (!open.CanExecute(first)) return;
+        var rows = workspace.FileContentSearchResults;
+        if (rows.Count == 0) return;
+        var index = 0;
+        if (ReferenceEquals(_projectContentKeyboardRows, rows) && _projectContentKeyboardHit is { } selected)
+            for (var i = 0; i < rows.Count; i++)
+                if (ReferenceEquals(rows[i], selected)) { index = i; break; }
+
+        var step = args.Key == Key.Down ? 1 : args.Key == Key.Up ? -1 : 0;
+        var hit = rows[(index + step + rows.Count) % rows.Count];
+        if (!workspace.OwnsProjectContentKeyboardResult(rows, hit)) return;
+        if (step == 0)
+        {
+            var open = workspace.OpenFileContentSearchResultCommand;
+            if (!open.CanExecute(hit)) return;
+            args.Handled = true;
+            open.Execute(hit);
+            return;
+        }
+
         args.Handled = true;
-        open.Execute(first);
+        ClearProjectContentKeyboardSelection();
+        _projectContentKeyboardRows = rows;
+        _projectContentKeyboardHit = hit;
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (!ReferenceEquals(_workspace, workspace) || !ReferenceEquals(DataContext, workspace) ||
+                !window.IsActive || !ReferenceEquals(TopLevel.GetTopLevel(this), window) ||
+                !FilesContentSearchField.IsFocused || ProjectContentEditorComposing() ||
+                !ReferenceEquals(_projectContentKeyboardRows, rows) ||
+                !ReferenceEquals(_projectContentKeyboardHit, hit) || !workspace.OwnsProjectContentKeyboardResult(rows, hit))
+                return;
+            var button = FilesContentSearchRows.GetVisualDescendants().OfType<Button>().FirstOrDefault(candidate =>
+                candidate.Name == "FilesContentSearchResult" && candidate.IsEffectivelyVisible &&
+                ReferenceEquals(candidate.CommandParameter, hit));
+            if (button is null) return;
+            _projectContentKeyboardButton = button;
+            button.Classes.Set("selected", true);
+            button.BringIntoView();
+        }, DispatcherPriority.Loaded);
+    }
+
+    private bool ProjectContentEditorComposing() => FilesContentSearchField.GetVisualDescendants().OfType<TextPresenter>()
+        .Any(presenter => presenter.PreeditText is { Length: > 0 });
+
+    private void ClearProjectContentKeyboardSelection()
+    {
+        _projectContentKeyboardRows = null;
+        _projectContentKeyboardHit = null;
+        if (_projectContentKeyboardButton is not { } previous) return;
+        _projectContentKeyboardButton = null;
+        previous.Classes.Set("selected", false);
     }
 
     internal bool RouteFileTreeSearchEscape(KeyEventArgs args)
@@ -287,6 +343,13 @@ public partial class RightPanelTabs : UserControl
         if (sender is MainWindowViewModel workspace && ReferenceEquals(workspace, _workspace))
         {
             RetireInvalidFileTreeCopyPath();
+            if (args.PropertyName is nameof(MainWindowViewModel.FileContentSearchResults) or
+                nameof(MainWindowViewModel.FileContentSearchQuery) or nameof(MainWindowViewModel.IsFileContentSearchMode) or
+                nameof(MainWindowViewModel.IsFileTreeVisible) or nameof(MainWindowViewModel.IsFilesTab) or
+                nameof(MainWindowViewModel.IsRightPanelOpen) or nameof(MainWindowViewModel.ActiveThread) or
+                nameof(MainWindowViewModel.DraftProject) or nameof(MainWindowViewModel.IsSettingsOpen) or
+                nameof(MainWindowViewModel.IsOverlayOpen) or nameof(MainWindowViewModel.IsModelPickerOpen))
+                ClearProjectContentKeyboardSelection();
             if (_diffJumpOpening is { } diffJump && !HasCurrentDiffJumpOpening(diffJump))
                 RetireDiffJumpOpening();
             if (args.PropertyName is nameof(MainWindowViewModel.IsFileContentSearchMode) or

@@ -176,7 +176,7 @@
         <Setter Property="BorderBrush" Value="Transparent" />
         <Setter Property="BorderThickness" Value="1" />
     </Style>
-    <Style Selector="Button.file-tree-row.fileTreeSearchActive /template/ ContentPresenter">
+    <Style Selector="Button.file-tree-row.fileTreeSearchActive /template/ ContentPresenter, Button#FilesContentSearchResult.selected /template/ ContentPresenter">
         <Setter Property="Background" Value="{DynamicResource ControlHoverBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource PrimaryTextBrush}" />
         <Setter Property="BorderThickness" Value="1" />
