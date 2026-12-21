@@ -1,8 +1,10 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Presenters;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
 using LiberCode.Core.Orchestration;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using LiberCode.Core.Composer;
 using LiberCode.ViewModels;
@@ -12,6 +14,8 @@ namespace LiberCode.Views;
 public partial class Composer
 {
     private long _structuredEditRevision;
+    private sealed record PlainPasteMenuOwner(MainWindowViewModel Workspace, TopLevel TopLevel, string Context,
+        long Visit, long Revision, string? Text, int SelectionStart, int SelectionEnd);
 
     private void ConfigureCodeFenceMenu()
     {
@@ -25,6 +29,30 @@ public partial class Composer
         var cut = Add(MessageInput.Cut, TextBox.CutGesture);
         var copy = Add(MessageInput.Copy, TextBox.CopyGesture);
         var paste = Add(MessageInput.Paste, TextBox.PasteGesture);
+        var pasteAsPlainText = new MenuItem { Name = "PasteAsPlainText" };
+        menu.Items.Add(pasteAsPlainText);
+        PlainPasteMenuOwner? pasteOwner = null;
+        long pasteMenuVisit = 0;
+        pasteAsPlainText.Click += (_, _) =>
+        {
+            if (!menu.IsOpen || pasteOwner is not { } owner || !OwnsPlainPaste(owner)) return;
+            pasteOwner = null;
+            var visit = pasteMenuVisit;
+            menu.Close();
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (visit != pasteMenuVisit || menu.IsOpen || !OwnsPlainPaste(owner) ||
+                    owner.TopLevel.Clipboard is not { } clipboard) return;
+                var focused = owner.TopLevel.FocusManager?.GetFocusedElement();
+                if (focused is not null && !ReferenceEquals(focused, MessageInput) &&
+                    !ReferenceEquals(focused, pasteAsPlainText) &&
+                    !(focused is Visual visual && menu.IsVisualAncestorOf(visual))) return;
+                if ((MessageInput.IsFocused || MessageInput.Focus()) && OwnsPlainPaste(owner) &&
+                    owner.Workspace.BeginComposerImport() is { } import)
+                    _ = PasteFromComposerClipboardAsync(owner.Workspace, import, clipboard, asText: true);
+            }, DispatcherPriority.Input);
+        };
+        menu.Closed += (_, _) => pasteOwner = null;
         var selectAll = Add(MessageInput.SelectAll);
         menu.Items.Add(new Separator());
         var fence = Add(InsertCodeFence);
@@ -57,6 +85,14 @@ public partial class Composer
             cut.IsEnabled = MessageInput.CanCut;
             copy.IsEnabled = MessageInput.CanCopy;
             paste.IsEnabled = MessageInput.CanPaste;
+            pasteAsPlainText.Header = UiText.T("粘贴为纯文本");
+            pasteMenuVisit++;
+            pasteOwner = MessageInput.CanPaste && DataContext is MainWindowViewModel workspace &&
+                workspace.ComposerContextId is { } scope && TopLevel.GetTopLevel(this) is { } top
+                    ? new(workspace, top, scope, _draftUndoScopeRevision, _structuredEditRevision,
+                        MessageInput.Text, MessageInput.SelectionStart, MessageInput.SelectionEnd)
+                    : null;
+            pasteAsPlainText.IsEnabled = pasteOwner is { } current && OwnsPlainPaste(current);
             selectAll.IsEnabled = !string.IsNullOrEmpty(MessageInput.Text);
             fence.IsEnabled = CanInsertCodeFence();
             quote.IsEnabled = CanApplyStructuredEdit();
@@ -64,6 +100,15 @@ public partial class Composer
             share.IsEnabled = CanInsertCodeFence() && (DataContext as MainWindowViewModel)?.PromptShareTargetId is not null;
         };
         MessageInput.ContextMenu = menu;
+
+        bool OwnsPlainPaste(PlainPasteMenuOwner owner) =>
+            ReferenceEquals(MessageInput.ContextMenu, menu) && this.IsAttachedToVisualTree() &&
+            ReferenceEquals(TopLevel.GetTopLevel(this), owner.TopLevel) && ReferenceEquals(DataContext, owner.Workspace) &&
+            owner.Context == owner.Workspace.ComposerContextId && owner.Visit == _draftUndoScopeRevision &&
+            owner.Revision == _structuredEditRevision && !_undoScopeResetPending &&
+            owner.Text == MessageInput.Text && owner.SelectionStart == MessageInput.SelectionStart &&
+            owner.SelectionEnd == MessageInput.SelectionEnd && MessageInput.IsEffectivelyVisible &&
+            MessageInput.IsEffectivelyEnabled && !MessageInput.IsReadOnly && !ImeOwnsEditorKey(Key.None);
 
         string? CurrentDraftLink() =>
             opened == (_draftUndoScopeRevision, _structuredEditRevision) && !_undoScopeResetPending &&

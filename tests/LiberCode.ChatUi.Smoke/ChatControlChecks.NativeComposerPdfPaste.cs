@@ -1,11 +1,14 @@
 using System.Reflection;
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Presenters;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Input.Raw;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform.Storage;
+using Avalonia.VisualTree;
 using LiberCode.Core.Persistence;
 using LiberCode.ViewModels;
 using LiberCode.Views;
@@ -48,6 +51,7 @@ internal static partial class ChatControlChecks
                 "ordinary text-only shift paste",
                 "Word-like shift paste",
                 "image-only shift paste",
+                "Word-like context menu paste",
             }.ToDictionary(label => label, label =>
             {
                 var owner = store.CreateThread("fixture", "Fixture", label, Selection);
@@ -76,11 +80,13 @@ internal static partial class ChatControlChecks
                 Paste("plain-text shortcut with mixed files", pdfName, asText: true, "Lreport.pdfR", attach: false, mixed: true);
                 ShiftPasteLiteral("Word-like shift paste", "see original\r\nwords", "Lsee original\nwordsR", rich: true);
                 ShiftPasteLiteral("image-only shift paste", null, before, rich: true);
+                ShiftPasteLiteral("Word-like context menu paste", "see original\r\nwords", "Lsee original\nwordsR",
+                    rich: true, contextMenu: true);
                 Require(store.ReadComposerDraft(other.ThreadId) == "Do not change." &&
                     store.ReadComposerQueue().Count == 0 && store.ListThreads().All(thread => thread.Turns.Count == 0),
                     "clipboard routing neither changes another draft nor sends or queues any turn");
 
-                void ShiftPasteLiteral(string label, string? text, string expected, bool rich = false)
+                void ShiftPasteLiteral(string label, string? text, string expected, bool rich = false, bool contextMenu = false)
                 {
                     var active = vm.Threads.Single(thread => thread.ThreadId == pasteOwners[label].ThreadId);
                     vm.ActiveThread = active;
@@ -125,9 +131,13 @@ internal static partial class ChatControlChecks
                     Require(editor.IsFocused && editor.SelectionStart == 1 && editor.SelectionEnd == 4 &&
                         vm.ActiveThread?.ThreadId == active.ThreadId && !vm.IsAttachmentImporting,
                         "the real composer still owns the same exact selected range before the physical shortcut");
-                    var shiftPaste = ClipboardModifier(Key.V) | RawInputModifiers.Shift;
-                    window.KeyPress(Key.V, shiftPaste, PhysicalKey.V, null);
-                    window.KeyRelease(Key.V, shiftPaste, PhysicalKey.V, null);
+                    if (contextMenu) ClickPasteAsText();
+                    else
+                    {
+                        var shiftPaste = ClipboardModifier(Key.V) | RawInputModifiers.Shift;
+                        window.KeyPress(Key.V, shiftPaste, PhysicalKey.V, null);
+                        window.KeyRelease(Key.V, shiftPaste, PhysicalKey.V, null);
+                    }
                     Pump(400);
                     for (var i = 0; i < 60 && vm.IsAttachmentImporting; ++i) Pump(50);
                     Require(editor.Text == expected && vm.ComposerText == expected && vm.Attachments.Count == 0 &&
@@ -148,6 +158,47 @@ internal static partial class ChatControlChecks
                     var saved = reopened.ReadFullComposerDraftState(active.ThreadId)!.Value;
                     Require(saved.Body == expected && saved.ReplyTurnId is null && saved.Attachments.Count == 0,
                         "the exact draft persists normalized plain text only, without bitmap, HTML, or file attachment");
+                }
+
+                void ClickPasteAsText()
+                {
+                    var presenter = editor.GetVisualDescendants().OfType<TextPresenter>().Single();
+                    var character = presenter.TextLayout.HitTestTextPosition(2);
+                    var at = presenter.TranslatePoint(character.Center, window);
+                    Require(character.Height > 0 && at is { } editorHit && window.InputHitTest(editorHit) is Visual visual &&
+                        (ReferenceEquals(visual, editor) || editor.IsVisualAncestorOf(visual)),
+                        "the real right-click point hits the existing editor within the selected authored text");
+                    window.MouseMove(at!.Value);
+                    window.MouseDown(at.Value, MouseButton.Right);
+                    window.MouseUp(at.Value, MouseButton.Right);
+                    WaitFor(() => editor.ContextMenu is { IsOpen: true }, "a physical click opens the actual MessageInput context menu");
+                    var menu = editor.ContextMenu!;
+                    Require(menu.Items.OfType<MenuItem>().Any(item => item.Header is "粘贴" or "Paste" && item.IsEffectivelyEnabled) &&
+                        editor.SelectionStart == 1 && editor.SelectionEnd == 4,
+                        "the native menu already offers enabled ordinary Paste without losing the exact editor selection");
+                    var action = menu.Items.OfType<MenuItem>().SingleOrDefault(item => item.Name == "PasteAsPlainText");
+                    Require(action is { IsEffectivelyVisible: true, IsEffectivelyEnabled: true, Header: "粘贴为纯文本" or "Paste as Plain Text" },
+                        "native composer paste as text menu red: the real editor context menu offers the new explicit plain-text action");
+                    var top = TopLevel.GetTopLevel(action!) ?? throw new InvalidOperationException("The paste action has no actual popup host.");
+                    Point? itemPoint = null;
+                    WaitFor(() =>
+                    {
+                        foreach (var x in new[] { .5, .25, .75 })
+                        foreach (var y in new[] { .5, .25, .75 })
+                        {
+                            if (action!.TranslatePoint(new Point(action.Bounds.Width * x, action.Bounds.Height * y), top) is { } p &&
+                                top.InputHitTest(p) is Visual hit && (ReferenceEquals(hit, action) || action.IsVisualAncestorOf(hit)))
+                            {
+                                itemPoint = p;
+                                return true;
+                            }
+                        }
+                        return false;
+                    }, "the real popup item's interior owns the physical left click for Paste as Plain Text");
+                    top.MouseMove(itemPoint!.Value);
+                    top.MouseDown(itemPoint.Value, MouseButton.Left);
+                    top.MouseUp(itemPoint.Value, MouseButton.Left);
+                    WaitFor(() => !menu.IsOpen, "the actual Paste as Plain Text menu action dismisses the flyout");
                 }
 
                 void Paste(string label, string? text, bool asText, string expected, bool attach, bool nonPdfOnly = false, bool mixed = false)
