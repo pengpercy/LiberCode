@@ -11,16 +11,20 @@ namespace LiberCode.ChatUi.Smoke;
 
 internal static partial class ChatControlChecks
 {
-    // Frozen markdown-clipboard.test.ts:317. This is a real mounted drag and platform clipboard read.
+    // Frozen markdown-clipboard.test.ts:308,317. These are mounted drags and platform clipboard reads.
     internal static async Task NativeRenderedCodeContainerClipboard()
     {
         await NativeListCodeSelection();
+        const string command = @"printf 'hello\n'";
+        const string prose = "T";
+        const string commandSource = "```sh\n" + command + "\n```\n\n" + prose;
+        const string expectedCommandCopy = command + "\n\n" + prose;
         const string longCode = "```js\na()\n\n\nb()  \n```";
         const string longSource = "Example:\n\n````text\n" + longCode + "\n````";
         const string quoteCode = "import os\n\n\ndef main():";
         const string quoteSource = "> Note:\n>\n> ```py\n> import os\n>\n>\n> def main():\n> ```";
         const string expectedQuote = "> Note:\n>\n> import os\n>\n>\n> def main():";
-        var body = new MarkdownBody { SourceText = longSource };
+        var body = new MarkdownBody { SourceText = commandSource };
         var window = new Window { Width = 690, Height = 550, Content = body };
         window.Show();
         window.Activate();
@@ -29,6 +33,19 @@ internal static partial class ChatControlChecks
             var clipboard = window.Clipboard ?? throw new InvalidOperationException("Missing headless clipboard.");
             var gesture = Application.Current!.PlatformSettings!.HotkeyConfiguration.Copy.First(key => key.Key == Key.C);
             var keys = gesture.KeyModifiers == KeyModifiers.Meta ? RawInputModifiers.Meta : RawInputModifiers.Control;
+            var commandBlocks = LayoutBlocks(prose, command, quoted: false, codeFirst: true);
+            var commandForward = await DragCopy(commandBlocks[0], 0, commandBlocks[1], prose.Length);
+            Require(commandBlocks[0].SelectedText == command && commandBlocks[1].SelectedText == prose,
+                "the physical code-to-prose drag selected the exact command and following T");
+            Require(commandForward == expectedCommandCopy,
+                "native code then prose copy preserves the exact command and two newlines without the outer fence");
+            var commandReverse = await DragCopy(commandBlocks[1], prose.Length, commandBlocks[0], 0);
+            Require(commandBlocks[0].SelectedText == command && commandBlocks[1].SelectedText == prose,
+                "the reverse physical drag selected the same complete command and following T");
+            Require(commandReverse == expectedCommandCopy && body.SourceText == commandSource,
+                "reverse code-prose copy emits identical unwrapped bytes and leaves the Markdown source unchanged");
+
+            body.SourceText = longSource;
             var longBlocks = LayoutBlocks("Example:", longCode, quoted: false);
             Require(await DragCopy(longBlocks[0], 0, longBlocks[1], longCode.Length) == "Example:\n\n" + longCode &&
                 longBlocks[0].SelectedText == "Example:" && longBlocks[1].SelectedText == longCode,
@@ -98,17 +115,21 @@ internal static partial class ChatControlChecks
                 "physical clipboard after streaming fence closure is exactly the cold render, including its quoted blanks");
             Console.WriteLine("W1099 native quote clipboard: list, quoted fence and longer fence preserved exact frozen blank lines.");
 
-            FindTextBlock[] LayoutBlocks(string lead, string code, bool quoted)
+            FindTextBlock[] LayoutBlocks(string lead, string code, bool quoted, bool codeFirst = false)
             {
                 FindTextBlock[] blocks = [];
                 WaitFor(() =>
                 {
                     blocks = body.GetVisualDescendants().OfType<FindTextBlock>()
                         .Where(block => block.IsEffectivelyVisible && block.Bounds.Width > 0 && block.Bounds.Height > 0).ToArray();
-                    return blocks.Length == 2 && (VisibleText(blocks[0]) == lead || quoted && (VisibleText(blocks[0]) == "> " + lead || VisibleText(blocks[0]) == "> " + lead + "\n>")) &&
-                        VisibleText(blocks[1]) == code && blocks[1].Classes.Contains("markdownCodeText") &&
-                        blocks[1].GetVisualAncestors().OfType<Border>().Any(border => border.Classes.Contains("markdownCodeQuote")) == quoted;
-                }, "real prose and inert code controls have mounted with the correct quote ownership");
+                    if (blocks.Length != 2) return false;
+                    var proseBlock = blocks[codeFirst ? 1 : 0];
+                    var codeBlock = blocks[codeFirst ? 0 : 1];
+                    return (VisibleText(proseBlock) == lead || quoted &&
+                        (VisibleText(proseBlock) == "> " + lead || VisibleText(proseBlock) == "> " + lead + "\n>")) &&
+                        VisibleText(codeBlock) == code && codeBlock.Classes.Contains("markdownCodeText") &&
+                        codeBlock.GetVisualAncestors().OfType<Border>().Any(border => border.Classes.Contains("markdownCodeQuote")) == quoted;
+                }, "real prose and inert code controls have mounted in source order with the correct quote ownership");
                 return blocks;
             }
 
