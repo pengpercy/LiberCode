@@ -1,4 +1,7 @@
+using System.Buffers;
 using System.Diagnostics;
+using System.Globalization;
+using System.Text;
 using Avalonia.Controls;
 using Avalonia.Controls.Presenters;
 using Avalonia.Input;
@@ -423,6 +426,9 @@ public partial class WorkspaceFlyout : UserControl
             ProjectPathField.SelectionStart != ProjectPathField.SelectionEnd) return null;
 
         var (text, directory, prefix, rows) = (snapshot.Text, snapshot.Directory, snapshot.Prefix, snapshot.Rows);
+        if (!prefix.All(char.IsAscii) || rows.Any(row => !row.Name.All(char.IsAscii)))
+            return CompleteUnicodeProjectFolderPrefix(text, directory, prefix, rows);
+
         // Only extend an existing absolute typed basename. Do not normalize or substitute its parent.
         if (rows.Length < 2 || prefix.Length == 0 || !prefix.All(char.IsAsciiLetter) ||
             !Path.IsPathFullyQualified(text) || !text.All(char.IsAscii) ||
@@ -447,6 +453,79 @@ public partial class WorkspaceFlyout : UserControl
         var common = first[..length];
         if (!common.All(char.IsAsciiLetter)) return null;
         return text[..^prefix.Length] + common;
+    }
+
+    private static string? CompleteUnicodeProjectFolderPrefix(
+        string text, string directory, string prefix, ProjectFolderChoice[] rows)
+    {
+        if (rows.Length < 2 || !IsLiteralUnicodeFolderName(prefix) || !Path.IsPathFullyQualified(text) ||
+            !text.EndsWith(prefix, StringComparison.Ordinal) ||
+            !text[..^prefix.Length].All(c => char.IsAscii(c) && !char.IsControl(c)) ||
+            !string.Equals(Path.GetDirectoryName(text), directory, StringComparison.Ordinal))
+            return null;
+
+        var first = rows[0].Name;
+        var boundaries = new HashSet<int>();
+        var commonLength = first.Length;
+        for (var index = 0; index < rows.Length; index++)
+        {
+            var row = rows[index];
+            if (row.Icon != "FolderIcon" || !IsLiteralUnicodeFolderName(row.Name) ||
+                !row.Name.StartsWith(prefix, StringComparison.Ordinal) ||
+                !string.Equals(Path.GetFileName(row.Path), row.Name, StringComparison.Ordinal) ||
+                !string.Equals(Path.GetDirectoryName(row.Path), directory, StringComparison.Ordinal))
+                return null;
+
+            var starts = StringInfo.ParseCombiningCharacters(row.Name);
+            if (row.Name.Length != prefix.Length && Array.BinarySearch(starts, prefix.Length) < 0)
+                return null;
+
+            commonLength = Math.Min(commonLength, row.Name.Length);
+            var matching = prefix.Length;
+            while (matching < commonLength && first[matching] == row.Name[matching])
+                matching++;
+            commonLength = matching;
+            if (commonLength <= prefix.Length)
+                return null;
+
+            if (index == 0)
+            {
+                foreach (var start in starts)
+                    if (start > prefix.Length) boundaries.Add(start);
+                boundaries.Add(first.Length);
+            }
+            else
+            {
+                boundaries.RemoveWhere(end => end > commonLength ||
+                    end != row.Name.Length && Array.BinarySearch(starts, end) < 0);
+                if (boundaries.Count == 0)
+                    return null;
+            }
+        }
+
+        var common = first[..boundaries.Max()];
+        return common.All(char.IsAscii) || !IsLiteralUnicodeFolderName(common)
+            ? null : text[..^prefix.Length] + common;
+    }
+
+    private static bool IsLiteralUnicodeFolderName(string value)
+    {
+        const int MaximumNameLength = 1024;
+        if (value.Length is 0 or > MaximumNameLength || value is "." or ".." ||
+            value != value.Trim() || value.EndsWith('.') || value.IndexOfAny(['/', '\\', ':']) >= 0)
+            return false;
+
+        var remaining = value.AsSpan();
+        while (!remaining.IsEmpty)
+        {
+            if (Rune.DecodeFromUtf16(remaining, out var rune, out var consumed) != OperationStatus.Done ||
+                Rune.GetUnicodeCategory(rune) is UnicodeCategory.Control or UnicodeCategory.Format or
+                    UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator)
+                return false;
+            remaining = remaining[consumed..];
+        }
+        // Never choose a filesystem spelling by folding case or canonical equivalents.
+        return value.IsNormalized(NormalizationForm.FormC);
     }
 
     private void SubmitProjectPath(object? sender, RoutedEventArgs args)

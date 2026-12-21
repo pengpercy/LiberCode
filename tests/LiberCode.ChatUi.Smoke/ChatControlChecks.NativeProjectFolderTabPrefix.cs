@@ -31,7 +31,8 @@ internal static partial class ChatControlChecks
             Environment.SetEnvironmentVariable("HOME", fixture.FullName);
             Require(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) == fixture.FullName,
                 "the local folder browser uses only this test's private home");
-            foreach (var name in new[] { "OpenAI", "OpenSourced", "reopen", "photos", "Dash-foo", "Dash-fork" })
+            foreach (var name in new[] { "OpenAI", "OpenSourced", "reopen", "photos", "Dash-foo", "Dash-fork",
+                "😀one", "😀other", "顔😀one", "顔😁two" })
                 fixture.CreateSubdirectory(name);
             var projectsBefore = workspace.Projects.ToArray();
             window.Show();
@@ -82,6 +83,20 @@ internal static partial class ChatControlChecks
             Tab();
             Require(input.Text == typed && !input.IsFocused, "a selected character is not replaced by a prefix action");
 
+            var emojiTyped = Path.Combine(fixture.FullName, "😀");
+            var emojiExpected = Path.Combine(fixture.FullName, "😀o");
+            TypePath(emojiTyped, "😀one", "😀other");
+            Tab();
+            Require(input.Text == emojiExpected && input.IsFocused && input.CaretIndex == emojiExpected.Length &&
+                input.SelectionStart == input.SelectionEnd && list.SelectedItem is null,
+                "native Unicode folder Tab prefix red: the exact emoji basename extends only to the common 😀o without selecting a folder");
+
+            var diverging = Path.Combine(fixture.FullName, "顔");
+            TypePath(diverging, "顔😀one", "顔😁two");
+            Tab();
+            Require(input.Text == diverging && !input.IsFocused && list.SelectedItem is null,
+                "different complete emoji with a shared UTF-16 high surrogate neither extend the basename nor consume normal Tab");
+
             Require(workspace.IsAddProjectOpen && workspace.Projects.SequenceEqual(projectsBefore) &&
                 workspace.ActiveThread?.ThreadId == thread.ThreadId && engine.GetThread(thread.ThreadId)!.Turns.Count == 0,
                 "the genuine browse surface adds no project and sends no conversation");
@@ -90,6 +105,19 @@ internal static partial class ChatControlChecks
             bool Rows(params string[] names) => list.SelectedItem is null && list.ItemsSource is ProjectFolderChoice[] rows &&
                 rows.Select(row => row.Name).Order(StringComparer.Ordinal).SequenceEqual(names) &&
                 rows.All(row => row.Icon == "FolderIcon" && Path.GetDirectoryName(row.Path) == fixture.FullName);
+
+            void TypePath(string path, params string[] names)
+            {
+                Require(input.IsFocused || input.Focus(), "the native path editor receives focus for the exact Unicode input");
+                input.SelectAll();
+                window.KeyTextInput(path);
+                WaitFor(() => input.IsFocused && input.Text == path && Rows(names) &&
+                    list.GetVisualDescendants().OfType<ListBoxItem>().Count(item => item.IsEffectivelyVisible &&
+                        item.Bounds is { Width: > 0, Height: > 0 } && item.DataContext is ProjectFolderChoice row &&
+                        names.Contains(row.Name, StringComparer.Ordinal)) == 2,
+                    "actual Unicode input publishes both mounted same-parent directory rows without selecting either");
+                MoveCaretToEnd();
+            }
 
             void MoveCaretToEnd()
             {
