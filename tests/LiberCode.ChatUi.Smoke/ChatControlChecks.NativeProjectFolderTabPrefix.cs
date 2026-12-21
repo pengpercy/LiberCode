@@ -34,6 +34,9 @@ internal static partial class ChatControlChecks
             foreach (var name in new[] { "OpenAI", "OpenSourced", "reopen", "photos", "Dash-foo", "Dash-fork",
                 "😀one", "😀other", "顔😀one", "顔😁two" })
                 fixture.CreateSubdirectory(name);
+            var code = fixture.CreateSubdirectory("code");
+            foreach (var name in new[] { "my-t3code", "t3code", "cotton", "T3Code-old", ".t3", "docs" })
+                code.CreateSubdirectory(name);
             var projectsBefore = workspace.Projects.ToArray();
             window.Show();
             window.Activate();
@@ -49,11 +52,11 @@ internal static partial class ChatControlChecks
             var expected = Path.Combine(fixture.FullName, "Open");
             input.Text = typed;
             WaitFor(() => input.IsEffectivelyVisible && input.IsFocused && Rows("OpenAI", "OpenSourced"),
-                "typed fixture parent publishes exactly two directory rows without selection");
+                "typed fixture parent publishes exactly two literal-prefix directory rows without selection");
             MoveCaretToEnd();
             Require(list.GetVisualDescendants().OfType<ListBoxItem>().Count(item => item.IsEffectivelyVisible &&
-                item.Bounds.Width > 0 && item.DataContext is ProjectFolderChoice) == 2,
-                "both published native rows are physically mounted");
+                item.Bounds.Width > 0 && item.DataContext is ProjectFolderChoice choice && IsTypedPrefix(choice)) == 2,
+                "both published native literal-prefix rows are physically mounted");
             Console.WriteLine("Project folder prefix preflight: real focused path editor and two mounted fixture directories.");
             Tab();
             Console.WriteLine(input.Text == typed ? "Project folder prefix: input unchanged after Tab." :
@@ -97,14 +100,51 @@ internal static partial class ChatControlChecks
             Require(input.Text == diverging && !input.IsFocused && list.SelectedItem is null,
                 "different complete emoji with a shared UTF-16 high surrogate neither extend the basename nor consume normal Tab");
 
+            // Frozen packages/client-runtime/src/state/filesystem.test.ts:170 starts with these six exact siblings.
+            Browse("code", "t3code", "T3Code-old", "my-t3code");
+            Browse("t3c", "t3code", "T3Code-old", "my-t3code");
+            Browse("tcd", "t3code", "T3Code-old", "my-t3code");
+            Browse("xyz");
+
+            const string unique = "my3c";
+            var fuzzyPath = Browse(unique, "my-t3code");
+            Tab();
+            Require(input.Text == fuzzyPath && !input.IsFocused && list.SelectedItem is null &&
+                workspace.IsAddProjectOpen && workspace.Projects.SequenceEqual(projectsBefore),
+                "a sole fuzzy suggestion neither completes Tab nor navigates to a directory");
+            Browse(unique, "my-t3code");
+            Press(Key.Enter, PhysicalKey.Enter);
+            Require(input.Text == fuzzyPath && list.SelectedItem is null && workspace.IsAddProjectOpen &&
+                workspace.Projects.SequenceEqual(projectsBefore),
+                "unselected Enter never promotes the sole fuzzy suggestion to a project or browsed directory");
+
             Require(workspace.IsAddProjectOpen && workspace.Projects.SequenceEqual(projectsBefore) &&
                 workspace.ActiveThread?.ThreadId == thread.ThreadId && engine.GetThread(thread.ThreadId)!.Turns.Count == 0,
                 "the genuine browse surface adds no project and sends no conversation");
             Console.WriteLine("Project folder prefix green: real Tab, same parent, preserved fallback and no project addition.");
 
+            bool IsTypedPrefix(ProjectFolderChoice row) => row.Name.StartsWith(Path.GetFileName(input.Text ?? ""), StringComparison.OrdinalIgnoreCase);
             bool Rows(params string[] names) => list.SelectedItem is null && list.ItemsSource is ProjectFolderChoice[] rows &&
-                rows.Select(row => row.Name).Order(StringComparer.Ordinal).SequenceEqual(names) &&
+                rows.Where(IsTypedPrefix).Select(row => row.Name).Order(StringComparer.Ordinal).SequenceEqual(names) &&
                 rows.All(row => row.Icon == "FolderIcon" && Path.GetDirectoryName(row.Path) == fixture.FullName);
+
+            string Browse(string query, params string[] expectedRows)
+            {
+                var path = Path.Combine(code.FullName, query);
+                Require(input.IsFocused || input.Focus(), "the folder path editor owns keyboard input before typing the basename");
+                input.SelectAll();
+                window.KeyTextInput(path);
+                WaitFor(() => input.IsFocused && input.Text == path && list.SelectedItem is null &&
+                    list.ItemsSource is ProjectFolderChoice[] folders && folders.Select(x => x.Name).SequenceEqual(expectedRows) &&
+                    folders.All(x => x.Icon == "FolderIcon" && Path.GetDirectoryName(x.Path) == code.FullName) &&
+                    expectedRows.Select((name, index) => list.ContainerFromIndex(index) is ListBoxItem
+                    {
+                        IsEffectivelyVisible: true, Bounds: { Width: > 0, Height: > 0 }, DataContext: ProjectFolderChoice row
+                    } && row.Name == name).All(value => value),
+                    $"native project folder fuzzy red: actual basename {query} renders [{string.Join(", ", expectedRows)}] in exact order");
+                MoveCaretToEnd();
+                return path;
+            }
 
             void TypePath(string path, params string[] names)
             {
@@ -125,10 +165,12 @@ internal static partial class ChatControlChecks
                 input.SelectionStart = input.SelectionEnd = input.CaretIndex;
             }
 
-            void Tab()
+            void Tab() => Press(Key.Tab, PhysicalKey.Tab);
+
+            void Press(Key key, PhysicalKey physical)
             {
-                window.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.Tab, null);
-                window.KeyRelease(Key.Tab, RawInputModifiers.None, PhysicalKey.Tab, null);
+                window.KeyPress(key, RawInputModifiers.None, physical, null);
+                window.KeyRelease(key, RawInputModifiers.None, physical, null);
                 Pump(70);
             }
         }

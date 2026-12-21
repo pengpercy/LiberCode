@@ -17,7 +17,10 @@ using LiberCode.ViewModels;
 
 namespace LiberCode.Views;
 
-public sealed record ProjectFolderChoice(string Path, string Name, string Icon);
+public sealed record ProjectFolderChoice(string Path, string Name, string Icon)
+{
+    internal bool IsLiteralPrefix { get; init; } = true;
+}
 
 public partial class WorkspaceFlyout : UserControl
 {
@@ -312,10 +315,10 @@ public partial class WorkspaceFlyout : UserControl
         if (query != _folderQuery)
             return;
         var folders = await Task.Run(() => ReadProjectFolders(directory, prefix));
-        if (query == _folderQuery)
+        if (query == _folderQuery && session == _projectSession && ReferenceEquals(Workspace, workspace) &&
+            ProjectPalette.IsVisible && ProjectFolders.IsVisible && ProjectPathField.Text == rawText)
         {
-            if (!browseChildren && rawText == text && session == _projectSession &&
-                ReferenceEquals(Workspace, workspace) && ProjectPathField.Text == text)
+            if (!browseChildren && rawText == text)
                 _folderPrefixSnapshot = new(workspace, session, query, text, directory, prefix, folders);
             ProjectFolderList.ItemsSource = folders;
         }
@@ -325,11 +328,16 @@ public partial class WorkspaceFlyout : UserControl
     {
         try
         {
+            var needle = prefix.EnumerateRunes().Select(Rune.ToUpperInvariant).ToArray();
             var folders = new DirectoryInfo(directory).EnumerateDirectories()
-                .Where(folder => folder.Name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-                .OrderBy(folder => folder.Name, StringComparer.OrdinalIgnoreCase)
-                .Select(folder => new ProjectFolderChoice(folder.FullName, folder.Name, "FolderIcon"))
-                .ToList();
+                .Select(folder => (Folder: folder, Score: ScoreFolderName(folder.Name, prefix, needle)))
+                .Where(hit => hit.Score is not null)
+                .OrderBy(hit => hit.Score)
+                .ThenBy(hit => hit.Folder.Name, StringComparer.OrdinalIgnoreCase)
+                .Select(hit => new ProjectFolderChoice(hit.Folder.FullName, hit.Folder.Name, "FolderIcon")
+                {
+                    IsLiteralPrefix = hit.Folder.Name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+                }).ToList();
             if (prefix.Length == 0 && Directory.GetParent(directory) is { } parent)
                 folders.Insert(0, new ProjectFolderChoice(parent.FullName, UiText.T("上一级目录"), "UpIcon"));
             return folders.ToArray();
@@ -338,6 +346,39 @@ public partial class WorkspaceFlyout : UserControl
         {
             return [];
         }
+    }
+
+    // Score only already-enumerated sibling names; the typed parent is never
+    // inferred from a fuzzy match. Existing ordinal case comparison is kept.
+    private static int? ScoreFolderName(string name, string prefix, Rune[] needle)
+    {
+        if (prefix.Length == 0 || name.Equals(prefix, StringComparison.OrdinalIgnoreCase)) return 0;
+        var lengthPenalty = Math.Clamp(name.Length - prefix.Length, 0, 64);
+        if (name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) return 1_000 + lengthPenalty;
+        if (name[0] == '.' && prefix[0] != '.') return null;
+
+        var match = name.IndexOf(prefix, StringComparison.OrdinalIgnoreCase);
+        for (var i = 0; i < name.Length - prefix.Length; i++)
+            if (name[i] is ' ' or '-' or '_' or '.' &&
+                name.AsSpan(i + 1).StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                return 2_000 + (i + 1) * 2 + lengthPenalty;
+        if (match >= 0) return 3_000 + match * 2 + lengthPenalty;
+
+        int position = 0, first = 0, previousEnd = 0, matched = 0, gaps = 0;
+        foreach (var rune in name.EnumerateRunes())
+        {
+            var end = position + rune.Utf16SequenceLength;
+            if (Rune.ToUpperInvariant(rune) == needle[matched])
+            {
+                if (matched == 0) first = position;
+                else gaps += position - previousEnd;
+                previousEnd = end;
+                if (++matched == needle.Length)
+                    return 4_000 + first * 2 + gaps * 3 + (end - first - prefix.Length) + lengthPenalty;
+            }
+            position = end;
+        }
+        return null;
     }
 
     private void OpenFolderRow(object? sender, PointerReleasedEventArgs args)
@@ -409,10 +450,16 @@ public partial class WorkspaceFlyout : UserControl
     private string? CompleteProjectPath()
     {
         if (ProjectFolderList.SelectedItem is ProjectFolderChoice selected)
-            return selected.Path;
-        if (ProjectFolderList.ItemsSource is ProjectFolderChoice[] items && items.Length == 1 && items[0].Icon == "FolderIcon")
-            return items[0].Path;
-        return null;
+            return selected.IsLiteralPrefix ? selected.Path : null;
+        if (ProjectFolderList.ItemsSource is not ProjectFolderChoice[] items) return null;
+        ProjectFolderChoice? onlyLiteral = null;
+        foreach (var item in items)
+        {
+            if (!item.IsLiteralPrefix) continue;
+            if (onlyLiteral is not null) return null;
+            onlyLiteral = item;
+        }
+        return onlyLiteral is { Icon: "FolderIcon" } ? onlyLiteral.Path : null;
     }
 
     private string? CompleteProjectFolderPrefix()
@@ -425,7 +472,9 @@ public partial class WorkspaceFlyout : UserControl
             ProjectPathField.Text != snapshot.Text || ProjectPathField.CaretIndex != snapshot.Text.Length ||
             ProjectPathField.SelectionStart != ProjectPathField.SelectionEnd) return null;
 
-        var (text, directory, prefix, rows) = (snapshot.Text, snapshot.Directory, snapshot.Prefix, snapshot.Rows);
+        var (text, directory, prefix) = (snapshot.Text, snapshot.Directory, snapshot.Prefix);
+        var rows = snapshot.Rows.Where(row => row.IsLiteralPrefix)
+            .OrderBy(row => row.Name, StringComparer.OrdinalIgnoreCase).ToArray();
         if (!prefix.All(char.IsAscii) || rows.Any(row => !row.Name.All(char.IsAscii)))
             return CompleteUnicodeProjectFolderPrefix(text, directory, prefix, rows);
 
