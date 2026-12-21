@@ -31,6 +31,13 @@ internal static partial class ChatControlChecks
             File.WriteAllBytes(pdf, bytes);
             var notes = Path.Combine(root.FullName, "notes.txt");
             File.WriteAllText(notes, "ordinary non-PDF fixture");
+            const string pngName = "image.png";
+            var image = Path.Combine(root.FullName, pngName);
+            using var pixels = new SKBitmap(5, 4);
+            pixels.Erase(SKColors.Navy);
+            using var png = pixels.Encode(SKEncodedImageFormat.Png, 100);
+            var pngBytes = png.ToArray();
+            File.WriteAllBytes(image, pngBytes);
             using var store = new SqliteOrchestrationEngine(Path.Combine(root.FullName, "fixture.db"));
             store.WriteSetting("providers.enableUpdateChecks", "false");
             store.WriteSetting("providers.configured", "[]");
@@ -48,6 +55,11 @@ internal static partial class ChatControlChecks
                 "explicit paste-as-text",
                 "normal matching filename",
                 "file-only clipboard",
+                "PNG filename",
+                "CR-delimited PNG filenames",
+                "PNG file only",
+                "Word ordinary paste",
+                "Word paste after selection changes",
                 "ordinary text-only shift paste",
                 "Word-like shift paste",
                 "image-only shift paste",
@@ -74,6 +86,45 @@ internal static partial class ChatControlChecks
                 Paste("explicit paste-as-text", pdfName, asText: true, "Lreport.pdfR", attach: false);
                 Paste("normal matching filename", pdfName, asText: false, before, attach: true);
                 Paste("file-only clipboard", null, asText: false, before, attach: true);
+                Paste("PNG filename", pngName, asText: false, before, attach: true, pngOnly: true);
+                Paste("CR-delimited PNG filenames", pngName + "\r" + pngName,
+                    asText: false, before, attach: true, pngOnly: true);
+                Paste("PNG file only", null, asText: false, before, attach: true, pngOnly: true);
+                Paste("Word ordinary paste", "Hello from Word", asText: false, "LHello from WordR",
+                    attach: false, pngOnly: true, semanticMarker: "native composer Word image and prose red");
+                Require(File.ReadAllBytes(image).SequenceEqual(pngBytes),
+                    "the original local PNG fixture is unchanged by file or prose pastes");
+                var waitingOwner = vm.Threads.Single(thread =>
+                    thread.ThreadId == pasteOwners["Word paste after selection changes"].ThreadId);
+                vm.ActiveThread = waitingOwner;
+                Pump(150);
+                Require(editor.Focus() && editor.IsFocused && editor.Text == before && vm.Attachments.Count == 0,
+                    "the pending Word paste starts on the exact visible owned composer");
+                editor.SelectionStart = 1;
+                editor.SelectionEnd = 4;
+                var source = window.StorageProvider.TryGetFileFromPathAsync(new Uri(image)).GetAwaiter().GetResult()
+                    ?? throw new InvalidOperationException("Cannot stage the actual local PNG clipboard item.");
+                var waiting = new DeferredWordPngClipboard(source);
+                clipboard.SetDataAsync(waiting).GetAwaiter().GetResult();
+                var ordinaryPaste = ClipboardModifier(Key.V);
+                window.KeyPress(Key.V, ordinaryPaste, PhysicalKey.V, null);
+                window.KeyRelease(Key.V, ordinaryPaste, PhysicalKey.V, null);
+                WaitFor(() => waiting.WasRead && vm.IsAttachmentImporting, "ordinary Paste is awaiting the plain-text clipboard flavor");
+                var right = RawInputModifiers.None;
+                window.KeyPress(Key.Right, right, PhysicalKey.ArrowRight, null);
+                window.KeyRelease(Key.Right, right, PhysicalKey.ArrowRight, null);
+                Pump(60);
+                Require(editor.SelectionStart == editor.SelectionEnd, "moving the caret invalidates the exact earlier selection");
+                editor.SelectionStart = 1;
+                editor.SelectionEnd = 4;
+                Require(editor.IsFocused && editor.Text == before && editor.SelectionStart == 1 && editor.SelectionEnd == 4,
+                    "the exact earlier selection and focus have been restored before the deferred reply arrives");
+                waiting.Content.SetResult("Hello from Word");
+                WaitFor(() => !vm.IsAttachmentImporting, "the now-stale clipboard read has fully settled");
+                Require(editor.Text == before && vm.Attachments.Count == 0 &&
+                    store.ReadFullComposerDraftState(waitingOwner.ThreadId) is { } waitingDraft &&
+                    waitingDraft.Body == before && waitingDraft.Attachments.Count == 0,
+                    "late prose and its image are both discarded even when the user reselects the original range");
 
                 ShiftPasteLiteral("ordinary text-only shift paste", "first\r\nsecond\rthird", "Lfirst\nsecond\nthirdR");
                 Paste("plain-text shortcut with ordinary non-PDF", "notes.txt", asText: true, "Lnotes.txtR", attach: false, nonPdfOnly: true);
@@ -201,7 +252,8 @@ internal static partial class ChatControlChecks
                     WaitFor(() => !menu.IsOpen, "the actual Paste as Plain Text menu action dismisses the flyout");
                 }
 
-                void Paste(string label, string? text, bool asText, string expected, bool attach, bool nonPdfOnly = false, bool mixed = false)
+                void Paste(string label, string? text, bool asText, string expected, bool attach,
+                    bool nonPdfOnly = false, bool mixed = false, bool pngOnly = false, string? semanticMarker = null)
                 {
                     var owner = vm.Threads.Single(thread => thread.ThreadId == pasteOwners[label].ThreadId);
                     vm.ActiveThread = owner;
@@ -211,7 +263,7 @@ internal static partial class ChatControlChecks
                     editor.SelectionStart = 1;
                     editor.SelectionEnd = 4;
                     var data = new DataTransfer();
-                    AddFile(nonPdfOnly ? notes : pdf);
+                    AddFile(pngOnly ? image : nonPdfOnly ? notes : pdf);
                     if (mixed) AddFile(notes);
                     void AddFile(string path)
                     {
@@ -241,11 +293,13 @@ internal static partial class ChatControlChecks
                     var expectedCount = attach ? 1 : 0;
                     Require(!vm.IsAttachmentImporting && vm.ActiveThread?.ThreadId == owner.ThreadId &&
                         editor.Text == expected && vm.ComposerText == expected && vm.Attachments.Count == expectedCount,
-                        $"W1136 PDF paste routing ({label}): expected {expected.Replace("\n", "\\n", StringComparison.Ordinal)} / {expectedCount}; actual {editor.Text?.Replace("\n", "\\n", StringComparison.Ordinal)} / {vm.Attachments.Count}");
+                        $"{semanticMarker ?? "W1136 PDF paste routing"} ({label}): expected {expected.Replace("\n", "\\n", StringComparison.Ordinal)} / {expectedCount}; actual {editor.Text?.Replace("\n", "\\n", StringComparison.Ordinal)} / {vm.Attachments.Count}");
 
+                    var sourceName = pngOnly ? pngName : pdfName;
+                    var sourceBytes = pngOnly ? pngBytes : bytes;
                     if (attach)
-                        Require(vm.Attachments.Single() is { Name: pdfName, IsImage: false },
-                            "ordinary PDF is still the original named non-image attachment");
+                        Require(vm.Attachments.Single() is { } attachment && attachment.Name == sourceName && attachment.IsImage == pngOnly,
+                            "ordinary file paste preserves the original name and recognizes the image type");
                     // Pump drives render jobs, but not the production autosave timer.
                     var elapsed = System.Diagnostics.Stopwatch.StartNew();
                     while (elapsed.Elapsed < TimeSpan.FromSeconds(5) &&
@@ -258,14 +312,14 @@ internal static partial class ChatControlChecks
                     }
                     using var reopened = SqliteOrchestrationEngine.OpenCurrentSchema(Path.Combine(root.FullName, "fixture.db"));
                     var saved = reopened.ReadFullComposerDraftState(owner.ThreadId)!.Value;
-                    Require(saved.Body == expected && saved.Attachments.Count == expectedCount,
+                    Require(saved.Body == expected && saved.ReplyTurnId is null && saved.Attachments.Count == expectedCount,
                         "only the expected content persists on the exact draft owner: " + label +
                         "; recorded: " + System.Text.Json.JsonSerializer.Serialize(saved.Body) +
                         "; count: " + saved.Attachments.Count + "; " + vm.AttachmentFeedback);
                     if (attach)
                     {
-                        Require(saved.Attachments.Single().Name == pdfName &&
-                            File.ReadAllBytes(store.QueuedFiles.PathFor(saved.Attachments.Single())).SequenceEqual(bytes),
+                        Require(saved.Attachments.Single().Name == sourceName &&
+                            File.ReadAllBytes(store.QueuedFiles.PathFor(saved.Attachments.Single())).SequenceEqual(sourceBytes),
                             "ordinary PDF keeps exact original bytes, filename and non-image attachment type: " + label);
                     }
                 }
@@ -274,5 +328,32 @@ internal static partial class ChatControlChecks
             finally { window.Close(); }
         }
         finally { root.Delete(recursive: true); }
+    }
+
+    private sealed class DeferredWordPngClipboard(IStorageFile file) : IAsyncDataTransfer
+    {
+        private sealed class FileItem(IStorageFile file) : IAsyncDataTransferItem
+        {
+            public IReadOnlyList<DataFormat> Formats => [DataFormat.File];
+            public Task<object?> TryGetRawAsync(DataFormat format) =>
+                Task.FromResult<object?>(format == DataFormat.File ? file : null);
+        }
+
+        private sealed class TextItem(DeferredWordPngClipboard owner) : IAsyncDataTransferItem
+        {
+            public IReadOnlyList<DataFormat> Formats => [DataFormat.Text];
+            public async Task<object?> TryGetRawAsync(DataFormat format)
+            {
+                if (format != DataFormat.Text) return null;
+                owner.WasRead = true;
+                return await owner.Content.Task;
+            }
+        }
+
+        public TaskCompletionSource<string> Content { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public bool WasRead { get; private set; }
+        public IReadOnlyList<DataFormat> Formats => [DataFormat.File, DataFormat.Text];
+        public IReadOnlyList<IAsyncDataTransferItem> Items => [new FileItem(file), new TextItem(this)];
+        public void Dispose() { }
     }
 }

@@ -61,6 +61,8 @@ public partial class Composer
         var selection = (MessageInput.SelectionStart, MessageInput.SelectionEnd);
         var plainOwner = asText ? TopLevel.GetTopLevel(this) : null;
         var plainSource = asText ? MessageInput.Text : null;
+        var ordinaryOwner = !asText ? TopLevel.GetTopLevel(this) : null;
+        var ordinarySource = !asText ? MessageInput.Text : null;
         var pathEdit = asText ? null : CaptureAttachmentPathEdit(workspace, import);
         var namedLinksOwner = !asText && OperatingSystem.IsLinux() && CanRestoreNamedLinks()
             ? TopLevel.GetTopLevel(this) : null;
@@ -84,7 +86,8 @@ public partial class Composer
                 MessageInput.SelectedText = text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
                 return;
             }
-            await PasteDataAsync(workspace, import, data, visit, revision, pathEdit, selection, namedLinksOwner);
+            await PasteDataAsync(workspace, import, data, visit, revision, pathEdit, selection, namedLinksOwner,
+                ordinaryOwner, ordinarySource);
         }
         catch (OperationCanceledException) when (import.Token.IsCancellationRequested) { }
         catch (Exception ex) when (IsAttachmentError(ex)) { ReportAttachmentError(workspace, import.Context, ex); }
@@ -98,7 +101,7 @@ public partial class Composer
 
     private async Task PasteDataAsync(MainWindowViewModel workspace, MainWindowViewModel.ComposerImport import,
         IAsyncDataTransfer data, long visit, long revision, AttachmentPathEdit? pathEdit,
-        (int Start, int End) selection, TopLevel? namedLinksOwner)
+        (int Start, int End) selection, TopLevel? namedLinksOwner, TopLevel? ordinaryOwner, string? ordinarySource)
     {
         string? text = null;
         var readText = false;
@@ -106,6 +109,33 @@ public partial class Composer
         var handedOff = false;
         try
         {
+            // Some editors advertise a local PNG along with the copied prose.
+            // Only classify the literal file + text shape; rich transfers and
+            // all other attachments keep their existing routing.
+            if (files is [IStorageFile imageFile] && data.Formats.Count() == 2 &&
+                data.Formats.Contains(DataFormat.File) && data.Formats.Contains(DataFormat.Text) &&
+                string.Equals(Path.GetExtension(imageFile.Name), ".png", StringComparison.OrdinalIgnoreCase) &&
+                imageFile.TryGetLocalPath() is { Length: > 0 })
+            {
+                if (!OwnsImageProse()) return;
+                text = await data.TryGetTextAsync();
+                import.Token.ThrowIfCancellationRequested();
+                if (!OwnsImageProse()) return;
+                if (text is { Length: > 0 and <= 120_000 })
+                {
+                    var literal = text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
+                    var probe = literal.Trim();
+                    if (probe.Length > 0 &&
+                        !probe.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+                            .All(name => name.Equals(imageFile.Name, StringComparison.Ordinal)) &&
+                        !(Uri.TryCreate(probe, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https"))
+                    {
+                        MessageInput.SelectedText = literal;
+                        return;
+                    }
+                }
+            }
+
             // Native storage items expose no browser File.type. Scope the
             // feature to a sole local .pdf without an advertised bitmap.
             var pdf = files is [IStorageFile single] && !data.Formats.Contains(DataFormat.Bitmap) &&
@@ -173,6 +203,14 @@ public partial class Composer
                 updated.AsSpan(start).StartsWith(text, StringComparison.Ordinal))
                 _capturedContext = new(visit, start, text, context);
         }
+
+        bool OwnsImageProse() => ordinaryOwner is not null && ReferenceEquals(TopLevel.GetTopLevel(this), ordinaryOwner) &&
+            this.IsAttachedToVisualTree() && ReferenceEquals(DataContext, workspace) &&
+            import.Context == workspace.ComposerContextId && MessageInput.IsFocused && MessageInput.IsEffectivelyVisible &&
+            MessageInput.IsEffectivelyEnabled && !MessageInput.IsReadOnly && !ImeOwnsEditorKey(Key.None) &&
+            visit == _draftUndoScopeRevision && revision == _structuredEditRevision &&
+            string.Equals(ordinarySource, MessageInput.Text, StringComparison.Ordinal) &&
+            selection == (MessageInput.SelectionStart, MessageInput.SelectionEnd);
 
         bool OwnsNamedLinks() => namedLinksOwner is not null && TopLevel.GetTopLevel(this) == namedLinksOwner &&
             this.IsAttachedToVisualTree() && ReferenceEquals(DataContext, workspace) &&
