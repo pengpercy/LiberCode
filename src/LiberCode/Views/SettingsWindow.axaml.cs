@@ -221,7 +221,10 @@ public partial class SettingsWindow : Window
         UpdateSheetFocus();
     }
 
-    private sealed record FontChoices(Flyout Menu, TextBox Search, ListBox List, TextBlock Empty, string[] Families);
+    private sealed record FontChoices(Flyout Menu, TextBox Search, ListBox List, TextBlock Empty, string[] Families)
+    {
+        public string? RenderedSearch { get; set; }
+    }
     private FontChoices? _fontChoices;
 
     private void OpenInterfaceFontChoices(object? sender, EventArgs args)
@@ -255,10 +258,12 @@ public partial class SettingsWindow : Window
     private static void UpdateFontChoices(FontChoices choices)
     {
         // Search never edits InterfaceFontDraft. Only explicitly choosing a row can save it.
-        var query = choices.Search.Text?.Trim() ?? "";
+        choices.RenderedSearch = choices.Search.Text;
+        var query = choices.RenderedSearch?.Trim() ?? "";
         var matches = query.Length == 0 ? choices.Families :
             choices.Families.Where(name => name.Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray();
         choices.List.ItemsSource = matches;
+        choices.List.SelectedIndex = -1;
         choices.List.IsVisible = matches.Length != 0;
         choices.Empty.IsVisible = matches.Length == 0;
         if (matches.Length > 0) choices.List.ScrollIntoView(0);
@@ -266,15 +271,39 @@ public partial class SettingsWindow : Window
 
     private void InterfaceFontSearchKeyDown(object? sender, KeyEventArgs args)
     {
-        if (args.Key != Key.Enter || args.KeyModifiers != KeyModifiers.None || _fontChoices is not { } choices ||
-            !ReferenceEquals(sender, choices.Search) || EditingInterfaceFont(choices.Search)) return;
-        UpdateFontChoices(choices);
+        if (args.Key is not (Key.Up or Key.Down or Key.Enter) || args.KeyModifiers != KeyModifiers.None ||
+            _fontChoices is not { Menu.IsOpen: true } choices || !ReferenceEquals(sender, choices.Search) ||
+            !choices.Search.IsFocused || EditingInterfaceFont(choices.Search)) return;
+        // A text change invalidates selection even if a pending TextChanged
+        // notification has not yet refreshed the rows.
+        if (choices.RenderedSearch != choices.Search.Text) UpdateFontChoices(choices);
+        if (args.Key is Key.Up or Key.Down)
+        {
+            var count = choices.List.ItemCount;
+            if (count == 0) return;
+            var current = choices.List.SelectedIndex;
+            var next = current < 0 ? (args.Key == Key.Up ? count - 1 : 0) :
+                Math.Clamp(current + (args.Key == Key.Up ? -1 : 1), 0, count - 1);
+            choices.List.SelectedIndex = next;
+            choices.List.ScrollIntoView(next);
+            args.Handled = true;
+            return;
+        }
+
+        args.Handled = true;
+        if (choices.List.SelectedItem is string selected)
+        {
+            ApplyFontChoice(choices, selected);
+            return;
+        }
+        // Retain the prior direct Enter action for nonempty queries with
+        // one remaining result or an exact installed family name.
         var query = choices.Search.Text?.Trim();
+        if (string.IsNullOrEmpty(query)) return;
         var matches = choices.List.Items.Cast<string>();
         var match = choices.List.ItemCount == 1 ? matches.Single() :
             matches.FirstOrDefault(name => string.Equals(name, query, StringComparison.OrdinalIgnoreCase));
-        if (!string.IsNullOrEmpty(query) && match is not null) ApplyFontChoice(choices, match);
-        args.Handled = true;
+        if (match is not null) ApplyFontChoice(choices, match);
     }
 
     private void ChooseInterfaceFont(object? sender, RoutedEventArgs args)
@@ -285,7 +314,8 @@ public partial class SettingsWindow : Window
 
     private void ApplyFontChoice(FontChoices choices, string family)
     {
-        if (!IsVisible || !choices.Menu.IsOpen || choices.Menu.Target is not
+        if (!ReferenceEquals(_fontChoices, choices) || !IsVisible || !choices.Menu.IsOpen ||
+            choices.RenderedSearch != choices.Search.Text || choices.Menu.Target is not
             Button { IsEffectivelyVisible: true, DataContext: SettingsViewModel settings } ||
             !ReferenceEquals(_settings, settings) || !choices.List.Items.Cast<string>().Contains(family)) return;
         CancelInterfaceFontCommit();
