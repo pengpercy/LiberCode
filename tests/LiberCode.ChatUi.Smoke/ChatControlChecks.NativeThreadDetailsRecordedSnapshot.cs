@@ -188,6 +188,28 @@ internal static partial class ChatControlChecks
                 WaitFor(() => ExactUsage() && !Visible(details, "ThreadDetailsContextSnapshot") &&
                     SettingsAre("show", "default", false) && Unchanged(),
                     "explicit Usage Show wins over false shared while Context still follows false shared");
+                SetVisibility(details, "ThreadDetailsToggleShared");
+                SetVisibility(details, "ThreadDetailsHideContext");
+                WaitFor(() => ExactUsage() && !Visible(details, "ThreadDetailsContextSnapshot") &&
+                    SettingsAre("show", "hide") && Unchanged(),
+                    "the actual flyout sets three independent nondefault preferences on the same owner");
+                var providerPolicy = reader.ReadSetting("providers.enableUpdateChecks");
+                var projectPath = reader.ReadSetting("project.location:" + project);
+                SetVisibility(details, "ThreadDetailsResetRecordedDiagnostics",
+                    "native thread details reset diagnostics red: the actual flyout offers one reset for three preferences");
+                const string resetDefaults = """{"default":false,"usage":"default","context":"default"}""";
+                WaitFor(() => !Visible(details, "ThreadDetailsUsageSnapshot") && !Visible(details, "ThreadDetailsContextSnapshot") &&
+                    reader.ReadSetting(preference) == resetDefaults,
+                    "a physical reset hides both local rows and writes the canonical defaults");
+                using (var rereadReset = SqliteOrchestrationEngine.OpenCurrentSchema(path))
+                    Require(rereadReset.ReadSetting(preference) == resetDefaults &&
+                        rereadReset.ReadSetting("providers.enableUpdateChecks") == providerPolicy &&
+                        rereadReset.ReadSetting("project.location:" + project) == projectPath && Unchanged(),
+                        "a fresh database handle retains the reset without editing other settings, history, drafts or queue");
+                ClosePopup();
+                details = OpenCurrent(combined.ThreadId);
+                Require(!Visible(details, "ThreadDetailsUsageSnapshot") && !Visible(details, "ThreadDetailsContextSnapshot"),
+                    "reopening the actual details pane does not show either opted-out diagnostic");
                 Console.WriteLine("Native Thread Details snapshot accepted: opted-in exact context and usage independently survive a newer neutral turn; physical category overrides do not cross.");
             }
             finally
@@ -206,7 +228,8 @@ internal static partial class ChatControlChecks
                     item.GetProperty("context").GetString() == contextMode;
             }
 
-            void SetVisibility(ThreadDetails details, string name)
+            void SetVisibility(ThreadDetails details, string name,
+                string mountedDescription = "the exact named visibility option is physically mounted")
             {
                 var trigger = details.FindControl<Button>("ThreadDetailsDiagnosticsSettings")!;
                 var flyout = trigger.Flyout!;
@@ -220,7 +243,7 @@ internal static partial class ChatControlChecks
                     action = (flyoutRoot?.GetVisualDescendants().Prepend(flyoutRoot) ?? Enumerable.Empty<Visual>())
                         .OfType<Control>().Concat(items).FirstOrDefault(item => item.Name == name);
                     return action is { IsEffectivelyVisible: true, IsEffectivelyEnabled: true, Bounds.Width: > 0 };
-                }, "the exact named visibility option is physically mounted");
+                }, mountedDescription);
                 ClickInActualHost(action!);
                 if (flyout.IsOpen) flyout.Hide();
                 Pump(100);

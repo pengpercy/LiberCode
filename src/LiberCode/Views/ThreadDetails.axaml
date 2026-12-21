@@ -195,6 +195,10 @@
                                     <Button x:Name="ThreadDetailsHideContext" Classes="ghost compact" Classes.selected="{Binding ThreadDetailsContextIsHidden}"
                                             Content="{local:UiString '隐藏此项'}" Command="{Binding SetRecordedThreadDetailsVisibilityCommand}" CommandParameter="context:hide" />
                                 </StackPanel>
+                                <Button x:Name="ThreadDetailsResetRecordedDiagnostics" Classes="ghost compact"
+                                        AutomationProperties.Name="{local:UiString '恢复默认设置'}"
+                                        Content="{local:UiString '恢复默认设置'}"
+                                        Command="{Binding SetRecordedThreadDetailsVisibilityCommand}" CommandParameter="reset" />
                             </StackPanel>
                         </Flyout>
                     </Button.Flyout>

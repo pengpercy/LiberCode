@@ -103,6 +103,7 @@ public sealed partial class MainWindowViewModel
                         "context:default" => current with { Context = DetailsVisibility.Default },
                         "context:show" => current with { Context = DetailsVisibility.Show },
                         "context:hide" => current with { Context = DetailsVisibility.Hide },
+                        "reset" => default(RecordedDetailsPreferences),
                         _ => null
                     };
                     if (committed is not { } next) return null;
