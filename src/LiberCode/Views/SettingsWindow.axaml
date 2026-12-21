@@ -503,7 +503,9 @@
                                             <Button x:Name="ApplyImportedThemeButton" Classes="soft" Command="{Binding ApplyImportedEditorThemeCommand}"
                                                     Content="{local:UiString '应用主题'}" Margin="0,0,5,0" />
                                             <Button x:Name="ResetImportedThemeButton" Classes="ghost" Command="{Binding ResetImportedEditorThemeCommand}"
-                                                    Content="{local:UiString '恢复内置主题'}" />
+                                                    Content="{local:UiString '恢复内置主题'}" Margin="0,0,5,0" />
+                                            <Button x:Name="RemoveImportedThemeButton" Classes="ghost" Click="ConfirmRemoveImportedTheme"
+                                                    IsEnabled="{Binding CanRemoveImportedEditorTheme}" Content="{local:UiString '移除主题'}" />
                                         </WrapPanel>
                                     </Grid>
                                 </Border>
