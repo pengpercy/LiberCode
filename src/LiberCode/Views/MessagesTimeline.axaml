@@ -204,6 +204,16 @@
                                         <Border Grid.Column="2" Height="1" Background="{DynamicResource DetailsBorderBrush}" />
                                     </Grid>
                                 </Button>
+                                <Button x:Name="LoadSkippedTurns" Classes="ghost"
+                                        IsVisible="{Binding !!SkippedHistoryBefore}" Tag="{Binding SkippedHistoryBefore}"
+                                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Margin="0,0,0,10"
+                                        Click="LoadSkippedTurnsClick" AutomationProperties.Name="{local:UiString '加载此处省略的轮次'}">
+                                    <Grid ColumnDefinitions="*,Auto,*" ColumnSpacing="12">
+                                        <Border Height="1" Background="{DynamicResource DetailsBorderBrush}" />
+                                        <TextBlock Grid.Column="1" Text="{local:UiString '加载此处省略的轮次'}" Classes="muted" FontSize="12" />
+                                        <Border Grid.Column="2" Height="1" Background="{DynamicResource DetailsBorderBrush}" />
+                                    </Grid>
+                                </Button>
                                 <StackPanel x:Name="TurnContent" Classes="turn" Background="Transparent" Spacing="10" Margin="0,0,0,14">
                                     <Panel IsVisible="{Binding !CommittedHandoff}">
                                         <TextBlock IsVisible="{Binding !!ExecutionChange}" Text="{Binding ExecutionChange}"

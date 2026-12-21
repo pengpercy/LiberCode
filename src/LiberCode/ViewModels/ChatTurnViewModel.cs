@@ -209,6 +209,9 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
     private bool _showEarlierHistory;
 
     [ObservableProperty]
+    private object? _skippedHistoryBefore;
+
+    [ObservableProperty]
     private bool _isUserSearchMatch;
 
     [ObservableProperty]

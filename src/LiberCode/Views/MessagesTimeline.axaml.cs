@@ -667,7 +667,8 @@ public partial class MessagesTimeline : UserControl
                 ApplyUserOffset();
                 QueueNewerHistoryPrefetch();
             }
-            else if (_follow.Mode == TimelineFollowMode.FollowingEnd && layoutChanged && _workspace?.HasNewerHistory != true)
+            else if (_follow.Mode == TimelineFollowMode.FollowingEnd && layoutChanged &&
+                _workspace?.HasRetainedTimelineReplyHistory != true && _workspace?.HasNewerHistory != true)
                 ApplyPassiveOffset(MessageScroll.ScrollBarMaximum.Y);
             else if (hadMeasuredTimeline && !passive && offsetChanged && !layoutChanged && _follow.Mode != TimelineFollowMode.AnchoringNewTurn)
             {
@@ -689,7 +690,8 @@ public partial class MessagesTimeline : UserControl
         }, DispatcherPriority.Render);
     }
 
-    private bool IsAtLogicalEnd() => _workspace?.HasNewerHistory != true && DistanceToBottom() <= BottomTolerance;
+    private bool IsAtLogicalEnd() => _workspace?.HasRetainedTimelineReplyHistory != true &&
+        _workspace?.HasNewerHistory != true && DistanceToBottom() <= BottomTolerance;
 
     private void ApplyUserOffset()
     {
@@ -891,7 +893,7 @@ public partial class MessagesTimeline : UserControl
     {
         if (_workspace is { } workspace)
         {
-            if (workspace.HasNewerHistory) workspace.RestoreLatestHistory();
+            if (workspace.HasNewerHistory || workspace.HasRetainedTimelineReplyHistory) workspace.RestoreLatestHistory();
             if (workspace.ActiveTurns.Count > 0) JumpToIndex(workspace.ActiveTurns.Count - 1, toEnd: true);
         }
     }
@@ -950,9 +952,11 @@ public partial class MessagesTimeline : UserControl
 
     private void OpenSentReplySource(object? sender, RoutedEventArgs args)
     {
-        if (sender is not Button { DataContext: ChatTurnViewModel turn }) return;
+        if (sender is not Button { IsEffectivelyVisible: true, IsEffectivelyEnabled: true,
+                DataContext: ChatTurnViewModel turn } button || !TurnList.IsVisualAncestorOf(button) ||
+            _workspace is not { } workspace || !OwnsViewport(_follow.Visit)) return;
         args.Handled = true;
-        _workspace?.OpenReplySourceCommand.Execute(turn.ReplyTo);
+        workspace.OpenSentTimelineReplySource(turn, ReleaseForNavigation);
     }
 
     private Window? _citationFocusWindow;
@@ -1403,6 +1407,26 @@ public partial class MessagesTimeline : UserControl
         // avoid prefetching on short timelines while still near the live end.
         return viewport > 0 && maximum > 0 && MessageScroll.Offset.Y > 0 &&
             MessageScroll.Offset.Y <= Math.Min(Math.Max(700, 1.25 * viewport), 0.65 * maximum);
+    }
+
+    private void LoadSkippedTurnsClick(object? sender, RoutedEventArgs args)
+    {
+        var visit = _follow.Visit;
+        if (sender is not Button { IsEffectivelyVisible: true, IsEffectivelyEnabled: true,
+                DataContext: ChatTurnViewModel next, Tag: { } receipt } button || !TurnList.IsVisualAncestorOf(button) ||
+            _workspace is not { } workspace || !OwnsViewport(visit) ||
+            !ReferenceEquals(receipt, next.SkippedHistoryBefore) ||
+            button.GetVisualParent()?.GetVisualDescendants().OfType<StackPanel>()
+                .FirstOrDefault(panel => panel.Name == "TurnContent" && ReferenceEquals(panel.DataContext, next)) is not { } content ||
+            content.TranslatePoint(default, MessageScroll) is not { } at)
+            return;
+
+        var anchor = RowKey(next);
+        args.Handled = true;
+        ReleaseForNavigation();
+        if (workspace.TryLoadSkippedTurns(next, receipt) && OwnsViewport(visit) &&
+            ReferenceEquals(workspace, _workspace) && FindRowKey(anchor) is >= 0 and var index)
+            JumpToIndex(index, "TurnContent", offset: at.Y, animate: false, preserveFollowMode: true);
     }
 
     private void LoadEarlierTurns(object? sender, RoutedEventArgs args)
