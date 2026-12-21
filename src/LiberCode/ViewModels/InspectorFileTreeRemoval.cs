@@ -36,6 +36,85 @@ public sealed partial class MainWindowViewModel
         }
     }
 
+    private bool TryToggleCachedFileTreeFolder(FileTreeNode folder)
+    {
+        if (_fileTreeReload is not { HasSnapshot: true } owner ||
+            _fileTreeDirectoryLoadSurface is not { } surface) return false;
+        if (!OwnsToggle() || !folder.ChildrenLoaded || folder.IsDirectoryLoading || folder.HasDirectoryLoadError)
+            return false;
+
+        var index = VisibleFileTreeNodes.IndexOf(folder);
+        var expand = !folder.IsExpanded;
+        var descendants = new List<FileTreeNode>();
+        var unique = new HashSet<FileTreeNode>(ReferenceEqualityComparer.Instance);
+        if (index < 0 || !Collect(folder) || !MatchesProjection()) return false;
+
+        // Keep the selected folder and all unrelated visible rows mounted.
+        // Do not apply offsets to a new projection if a notification changes the owner.
+        folder.IsExpanded = expand;
+        if (!OwnsToggle() || folder.IsExpanded != expand) return true;
+        var verified = 0;
+        if (!MatchesCachedChildren(folder, ref verified) || verified != descendants.Count || !MatchesProjection())
+        {
+            RebuildVisibleFileTree();
+            return true;
+        }
+
+        if (descendants.Count > 0)
+        {
+            if (expand)
+                _visibleFileTreeNodes.InsertSubtree(index + 1, descendants.ToArray());
+            else
+                _visibleFileTreeNodes.RemoveSubtree(index + 1, descendants.Count);
+        }
+        if (OwnsToggle()) ResetVisibleContents();
+        if (OwnsToggle()) RetireInvisibleFileTreeDirectoryLoads();
+        return true;
+
+        bool OwnsToggle() => OwnsFileTreeReload(owner) && ReferenceEquals(_fileTreeDirectoryLoadSurface, surface) &&
+            IsRightPanelOpen && IsFilesTab && IsFileTreeVisible && !IsImportedPreview && !IsFileContentSearchMode &&
+            !IsFileTreeRefreshOverBudget &&
+            string.IsNullOrWhiteSpace(FileTreeSearchQuery) && _fileMentionDrag is null &&
+            ReferenceEquals(_selectedFileTreeNode, folder);
+
+        bool Collect(FileTreeNode parent)
+        {
+            foreach (var child in parent.Children)
+            {
+                if (child.Depth != parent.Depth + 1 || !unique.Add(child) ||
+                    descendants.Count == LocalFileTreeRemovalPlan.MaxEntries || child.Depth > 64)
+                    return false;
+                descendants.Add(child);
+                if (child.IsDirectory && child.IsExpanded && !Collect(child)) return false;
+            }
+            return true;
+        }
+
+        bool MatchesCachedChildren(FileTreeNode parent, ref int offset)
+        {
+            foreach (var child in parent.Children)
+            {
+                if (offset == descendants.Count || !ReferenceEquals(descendants[offset++], child)) return false;
+                if (child.IsDirectory && child.IsExpanded && !MatchesCachedChildren(child, ref offset)) return false;
+            }
+            return true;
+        }
+
+        bool MatchesProjection()
+        {
+            var rows = VisibleFileTreeNodes;
+            if ((uint)index >= (uint)rows.Count || !ReferenceEquals(rows[index], folder)) return false;
+            var first = index + 1;
+            if (expand)
+                return (first == rows.Count || rows[first].Depth <= folder.Depth) && !rows.Any(unique.Contains);
+            if (descendants.Count > rows.Count - first) return false;
+            for (var i = 0; i < descendants.Count; i++)
+                if (!ReferenceEquals(rows[first + i], descendants[i])) return false;
+            var after = first + descendants.Count;
+            return after == rows.Count || rows[after].Depth <= folder.Depth;
+        }
+    }
+
     private bool TryApplyOwnedFileTreeDelta(FileTreeReloadOwner owner,
         IReadOnlyDictionary<string, IReadOnlyList<LocalFileTreeEntry>> listings, HashSet<string> ignoredNames,
         bool hasGitMarker, bool directoryReadsIdle)

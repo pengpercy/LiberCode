@@ -86,6 +86,54 @@ internal static partial class ChatControlChecks
             }
             finally { vm.VisibleFileTreeNodes.CollectionChanged -= observe; }
 
+            var toggleBaseline = vm.VisibleFileTreeNodes.ToArray();
+            var position = Array.IndexOf(toggleBaseline, selected) + 1;
+            Require(position > 0 && selected.IsExpanded,
+                "the actual keep folder already owns its loaded child before the cached toggle");
+            var branch = toggleBaseline.Skip(position).TakeWhile(node => node.Depth > selected.Depth).ToArray();
+            var outside = toggleBaseline.Take(position).Concat(toggleBaseline.Skip(position + branch.Length)).ToArray();
+            Require(branch.Length == 1 && branch[0].RelativePath.Replace('\\', '/') == "src/keep/live.ts",
+                "one affected child and the unrelated mounted expanded mass folder exercise a true local toggle scope");
+            var unrelated = (FileTreeNode)Row("src/mass").CommandParameter!;
+            var changes = new List<NotifyCollectionChangedEventArgs>();
+            NotifyCollectionChangedEventHandler observeToggle = (_, args) => changes.Add(args);
+            vm.VisibleFileTreeNodes.CollectionChanged += observeToggle;
+            try
+            {
+                ToggleKeep();
+                WaitFor(() => !selected.IsExpanded && Find("src/keep/live.ts") is null && unrelated.IsExpanded,
+                    "the physical click collapses only the loaded target row");
+                Require(changes is [var removed] && removed.Action == NotifyCollectionChangedAction.Remove &&
+                    removed.OldStartingIndex == position && removed.OldItems!.Cast<FileTreeNode>()
+                        .SequenceEqual(branch, ReferenceEqualityComparer.Instance) &&
+                    vm.VisibleFileTreeNodes.SequenceEqual(outside, ReferenceEqualityComparer.Instance),
+                    "native loaded Files folder toggle red: collapsing a cached folder emits one exact range without resetting siblings");
+                Require(ReferenceEquals(Row("src/keep").CommandParameter, selected) && selected.IsSelected &&
+                    ReferenceEquals(Row("src/mass").CommandParameter, unrelated),
+                    "collapsed selection and the independently mounted branch retain their original row objects");
+                changes.Clear();
+                ToggleKeep();
+                WaitFor(() => selected.IsExpanded && Find("src/keep/live.ts") is not null,
+                    "the physical second click reopens the cached branch");
+                Require(changes is [var added] && added.Action == NotifyCollectionChangedAction.Add &&
+                    added.NewStartingIndex == position && added.NewItems!.Cast<FileTreeNode>()
+                        .SequenceEqual(branch, ReferenceEqualityComparer.Instance) &&
+                    vm.VisibleFileTreeNodes.SequenceEqual(toggleBaseline, ReferenceEqualityComparer.Instance) &&
+                    ReferenceEquals(Row("src/mass").CommandParameter, unrelated) && unrelated.IsExpanded && selected.IsSelected,
+                    "reopening inserts the original cached child once without replacing unrelated visible rows");
+            }
+            finally { vm.VisibleFileTreeNodes.CollectionChanged -= observeToggle; }
+
+            void ToggleKeep()
+            {
+                var row = Row("src/keep");
+                Require(ReferenceEquals(row.CommandParameter, selected) &&
+                    window.InputHitTest(Center(row, window)) is Visual hit &&
+                    (ReferenceEquals(hit, row) || row.IsVisualAncestorOf(hit)),
+                    "the exact mounted cached folder receives the real click");
+                Click(window, row);
+            }
+
             Button? Find(string path) => panel.GetVisualDescendants().OfType<Button>().SingleOrDefault(row =>
                 row.IsEffectivelyVisible && row.Bounds.Height > 0 && row.Classes.Contains("file-tree-row") &&
                 row.CommandParameter is FileTreeNode node && node.RelativePath.Replace('\\', '/') == path);

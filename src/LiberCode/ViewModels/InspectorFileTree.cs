@@ -586,6 +586,7 @@ public sealed partial class MainWindowViewModel
             // the unfiltered expansion state controlled by the user.
             if (!string.IsNullOrWhiteSpace(FileTreeSearchQuery) ||
                 _fileTreeReload is { } stale && !OwnsFileTreeReload(stale)) return;
+            if (TryToggleCachedFileTreeFolder(node)) return;
             node.IsExpanded = !node.IsExpanded;
             if (node.IsExpanded && !node.ChildrenLoaded)
             {
