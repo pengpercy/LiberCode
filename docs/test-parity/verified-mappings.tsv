@@ -804,7 +804,7 @@ cf52b1801f8e0b88	apps/web/src/components/chat/timelineMinimapItems.test.ts	39	ve
 b7547c17ff948d4e	apps/web/src/components/chat/timelineMinimapWheel.browser.test.ts	28	partial_verified	native-timeline-minimap-wheel	原生离散滚轮缓动并累加，未等价浏览器像素和模拟时钟。
 b5a31d168a819bde	apps/web/src/components/chat/timelineScrollAnchoring.test.tsx	19	partial_verified	native-timeline-new-turn-anchor	本机历史延后投影不定位，但不是 T3 已有 live-run hydration。
 3b763109602843e2	apps/web/src/components/chat/timelineScrollAnchoring.test.tsx	28	partial_verified	native-timeline-new-turn-anchor	本机空占位等首条实际用户消息后只定位一次；没有网页 run/message 元数据路径。
-e51cc50c396db8f7	apps/web/src/components/chat/timelineScrollAnchoring.test.tsx	37	gap_confirmed		本机不消费 T3 专门的队列启动锚状态。
+e51cc50c396db8f7	apps/web/src/components/chat/timelineScrollAnchoring.test.tsx	37	verified	native-timeline-new-turn-anchor; TimelineFollowPolicyTests	The same visible local queued turn does not anchor before dispatch starts, then anchors its existing user prompt once. Linux Avalonia headless light/dark; no provider receipt or process.
 34f6ab03f75aaf84	apps/web/src/components/chat/timelineScrollTarget.test.ts	54	partial_verified	native-timeline-wheel-routing	已有横向手势条件；未测试 DOM 和平台轨迹。
 e2b4c8ffe9a75261	apps/web/src/components/chat/timelineScrollTarget.test.ts	64	partial_verified	native-timeline-wheel-routing	本机内层步骤可滚时保留滚轮输入；非网页事件树。
 1452556dcc56dd0e	apps/web/src/components/chat/timelineScrollTarget.test.ts	70	partial_verified	native-timeline-wheel-routing	相同方向边缘才传递，显式禁止时不传递；未计所有 DOM 参数。

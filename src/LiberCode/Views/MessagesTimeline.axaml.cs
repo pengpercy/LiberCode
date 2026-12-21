@@ -129,16 +129,36 @@ public partial class MessagesTimeline : UserControl
     private void ObserveNewLiveTurn()
     {
         var tail = _workspace?.ActiveTurns.LastOrDefault();
+        if (_queuedTimelineAnchor is { } pending && !ReferenceEquals(tail, pending.Turn))
+            ClearQueuedTimelineAnchor();
         if (tail is not { IsLive: true, HasMinimapPrompt: true }) return;
         var key = RowKey(tail);
         if (key == _observedLiveTail) return;
         _observedLiveTail = key;
-        if (_jumpIndex is not null || tail.VisibleActivities.Count > 0 || !_follow.TryAnchor(key)) return;
+        if (tail.LocalQueuedTimelineRunStarted is { } started && OwnsLocalQueuedTimeline())
+        {
+            if (!started)
+            {
+                ObservePendingQueuedTimelineTail(tail);
+                return;
+            }
+            // Preparation can finish before the collection's first frame.
+            // The newly appended live row may take the normal anchor then.
+            if (_workspace?.IsThreadFindOpen == true) return;
+        }
+        TryAnchorLiveTail(tail, key);
+    }
+
+    private void TryAnchorLiveTail(ChatTurnViewModel tail, string key)
+    {
+        if (_jumpIndex is not null || tail.VisibleActivities.Count > 0) return;
+        var index = FindRowKey(key);
+        if (index < 0 || !_follow.TryAnchor(key)) return;
 
         _anchoredTurn = tail;
         tail.PropertyChanged += AnchoredTurnChanged;
         SetAnchorSpacer(Math.Max(0, MessageScroll.Viewport.Height));
-        JumpToIndex(FindRowKey(key), "SearchUserMessage", preserveFollowMode: true, animatedAnchor: true);
+        JumpToIndex(index, "SearchUserMessage", preserveFollowMode: true, animatedAnchor: true);
     }
 
     private void AnchoredTurnChanged(object? sender, PropertyChangedEventArgs args)
@@ -155,6 +175,7 @@ public partial class MessagesTimeline : UserControl
 
     private void ResetAnchor()
     {
+        ClearQueuedTimelineAnchor();
         if (_anchoredTurn is not null) _anchoredTurn.PropertyChanged -= AnchoredTurnChanged;
         _anchoredTurn = null;
         SetAnchorSpacer(0);
@@ -350,6 +371,7 @@ public partial class MessagesTimeline : UserControl
         if (!_attachedView || !IsEffectivelyVisible || TopLevel.GetTopLevel(this) is not { } root) return;
 
         CancelOwnedAttachmentPreview();
+        ClearQueuedTimelineAnchor();
         _openingThreadId = threadId;
         _workspace?.DeferTimelineHistoryForOpening(threadId);
         var presentation = ++_conversationPresentation;
@@ -521,7 +543,10 @@ public partial class MessagesTimeline : UserControl
         ClearWidthReading();
         _lastUserNavigation = 0;
         Minimap.ResetInteraction();
-        _observedLiveTail = workspace.ActiveTurns.LastOrDefault() is { IsLive: true } live ? RowKey(live) : null;
+        var tail = workspace.ActiveTurns.LastOrDefault();
+        _observedLiveTail = tail is { IsLive: true } ? RowKey(tail) : null;
+        if (tail is { IsLive: true, HasMinimapPrompt: true, LocalQueuedTimelineRunStarted: false })
+            ObservePendingQueuedTimelineTail(tail);
         RebuildMinimap();
         UpdateScrollButton();
         if (!_attachedView || workspace.ActiveTurns.Count == 0)

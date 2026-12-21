@@ -17,6 +17,12 @@ namespace LiberCode.ViewModels;
 
 public sealed partial class MainWindowViewModel
 {
+    internal bool OwnsLocalQueuedTimeline =>
+        !IsStaticPreview && !IsImportedPreview && !IsOrchestrationClosing &&
+        CurrentProject is { IsRemote: false, IsArchived: false } project &&
+        ActiveThread is { LocalSideChatParentId: null, ImportedConversation: null } thread &&
+        thread.ProjectId == project.Id;
+
     private bool IsProjectProviderDisabled(string projectId, string instanceId)
     {
         var configured = PersistentEngine?.ReadSetting(ProjectConfiguration.SettingKey(projectId));
@@ -397,7 +403,7 @@ public sealed partial class MainWindowViewModel
             selection.ModelId, "", DateTime.Now.ToString("HH:mm"), [], [],
             Execution: new(selection, null, null, IsAgentWake: submission.IsAgentWake, Started: false, DeliveryRunId: inbound?.RunId,
                 SenderThreadId: inbound?.SenderThreadId, SenderTitle: inbound?.SenderTitle, UserMessageAt: workStartedAt,
-                UsageLimitRecoveryOf: submission.UsageLimitRecovery?.SourceTurnId)
+                UsageLimitRecoveryOf: submission.UsageLimitRecovery?.SourceTurnId, ComposerQueueId: submission.ComposerQueueId)
             { ScheduledPrompt = submission.ScheduledPrompt }, ReplyTo: submission.ReplyTo);
         var model = new ChatTurnViewModel(turn, ComposerAttachmentRoot)
         {

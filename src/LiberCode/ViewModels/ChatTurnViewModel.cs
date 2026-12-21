@@ -410,10 +410,18 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
             : [];
     public bool HasCodexAsyncQuestionCards => CodexAsyncQuestionCards.Count > 0;
 
+    internal bool? LocalQueuedTimelineRunStarted =>
+        !Record.IsInherited && Record.Execution is
+            { ComposerQueueId: not null, IsAgentWake: false, DeliveryRunId: null,
+              ScheduledPrompt: null, UsageLimitRecoveryOf: null } queued ? queued.Started : null;
+
     internal void SetExecution(TurnExecutionInfo execution)
     {
         var wasProviderTurnEnded = ProviderTurnEnded;
+        var previousQueueStart = LocalQueuedTimelineRunStarted;
         Record = Record with { Execution = execution };
+        if (previousQueueStart != LocalQueuedTimelineRunStarted)
+            OnPropertyChanged(nameof(LocalQueuedTimelineRunStarted));
         RefreshScheduledPrompt();
         OnPropertyChanged(nameof(CodexAsyncQuestionCards));
         OnPropertyChanged(nameof(HasCodexAsyncQuestionCards));
