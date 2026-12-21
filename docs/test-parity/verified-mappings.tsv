@@ -1694,7 +1694,7 @@ eb2cac9f20e9b391	apps/web/src/rightPanelStore.test.ts	480	partial_verified	nativ
 b385a0d49d453452	apps/web/src/rightPanelStore.test.ts	511	gap_confirmed		无 hosted 预览恢复。
 acbb2ae9ab7b6156	apps/web/src/rightPanelStore.test.ts	533	gap_confirmed		无尾斜杠的网页持久化验证。
 db2a01a5daa0f702	apps/web/src/rightPanelStore.test.ts	612	partial_verified	native-inspector-tabs; InspectorPreview	工作区路径与附加文件有不同入口，不是同一 pane 并列。
-34383e0b22e4b2ec	apps/web/src/rightPanelStore.test.ts	633	partial_verified	native-inspector-tabs; InspectorPreview	同文件位置范围可替换，无单调请求 ID。
+34383e0b22e4b2ec	apps/web/src/rightPanelStore.test.ts	633	verified	native-readonly-citation-center; native-inspector-tabs	Each explicit reopen replaces the owned reveal request while retaining one source tab; a bare path clears the prior line, and repeating a mounted citation after scrolling recenters that line. Linux Avalonia headless light/dark.
 b5bb3330c5f121c0	apps/web/src/rightPanelStore.test.ts	678	partial_verified	native-inspector-tabs; InspectorPreview	本机同一 PR 面板一次一个详情，不是多标签。
 a002f2a4c83ac59e	apps/web/src/rightPanelStore.test.ts	700	partial_verified	native-inspector-tabs; InspectorPreview	本机可分终端视图；右栏是单例。
 a35f0f429e8ed4e5	apps/web/src/rightPanelStore.test.ts	723	partial_verified	native-inspector-tabs; InspectorPreview	实际最后一个原生标签关闭会收起右栏；未启动实际终端验证对应端到端。

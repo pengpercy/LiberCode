@@ -1065,6 +1065,9 @@ public sealed partial class MainWindowViewModel
         SynchronizeInspectorFileTabs();
         IsViewingInspectorFile = true;
         SelectInspectorTab("Files");
+        // A deliberate same-file open can leave the tab, source, and line
+        // selection unchanged. It still asks the mounted viewport to reveal.
+        if (!reselectTab) PublishInspectorSourceReveal(request, file);
     }
 
     [RelayCommand(AllowConcurrentExecutions = true)]

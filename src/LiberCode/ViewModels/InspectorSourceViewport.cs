@@ -1,3 +1,4 @@
+using LiberCode.Contracts;
 using LiberCode.Core.Projects;
 
 namespace LiberCode.ViewModels;
@@ -5,6 +6,31 @@ namespace LiberCode.ViewModels;
 public sealed partial class MainWindowViewModel
 {
     internal sealed record FileViewportKey(string? Thread, string Project, string Checkout, string File);
+    internal sealed record InspectorSourceRevealRequest(int Sequence, long Visit, long ViewEpoch,
+        FileViewportKey Key, InlineFileReference File);
+
+    private InspectorSourceRevealRequest? _inspectorSourceReveal;
+
+    internal InspectorSourceRevealRequest? InspectorSourceReveal =>
+        _inspectorSourceReveal is { } reveal && reveal.Sequence == _inspectorOpenFileRequest &&
+        reveal.Visit == ComposerDraftVisit && reveal.ViewEpoch == _fileTreeRevealViewEpoch &&
+        CaptureSourceRevealKey(reveal.File) is { } key && SameSourceViewport(reveal.Key, key)
+            ? reveal : null;
+
+    private FileViewportKey? CaptureSourceRevealKey(InlineFileReference file) =>
+        !IsStaticPreview && !IsImportedPreview && !IsOrchestrationClosing && IsRightPanelOpen &&
+        IsFilesTab && IsFileViewerVisible && !IsInspectorTextEditing && ReferenceEquals(ActiveInspectorFile, file) &&
+        CurrentProject is { IsRemote: false, IsArchived: false } project &&
+        InspectorViewportCheckout is { Length: > 0 } checkout
+            ? new(ActiveThread?.ThreadId, project.Id, checkout, file.FullPath) : null;
+
+    private void PublishInspectorSourceReveal(int sequence, InlineFileReference file)
+    {
+        if (sequence != _inspectorOpenFileRequest || CaptureSourceRevealKey(file) is not { } key) return;
+        _inspectorSourceReveal = new(sequence, ComposerDraftVisit, _fileTreeRevealViewEpoch, key, file);
+        OnPropertyChanged(nameof(InspectorSourceReveal));
+    }
+
     private sealed class FileViewportKeyComparer : IEqualityComparer<FileViewportKey>
     {
         public bool Equals(FileViewportKey? left, FileViewportKey? right) => left is not null && right is not null &&

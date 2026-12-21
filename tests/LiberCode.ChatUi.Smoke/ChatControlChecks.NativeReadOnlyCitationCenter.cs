@@ -2,6 +2,7 @@ using System.Reflection;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Presenters;
+using Avalonia.Headless;
 using Avalonia.VisualTree;
 using LiberCode.Contracts;
 using LiberCode.Controls;
@@ -46,11 +47,15 @@ internal static partial class ChatControlChecks
             var panel = new RightPanelTabs { DataContext = workspace };
             var baseChip = Chip(file, null);
             var linkedChip = Chip(file, "L" + line);
+            var earlierChip = Chip(file, "L42");
+            var laterChip = Chip(file, "L87");
             var badChip = Chip(denied, "L1");
             var layout = new Grid { RowDefinitions = new RowDefinitions("Auto,*") };
             var chips = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal };
             chips.Children.Add(baseChip);
             chips.Children.Add(linkedChip);
+            chips.Children.Add(earlierChip);
+            chips.Children.Add(laterChip);
             chips.Children.Add(badChip);
             layout.Children.Add(chips);
             Grid.SetRow(panel, 1);
@@ -69,28 +74,56 @@ internal static partial class ChatControlChecks
             viewport.Offset = new Vector(0, 120);
             Await(() => viewport.Offset.Y > 50, "the actual readonly source panel can be scrolled away from its original offset");
             Click(window, (Button)linkedChip.Content!);
-            Await(Centered, "the real link centers the wrapped read-only source line in its native viewport");
+            Await(() => Centered(line, minimumRowHeight: 20), "the real link centers the wrapped read-only source line in its native viewport");
 
             layout.Children.Remove(panel);
             panel.DataContext = null;
             panel = new RightPanelTabs { DataContext = workspace };
             Grid.SetRow(panel, 1);
             layout.Children.Add(panel);
-            Await(Centered, "rebuilding the native source view centers the same owned citation again");
+            Await(() => Centered(line, minimumRowHeight: 20), "rebuilding the native source view centers the same owned citation again");
+
+            Click(window, (Button)earlierChip.Content!);
+            Await(() => OneFileTab() && Centered(42), "the first location reuses the file tab and centers only line 42");
+            Click(window, (Button)laterChip.Content!);
+            Await(() => OneFileTab() && Centered(87), "a different location reuses the file tab and centers only line 87");
+
+            Click(window, (Button)baseChip.Content!);
+            Await(() => OneFileTab() && string.IsNullOrEmpty(workspace.ActiveInspectorFile?.LineRange) &&
+                workspace.InspectorFileLines.Count >= contents.Length && workspace.InspectorFileLines.All(row => !row.IsTarget),
+                "opening the bare path keeps one source tab and clears the old line target");
+            Click(window, (Button)laterChip.Content!);
+            Await(() => OneFileTab() && Centered(87), "the later location can be restored from the bare file tab");
+            var revealedTab = workspace.InspectorOpenFileTabs.Single();
+            var currentViewport = panel.FindControl<ScrollViewer>("InspectorFileViewport")!;
+            var targetOffset = currentViewport.Offset.Y;
+            window.MouseWheel(Center(currentViewport, window), new Vector(0, 6), default);
+            Await(() => currentViewport.Offset.Y < targetOffset - 60 && !Centered(87),
+                "physical scrolling moves the preview away from the still-selected citation");
+            Click(window, (Button)laterChip.Content!);
+            Await(() => OneFileTab() && ReferenceEquals(workspace.InspectorOpenFileTabs[0], revealedTab) && Centered(87),
+                "native repeated source reveal red: clicking the same citation again centers line 87 in the same tab");
+
             Click(window, (Button)badChip.Content!);
             Require(workspace.ActiveInspectorFile?.FullPath == file && File.ReadAllBytes(file).SequenceEqual(before) &&
                 db.GetThread(owner.ThreadId)!.Turns.Count == 0 && !workspace.CanEditInspectorText,
                 "only the authorized linked source is opened and its bytes stay unchanged");
 
-            bool Centered()
+            bool OneFileTab() => workspace.OpenFiles.Count == 1 && workspace.OpenFiles[0].FullPath == file &&
+                workspace.ActiveInspectorFile?.FullPath == file && workspace.InspectorOpenFileTabs.Count == 1 &&
+                workspace.InspectorOpenFileTabs[0].FullPath == file &&
+                panel.FindControl<ItemsControl>("InspectorOpenFileTabs") is { IsEffectivelyVisible: true, ItemCount: 1 };
+
+            bool Centered(int target, double minimumRowHeight = 0)
             {
                 var fileLines = workspace.InspectorFileLines;
-                if (fileLines.Count < line || fileLines[line - 1] is not { Number: line, IsTarget: true } exact) return false;
+                if (fileLines.Count < target || fileLines[target - 1] is not { IsTarget: true } exact || exact.Number != target ||
+                    fileLines.Count(row => row.IsTarget) != 1) return false;
                 var current = panel.FindControl<ItemsControl>("FileLines")!;
-                if (current.ContainerFromIndex(line - 1) is not Control row || row.DataContext is not InspectorFileLine projected || projected != exact ||
+                if (current.ContainerFromIndex(target - 1) is not Control row || row.DataContext is not InspectorFileLine projected || projected != exact ||
                     current.GetVisualAncestors().OfType<ScrollContentPresenter>().FirstOrDefault() is not { } presenter ||
                     row.TranslatePoint(new Point(0, row.Bounds.Height / 2), presenter) is not { } point ||
-                    presenter.Bounds.Height <= 100 || row.Bounds.Height <= 20) return false;
+                    presenter.Bounds.Height <= 100 || row.Bounds.Height <= minimumRowHeight) return false;
                 return Math.Abs(point.Y - presenter.Bounds.Height / 2) < 2;
             }
         }
