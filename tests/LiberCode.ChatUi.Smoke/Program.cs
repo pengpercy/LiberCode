@@ -1421,6 +1421,11 @@ if (only == "native-explicit-compaction-followup")
     ChatControlChecks.NativeExplicitCompactionFollowUp();
     return 0;
 }
+if (only == "native-xlsx-grid-selection")
+{
+    await ChatControlChecks.NativeXlsxGridSelection();
+    return 0;
+}
 if (only == "native-epub-chapters")
 {
     ChatControlChecks.NativeEpubChapterNavigation();

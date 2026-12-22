@@ -759,6 +759,7 @@ public sealed partial class MainWindowViewModel
         StyledTextDocument? richText = null;
         LocalArchivePreview? archive = null;
         XlsxPreviewReader.Workbook? workbook = null;
+        XlsxSheetPreview? workbookFirst = null;
         EpubBookPreview? epub = null;
         string text = "";
         var delimitedSummary = "";
@@ -793,8 +794,8 @@ public sealed partial class MainWindowViewModel
                     catch (OperationCanceledException) when (start.IsCancellationRequested) { }
                 }
                 content ??= await LoadExtendedInspectorPreviewAsync(full, root, allowedRoots, format);
-                (text, richText, archive, docxMedia, workbook, epub) =
-                    (content.Text, content.Styled, content.Archive, content.DocxMedia, content.Xlsx, content.Epub);
+                (text, richText, archive, docxMedia, workbook, epub, workbookFirst) =
+                    (content.Text, content.Styled, content.Archive, content.DocxMedia, content.Xlsx, content.Epub, content.XlsxFirst);
             }
             else if (await WorkspaceFilePreviewRoute.VerifyRegularFileAsync(full, root, allowedRoots) is { } identity)
             {
@@ -861,8 +862,8 @@ public sealed partial class MainWindowViewModel
                 RefreshInspectorDocxWatch();
             }
             SetInspectorArchive(archive);
-            if (workbook is not null && projectId is not null)
-                InstallInspectorWorkbook(workbook, file, projectId, root, request, visit, text);
+            if (workbook is not null && workbookFirst is not null && projectId is not null)
+                InstallInspectorWorkbook(workbook, workbookFirst, file, projectId, root, request, visit, text);
             if (epub is not null && projectId is not null)
                 InstallInspectorEpub(epub, file, projectId, root, request, visit, text);
             if (request != _fileRequest || !ReferenceEquals(ActiveInspectorFile, file))

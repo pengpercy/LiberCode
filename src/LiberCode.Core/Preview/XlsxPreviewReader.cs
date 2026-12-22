@@ -4,7 +4,13 @@ using System.Xml.Linq;
 
 namespace LiberCode.Core.Preview;
 
-public sealed record XlsxSheetPreview(string Name, IReadOnlyList<IReadOnlyList<string>> Rows, bool Truncated);
+public sealed record XlsxSheetPreview(string Name, IReadOnlyList<IReadOnlyList<string>> Rows, bool Truncated)
+{
+    public XlsxSheetNavigation? Navigation { get; init; }
+    public string ValueAt(XlsxGridCell cell) =>
+        cell.Row > 0 && cell.Row <= Rows.Count && cell.Column > 0 && cell.Column <= Rows[cell.Row - 1].Count
+            ? Rows[cell.Row - 1][cell.Column - 1] : "";
+}
 
 /// <summary>Display-only first worksheet of an already authorized, bounded XLSX snapshot.</summary>
 public static class XlsxPreviewReader
@@ -240,7 +246,11 @@ public static class XlsxPreviewReader
             rows.Add(values.AsReadOnly());
             lastRow = rowNumber;
         }
-        return new(name, rows.AsReadOnly(), truncated);
+        return new(name, rows.AsReadOnly(), truncated)
+        {
+            // Never present a truncated prefix as a complete selectable/copyable cell.
+            Navigation = truncated ? null : XlsxSheetNavigation.Read(sheet, Main, rows, token)
+        };
 
         string StringAt(string value)
         {

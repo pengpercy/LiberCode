@@ -4993,7 +4993,7 @@ c817c6111cfba54d	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.
 cef2fba750e86ff8	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	13830	gap_confirmed	-	Native generic local EOF/failure behavior, not T3 parent wake/workflow/tool-output classification.
 46ee2f817796f202	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	14177	gap_confirmed	-	Native generic local EOF/failure behavior, not T3 parent wake/workflow/tool-output classification.
 96d63bd20330a624	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	14221	partial_verified	-	Native generic local EOF/failure behavior, not T3 parent wake/workflow/tool-output classification.
-41192f20b811b779	apps/web/src/components/files/office/sheet-cells.test.ts	13	gap_confirmed	-	Native ODS preview selectable text, not cell navigation, range expansion or merges.
+41192f20b811b779	apps/web/src/components/files/office/sheet-cells.test.ts	13	partial_verified	XlsxSheetNavigationTests; native-xlsx-grid-selection	原生本机已授权 XLSX 缓存快照的只读可选表格视图，在现有 500×50 数据范围内真实跳过隐藏行列并选择合并锚点，物理键鼠 D2→C5、D5/E5→C5、A2→C2、复制缓存值 42，保留文本预览和访问切换重置。截断预览及错误/重叠/超出范围/隐藏锚点元数据回退文字，不扩大文件读取或执行公式。未实现完整 Excel 1M×16k 边界、Shift 区域、任意合并布局或网页 canvas。
 70fef47c4839a0ad	apps/web/src/components/files/office/sheet-cells.test.ts	72	gap_confirmed	-	Native ODS preview selectable text, not cell navigation, range expansion or merges.
 e24a05439561d38e	apps/web/src/components/files/office/sheet-cells.test.ts	90	gap_confirmed	-	Native ODS preview selectable text, not cell navigation, range expansion or merges.
 3b7b73c98d83c421	apps/web/src/components/files/office/sheet-cells.test.ts	106	gap_confirmed	-	Native ODS preview selectable text, not cell navigation, range expansion or merges.

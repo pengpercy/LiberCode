@@ -11,6 +11,9 @@
         </Style>
         <Style Selector="Button.panel-drop-before"><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" /><Setter Property="BorderThickness" Value="2,0,0,0" /></Style>
         <Style Selector="Button.panel-drop-after"><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" /><Setter Property="BorderThickness" Value="0,0,2,0" /></Style>
+        <Style Selector="Button.xlsxGridCell.selected">
+            <Setter Property="Background" Value="{DynamicResource AccentSelectionBrush}" />
+        </Style>
         <Style Selector="Button.inspector-file-tab.selected">
             <Setter Property="Background" Value="{DynamicResource AccentSelectionBrush}" />
         </Style>
@@ -954,6 +957,9 @@
                                            Classes="muted" FontSize="10.5" IsVisible="{Binding HasInspectorImageNaturalDimensions}" />
                             </StackPanel>
                             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="3">
+                                <Button x:Name="InspectorXlsxGridToggle" Classes="ghost" MinHeight="24" Padding="8,0"
+                                        Content="{Binding InspectorXlsxGridToggleLabel}" AutomationProperties.Name="{Binding InspectorXlsxGridToggleLabel}"
+                                        IsVisible="{Binding HasInspectorXlsxGrid}" Command="{Binding ToggleInspectorXlsxGridCommand}" />
                                 <Button Name="InspectorDocxSectionsOpen" Classes="ghost" MinHeight="24" Padding="8,0"
                                         Content="{local:UiString '分段阅读'}" AutomationProperties.Name="{local:UiString '分段阅读 DOCX'}"
                                         IsVisible="{Binding CanOpenDocxSections}" Click="OpenDocxSections" />
@@ -1173,8 +1179,25 @@
                                                                Text="{local:UiString '部分嵌入图片无法预览。'}" />
                                                 </StackPanel>
                                             </StackPanel>
-                                            <ItemsControl x:Name="FileLines" ItemsSource="{Binding InspectorFileLines}"
-                                                          IsVisible="{Binding !HasInspectorStyledDocument}">
+                                            <StackPanel IsVisible="{Binding IsInspectorXlsxGridVisible}" Spacing="6" Margin="6">
+                                                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                                                    <TextBlock x:Name="InspectorXlsxSelectedCellAddress" Classes="mono"
+                                                               Text="{Binding #InspectorXlsxGrid.SelectedAddress}" VerticalAlignment="Center" />
+                                                    <TextBlock x:Name="InspectorXlsxSelectedCellValue" Grid.Column="1"
+                                                               Text="{Binding #InspectorXlsxGrid.SelectedValue}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                                    <Button x:Name="InspectorXlsxCopyCell" Grid.Column="2" Classes="ghost"
+                                                            Content="{local:UiString '复制'}" AutomationProperties.Name="{local:UiString '复制'}"
+                                                            Click="CopyInspectorXlsxCell" />
+                                                </Grid>
+                                                <local:InspectorXlsxGrid x:Name="InspectorXlsxGrid" Sheet="{Binding InspectorXlsxGridSheet}" />
+                                            </StackPanel>
+                                            <ItemsControl x:Name="FileLines" ItemsSource="{Binding InspectorFileLines}">
+                                                <ItemsControl.IsVisible>
+                                                    <MultiBinding Converter="{x:Static converters:BoolConverters.And}">
+                                                        <Binding Path="!HasInspectorStyledDocument" />
+                                                        <Binding Path="!IsInspectorXlsxGridVisible" />
+                                                    </MultiBinding>
+                                                </ItemsControl.IsVisible>
                                                 <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:InspectorFileLine">
                                                     <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="37,22,*" MinHeight="20" Background="Transparent">
                                                         <Border Grid.ColumnSpan="3" Background="{DynamicResource SelectedRowBrush}" IsVisible="{Binding IsTarget}" />

@@ -20,6 +20,17 @@ namespace LiberCode.Views;
 
 public partial class RightPanelTabs : UserControl
 {
+    private async void CopyInspectorXlsxCell(object? sender, RoutedEventArgs args)
+    {
+        if (sender is not Button { IsEffectivelyVisible: true, IsEffectivelyEnabled: true } button ||
+            !ReferenceEquals(button, InspectorXlsxCopyCell) || _workspace is not { } owner ||
+            !owner.IsInspectorXlsxGridVisible || !InspectorXlsxGrid.OwnsSelection(owner.InspectorXlsxGridSheet) ||
+            TopLevel.GetTopLevel(button)?.Clipboard is not { } clipboard) return;
+        var text = InspectorXlsxGrid.SelectedValue;
+        try { await clipboard.SetTextAsync(text); }
+        catch (Exception error) when (error is InvalidOperationException or NotSupportedException or IOException) { }
+    }
+
     private void KeepDiffSelection(object? sender, FocusChangingEventArgs args)
     {
         // Pointer refresh and inline expansion need not steal the user's native selection.
