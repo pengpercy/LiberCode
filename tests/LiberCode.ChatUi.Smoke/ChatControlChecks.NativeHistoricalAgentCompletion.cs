@@ -233,6 +233,31 @@ internal static partial class ChatControlChecks
             Require(workspace.ActiveThread?.ThreadId == parent.ThreadId && workspace.SideThread is null && !workspace.IsSideThreadTab &&
                 workspace.ComposerText == parentDraft && store.ReadComposerDraft(child.ThreadId) == childDraft,
                 "Ctrl-left press released without Ctrl is canceled in both panes, leaving the drafts and empty side pane unchanged");
+
+            var mouse = cancelPoint!.Value;
+            var outside = new Avalonia.Point(2, window.ClientSize.Height - 2);
+            Require(window.InputHitTest(outside) is not Avalonia.Visual outsideHit ||
+                outsideHit != Card() && !Card()!.IsVisualAncestorOf(outsideHit),
+                "the canceled middle release is actually outside the historical child card");
+            MiddleClick(mouse, outside);
+            Pump(140);
+            Require(workspace.ActiveThread?.ThreadId == parent.ThreadId && workspace.SideThread is null,
+                "middle press released outside cannot open either pane");
+            Require(tasks.Remove(taskId), "retire the exact coordinator owner for the middle route");
+            MiddleClick(mouse, mouse);
+            Pump(140);
+            Require(workspace.ActiveThread?.ThreadId == parent.ThreadId && workspace.SideThread is null,
+                "middle click on a stale mounted child cannot open either pane");
+            tasks.Add(taskId, task);
+            MiddleClick(mouse, mouse);
+            WaitFor(() => workspace.ActiveThread?.ThreadId == child.ThreadId && workspace.ComposerText == childDraft &&
+                workspace.ActiveTurns.Any(turn => turn.Record.TurnId == childTurn.TurnId),
+                "native historical child middle open old red: physical middle click must open the exact completed local child in main");
+            Require(workspace.SideThread is null && !workspace.IsSideThreadTab &&
+                store.ReadComposerDraft(parent.ThreadId) == parentDraft && store.ReadComposerDraft(child.ThreadId) == childDraft &&
+                store.GetThread(parent.ThreadId)!.Turns.Count == 0 && store.GetThread(child.ThreadId)!.Turns.Count == 1 &&
+                store.ReadComposerQueue().Count == 0,
+                "middle activation preserves both drafts and original history, without side reveal, new conversation or dispatch");
         }
         finally
         {
@@ -264,6 +289,17 @@ internal static partial class ChatControlChecks
                         ReferenceEquals(hit is Button ? hit : hit.GetVisualAncestors().OfType<Button>().FirstOrDefault(), button))
                         return point;
             return null;
+        }
+
+        void MiddleClick(Avalonia.Point from, Avalonia.Point to)
+        {
+            Require(Card() is { } current && window.InputHitTest(from) is Avalonia.Visual hit &&
+                (ReferenceEquals(hit, current) || current.IsVisualAncestorOf(hit)),
+                "physical middle-button press hits the actual mounted historical child");
+            window.MouseMove(from);
+            window.MouseDown(from, MouseButton.Middle);
+            window.MouseMove(to);
+            window.MouseUp(to, MouseButton.Middle);
         }
 
         void PressCtrlAt(Avalonia.Point point, RawInputModifiers release)

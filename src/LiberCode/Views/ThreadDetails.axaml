@@ -46,7 +46,7 @@
             <Grid ColumnDefinitions="*,Auto" Margin="0,1">
                 <local:AgentRunButton Classes="ghost row agentRunRow" Padding="6,4" HorizontalAlignment="Stretch"
                         HorizontalContentAlignment="Stretch" Click="OpenAgentRun" ContextRequested="AgentRunMenu"
-                        Loaded="AttachAgentHoverCard">
+                        MainPaneRequested="OpenAgentRunInMain" Loaded="AttachAgentHoverCard">
                     <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="7">
                         <local:ProviderLogo Driver="{Binding Task.Selection.Driver}" Width="14" Height="14" />
                         <TextBlock Grid.Column="1" Text="{Binding Task.Title}" FontSize="11" TextTrimming="CharacterEllipsis" />
