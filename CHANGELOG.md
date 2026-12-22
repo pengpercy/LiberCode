@@ -1,5 +1,63 @@
 # Changelog
 
+## 0.1.61
+
+### 中文
+
+#### 检查器、XLSX 网格与静态 HTML 预览
+
+- 本地 Excel（`.xlsx`）只读预览支持读取精确字面工作表名，并新增有界只读单元格选区、水平扩展选区与合并矩形选区。
+- 支持安全预览有界静态 HTML 表格（纯静态白名单解析，自动剥离脚本、样式、框架与图片等活动内容，不支持的片段回退源码显示）。
+- 确认 Codex 直接文件编辑后自动刷新所属本地 Files 列表。
+
+#### Git、Pull Request、工作树与克隆
+
+- 克隆仓库前支持审查已知 Git 托管页 URL，并自动建议字面常规本地仓库目标目录名。
+- 扫描导入本地项目时在不访问任何远端的前提下按本地 origin 分组展示。
+- 支持精确恢复最近关闭的本地 Pull Request 详情；读取常规已提交的 PR 目录模板；主操作支持直接审查干净的已跟踪默认分支提交。
+- 删除会话前提示已保存的同路径托管工作树引用；支持选择所属本地会话关联议题。
+
+#### 会话、侧栏、命令面板与详情布局
+
+- 新建会话快捷键支持直接打开本地项目选择器。
+- 侧栏发生微小被动行位移后仍准确响应用户的静止点击；原生会话详情面板支持直接拖拽重排各区段顺序。
+- 原生历史消息支持折叠单行 `<details>` 标记；按观测时间戳在原生会话内准确选取已记录的上下文窗口统计。
+- 命令面板消息搜索对相邻匹配词加权排序，并保留更准确的上下文摘录。
+
+#### 审批安全、ACP、Pi 与 Claude 导入
+
+- 审批卡片明确区分隐藏控制字符与普通字面文本，提升命令与操作审查安全性。
+- 将可选单选 ACP 伴随项折叠合并为单个交互问题。
+- 保留精确的所属 Pi 提供方重试生命周期；支持发现有界的 Claude 多图初始会话历史。
+
+### English
+
+#### Inspector, XLSX grid, and static HTML preview
+
+- Read exact literal worksheet names in local XLSX previews, and added bounded read-only cell selection, horizontal range extension, and merged rectangular selection.
+- Preview bounded static HTML tables safely without active content (strict allowlist parser stripping scripts, styles, iframes, and images, falling back to source otherwise).
+- Refresh the owned local Files listing automatically after confirmed direct Codex edits.
+
+#### Git, pull requests, worktrees, and cloning
+
+- Review known Git hosting page URLs before cloning and suggest literal ordinary local repository destination names.
+- Group scanned local project origins during import without contacting remotes.
+- Restore exact recently closed local pull request detail views, read conventional committed PR directory templates, and review existing clean tracked default commits from the primary action.
+- Show saved same-path managed worktree references before conversation deletion, and choose an owned local conversation for issue associations.
+
+#### Conversations, sidebar, command palette, and thread details
+
+- Open the local project chooser directly from the new conversation shortcut.
+- Accept stationary sidebar clicks after small passive row shifts, and allow direct drag reordering of native thread details sections.
+- Fold plain single-line `<details>` blocks in native history, and select recorded context window metrics by observed timestamp within the native session.
+- Rank nearby palette message search terms higher and retain qualified snippets.
+
+#### Approval safety, ACP, Pi, and Claude import
+
+- Visually distinguish hidden control characters from literal text in approval cards.
+- Fold optional single ACP choice companions into one unified question.
+- Preserve the exact owned Pi retry lifecycle, and discover bounded Claude image-rich initial conversation history.
+
 ## 0.1.60
 
 ### 中文
