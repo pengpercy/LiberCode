@@ -1810,9 +1810,9 @@ d957b40535f07bf4	apps/web/src/workspaceBasenameLookup.test.ts	43	verified	native
 bb0da6d3200c971a	apps/web/src/workspaceBasenameLookup.test.ts	56	gap_confirmed	-	原生不在所有登记项目间查找。
 088f6595607b1720	apps/web/src/workspaceBasenameLookup.test.ts	78	gap_confirmed	-	不从此前执行历史推断代理工作目录。
 24527fbf7d08cfda	apps/web/src/workspaceBasenameLookup.test.ts	99	gap_confirmed	-	不在未登记的代理目录查找。
-12d8a4bdaa8499d3	apps/web/src/worktreeCleanup.test.ts	39	partial_verified	-	原生只统计同路径拥有者；无删除会话之前的孤立工作树预览。
-2a5dd5fb2e861a43	apps/web/src/worktreeCleanup.test.ts	54	partial_verified	T3NativeWorktreeLexicalIdentityTests	Linux 验证本机路径比较可忽略末尾斜杠；清理引用预览仍按原字符串比对。
-25d0f74cf97a3605	apps/web/src/worktreeCleanup.test.ts	66	partial_verified	-	不同工作树不计入联系，缺少对应删除前候选预览。
+12d8a4bdaa8499d3	apps/web/src/worktreeCleanup.test.ts	39	partial_verified	native-managed-worktree-deletion-advisory	Linux 原生删除确认只读显示准确登记本机单检出工作树的其他已保存会话引用（含归档）；物理取消不删会话、工作树或草稿。仅登记路径提示，非清理资格或物理唯一性。
+2a5dd5fb2e861a43	apps/web/src/worktreeCleanup.test.ts	54	partial_verified	T3NativeWorktreeLexicalIdentityTests; native-managed-worktree-deletion-advisory	Linux 已登记本机普通路径尾随分隔符的归档同伴在真实删除确认中计数；取消不改任何持久记录或目录。不改清理策略，不声明 Windows/物理别名。
+25d0f74cf97a3605	apps/web/src/worktreeCleanup.test.ts	66	partial_verified	native-managed-worktree-deletion-advisory	Linux 真实删除确认中的另一路径已登记工作树不计入同路径引用，多选及持久目标过期抑制提示；取消后会话、登记、目录和草稿不变。不声明孤立工作树物理唯一性或执行删除。
 97cca41985fa3a48	apps/web/src/worktreeLayoutApproval.test.ts	102	partial_verified	ProjectSettingsTests	本机呈现准确命令与状态，非两条命令同时在发送前确认。
 7dde4d3f8dfcc602	apps/web/src/worktreeLayoutApproval.test.ts	126	partial_verified	ProjectSettingsTests	批准只适用于原文，界面未仅请求未批准命令。
 7b86d3edfef6c444	apps/web/src/worktreeLayoutApproval.test.ts	140	verified	native-worktree-layout-review-cancel	Linux real composer and owned review: cancel an unapproved local worktree layout, keep exact draft and former approvals; Git and SQLite unchanged, no layout command and no send. No new approval path.

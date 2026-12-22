@@ -849,6 +849,11 @@ if (only == "native-sidebar-park")
     ChatControlChecks.NativeSidebarPark();
     return 0;
 }
+if (only == "native-managed-worktree-deletion-advisory")
+{
+    ChatControlChecks.NativeManagedWorktreeDeletionAdvisory();
+    return 0;
+}
 if (only == "native-sidebar-delete-fallback")
 {
     ChatControlChecks.NativeSidebarDeleteFallback();

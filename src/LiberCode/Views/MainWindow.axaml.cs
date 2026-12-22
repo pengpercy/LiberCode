@@ -1194,6 +1194,8 @@ public partial class MainWindow : Window
         DeleteConversationHint.Text = UiText.T("会话及其消息将被永久删除，无法撤销。") +
             (_workspace is { IsStaticPreview: false } ? Environment.NewLine +
                 UiText.T("仍绑定所选会话的本机定时任务也将被删除。") : "");
+        if (_workspace?.ConversationWorktreeDeletionHint(threads) is { } worktreeHint)
+            DeleteConversationHint.Text += Environment.NewLine + worktreeHint;
         DeleteConversationOverlay.IsVisible = true;
         CancelConversationDeletionButton.Focus();
         Dispatcher.UIThread.Post(() =>
