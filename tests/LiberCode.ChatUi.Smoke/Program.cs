@@ -1857,6 +1857,11 @@ if (only == "native-palette-mode-replacement")
     ChatControlChecks.NativePaletteModeReplacement();
     return 0;
 }
+if (only == "native-keyboard-new-conversation-project-choice")
+{
+    ChatControlChecks.NativeSidebarNewConversationProjectChoice(keyboard: true);
+    return 0;
+}
 if (only == "native-sidebar-new-conversation-project-choice")
 {
     ChatControlChecks.NativeSidebarNewConversationProjectChoice();

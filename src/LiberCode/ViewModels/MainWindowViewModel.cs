@@ -27,7 +27,8 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     private readonly Dictionary<string, ChatTurnViewModel> _turnModels = [];
 
     public string ShortcutModifier => OperatingSystem.IsMacOS() ? "⌘" : "Ctrl+";
-    internal bool CanRouteNewConversationShortcut => !IsOrchestrationClosing && !_hostLifetime.IsCancellationRequested;
+    internal bool CanRouteNewConversationShortcut => !IsOrchestrationClosing && !_hostLifetime.IsCancellationRequested &&
+        !_creatingThread && !IsRecordingVoice && !ComposerImportInProgress() && !IsSavingCurrentComposerQueue;
     public string SearchShortcut => Settings.PaletteUsesSearchShortcut ? "" : ShortcutModifier + "K";
     public string CommandPaletteShortcutHint => UiText.T("命令面板") +
         (Settings.PaletteShortcutText == "off" ? "" : " · " +

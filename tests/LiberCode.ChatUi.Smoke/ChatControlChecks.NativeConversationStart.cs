@@ -225,6 +225,7 @@ internal static partial class ChatControlChecks
                 if (!checkAutomaticProjectCard)
                 {
                     Press(Key.O, mod | RawInputModifiers.Shift, PhysicalKey.O, "O");
+                    ChooseNativeShortcutProject(window, "LiberCode");
                     WaitFor(() => vm.IsProjectDraftOpen && vm.DraftProject?.Id == origin.ProjectId && input.IsFocused,
                         "native new conversation remap red: saved physical Mod+Shift+O opens the owned project draft");
                     Click(window, sidebar.GetVisualDescendants().OfType<Button>().Single(button =>
@@ -253,6 +254,7 @@ internal static partial class ChatControlChecks
                     Require(!vm.IsProjectDraftOpen && vm.ActiveThread?.ThreadId == origin.ThreadId,
                         "the new action never steals an existing conflicting shortcut");
                     Press(Key.N, mod, PhysicalKey.N, "n");
+                    ChooseNativeShortcutProject(window, "LiberCode");
                     WaitFor(() => vm.IsProjectDraftOpen && vm.DraftProject?.Id == origin.ProjectId && input.IsFocused,
                         "the default remains available when the stored alternative is claimed");
                     Click(window, sidebar.GetVisualDescendants().OfType<Button>().Single(button =>
@@ -274,6 +276,7 @@ internal static partial class ChatControlChecks
                     WaitFor(() => window.IsActive && input.Focus() && input.IsFocused,
                         "the original composer regains focus after saving the new shortcut");
                     Press(Key.O, mod | RawInputModifiers.Shift, PhysicalKey.O, "O");
+                    ChooseNativeShortcutProject(window, "LiberCode");
 
                     SettingsWindow SettingsWithKeybindings()
                     {
@@ -304,7 +307,11 @@ internal static partial class ChatControlChecks
                         return action;
                     }
                 }
-                else Press(Key.N, mod, PhysicalKey.N, "n");
+                else
+                {
+                    Press(Key.N, mod, PhysicalKey.N, "n");
+                    ChooseNativeShortcutProject(window, "LiberCode");
+                }
                 Require(vm.IsProjectDraftOpen && vm.DraftProject?.Id == origin.ProjectId && input.IsFocused &&
                     store.ListThreads().Count == 2 && store.ListThreads().All(thread => thread.Turns.Count == 0) &&
                     store.ReadComposerQueue().Count == 0 && store.ReadComposerDraft(origin.ThreadId) == "Thread-only text" &&
@@ -331,7 +338,9 @@ internal static partial class ChatControlChecks
                 void Press(Key key, RawInputModifiers modifiers, PhysicalKey physical, string? symbol)
                 {
                     window.KeyPress(key, modifiers, physical, symbol);
-                    window.KeyRelease(key, modifiers, physical, symbol);
+                    var receiver = window.OwnedWindows.SingleOrDefault(child => child.IsVisible &&
+                        child.GetVisualDescendants().OfType<TextBox>().Any(box => box.Name == "PaletteSearchBox")) ?? window;
+                    receiver.KeyRelease(key, modifiers, physical, symbol);
                     Pump(300);
                 }
                 void Capture(string state)
