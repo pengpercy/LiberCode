@@ -11,6 +11,9 @@ namespace LiberCode.ViewModels;
 public sealed partial class MainWindowViewModel
 {
     private sealed record ProjectSearchScope(WorkspaceTextCreationOwner Checkout, long Visit, long Surface);
+    private sealed record StaleProjectSearchRetry(ProjectSearchScope Scope, string Query,
+        bool MatchCase, bool WholeWord, bool Regex);
+    private StaleProjectSearchRetry? _staleProjectSearchRetry;
     private ProjectSearchScope? _projectSearchScope;
     private CancellationTokenSource? _projectSearchWork;
     private readonly HashSet<ProjectContentMatch> _projectSearchTargets = new(ReferenceEqualityComparer.Instance);
@@ -55,6 +58,30 @@ public sealed partial class MainWindowViewModel
 
     public bool CanSearchProjectContent => CaptureProjectSearchScope() is not null;
 
+    public bool CanRetryStaleProjectContentSearch =>
+        _staleProjectSearchRetry is { } retry && OwnsProjectSearchRetry(retry);
+
+    private bool OwnsProjectSearchRetry(StaleProjectSearchRetry retry) =>
+        _projectSearchWork is null && IsFileContentSearchMode && CaptureProjectSearchScope() == retry.Scope &&
+        FileContentSearchQuery == retry.Query && FileContentSearchMatchCase == retry.MatchCase &&
+        FileContentSearchWholeWord == retry.WholeWord && FileContentSearchUseRegex == retry.Regex;
+
+    private void SetStaleProjectSearchRetry(StaleProjectSearchRetry? retry)
+    {
+        if (_staleProjectSearchRetry == retry) return;
+        _staleProjectSearchRetry = retry;
+        OnPropertyChanged(nameof(CanRetryStaleProjectContentSearch));
+    }
+
+    [RelayCommand]
+    private void RetryStaleProjectContentSearch()
+    {
+        if (_staleProjectSearchRetry is not { } retry || !OwnsProjectSearchRetry(retry)) return;
+        // Scheduling consumes the receipt and uses the original bounded authorized scan.
+        // It never opens the stale hit or changes the query/options.
+        ScheduleProjectContentSearch();
+    }
+
     private ProjectSearchScope? CaptureProjectSearchScope() =>
         !_hostLifetime.IsCancellationRequested && CurrentWorkspaceTextCreationOwner() is { } checkout &&
         (ActiveThread is not { } thread ||
@@ -63,7 +90,8 @@ public sealed partial class MainWindowViewModel
 
     private void RefreshProjectContentSearchScope()
     {
-        if (_projectSearchScope is not null && _projectSearchScope != CaptureProjectSearchScope())
+        if ((_projectSearchScope ?? _staleProjectSearchRetry?.Scope) is { } previous &&
+            previous != CaptureProjectSearchScope())
         {
             ClearProjectContentSearch();
             FileContentSearchQuery = "";
@@ -83,6 +111,7 @@ public sealed partial class MainWindowViewModel
         _projectSearchWork = null;
         _projectSearchScope = null;
         old?.Cancel();
+        SetStaleProjectSearchRetry(null);
         _projectSearchTargets.Clear();
         PublishProjectContentResults([]);
         FileContentSearchStatus = "";
@@ -179,8 +208,12 @@ public sealed partial class MainWindowViewModel
             if (!Current()) return;
             if (file is null)
             {
+                var retry = new StaleProjectSearchRetry(scope, FileContentSearchQuery,
+                    FileContentSearchMatchCase, FileContentSearchWholeWord, FileContentSearchUseRegex);
                 ClearProjectContentSearch();
+                if (!OwnsProjectSearchRetry(retry)) return;
                 FileContentSearchStatus = UiText.T("文件已更改，请重新搜索。");
+                if (OwnsProjectSearchRetry(retry)) SetStaleProjectSearchRetry(retry);
                 return;
             }
             var preview = new ContentPreview(file.Text, FormatInspectorText(new(file.Text, false)), IsUtf8: false);

@@ -744,6 +744,10 @@
                         <TextBlock x:Name="FilesContentSearchStatus" Classes="muted"
                                    IsVisible="{Binding !!FileContentSearchStatus}" Text="{Binding FileContentSearchStatus}"
                                    TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+                        <Button x:Name="RetryFilesContentSearch" Classes="ghost" HorizontalAlignment="Left"
+                                IsVisible="{Binding CanRetryStaleProjectContentSearch}"
+                                Command="{Binding RetryStaleProjectContentSearchCommand}"
+                                Content="{local:UiString '重试'}" />
                     </StackPanel>
                     <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto" IsVisible="{Binding IsFileContentSearchMode}">
                         <ItemsControl x:Name="FilesContentSearchRows" ItemsSource="{Binding FileContentSearchResults}" Margin="4,4,4,8">
