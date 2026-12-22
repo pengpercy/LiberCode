@@ -20,6 +20,14 @@ namespace LiberCode.Controls;
 
 public sealed partial class MarkdownBody : ContentControl
 {
+    private static void SetRenderedHeadingSemantics(FindTextBlock heading, int level)
+    {
+        heading.SelectionHeadingLevel = level;
+        AutomationProperties.SetHeadingLevel(heading, level);
+        var visibleLabel = heading.VisibleMarkdownCellText();
+        if (!string.IsNullOrWhiteSpace(visibleLabel)) AutomationProperties.SetName(heading, visibleLabel);
+    }
+
     public static readonly AttachedProperty<double> CodeBlockFontSizeProperty =
         AvaloniaProperty.RegisterAttached<MarkdownBody, Control, double>(
             "CodeBlockFontSize", 12, inherits: true,
@@ -600,7 +608,7 @@ public sealed partial class MarkdownBody : ContentControl
             else if (_renderedPlainEqualsHeadings && TryReadPlainEqualsHeading(lines, lineIndex, out var title, out var afterTitle))
             {
                 var heading = InlineText(title, files, isProse: false, inert: true);
-                heading.SelectionHeadingLevel = 1;
+                SetRenderedHeadingSemantics(heading, 1);
                 heading.FontSize = 18;
                 heading.FontWeight = FontWeight.SemiBold;
                 heading.Margin = new Thickness(0, 5, 0, 0);
@@ -610,7 +618,7 @@ public sealed partial class MarkdownBody : ContentControl
             else if (HeadingLevel(line) is var level && level > 0)
             {
                 var heading = InlineText(line[(level + 1)..], files, isProse: false, allowWebReferences: true);
-                heading.SelectionHeadingLevel = level;
+                SetRenderedHeadingSemantics(heading, level);
                 heading.FontSize = level == 1 ? 18 : 15;
                 heading.FontWeight = FontWeight.SemiBold;
                 heading.Margin = new Thickness(0, 5, 0, 0);
