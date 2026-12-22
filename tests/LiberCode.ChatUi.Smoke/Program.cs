@@ -3497,6 +3497,11 @@ if (only == "native-push-ahead")
     ChatControlChecks.NativePushAhead();
     return 0;
 }
+if (only == "native-default-clean-ahead-primary")
+{
+    ChatControlChecks.NativeDefaultCleanAheadPrimary();
+    return 0;
+}
 if (only == "native-default-publication")
 {
     ChatControlChecks.NativeDefaultPublication();

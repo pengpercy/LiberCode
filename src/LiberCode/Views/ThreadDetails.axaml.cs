@@ -228,13 +228,13 @@ public partial class ThreadDetails : UserControl
 
     private async void RunGitCommitAndPushClick(object? sender, RoutedEventArgs args)
     {
-        if (DataContext is not MainWindowViewModel workspace) return;
+        if (DataContext is not MainWindowViewModel workspace || !workspace.DetailsCanInvokePrimaryPublication) return;
         if (workspace.DetailsOfferDraftPreview)
             await PreviewPullRequestDraftAsync(workspace, requireSyncedOffer: true);
         else if (workspace.DetailsOfferLocalCommit)
             await ReviewSelectedCommitAsync();
         else
-            await PublishGitAsync(includeCommit: !workspace.DetailsOfferPushOnly);
+            await PublishGitAsync(includeCommit: !workspace.DetailsOfferPushOnly, fromPrimary: true);
     }
 
     private async void RunSelectedCommitClick(object? sender, RoutedEventArgs args) =>
@@ -262,7 +262,7 @@ public partial class ThreadDetails : UserControl
         await PublishGitAsync(includeCommit: false);
     }
 
-    private async Task PublishGitAsync(bool includeCommit)
+    private async Task PublishGitAsync(bool includeCommit, bool fromPrimary = false)
     {
         if (DataContext is not MainWindowViewModel workspace || workspace.DetailsBranchBehindUpstream ||
             !includeCommit && !workspace.DetailsCanPush || PublicationOwner() is not { } owner) return;
@@ -273,7 +273,7 @@ public partial class ThreadDetails : UserControl
                 return PreviewDialog.ConfirmGitPublicationAsync(owner, plan);
             },
             () => owner.IsVisible && (reviewOpened || ReferenceEquals(DataContext, workspace) &&
-                ReferenceEquals(PublicationOwner(), owner) && IsEffectivelyVisible));
+                ReferenceEquals(PublicationOwner(), owner) && IsEffectivelyVisible), fromPrimary);
     }
 
     private async void RunGitResumeClick(object? sender, RoutedEventArgs args) => await ContinueGitPublicationAsync(false);
