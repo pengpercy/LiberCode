@@ -310,8 +310,11 @@ public sealed partial class MainWindowViewModel
     [NotifyPropertyChangedFor(nameof(VisibleInspectorPullRequests), nameof(NoMatchingPullRequests))]
     private string _pullRequestQuery = "";
 
-    partial void OnOnlyPassingOrUnknownChecksChanged(bool value) =>
+    partial void OnOnlyPassingOrUnknownChecksChanged(bool value)
+    {
+        RetireReopeningPullRequest();
         FindLoadedPrNumberCommand.NotifyCanExecuteChanged();
+    }
 
     private bool HasPullRequestFilter => OnlyPassingOrUnknownChecks || !string.IsNullOrWhiteSpace(PullRequestQuery);
 
@@ -482,6 +485,10 @@ public sealed partial class MainWindowViewModel
         OnPropertyChanged(nameof(VisiblePrComments));
         OnPropertyChanged(nameof(VisiblePrActivityComments));
         RefreshInspectorTabs();
+        // Linked can refresh the shared PR rows while the PR tab is closed.
+        // Retire the exact one-shot receipt even if the visible tabs did not change.
+        if (_closedPullRequestView is { } closed && !OwnsClosedPullRequest(closed))
+            SetClosedPullRequestView(null);
     }
 
     [RelayCommand]
@@ -536,6 +543,7 @@ public sealed partial class MainWindowViewModel
     private void SelectPullRequest(PullRequestItemViewModel? pr)
     {
         if (pr is null || _showingOfflinePullRequestList || !InspectorRecentPullRequests.Contains(pr)) return;
+        RetireReopeningPullRequest();
         SelectedPullRequest = pr;
         ActivePullRequestSubTab = "Summary";
         if (ActiveRightPanelTab != "PR")
@@ -545,6 +553,7 @@ public sealed partial class MainWindowViewModel
     [RelayCommand]
     private void BackToPullRequestList()
     {
+        RetireReopeningPullRequest();
         SelectedPullRequest = null;
     }
 
@@ -743,14 +752,18 @@ public sealed partial class MainWindowViewModel
         LoadRichGitHubInspectorForOwnerAsync(root, surface, request, null);
 
     private async Task LoadRichGitHubInspectorForOwnerAsync(string root, string surface, int request,
-        PullRequestNumberLookupOwner? numberOwner)
+        PullRequestNumberLookupOwner? numberOwner, ReopeningPullRequest? reopening = null)
     {
         try
         {
             var (prs, error, verifiedRepository) = await _inspectorGitHub.GetRecentPullRequestSnapshotAsync(root, includeLocalCheckoutEvidence: true, includeReviewVerdicts: true);
             Dispatcher.UIThread.Post(() =>
             {
-                if (request != _workspaceRequest) return;
+                if (request != _workspaceRequest || reopening is not null &&
+                    (!OwnsReopeningPullRequestScope(reopening) || !IsRightPanelOpen || !IsPullRequestTab)) return;
+                var restoreExact = reopening is not null && ReferenceEquals(reopening, _reopeningPullRequest) &&
+                    reopening.Request == request;
+                if (restoreExact) RetireReopeningPullRequest();
                 RememberComposerPullRequests(root, verifiedRepository, error is null ? prs : []);
                 var offline = false;
                 if (PersistentEngine is { } sqlite && CurrentProject is { IsRemote: false, IsArchived: false } project &&
@@ -794,9 +807,13 @@ public sealed partial class MainWindowViewModel
                     ? InspectorRecentPullRequests.FirstOrDefault(item => item.Number == previous.Number &&
                         item.Repository == previous.Repository && item.Url == previous.Url)
                     : null;
+                if (restoreExact && reopening is { } exact)
+                    SelectedPullRequest = error is null && !offline && verifiedRepository == exact.Repository
+                        ? UniqueReopenedPullRequest(exact, request)
+                        : null;
                 // Sorting the list is only presentation; preserve the existing
                 // initial-detail target from the source snapshot when present.
-                if (error is null && surface == "PR" && !HasPullRequestFilter && !KeyboardPullRequestListOwnsCurrentView &&
+                if (reopening is null && error is null && surface == "PR" && !HasPullRequestFilter && !KeyboardPullRequestListOwnsCurrentView &&
                     SelectedPullRequest is null && prs.Count > 0)
                     SelectedPullRequest = InspectorRecentPullRequests.FirstOrDefault(item =>
                         ReferenceEquals(item.Model, prs[0]) || prs[0].Url.Length > 0 &&
@@ -810,7 +827,9 @@ public sealed partial class MainWindowViewModel
         {
             Dispatcher.UIThread.Post(() =>
             {
-                if (request != _workspaceRequest) return;
+                if (request != _workspaceRequest || reopening is not null &&
+                    (!OwnsReopeningPullRequestScope(reopening) || !IsRightPanelOpen || !IsPullRequestTab)) return;
+                if (ReferenceEquals(reopening, _reopeningPullRequest)) RetireReopeningPullRequest();
                 _showingOfflinePullRequestList = false;
                 SelectedPullRequest = null;
                 InspectorRecentPullRequests.Clear();
@@ -818,6 +837,15 @@ public sealed partial class MainWindowViewModel
                 if (surface == "PR") InvalidatePullRequestNumberLookup();
             });
         }
+    }
+
+    private PullRequestItemViewModel? UniqueReopenedPullRequest(ReopeningPullRequest target, int request)
+    {
+        var exact = InspectorRecentPullRequests.Where(item => item.Number == target.Number &&
+            item.Url == target.Url &&
+            item.ReviewDraftSource is { } source && source.Request == request &&
+            source.Url == target.Url && source.Repository == target.Repository).Take(2).ToArray();
+        return exact.Length == 1 ? exact[0] : null;
     }
 
     public void RevealPathInSystemFileManager(string fullPath)

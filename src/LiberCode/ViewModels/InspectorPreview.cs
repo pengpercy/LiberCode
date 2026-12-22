@@ -98,6 +98,8 @@ public sealed partial class MainWindowViewModel
                 CurrentProject?.IsRemote == true))
             _dormantDiffRows.Clear();
         RefreshRichPullRequestScope(root);
+        if (_closedPullRequestView is { } closed && !OwnsClosedPullRequest(closed))
+            SetClosedPullRequestView(null);
         RefreshConversationIssueScope();
         if (IsGitLabTab || ((IsDiffTab || IsPullRequestTab) && !IsRightPanelOpen)) return;
         if (CurrentProject?.IsRemote == true)
@@ -143,7 +145,8 @@ public sealed partial class MainWindowViewModel
                 InvalidatePullRequestNumberLookup();
                 numberOwner = CurrentPullRequestNumberLookupOwner();
             }
-            _ = Task.Run(() => LoadRichGitHubInspectorForOwnerAsync(root, surface, request, numberOwner));
+            var reopening = surface == "PR" ? CaptureReopeningPullRequest(request) : null;
+            _ = Task.Run(() => LoadRichGitHubInspectorForOwnerAsync(root, surface, request, numberOwner, reopening));
         }
     }
 
@@ -233,6 +236,7 @@ public sealed partial class MainWindowViewModel
         if (!value)
         {
             _keyboardPullRequestListOwner = null;
+            RetireReopeningPullRequest();
             SetRecordedReview(null);
             CancelSourceLineReview();
             ClearSourceRangeReview();
@@ -276,7 +280,12 @@ public sealed partial class MainWindowViewModel
         RefreshInspectorExternalTextWatch();
         RefreshInspectorDocxWatch();
         RefreshObservedInspectorSource();
-        if (value != "PR") _keyboardPullRequestListOwner = null;
+        if (value != "PR")
+        {
+            _keyboardPullRequestListOwner = null;
+            RetireReopeningPullRequest();
+        }
+        else SetClosedPullRequestView(null); // Manual open retires the one-shot receipt.
         if (value != "Diff") SetRecordedReview(null);
         RefreshWorkspaceTextCreationScope();
         if (value != "Diff")
@@ -339,6 +348,7 @@ public sealed partial class MainWindowViewModel
         }
         if (!_panelOrder.Contains(tab.Id)) return;
         var owner = LocalPanelOwner;
+        var pr = CaptureClosedPullRequestView(tab);
         var entry = tab.Id switch
         {
             "Files" or "Diff" => tab.Id,
@@ -349,6 +359,8 @@ public sealed partial class MainWindowViewModel
         CloseInspectorTab(tab);
         if (owner is not null && entry is not null)
             UpdateClosedPanels(owner, entry);
+        else if (pr is not null)
+            SetClosedPullRequestView(pr);
     }
 
     private void CloseInspectorTab(InspectorTab tab)

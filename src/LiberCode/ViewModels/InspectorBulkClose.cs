@@ -49,6 +49,7 @@ public sealed partial class MainWindowViewModel
             // before making any visible tab change. No editor flush or task
             // interruption is part of this gesture.
             if (store.RecordInspectorPanelBatchClose(offer.Owner, offer.Targets) is not { } saved) return false;
+            SetClosedPullRequestView(null);
             _closedInspectorHistory = saved;
             foreach (var target in offer.Targets) _panelOrder.Remove(target);
             if (offer.Targets.Contains(ActiveRightPanelTab, StringComparer.Ordinal))

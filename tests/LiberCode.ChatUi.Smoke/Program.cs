@@ -2862,6 +2862,11 @@ if (only == "native-sidebar-pull-requests-focus")
     ChatControlChecks.NativeSidebarPullRequestsFocus();
     return 0;
 }
+if (only == "native-pr-detail-reopen")
+{
+    ChatControlChecks.NativePrDetailReopen();
+    return 0;
+}
 if (only == "native-pr-list-query")
 {
     ChatControlChecks.NativePrListQuery();

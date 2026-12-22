@@ -2,6 +2,7 @@ using System.Data.Common;
 using CommunityToolkit.Mvvm.Input;
 using LiberCode.Contracts;
 using LiberCode.Core.Orchestration;
+using LiberCode.Core.Projects;
 
 namespace LiberCode.ViewModels;
 
@@ -12,7 +13,90 @@ public sealed partial class MainWindowViewModel
         ? ActiveThread?.ThreadId : null;
 
     public bool CanReopenClosedInspectorTab => LocalPanelOwner is { } owner &&
-        NextClosedPanel(ClosedPanels(), owner, out _) is not null;
+        (CanReopenClosedPullRequest || NextClosedPanel(ClosedPanels(), owner, out _) is not null);
+
+    // An exact live PR detail is local view state, not a durable route or URL.
+    // The existing persistent history remains limited to Files/Diff/local children.
+    private sealed record ClosedPullRequestView(ProjectOption Project, string Owner, long Visit,
+        string Checkout, PullRequestItemViewModel Row, InspectorReviewDraftSource Source, string Query, bool Checks);
+    private ClosedPullRequestView? _closedPullRequestView;
+
+    // Only this reopening read may restore the exact canonical PR.
+    // Normal manual navigation has its existing list-selection policy.
+    private sealed record ReopeningPullRequest(ProjectOption Project, string Owner, long Visit, string Checkout,
+        string Repository, int Number, string Url, int Request);
+    private ReopeningPullRequest? _reopeningPullRequest;
+
+    private bool OwnsReopeningPullRequestScope(ReopeningPullRequest target) =>
+        CanOwnClosedPullRequest && ReferenceEquals(CurrentProject, target.Project) &&
+        LocalPanelOwner == target.Owner && ComposerDraftVisit == target.Visit &&
+        ProjectWorkspace.PathComparer.Equals(InspectorWorkingDirectory, target.Checkout);
+
+    private ReopeningPullRequest? CaptureReopeningPullRequest(int request)
+    {
+        if (_reopeningPullRequest is not { } target) return null;
+        if (!OwnsReopeningPullRequestScope(target))
+        {
+            _reopeningPullRequest = null;
+            return null;
+        }
+        return _reopeningPullRequest = target with { Request = request };
+    }
+
+    private void RetireReopeningPullRequest() => _reopeningPullRequest = null;
+
+    private ClosedPullRequestView? CaptureClosedPullRequestView(InspectorTab tab)
+    {
+        if (tab.Id != "PR" || !tab.IsSelected || !IsRightPanelOpen || !IsPullRequestTab ||
+            !CanOwnClosedPullRequest || LocalPanelOwner is not { } owner || CurrentProject is not { } project ||
+            SelectedPullRequest is not { ReviewDraftSource: { } source } row ||
+            source.Request != _workspaceRequest || source.ProjectId != project.Id || source.ThreadId != owner ||
+            !ProjectWorkspace.PathComparer.Equals(source.Directory, InspectorWorkingDirectory) ||
+            !InspectorRecentPullRequests.Any(item => ReferenceEquals(item, row))) return null;
+        return new(project, owner, ComposerDraftVisit, InspectorWorkingDirectory, row, source,
+            PullRequestQuery, OnlyPassingOrUnknownChecks);
+    }
+
+    private bool CanOwnClosedPullRequest =>
+        !IsStaticPreview && !IsImportedPreview && !IsOrchestrationClosing && CanWriteMainConversation &&
+        PersistentEngine is not null && !_showingOfflinePullRequestList &&
+        ActiveThread is { ImportedConversation: null, LocalSideChatParentId: null } thread &&
+        thread.ProjectId == CurrentProject?.Id && IsAvailableLocalThread(thread);
+
+    private bool OwnsClosedPullRequest(ClosedPullRequestView closed) =>
+        CanOwnClosedPullRequest && ReferenceEquals(_closedPullRequestView, closed) &&
+        ReferenceEquals(CurrentProject, closed.Project) && LocalPanelOwner == closed.Owner &&
+        ComposerDraftVisit == closed.Visit && ProjectWorkspace.PathComparer.Equals(InspectorWorkingDirectory, closed.Checkout) &&
+        !_panelOrder.Contains("PR") && ReferenceEquals(SelectedPullRequest, closed.Row) &&
+        ReferenceEquals(closed.Row.ReviewDraftSource, closed.Source) &&
+        InspectorRecentPullRequests.Any(row => ReferenceEquals(row, closed.Row));
+
+    private bool CanReopenClosedPullRequest => _closedPullRequestView is { } closed && OwnsClosedPullRequest(closed);
+
+    private void SetClosedPullRequestView(ClosedPullRequestView? closed)
+    {
+        if (ReferenceEquals(closed, _closedPullRequestView)) return;
+        _closedPullRequestView = closed;
+        OnPropertyChanged(nameof(CanReopenClosedInspectorTab));
+    }
+
+    private async Task<bool> ReopenClosedPullRequestAsync(Func<bool> ownsGesture)
+    {
+        if (_closedPullRequestView is not { } closed || !OwnsClosedPullRequest(closed)) return false;
+        bool StillAvailable() => ownsGesture() && OwnsClosedPullRequest(closed);
+        if (!StillAvailable()) return false;
+        return await SelectInspectorTabFromUserAsync("PR", stillAvailable: StillAvailable, beforeSelect: () =>
+        {
+            // Guarded by the normal tab transition immediately before assignment.
+            // Its ordinary same-checkout refresh reauthorizes detail actions.
+            PullRequestQuery = closed.Query;
+            OnlyPassingOrUnknownChecks = closed.Checks;
+            SetClosedPullRequestView(null);
+            _reopeningPullRequest = new(closed.Project, closed.Owner, closed.Visit, closed.Checkout,
+                closed.Source.Repository, closed.Row.Number, closed.Source.Url, 0);
+            SelectedPullRequest = null; // No stale detail/action while the exact refresh is pending.
+        }) && ActiveRightPanelTab == "PR" && IsRightPanelOpen;
+    }
 
     // A definite rejection only suppresses this child's offer for the current visit.
     // A transient read failure does not suppress it, nor does a later verified close.
@@ -72,7 +156,11 @@ public sealed partial class MainWindowViewModel
     private void UpdateClosedPanels(string owner, string panel, string[]? openBefore = null)
     {
         var history = ClosedPanels();
-        if (openBefore is null) _deniedSideHistory.Remove(panel);
+        if (openBefore is null)
+        {
+            SetClosedPullRequestView(null);
+            _deniedSideHistory.Remove(panel);
+        }
         try
         {
             _closedInspectorHistory = PersistentEngine?.UpdateClosedInspectorHistory(owner, panel, openBefore) ??
@@ -93,12 +181,13 @@ public sealed partial class MainWindowViewModel
         !IsStaticPreview && !IsOrchestrationClosing && !IsImportedPreview &&
         PersistentEngine is not null && ActiveThread is { ImportedConversation: null } thread &&
         IsAvailableLocalThread(thread) && LocalPanelOwner is { } owner &&
-        NextClosedPanel(ClosedPanels(), owner, out _) is not null;
+        (CanReopenClosedPullRequest || NextClosedPanel(ClosedPanels(), owner, out _) is not null);
 
     internal async Task<bool> ReopenLocalInspectorTabFromShortcutAsync(Func<bool> ownsGesture)
     {
         if (!ownsGesture() || !CanReopenLocalInspectorTabFromShortcut ||
             LocalPanelOwner is not { } owner) return false;
+        if (CanReopenClosedPullRequest) return await ReopenClosedPullRequestAsync(ownsGesture);
         var visit = ComposerDraftVisit;
         var history = ClosedPanels(refresh: true);
         if (NextClosedPanel(history, owner, out var openBefore) is not { } panel) return false;
@@ -149,6 +238,11 @@ public sealed partial class MainWindowViewModel
     internal async Task ReopenClosedInspectorTabAsync()
     {
         if (LocalPanelOwner is not { } owner) return;
+        if (CanReopenClosedPullRequest)
+        {
+            await ReopenClosedPullRequestAsync(() => true);
+            return;
+        }
         var history = ClosedPanels(refresh: true);
         if (NextClosedPanel(history, owner, out var openBefore) is not { } panel)
         {
