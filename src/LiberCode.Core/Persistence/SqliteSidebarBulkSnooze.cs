@@ -55,7 +55,16 @@ public sealed partial class SqliteOrchestrationEngine
         """;
 
     public IReadOnlyList<SidebarSnoozeClaim> SnoozeSidebarThreads(
-        IReadOnlyList<SidebarSnoozeTarget> targets, DateTimeOffset until)
+        IReadOnlyList<SidebarSnoozeTarget> targets, DateTimeOffset until) =>
+        SnoozeSidebarThreads(targets, until, checkPresetPreference: false, expectedPreference: null);
+
+    public SidebarSnoozeClaim? SnoozeSidebarPresetWithUndo(SidebarSnoozeTarget target, DateTimeOffset until,
+        string? expectedPreference) => target.State?.SnoozedUntil is null
+        ? SnoozeSidebarThreads([target], until, checkPresetPreference: true, expectedPreference).SingleOrDefault()
+        : null;
+
+    private IReadOnlyList<SidebarSnoozeClaim> SnoozeSidebarThreads(
+        IReadOnlyList<SidebarSnoozeTarget> targets, DateTimeOffset until, bool checkPresetPreference, string? expectedPreference)
     {
         if (until <= DateTimeOffset.UtcNow || targets.Count == 0) return [];
         lock (_sync)
@@ -65,6 +74,12 @@ public sealed partial class SqliteOrchestrationEngine
             using var tx = db.BeginTransaction(deferred: false);
             using var cmd = db.CreateCommand();
             cmd.Transaction = tx;
+            if (checkPresetPreference)
+            {
+                cmd.CommandText = "SELECT value FROM app_settings WHERE key = $key;";
+                cmd.Parameters.AddWithValue("$key", SidebarSnoozePresets.SettingKey);
+                if (!Equals(cmd.ExecuteScalar(), expectedPreference)) return [];
+            }
             var changed = new List<SidebarSnoozeClaim>();
             foreach (var target in targets.DistinctBy(t => t.ThreadId))
             {

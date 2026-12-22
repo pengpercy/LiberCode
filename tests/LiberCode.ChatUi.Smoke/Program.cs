@@ -981,6 +981,11 @@ if (only == "native-archive-undo-shortcut")
     ChatControlChecks.NativeArchiveUndoShortcut();
     return 0;
 }
+if (only == "native-sidebar-single-snooze-undo")
+{
+    ChatControlChecks.NativeSidebarSingleSnoozeUndo();
+    return 0;
+}
 if (only == "native-sidebar-bulk-snooze")
 {
     ChatControlChecks.NativeSidebarBulkSnooze();

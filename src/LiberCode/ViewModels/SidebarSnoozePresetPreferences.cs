@@ -1,6 +1,7 @@
 using System.Data.Common;
 using LiberCode.Contracts;
 using LiberCode.Core.Orchestration;
+using LiberCode.Core.Persistence;
 
 namespace LiberCode.ViewModels;
 
@@ -31,20 +32,39 @@ public sealed partial class MainWindowViewModel
         catch (DbException) { return UiText.T("无法保存暂缓预设。"); }
     }
 
-    internal Action<DateTimeOffset>? CaptureSidebarPresetSnooze(ThreadRecord thread, string expectedPreference)
+    internal Action<DateTimeOffset>? CaptureSidebarPresetSnooze(ThreadRecord thread, string? expectedPreference)
     {
         if (IsStaticPreview || IsImportedPreview || PersistentEngine is not { } store ||
             !CanBulkSnooze(thread) || IsSnoozed(thread)) return null;
         var target = BulkSnoozeTarget(thread);
+        var offerUndo = CanOfferUndo();
+        if (!offerUndo && SidebarSnoozePresets.Read(expectedPreference) is null) return null;
         return until => _ = ParkSidebarThreadAsync(thread, until, () =>
         {
             if (IsOrchestrationClosing || !StillCurrent(target)) return false;
             try
             {
-                if (store.SnoozeSidebarPreset(target, until, expectedPreference) is not { } applied) return false;
+                // Once this exact path has been selected, a changed owner or a
+                // failed write is not permission to try a less constrained write.
+                SidebarSnoozeClaim? claim = null;
+                SidebarSnoozeTarget applied;
+                if (offerUndo)
+                {
+                    if (!ReferenceEquals(PersistentEngine, store) || !CanOfferUndo() ||
+                        store.SnoozeSidebarPresetWithUndo(target, until, expectedPreference) is not { } accepted) return false;
+                    claim = accepted;
+                    applied = accepted.Applied;
+                }
+                else
+                {
+                    if (expectedPreference is null ||
+                        store.SnoozeSidebarPreset(target, until, expectedPreference) is not { } legacy) return false;
+                    applied = legacy;
+                }
                 ApplyBulkSnoozeTarget(applied);
                 ScheduleThreadSnoozeExpiry();
                 UpdateThreadRows();
+                if (claim is not null) OfferSidebarSnoozeUndo([claim]);
                 return true;
             }
             catch (DbException)
@@ -53,6 +73,10 @@ public sealed partial class MainWindowViewModel
                 return false;
             }
         });
+
+        bool CanOfferUndo() => thread.Status == ThreadStatus.Idle && target.State?.SnoozedUntil is null &&
+            !IsSearchingThreads && !IsScheduledWorker && !IsBatchSelection && IsSidebarOpen &&
+            IsCurrentSidebarSnoozeSource(thread);
     }
 
     private bool HasSidebarSnoozeApproval(string id) =>

@@ -16,14 +16,14 @@ public partial class WorkspaceSidebar
     {
         var canRead = workspace.TryReadSidebarSnoozePresets(out var snapshot);
         var presets = SidebarSnoozePresets.Read(snapshot);
-        var custom = single is not null && snapshot is not null && presets is not null
+        var ownedPreset = single is not null && canRead && (snapshot is null or SidebarSnoozePresets.Defaults || presets is not null)
             ? workspace.CaptureSidebarPresetSnooze(single, snapshot) : null;
-        if (presets is null || single is not null && custom is null)
+        if (presets is null || single is not null && ownedPreset is null)
         {
             // Unconfigured or unavailable preferences keep the existing local actions.
-            Add(menu, "30 分钟", () => Schedule(() => DateTimeOffset.Now.AddMinutes(30)));
-            Add(menu, "1 小时", () => Schedule(() => DateTimeOffset.Now.AddHours(1)));
-            Add(menu, "明天", () => Schedule(() => DateTimeOffset.Now.Date.AddDays(1).AddHours(9)));
+            Add(menu, "30 分钟", () => Schedule(() => DateTimeOffset.Now.AddMinutes(30), ownedPreset));
+            Add(menu, "1 小时", () => Schedule(() => DateTimeOffset.Now.AddHours(1), ownedPreset));
+            Add(menu, "明天", () => Schedule(() => DateTimeOffset.Now.Date.AddDays(1).AddHours(9), ownedPreset));
         }
         else
         {
@@ -35,7 +35,7 @@ public partial class WorkspaceSidebar
                     return choice.Preset.Mode == SidebarSnoozeMode.After
                         ? SidebarSnoozePresets.Wake(choice.Preset, now, SnoozeClock.LocalTimeZone)
                         : choice.Wake > now ? choice.Wake : null;
-                }, custom ?? apply));
+                }, ownedPreset ?? apply));
         }
 
         if (manage && canRead)
