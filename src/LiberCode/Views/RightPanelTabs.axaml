@@ -756,7 +756,8 @@
                                         TextTrimming="CharacterEllipsis" IsHitTestVisible="False" />
                                     <Button x:Name="FilesContentSearchResult" Classes="ghost" Margin="0,1"
                                             HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
-                                            AutomationProperties.Name="{Binding RelativePath}" ToolTip.Tip="{Binding RelativePath}"
+                                            AutomationProperties.Name="{Binding Converter={x:Static local:ProjectContentSnippetText.ResultAccessibleName}}"
+                                            ToolTip.Tip="{Binding RelativePath}"
                                             Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).OpenFileContentSearchResultCommand}"
                                             CommandParameter="{Binding}">
                                         <StackPanel Spacing="2">

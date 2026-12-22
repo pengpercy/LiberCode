@@ -2,6 +2,7 @@ using System.Collections;
 using System.Reflection;
 using Avalonia;
 using Avalonia.Automation;
+using Avalonia.Automation.Peers;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
 using Avalonia.Controls.Primitives;
@@ -366,6 +367,17 @@ internal static partial class ChatControlChecks
                     WaitFor(() => Snapshot().SequenceEqual(["left/same.ts:1:0-10,12-22",
                         "left/same.ts:2:0-10", "right/same.ts:2:0-10"]) && Buttons().Length == 3,
                         "the physical query returns ordered rows from two different files sharing a basename");
+                    var accessibleGroupResults = Buttons().Where(button =>
+                        Read(button.DataContext, "RelativePath") is "left/same.ts").ToArray();
+                    Require(accessibleGroupResults.Length == 2 &&
+                        accessibleGroupResults.Select(button => Read(button.DataContext, "LineNumber")).SequenceEqual(new object[] { 1, 2 }),
+                        "two real actionable buttons in the same path report different actual line numbers");
+                    var names = accessibleGroupResults.Select(button =>
+                        ControlAutomationPeer.CreatePeerForElement(button)?.GetName()).ToArray();
+                    Require(names.SequenceEqual(new[] { "left/same.ts，第 1 行",
+                            "left/same.ts，第 2 行" }) ||
+                        names.SequenceEqual(new[] { "left/same.ts, line 1", "left/same.ts, line 2" }),
+                        "native file result line automation old red: two results from one file need distinct visible-line names");
                     WaitFor(() => Headers().Length == 2,
                         "native project content group headers red: each exact file path has a mounted returned-row count");
                     var headers = Headers();
