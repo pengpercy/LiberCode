@@ -109,6 +109,9 @@ public sealed partial class TerminalCanvas : Control
         TerminalPrintedPath Path);
     private PrintedPathCopy? _printedPathCopy;
 
+    private sealed record ScrollToBottomVisit(TerminalTab Session, TopLevel Window, object? Context,
+        long? DraftVisit, int AttachmentVisit);
+
     private PrintedPathCopy? CapturePrintedPathCopy(Point point)
     {
         if (!ContainsPrintedWebPoint(point) || !IsEffectivelyVisible || _boundSession is not { } session ||
@@ -245,7 +248,9 @@ public sealed partial class TerminalCanvas : Control
     {
         var reference = new MenuItem();
         var copyPath = new MenuItem { Name = "TerminalCopyPrintedPath" };
-        var selectionMenu = new ContextMenu { Items = { reference } };
+        var scrollToBottom = new MenuItem { Name = "TerminalScrollToBottom" };
+        var selectionMenu = new ContextMenu { Items = { reference, scrollToBottom } };
+        ScrollToBottomVisit? bottomVisit = null;
         var selectionPlacement = selectionMenu.Placement;
         void RetirePrintedPathMenu()
         {
@@ -273,7 +278,23 @@ public sealed partial class TerminalCanvas : Control
             }
             e.Handled = true;
         }, RoutingStrategies.Bubble, handledEventsToo: true);
-        selectionMenu.Closed += (_, _) => RetirePrintedPathMenu();
+        selectionMenu.Closed += (_, _) =>
+        {
+            RetirePrintedPathMenu();
+            bottomVisit = null;
+        };
+        scrollToBottom.Click += (_, _) =>
+        {
+            if (bottomVisit is not { } visit || visit.AttachmentVisit != _terminalAttachmentVisit ||
+                !ReferenceEquals(visit.Session, _boundSession) || !ReferenceEquals(visit.Session, Session) ||
+                !ReferenceEquals(visit.Window, TopLevel.GetTopLevel(this)) || !ReferenceEquals(visit.Context, DataContext) ||
+                visit.DraftVisit != (DataContext as MainWindowViewModel)?.ComposerDraftVisit ||
+                !IsEffectivelyVisible || ScrollbackViewport().Offset <= 0)
+                return;
+            bottomVisit = null;
+            CancelPrintedWebPress();
+            ResetScrollbackPosition();
+        };
         copyPath.Click += (_, _) =>
         {
             if (_printedPathCopy is { } copy && selectionMenu.Items.Contains(copyPath))
@@ -281,6 +302,12 @@ public sealed partial class TerminalCanvas : Control
         };
         selectionMenu.Opened += (_, _) =>
         {
+            scrollToBottom.Header = UiText.T("滚动到底部");
+            bottomVisit = IsEffectivelyVisible && _boundSession is { } session && ReferenceEquals(session, Session) &&
+                TopLevel.GetTopLevel(this) is { } window && ScrollbackViewport().Offset > 0
+                ? new(session, window, DataContext, (DataContext as MainWindowViewModel)?.ComposerDraftVisit, _terminalAttachmentVisit)
+                : null;
+            scrollToBottom.IsEnabled = bottomVisit is not null;
             reference.Header = UiText.T("将选中的终端输出引用到草稿");
             reference.IsEnabled = TopLevel.GetTopLevel(this) is Views.MainWindow && _boundSession is { } terminal &&
                 CaptureTerminalSelection(terminal) is { Text.Length: > 0 };

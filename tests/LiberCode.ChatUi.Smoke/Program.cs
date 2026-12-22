@@ -769,6 +769,11 @@ if (only == "native-terminal-paste-controls")
     ChatControlChecks.NativeTerminalPasteControls();
     return 0;
 }
+if (only == "native-terminal-context-bottom")
+{
+    ChatControlChecks.NativeTerminalShiftPaging(contextBottom: true);
+    return 0;
+}
 if (only == "native-terminal-shift-paging")
 {
     ChatControlChecks.NativeTerminalShiftPaging();

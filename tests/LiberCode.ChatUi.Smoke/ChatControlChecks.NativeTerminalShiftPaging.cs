@@ -13,7 +13,7 @@ namespace LiberCode.ChatUi.Smoke;
 
 internal static partial class ChatControlChecks
 {
-    internal static void NativeTerminalShiftPaging()
+    internal static void NativeTerminalShiftPaging(bool contextBottom = false)
     {
         Require(OperatingSystem.IsLinux(), "Linux keyboard routing only");
         const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
@@ -43,6 +43,60 @@ internal static partial class ChatControlChecks
             var history = first.ScreenBuffer.ScrollbackCount;
             Require(a.IsFocused && !b.IsFocused && page > 1 && history > page && Offset(a) == 0,
                 "Paging requires the focused terminal to have more than one full primary page of history.");
+            if (contextBottom)
+            {
+                second.ScreenBuffer.FeedText(string.Join("\r\n", Enumerable.Range(0, 100).Select(i => $"peer row {i}")));
+                Pump(80);
+                Point HitPoint(TerminalCanvas canvas) => canvas.TranslatePoint(new Point(32, 30), window)!.Value;
+                var firstPoint = HitPoint(a);
+                var secondPoint = HitPoint(b);
+                Require(ReferenceEquals(window.InputHitTest(firstPoint), a) && ReferenceEquals(window.InputHitTest(secondPoint), b),
+                    "the two original terminal canvases independently own their physical points");
+                window.MouseWheel(secondPoint, new Vector(0, 7), default);
+                window.MouseWheel(firstPoint, new Vector(0, 14), default);
+                Pump(90);
+                var beforePeer = Offset(b);
+                Require(Offset(a) == 42 && beforePeer == 21 && !HasFinalRow(Offset(a)) && HasFinalRow(0) &&
+                    sinkA.Text.Length == 0 && sinkB.Text.Length == 0,
+                    "actual wheel history in each inert pane is independent from the live final row");
+                var menu = OpenMenuAt(firstPoint);
+                var jump = BottomAction(menu);
+                Require(jump is { IsEffectivelyVisible: true, IsEffectivelyEnabled: true },
+                    "native terminal context bottom red: the actual history context menu offers a local jump to latest");
+                var action = jump!;
+                var popup = TopLevel.GetTopLevel(action)!;
+                var local = action.TranslatePoint(new Point(action.Bounds.Width / 2, action.Bounds.Height / 2), popup)!.Value;
+                Require(popup.InputHitTest(local) is Visual hit && (ReferenceEquals(hit, action) || action.IsVisualAncestorOf(hit)),
+                    "the mounted jump to latest menu item owns the actual popup hit");
+                popup.MouseMove(local);
+                popup.MouseDown(local, MouseButton.Left);
+                popup.MouseUp(local, MouseButton.Left);
+                WaitFor(() => !menu.IsOpen && Offset(a) == 0, "physical menu click returns the original pane to the live viewport");
+                Require(HasFinalRow(Offset(a)) && Offset(b) == beforePeer && sinkA.Text.Length == 0 && sinkB.Text.Length == 0,
+                    "jump to latest exposes the actual final output row, leaves peer history unchanged and sends no input");
+                var liveMenu = OpenMenuAt(firstPoint);
+                Require(BottomAction(liveMenu) is { IsEffectivelyEnabled: false }, "the jump is disabled at the live viewport");
+                liveMenu.Close();
+                return;
+
+                bool HasFinalRow(int scroll) => first.ScreenBuffer.GetSnapshot(scroll).Lines.Any(row =>
+                    new string(row.Select(cell => cell.Char).ToArray()).TrimEnd() == "row 299");
+
+                static MenuItem? BottomAction(ContextMenu menu) => menu.Items.OfType<MenuItem>()
+                    .SingleOrDefault(item => item.Name == "TerminalScrollToBottom");
+
+                ContextMenu OpenMenuAt(Point point)
+                {
+                    window.MouseMove(point);
+                    window.MouseDown(point, MouseButton.Right);
+                    window.MouseUp(point, MouseButton.Right);
+                    ContextMenu? menu = null;
+                    WaitFor(() => (menu = window.OpenedPopups.Select(item => item.Child).OfType<ContextMenu>()
+                        .SingleOrDefault(candidate => candidate.IsOpen)) is not null &&
+                        ReferenceEquals(menu, a.ContextMenu), "the right-click mounts the original pane's real context menu");
+                    return menu!;
+                }
+            }
             KeyInput(Key.PageUp, PhysicalKey.PageUp, RawInputModifiers.Shift);
             Require(Offset(a) == page && Offset(b) == 0 && sinkA.Text.Length == 0 && sinkB.Text.Length == 0,
                 "Shift+PageUp scrolls one full local page only, without sending CSI.");
