@@ -10,7 +10,10 @@ internal sealed class OpenCodeAcpForms
     internal enum NumericKind { None, Number, Integer }
 
     internal sealed record Field(ProviderUserQuestionItem Question, IReadOnlyDictionary<string, string> Values,
-        int Minimum, int Maximum, bool CanAttach, NumericKind Numeric = NumericKind.None, bool Boolean = false);
+        int Minimum, int Maximum, bool CanAttach, NumericKind Numeric = NumericKind.None, bool Boolean = false)
+    {
+        internal string? OtherFieldId { get; init; }
+    }
 
     internal static Field[]? Read(JsonElement parameters) => Read(parameters, out _);
 
@@ -153,7 +156,70 @@ internal sealed class OpenCodeAcpForms
         }
         if (!required.IsSubsetOf(known)) return null;
         unsupportedUploadForm = hasUnsupportedUploadField;
-        return !unsupportedUploadForm && result.Count > 0 ? result.ToArray() : null;
+        return !unsupportedUploadForm && result.Count > 0 ? FoldOptionalChoiceCompanions(result, properties) : null;
+    }
+
+    // Only fold after the complete schema has passed the original validation.
+    // Keep constrained, required, ambiguous or specially annotated fields
+    // independent: their original answer/attachment semantics must survive.
+    private static Field[] FoldOptionalChoiceCompanions(List<Field> fields, JsonElement properties)
+    {
+        var byId = fields.ToDictionary(field => field.Question.Id, StringComparer.Ordinal);
+        var pairs = new List<(string Choice, string Companion)>();
+        foreach (var field in fields)
+        {
+            var question = field.Question;
+            if (question.Required || question.Multiple || question.AllowsOther || field.Boolean ||
+                field.Numeric != NumericKind.None || field.Values.Count == 0 ||
+                question.Options.Any(option => option.SelectionId is not null) ||
+                !SimpleString(properties.GetProperty(question.Id), choice: true))
+                continue;
+            var named = new[] { question.Id + "__other", question.Id + "_other" }
+                .Where(byId.ContainsKey).ToArray();
+            if (named is not [var name] || !byId.TryGetValue(name, out var companion) ||
+                // A double-underscore name could also belong to a primary ending in underscore.
+                (name.EndsWith("__other", StringComparison.Ordinal) && byId.ContainsKey(name[..^6]) && byId.ContainsKey(name[..^7])) ||
+                companion.Question.Required || companion.Question.Multiple || !companion.Question.AllowsOther ||
+                companion.Numeric != NumericKind.None || companion.Boolean || companion.Values.Count != 0 ||
+                !SimpleString(properties.GetProperty(name), choice: false))
+                continue;
+            pairs.Add((question.Id, name));
+        }
+
+        // One companion must have one possible primary. For example q_
+        // and q would both otherwise claim q__other.
+        var unique = pairs.GroupBy(pair => pair.Companion, StringComparer.Ordinal)
+            .Where(group => group.Count() == 1).Select(group => group.Single()).ToArray();
+        var foldedIds = unique.Select(pair => pair.Companion).ToHashSet(StringComparer.Ordinal);
+        var choices = unique.ToDictionary(pair => pair.Choice, pair => pair.Companion, StringComparer.Ordinal);
+        return fields.Where(field => !foldedIds.Contains(field.Question.Id))
+            .Select(field => choices.TryGetValue(field.Question.Id, out var other)
+                ? field with { Question = field.Question with { AllowsOther = true }, OtherFieldId = other, CanAttach = false }
+                : field).ToArray();
+
+        static bool SimpleString(JsonElement schema, bool choice)
+        {
+            if (schema.Text("type") != "string") return false;
+            var keys = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var entry in schema.EnumerateObject())
+            {
+                if (!keys.Add(entry.Name)) return false;
+                if (entry.Name == "type") continue;
+                if (entry.Name is "title" or "description")
+                {
+                    if (entry.Value.ValueKind != JsonValueKind.String) return false;
+                    continue;
+                }
+                if (!choice || entry.Name is not ("oneOf" or "enum")) return false;
+                if (entry.Name == "oneOf" && (entry.Value.ValueKind != JsonValueKind.Array ||
+                    entry.Value.EnumerateArray().Any(option =>
+                    option.ValueKind != JsonValueKind.Object ||
+                    option.EnumerateObject().Any(part => part.Name is not ("const" or "title" or "description")) ||
+                    option.EnumerateObject().Select(part => part.Name).Distinct(StringComparer.Ordinal).Count() !=
+                        option.EnumerateObject().Count()))) return false;
+            }
+            return choice == (keys.Contains("oneOf") || keys.Contains("enum"));
+        }
     }
 
     // Keep the exact decimal value instead of serializing a rounded double.

@@ -163,6 +163,21 @@ public sealed class ProviderUserQuestion
                     continue;
                 }
                 if (values.Any(string.IsNullOrWhiteSpace)) return false;
+                if (field.OtherFieldId is { } companion)
+                {
+                    // The visible single choice owns at most one answer. A
+                    // known option keeps its native value; free text belongs
+                    // only to the originally advertised companion property.
+                    // Neither field grants attachment authority after folding.
+                    if (values.Count > 1 || files.Length != 0) return false;
+                    if (values.Count == 0) continue;
+                    var answer = values[0];
+                    if (field.Values.TryGetValue(answer, out var known))
+                        writer.WriteString(question.Id, known);
+                    else
+                        writer.WriteString(companion, answer);
+                    continue;
+                }
                 if (question.Multiple)
                 {
                     // An unanswered optional field with a positive minimum is absent.
