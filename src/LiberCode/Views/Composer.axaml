@@ -602,10 +602,13 @@
                             <local:SymbolIcon Classes="icon" IconKey="PaperclipIcon" />
                         </Button>
                         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="5" Margin="5,0,0,0" VerticalAlignment="Center">
-                            <Button Classes="ghost tool" Width="30" Height="30" Classes.selected="{Binding IsPlanMode}"
+                            <Button Classes="ghost" MinWidth="30" Height="30" Padding="6,0" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" Classes.selected="{Binding IsPlanMode}"
                                     IsVisible="{Binding IsPlanMode}" Command="{Binding ToggleInteractionModeCommand}"
                                     ToolTip.Tip="{local:UiString '切换计划模式'}" AutomationProperties.Name="{local:UiString '切换计划模式'}">
-                                <local:SymbolIcon Classes="icon" IconKey="ListIcon" />
+                                <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                                    <local:SymbolIcon Classes="icon" IconKey="ListIcon" />
+                                    <TextBlock Text="{local:UiString '计划模式'}" FontSize="12" VerticalAlignment="Center" />
+                                </StackPanel>
                             </Button>
                             <Button x:Name="ComposerScreenshotButton" IsVisible="{Binding !HasFreshComposerContext}" Classes="ghost tool" Width="30" Height="30"
                                     ToolTip.Tip="{Binding ComposerScreenshotToolTip}" AutomationProperties.Name="{local:UiString '截取屏幕区域'}"

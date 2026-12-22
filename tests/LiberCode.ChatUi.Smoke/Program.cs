@@ -2041,6 +2041,11 @@ if (only == "native-catalog-selection-boundary")
     ChatControlChecks.T3NativeCatalogSelectionBoundary();
     return 0;
 }
+if (only == "native-composer-plan-mode-label")
+{
+    ChatControlChecks.NativeComposerPlanModeLabel();
+    return 0;
+}
 if (only == "native-composer-list-literal")
 {
     ChatControlChecks.T3NativeComposerListLiteral();
