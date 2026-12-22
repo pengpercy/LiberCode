@@ -113,6 +113,9 @@
         <local:AssistantProgressLiveRegion x:Name="BackgroundThreadAnnouncementRegion" Grid.Row="1" Grid.Column="1"
                                            Width="1" Height="1" Opacity="0" IsHitTestVisible="False" Focusable="False"
                                            HorizontalAlignment="Left" VerticalAlignment="Top" AutomationProperties.LiveSetting="Polite" />
+        <local:AssistantProgressLiveRegion x:Name="ForegroundThreadActivityRegion" Grid.Row="1" Grid.Column="1"
+                                           Width="1" Height="1" Opacity="0" IsHitTestVisible="False" Focusable="False"
+                                           HorizontalAlignment="Left" VerticalAlignment="Top" AutomationProperties.LiveSetting="Polite" />
         <Border Grid.ColumnSpan="3" Background="{DynamicResource WorkspaceToolbarBackgroundBrush}"
                 chrome:WindowDecorationProperties.ElementRole="TitleBar" PointerPressed="TitleBarPointerPressed" />
         <!-- The pane columns also position their own toolbar backgrounds during resizing. -->

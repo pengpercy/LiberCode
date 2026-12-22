@@ -142,6 +142,15 @@ internal static partial class ChatControlChecks
                     if (e.Property == AutomationElementIdentifiers.NameProperty && e.NewValue is string { Length: > 0 } text)
                         names.Add((text, peer.GetName()));
                 };
+            var activityRegion = main.FindControl<TextBlock>("ForegroundThreadActivityRegion");
+            var activityPeer = activityRegion is null ? null : ControlAutomationPeer.CreatePeerForElement(activityRegion);
+            var activityNames = new List<(string Name, string AtEvent)>();
+            if (activityPeer is not null)
+                activityPeer.PropertyChanged += (_, e) =>
+                {
+                    if (e.Property == AutomationElementIdentifiers.NameProperty && e.NewValue is string { Length: > 0 } text)
+                        activityNames.Add((text, activityPeer.GetName()));
+                };
             var setting = typeof(SettingsViewModel).GetProperty("AnnounceAssistantProgress");
             main.Show();
             main.Activate();
@@ -176,6 +185,12 @@ internal static partial class ChatControlChecks
                     $"the real Composer prompt and its exact synthetic history handoff crossed JSON-RPC; wire={wire.RootElement.GetRawText()}");
             }
             Require(names.Count == 0, "a partial assistant block remains silent");
+            Require(activityNames is [(var working, var exposedWorking)] &&
+                working is ("Working" or "运行中") && working == exposedWorking,
+                "native foreground turn announcement old red: real local owned start must announce Working exactly once");
+            Require(activityRegion is not null && activityPeer is not null && !activityRegion.Focusable &&
+                AutomationProperties.GetLiveSetting(activityRegion) == AutomationLiveSetting.Polite,
+                "the start status comes from a dedicated polite nonfocusable native live region");
             Advance(2);
             Require(names.Count == 0, "an owned native completed item does not speak absent a later boundary");
             Advance(3, () => WorkSeen("tool-after-completed-one") && WasRendered(first));
@@ -194,10 +209,14 @@ internal static partial class ChatControlChecks
             Require(WasRendered(incomplete) && names.Count == 2, "an uncompleted item cannot be narrated before a tool");
 
             SetInPreferences(false);
+            Require(activityNames.Count == 1 && string.IsNullOrEmpty(activityPeer!.GetName()),
+                "opting out clears the old foreground name without replaying Working");
             Advance(9, () => WorkSeen("tool-after-muted-block"));
             Require(WasRendered(muted) && names.Count == 2, "an owned completed and visible block remains silent during opt-out");
             SetInPreferences(true);
             Require(names.Count == 2, "enabling again does not backfill the completed muted block");
+            Require(activityNames.Count == 1 && string.IsNullOrEmpty(activityPeer!.GetName()),
+                "re-enabling the preference does not re-announce an action already underway");
             Advance(10, () => WorkSeen("tool-after-resumed-block"));
             Require(names.Count == 3 && ExactSpeech(2, resumed), "the next fresh owned result announces after explicit opt-in");
             Advance(11, () => !vm.IsActiveThreadRunning && !vm.IsActiveThreadSettling &&
@@ -205,16 +224,23 @@ internal static partial class ChatControlChecks
             Require(names.Count == 3 && WasRendered(final) && observer.GetThread(thread.ThreadId)!.Turns.Last().Execution?.Status == ThreadStatus.Completed,
                 "terminal completion does not announce the final answer as mid-turn progress");
 
+            Require(activityNames.Count == 2 && activityNames[1] is (var done, var exposedDone) &&
+                done is ("Completed" or "已完成") && done == exposedDone,
+                "only the matching successful durable completion adds one foreground status");
             vm.SelectThreadCommand.Execute(observer.GetThread(other.ThreadId));
             WaitFor(() => vm.ActiveThread?.ThreadId == other.ThreadId && WasRendered(peerFinal),
                 "the actual selection mounts another previously completed conversation");
             vm.ActiveTurns.Single().IsWorkExpanded = true;
             WaitFor(() => WasRendered(peerProgress), "the other conversation's existing assistant progress is visible");
             Require(names.Count == 3, "reading another conversation does not announce its existing history");
+            Require(activityNames.Count == 2 && string.IsNullOrEmpty(activityPeer!.GetName()),
+                "opening another conversation clears the previous foreground announcement without replay");
             vm.SelectThreadCommand.Execute(observer.GetThread(thread.ThreadId));
             WaitFor(() => vm.ActiveThread?.ThreadId == thread.ThreadId && WasRendered(final),
                 "returning mounts the finished original conversation");
             Require(names.Count == 3 && !region!.IsFocused, "returning does not replay historic assistant progress or take focus");
+            Require(activityNames.Count == 2 && string.IsNullOrEmpty(activityPeer!.GetName()) && !activityRegion!.IsFocused,
+                "opening another finished conversation and revisiting do not replay Working or Completed");
             Console.WriteLine("Native Codex JSON-RPC progress: two owned boundaries, rearmed opt-in, no wrong-turn/final/history.");
 
             void SetInPreferences(bool enabled)

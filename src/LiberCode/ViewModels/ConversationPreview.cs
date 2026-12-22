@@ -972,6 +972,10 @@ public sealed partial class MainWindowViewModel
             { NativeSessionScope = sessionScope };
             _preparingProviderExecutions.Remove(id);
             RefreshProviderRuntimePicker(id);
+            if (launch.Remote is null && preparedWorkspace.Host is null && inbound is null && delegatedTask is null && !submission.IsAgentWake &&
+                submission.ScheduledPrompt is null && thread.LocalSideChatParentId is null && thread.ImportedConversation is null &&
+                PersistentEngine is not null && !IsScheduledWorker && !token.IsCancellationRequested && OwnsProviderRun(id, run))
+                ForegroundThreadActivityRequested?.Invoke(this, id, turn.TurnId, null);
             providerClock.Start();
             var parkedEdit = launch.Remote is null && inbound is null && delegatedTask is null ? submission.ParkedQueueEdit : null;
             var parkedRunAccepted = false;
@@ -1565,6 +1569,11 @@ public sealed partial class MainWindowViewModel
         if (!OwnsProviderRun(id, run)) return ThreadStatus.Interrupted;
         RecordBackgroundAnnouncementSettlement(id, turn.TurnId,
             didPersistSettlement && PersistentEngine is not null ? finished.Execution : null, completedAt);
+        ForegroundThreadActivityRequested?.Invoke(this, id, turn.TurnId,
+            didPersistSettlement && PersistentEngine is not null && !token.IsCancellationRequested &&
+            providerClock.ProviderCompleted && finished.Execution is
+                { Started: true, Status: ThreadStatus.Completed } ownedCompletion &&
+            ownedCompletion.ApplicationRunId == turn.TurnId && !HasRunningAgentChildren(id));
         model.StopLiveActivity();
         checklistPreview?.Accept(finished.Execution is { Status: ThreadStatus.Completed } persisted
             ? persisted.ClaudeChecklistReplaces : null);

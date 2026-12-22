@@ -250,7 +250,11 @@ public partial class MainWindow : Window
             BindSideReplyFocusOwner(null);
             CancelManualDrawerFocus();
             if (_workspace is { } closedWorkspace)
+            {
                 closedWorkspace.BackgroundAnnouncementRequested -= AnnounceBackgroundThread;
+                closedWorkspace.ForegroundThreadActivityRequested -= AnnounceForegroundThreadActivity;
+            }
+            ClearForegroundThreadActivity();
             CancelPendingBackgroundAnnouncements();
             BackgroundThreadAnnouncementRegion.Clear();
             _workspace?.SetConversationWindowActive(null);
@@ -329,6 +333,7 @@ public partial class MainWindow : Window
             _workspace.DrawerFocusRequested -= RequestManualDrawerFocus;
             _workspace.CommandPaletteRequested -= OpenWorkspaceCommandPalette;
             _workspace.BackgroundAnnouncementRequested -= AnnounceBackgroundThread;
+            _workspace.ForegroundThreadActivityRequested -= AnnounceForegroundThreadActivity;
             _workspace.ConfirmComposerSideChat = null;
             _workspace.PresentBlockedWorktreeLayout = null;
         }
@@ -350,6 +355,7 @@ public partial class MainWindow : Window
         }
         CancelPendingBackgroundAnnouncements();
         BackgroundThreadAnnouncementRegion.Clear();
+        ClearForegroundThreadActivity();
         _workspace = workspace;
         retiredPalette?.Close();
         BindSideReplyFocusOwner(workspace);
@@ -367,6 +373,7 @@ public partial class MainWindow : Window
         workspace.DrawerFocusRequested += RequestManualDrawerFocus;
         workspace.CommandPaletteRequested += OpenWorkspaceCommandPalette;
         workspace.BackgroundAnnouncementRequested += AnnounceBackgroundThread;
+        workspace.ForegroundThreadActivityRequested += AnnounceForegroundThreadActivity;
         workspace.ConfirmComposerSideChat = _ => IsVisible && ReferenceEquals(_workspace, workspace)
             ? PreviewDialog.ConfirmAsync(this, "新建侧聊？", "发送至侧聊",
                 "将创建新的侧聊，不会向当前主会话发送。", defaultAccept: false)
@@ -488,6 +495,13 @@ public partial class MainWindow : Window
     {
         if (sender is not MainWindowViewModel workspace)
             return;
+
+        if ((args.PropertyName is nameof(MainWindowViewModel.ActiveThread) or nameof(MainWindowViewModel.ComposerDraftVisit) or
+                nameof(MainWindowViewModel.IsProjectDraftOpen)) &&
+            _foregroundThreadActivity is { } activity &&
+            (activity.Thread != workspace.ActiveThread?.ThreadId || activity.Visit != workspace.ComposerDraftVisit ||
+                workspace.IsProjectDraftOpen))
+            ClearForegroundThreadActivity();
 
         if (args.PropertyName is nameof(MainWindowViewModel.ActiveThread) or nameof(MainWindowViewModel.ComposerDraftVisit) or
             nameof(MainWindowViewModel.CurrentProjectActions) or nameof(MainWindowViewModel.IsProjectDraftOpen))
@@ -642,6 +656,10 @@ public partial class MainWindow : Window
 
     private void SettingsChanged(object? sender, PropertyChangedEventArgs args)
     {
+        if (ReferenceEquals(sender, _workspace?.Settings) &&
+            args.PropertyName == nameof(SettingsViewModel.AnnounceAssistantProgress) &&
+            _workspace?.Settings.AnnounceAssistantProgress == false)
+            ForegroundThreadActivityRegion.Clear();
         if (args.PropertyName is nameof(SettingsViewModel.PaletteShortcutText) or nameof(SettingsViewModel.NewConversationShortcutText))
             RefreshPaletteMenuGestures(_workspace?.Settings);
         if (args.PropertyName == nameof(SettingsViewModel.ActiveImportedEditorTheme))

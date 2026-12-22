@@ -4728,7 +4728,7 @@ e1cddb650e16d3b1	packages/client-runtime/src/state/projectGrouping.test.ts	243	p
 d2f0603160a62f55	packages/client-runtime/src/linkedThread.test.ts	129	gap_confirmed	-	Native bounded cached scoped projection, no linked thread retry supervisor/paging/append.
 6e8fbd748640b6af	packages/client-runtime/src/threadReference.test.ts	28	gap_confirmed	-	Native local link markup/click resolution, not PR-ranked or machine-specific clipboard target.
 0fe5beb0b81b8265	packages/client-runtime/src/threadReference.test.ts	43	partial_verified	-	Native local link markup/click resolution, not PR-ranked or machine-specific clipboard target.
-ba259a727cfd37bf	packages/client-runtime/src/state/threadActivityAnnouncement.test.ts	36	partial_verified	-	Native live labels, not exact event transition/no-initial/dedup accessibility announcements.
+ba259a727cfd37bf	packages/client-runtime/src/state/threadActivityAnnouncement.test.ts	36	partial_verified	-; native-timeline-progress-announcement	Native live labels, not exact event transition/no-initial/dedup accessibility announcements. 原生开启朗读后，当前会话本机人工发送的精确一轮只通知一次运行和持久化成功，重新打开历史不播；未覆盖网页状态、审批或输入。
 e1d2a90e51357f14	packages/client-runtime/src/state/threadActivityAnnouncement.test.ts	42	gap_confirmed	-	Native live labels, not exact event transition/no-initial/dedup accessibility announcements.
 0c709072200a8b67	packages/client-runtime/src/state/threadActivityAnnouncement.test.ts	47	partial_verified	-	Native live labels, not exact event transition/no-initial/dedup accessibility announcements.
 9c53a56ac7e6d341	packages/client-runtime/src/state/threadInbox.test.ts	46	gap_confirmed	-	Native direct shelf rules, no linked terminal transition return-grace timer.
