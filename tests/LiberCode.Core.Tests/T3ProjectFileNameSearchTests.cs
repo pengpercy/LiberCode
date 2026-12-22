@@ -75,4 +75,28 @@ public sealed class T3ProjectFileNameSearchTests
         Assert.True(search.Matches(query));
     }
 
+
+    [Fact]
+    public void CompletesOnlyTheLiteralCommonLeafOfAdmittedScopedFiles()
+    {
+        Assert.Equal("src/api/Open", new ProjectFileNameSearch("src/api/op")
+            .CompleteScopedFilename(["src/api/OpenAI", "src/api/OpenSourced"]));
+        Assert.Equal("src/api/cache.ts", new ProjectFileNameSearch("src/api/cac")
+            .CompleteScopedFilename(["src/api/cache.ts"]));
+        Assert.Null(new ProjectFileNameSearch("src/api/Op").CompleteScopedFilename(["src/api/Open", "src/api/Opal"]));
+        Assert.Null(new ProjectFileNameSearch("src/api/o").CompleteScopedFilename(["src/api/openAI", "src/api/OpenSource"]));
+        Assert.Null(new ProjectFileNameSearch("src/api/op").CompleteScopedFilename(["src/api/my-OpenAI"]));
+        Assert.Null(new ProjectFileNameSearch("src/api/op").CompleteScopedFilename(["vendor/src/api/OpenAI"]));
+        Assert.Null(new ProjectFileNameSearch("src/api/").CompleteScopedFilename(["src/api/OpenAI"]));
+        Assert.Null(new ProjectFileNameSearch("op").CompleteScopedFilename(["src/api/OpenAI"]));
+        Assert.Null(new ProjectFileNameSearch("src/api/o").CompleteScopedFilename(["src/api/o😀"]));
+        Assert.Null(new ProjectFileNameSearch("src/api/o").CompleteScopedFilename(["src/api/o pen"]));
+        Assert.Null(new ProjectFileNameSearch("src/api/o").CompleteScopedFilename(
+            Enumerable.Range(0, 257).Select(index => "src/api/open" + index).ToArray()));
+        Assert.Null(new ProjectFileNameSearch("src/api/o").CompleteScopedFilename(["src/api/" + new string('o', 129)]));
+        var longParent = string.Join("/", new string('x', 126), new string('y', 127), new string('z', 127), new string('m', 127));
+        var atLimit = new ProjectFileNameSearch(longParent + "/a");
+        Assert.True(atLimit.HasScopedDirectoryPrefix);
+        Assert.Null(atLimit.CompleteScopedFilename([longParent + "/abcd"]));
+    }
 }

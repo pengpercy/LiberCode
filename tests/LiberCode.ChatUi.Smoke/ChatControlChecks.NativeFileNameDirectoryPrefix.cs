@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
+using Avalonia.Input.Raw;
 using Avalonia.VisualTree;
 using LiberCode.Core.Persistence;
 using LiberCode.ViewModels;
@@ -22,6 +23,9 @@ internal static partial class ChatControlChecks
         var wanted = FileAt("src/api/cache.ts", "owned direct cache source");
         FileAt("src/api/card.md", "owned direct card");
         FileAt("src/api/notes.md", "owned direct notes");
+        FileAt("src/api/OpenAI", "literal first prefix");
+        FileAt("src/api/OpenSourced", "literal second prefix");
+        FileAt("src/api/my-open.txt", "substring witness only");
         FileAt("src/api/deeper/cap.ts", "unselected descendant");
         FileAt("src/api-v2/cache.ts", "sibling prefix collision");
         FileAt("vendor/src/api/cache.ts", "embedded directory namespace");
@@ -53,7 +57,8 @@ internal static partial class ChatControlChecks
             Require(Results().SequenceEqual(["src/api/cache.ts", "src/api/card.md"]),
                 "native filename directory prefix old red: immutable exact root-relative parent and leaf exclude sibling, deeper and embedded scopes");
             Type("src/api/");
-            Require(Results().SequenceEqual(["src/api/cache.ts", "src/api/card.md", "src/api/notes.md"]),
+            Require(Results().SequenceEqual(["src/api/OpenAI", "src/api/OpenSourced", "src/api/cache.ts", "src/api/card.md",
+                "src/api/my-open.txt", "src/api/notes.md"]),
                 "a trailing directory separator lists only admitted direct filenames");
             foreach (var unsafePath in new[] { "../outside", "src/../api/ca", "~/src/api/ca", "/src/api/ca",
                          @"C:\src\api\ca", "C:/", "//host/src/api/ca", "https://host/src/api/ca" })
@@ -62,6 +67,24 @@ internal static partial class ChatControlChecks
                 Require(Results().Length == 0 && vm.ActiveInspectorFile is null && vm.ActiveThread?.ThreadId == thread.ThreadId,
                     "unsupported path-shaped input creates no Files result, preview, or navigation");
             }
+            Type("src/api/op");
+            Require(Results().SequenceEqual(["src/api/OpenAI", "src/api/OpenSourced"]) && field.IsFocused &&
+                field.CaretIndex == "src/api/op".Length && field.SelectionStart == field.SelectionEnd,
+                "only actual owned direct literal matches participate, not a substring decoy");
+            PressTab();
+            Require(field.IsFocused && field.Text == "src/api/Open" &&
+                field.CaretIndex == "src/api/Open".Length && vm.FileTreeSearchQuery == "src/api/Open",
+                "native filename scoped Tab completion old red: plain Tab extends only the common leaf and keeps the search owner");
+            Require(!vm.IsFileViewerVisible && vm.ActiveInspectorFile is null && store.ReadComposerDraft(thread.ThreadId) == draft &&
+                store.ReadComposerQueue().Count == 0, "Tab changes filter text only");
+            Type("src/api/cac");
+            PressTab();
+            Require(field.Text == "src/api/cache.ts" && !vm.IsFileViewerVisible,
+                "one literal result completes its full owned filename without opening it");
+            Type("op");
+            PressTab();
+            Require(field.Text == "op" && vm.ActiveInspectorFile is null,
+                "ordinary name-only search keeps normal Tab behavior rather than completing a fuzzy result");
             Type("src/api/cache");
             Require(Results().SequenceEqual(["src/api/cache.ts"]), "the safe prefix contains only the exact owned file");
             var button = panel.GetVisualDescendants().OfType<Button>().Single(control =>
@@ -80,6 +103,13 @@ internal static partial class ChatControlChecks
 
             string[] Results() => vm.VisibleFileTreeNodes.Where(node => node.IsNameSearchResult && !node.IsDirectory)
                 .Select(node => node.RelativePath.Replace('\\', '/')).Order(StringComparer.Ordinal).ToArray();
+
+            void PressTab()
+            {
+                window.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.Tab, null);
+                window.KeyRelease(Key.Tab, RawInputModifiers.None, PhysicalKey.Tab, null);
+                Pump(120);
+            }
 
             void Type(string value)
             {

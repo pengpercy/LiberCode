@@ -205,7 +205,7 @@ public partial class RightPanelTabs : UserControl
     private void RouteFilenameSearchNavigation(object? sender, KeyEventArgs args)
     {
         if (args.Handled || args.KeyModifiers != KeyModifiers.None ||
-            args.Key is not (Key.Up or Key.Down or Key.Enter) ||
+            args.Key is not (Key.Up or Key.Down or Key.Enter or Key.Tab) ||
             !ReferenceEquals(sender, FileTreeSearchField) || !FileTreeSearchField.IsFocused ||
             !FileTreeSearchField.IsEffectivelyVisible || !FileTreeSearchField.IsEffectivelyEnabled ||
             _workspace is not { IsRightPanelOpen: true, IsFilesTab: true, IsFileTreeVisible: true,
@@ -218,6 +218,19 @@ public partial class RightPanelTabs : UserControl
             ReferenceEquals(TopLevel.GetTopLevel(this), window) && window.IsActive &&
             FileTreeSearchField.IsFocused && FileTreeSearchField.IsEffectivelyVisible && FileTreeSearchField.IsEffectivelyEnabled &&
             FileTreeSearchField.Text == query && !FilenameEditorComposing();
+        if (args.Key == Key.Tab)
+        {
+            if (FileTreeSearchField.CaretIndex == query.Length &&
+                FileTreeSearchField.SelectionStart == FileTreeSearchField.SelectionEnd &&
+                workspace.CompleteCurrentScopedFilenameSearch(query, OwnsEditor) is { } completed && OwnsEditor())
+            {
+                FileTreeSearchField.SetCurrentValue(TextBox.TextProperty, completed);
+                FileTreeSearchField.CaretIndex = FileTreeSearchField.SelectionStart =
+                    FileTreeSearchField.SelectionEnd = completed.Length;
+                args.Handled = true;
+            }
+            return;
+        }
         args.Handled = workspace.TryNavigateFilenameSearch(query,
             args.Key == Key.Up ? -1 : args.Key == Key.Down ? 1 : 0, OwnsEditor);
     }
