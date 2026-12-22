@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using LiberCode.Contracts;
 using LiberCode.Controls;
@@ -17,6 +18,11 @@ public partial class RightPanelTabs
         IPointer Pointer, int Start, int Line, IReadOnlyDictionary<int, (int Start, int Length)> Rows);
     private SourceDrag? _sourceDrag;
     private SourceSelection? _sourceSelection;
+    private DispatcherTimer? _sourceDragEdgeTimer;
+    private (SourceDrag Drag, Point Point, int Direction)? _sourceDragEdge;
+    private const double SourceEdgeBand = 9;
+    private const double SourceOutsideDragAllowance = 48;
+    private const double SourceScrollPerTick = 28;
 
     private void WireSourceSelection()
     {
@@ -48,6 +54,7 @@ public partial class RightPanelTabs
         FileLines.AddHandler(PointerReleasedEvent, (_, e) =>
         {
             if (_sourceDrag?.Pointer != e.Pointer || e.InitialPressMouseButton != MouseButton.Left) return;
+            StopSourceEdgeScroll();
             if (_sourceSelection?.Range is not null)
             {
                 if (!ExtendSourceDrag(e)) ClearSourceSelection();
@@ -76,6 +83,7 @@ public partial class RightPanelTabs
     private void ClearSourceSelection()
     {
         _sourceDrag = null;
+        StopSourceEdgeScroll();
         if (_sourceSelection is not { } selection) return;
         _sourceSelection = null;
         if (selection.Range is null)
@@ -87,29 +95,126 @@ public partial class RightPanelTabs
 
     private void UpdateSourceDrag(object? sender, PointerEventArgs e)
     {
-        if (!e.GetCurrentPoint(FileLines).Properties.IsLeftButtonPressed) return;
-        if (ExtendSourceDrag(e)) e.Handled = true;
+        if (!e.GetCurrentPoint(FileLines).Properties.IsLeftButtonPressed)
+        {
+            StopSourceEdgeScroll();
+            return;
+        }
+        if (_sourceDrag is not { } drag || e.Pointer != drag.Pointer || !OwnsSourceDrag(drag)) return;
+        var at = e.GetPosition(InspectorFileViewport);
+        UpdateSourceEdgeScroll(drag, at);
+        if (ExtendSourceDragAt(drag, at)) e.Handled = true;
     }
 
-    private bool ExtendSourceDrag(PointerEventArgs e)
+    private bool OwnsSourceDrag(SourceDrag drag) =>
+        ReferenceEquals(_sourceDrag, drag) && ReferenceEquals(drag.Pointer.Captured, drag.Owner) &&
+        drag.Owner.IsFocused && FileLines.IsEffectivelyVisible && FileLines.IsVisualAncestorOf(drag.Owner) &&
+        CurrentSourceViewport() is { } current && ReferenceEquals(drag.File, current.File) &&
+        ReferenceEquals(drag.Text, _workspace?.InspectorSelectableSource);
+
+    private bool ExtendSourceDrag(PointerEventArgs e) =>
+        _sourceDrag is { } drag && drag.Pointer == e.Pointer && OwnsSourceDrag(drag) &&
+        ExtendSourceDragAt(drag, e.GetPosition(InspectorFileViewport));
+
+    private void StopSourceEdgeScroll()
     {
-        if (_sourceDrag is not { } drag || drag.Pointer != e.Pointer || e.Pointer.Captured != drag.Owner ||
-            !drag.Owner.IsFocused || !FileLines.IsEffectivelyVisible ||
-            CurrentSourceViewport() is not { } current || !ReferenceEquals(drag.File, current.File) ||
-            !ReferenceEquals(drag.Text, _workspace?.InspectorSelectableSource)) return false;
-        // Captured events target the pressed row even when the pointer is on another row.
-        var at = e.GetPosition(InspectorFileViewport);
-        if (!new Rect(InspectorFileViewport.Bounds.Size).Contains(at) ||
-            InspectorFileViewport.InputHitTest(at) is not FindTextBlock { IsSourceLine: true } target ||
-            !FileLines.IsVisualAncestorOf(target) ||
-            !TrySourceCaret(target, e.GetPosition(target), drag.Text, drag.Rows, out var end, out var number))
-            return _sourceSelection?.Range is not null;
+        _sourceDragEdge = null;
+        _sourceDragEdgeTimer?.Stop();
+    }
+
+    private void UpdateSourceEdgeScroll(SourceDrag drag, Point at)
+    {
+        var limit = Math.Max(0, InspectorFileViewport.Extent.Height - InspectorFileViewport.Viewport.Height);
+        var offset = InspectorFileViewport.Offset.Y;
+        var direction = SourceEdgeDirection(at);
+        if (direction == 0 || direction < 0 && offset <= 0 || direction > 0 && offset >= limit)
+        {
+            StopSourceEdgeScroll();
+            return;
+        }
+
+        _sourceDragEdge = (drag, at, direction);
+        if (_sourceDragEdgeTimer is null)
+        {
+            _sourceDragEdgeTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(36) };
+            _sourceDragEdgeTimer.Tick += SourceEdgeScrollTick;
+        }
+        if (!_sourceDragEdgeTimer.IsEnabled) _sourceDragEdgeTimer.Start();
+    }
+
+    private int SourceEdgeDirection(Point at)
+    {
+        var width = Math.Min(InspectorFileViewport.Bounds.Width, InspectorFileViewport.Viewport.Width);
+        var height = Math.Min(InspectorFileViewport.Bounds.Height, InspectorFileViewport.Viewport.Height);
+        if (width <= 2 || height <= SourceEdgeBand * 2 || at.X < 0 || at.X >= width) return 0;
+        if (at.Y >= -SourceOutsideDragAllowance && at.Y <= SourceEdgeBand) return -1;
+        return at.Y >= height - SourceEdgeBand && at.Y <= height + SourceOutsideDragAllowance ? 1 : 0;
+    }
+
+    private void SourceEdgeScrollTick(object? sender, EventArgs args)
+    {
+        if (_sourceDragEdge is not { } edge || !OwnsSourceDrag(edge.Drag) ||
+            SourceEdgeDirection(edge.Point) != edge.Direction)
+        {
+            StopSourceEdgeScroll();
+            return;
+        }
+
+        var viewport = InspectorFileViewport;
+        var height = Math.Min(viewport.Bounds.Height, viewport.Viewport.Height);
+        if (height <= SourceEdgeBand * 2)
+        {
+            StopSourceEdgeScroll();
+            return;
+        }
+
+        // Use arranged pixels from the preceding layout. Capture still belongs
+        // to the first row; only the mapped end advances through the viewport.
+        var y = edge.Direction < 0 ? 3 : height - 4;
+        for (var step = 0; step < 16; step++)
+        {
+            var point = new Point(edge.Point.X, y - step * edge.Direction);
+            if (TryGetSourceDragTarget(edge.Drag, point, out var end, out var line))
+            {
+                ApplySourceDragEnd(edge.Drag, end, line);
+                break;
+            }
+        }
+
+        var before = viewport.Offset;
+        var maximum = Math.Max(0, viewport.Extent.Height - viewport.Viewport.Height);
+        var next = Math.Clamp(before.Y + edge.Direction * SourceScrollPerTick, 0, maximum);
+        if (next == before.Y)
+        {
+            StopSourceEdgeScroll();
+            return;
+        }
+        viewport.Offset = new(before.X, next);
+    }
+
+    private bool TryGetSourceDragTarget(SourceDrag drag, Point at, out int end, out int number)
+    {
+        end = number = 0;
+        return new Rect(InspectorFileViewport.Bounds.Size).Contains(at) &&
+            InspectorFileViewport.InputHitTest(at) is FindTextBlock { IsSourceLine: true } target &&
+            FileLines.IsVisualAncestorOf(target) && InspectorFileViewport.TranslatePoint(at, target) is { } point &&
+            TrySourceCaret(target, point, drag.Text, drag.Rows, out end, out number);
+    }
+
+    private bool ExtendSourceDragAt(SourceDrag drag, Point at) =>
+        TryGetSourceDragTarget(drag, at, out var end, out var number)
+            ? ApplySourceDragEnd(drag, end, number) : _sourceSelection?.Range is not null;
+
+    private bool ApplySourceDragEnd(SourceDrag drag, int end, int number)
+    {
 
         if (number == drag.Line && _sourceSelection?.Range is null) return false;
         var start = Math.Min(drag.Start, end);
         end = Math.Max(drag.Start, end);
+        var range = start..end;
+        if (_sourceSelection is { Range: { } current } && current.Equals(range)) return true;
         drag.Owner.ClearSelection();
-        _sourceSelection = new(drag.File, drag.Text, drag.Owner, start..end);
+        _sourceSelection = new(drag.File, drag.Text, drag.Owner, range);
         foreach (var row in FileLines.GetVisualDescendants().OfType<FindTextBlock>())
         {
             if (row.DataContext is InspectorFileLine line && drag.Rows.TryGetValue(line.Number, out var span))
