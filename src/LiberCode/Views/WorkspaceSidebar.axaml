@@ -587,6 +587,26 @@
 
                 <Border HorizontalAlignment="Stretch" Margin="10,3,10,7" Padding="8,4"
                         Background="{DynamicResource SubtleSurfaceBrush}" CornerRadius="5"
+                        IsVisible="{Binding HasSidebarBulkSettleUndo}">
+                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="4">
+                        <TextBlock Name="SidebarBulkSettleNotice" Text="{Binding SidebarBulkSettleNotice}" FontSize="12"
+                                   TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                                   AutomationProperties.LiveSetting="Polite" />
+                        <Button Grid.Column="1" x:Name="SidebarUndoBulkSettle" Classes="soft"
+                                Content="{local:UiString '撤销收尾'}" AutomationProperties.Name="{local:UiString '撤销收尾'}"
+                                Command="{Binding UndoSidebarBulkSettleCommand}"
+                                CommandParameter="{Binding SidebarBulkSettleUndoToken}"/>
+                        <Button Grid.Column="2" Classes="ghost tool"
+                                Command="{Binding DismissSidebarBulkSettleUndoCommand}"
+                                CommandParameter="{Binding SidebarBulkSettleUndoToken}"
+                                AutomationProperties.Name="{local:UiString '关闭收尾提示'}">
+                            <local:SymbolIcon Classes="icon xs" IconKey="CloseIcon" />
+                        </Button>
+                    </Grid>
+                </Border>
+
+                <Border HorizontalAlignment="Stretch" Margin="10,3,10,7" Padding="8,4"
+                        Background="{DynamicResource SubtleSurfaceBrush}" CornerRadius="5"
                         IsVisible="{Binding HasSidebarSettleUndo}">
                     <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="4">
                         <TextBlock Name="SidebarSettleNotice" Text="{Binding SidebarSettleNotice}" FontSize="12"

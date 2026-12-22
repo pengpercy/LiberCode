@@ -175,6 +175,8 @@ Esc 关闭	Esc to close
 无法更新暂缓时间，请重试。	Could not update snooze times. Please try again.
 已暂缓 1 个会话	Snoozed 1 conversation
 已暂缓 {0} 个会话	Snoozed {0} conversations
+已收尾 {0} 个会话	Settled {0} conversations
+无法批量收尾，会话未更改。请重新打开菜单后再试。	Could not settle the conversations. Nothing changed. Reopen the menu to try again.
 撤销暂缓	Undo snooze
 关闭暂缓提示	Dismiss snooze notice
 撤销收尾	Un-settle

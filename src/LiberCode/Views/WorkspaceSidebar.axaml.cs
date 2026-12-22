@@ -1211,7 +1211,18 @@ public partial class WorkspaceSidebar : UserControl
                     ReferenceEquals(Workspace, workspace) && button.IsAttachedToVisualTree() &&
                     button.IsEffectivelyVisible && ReferenceEquals(button.DataContext, context), apply, manage: false);
             }
-            Add(menu, "收尾", () => { foreach (var item in batch) workspace.SetSettled(item, true); });
+            if (workspace.CaptureSidebarBulkSettle(batch) is { } settle)
+            {
+                var context = button.DataContext;
+                Add(menu, "收尾", () =>
+                {
+                    if (ReferenceEquals(Workspace, workspace) && button.IsAttachedToVisualTree() &&
+                        button.IsEffectivelyVisible && ReferenceEquals(button.DataContext, context))
+                        settle();
+                });
+            }
+            else
+                Add(menu, "收尾", () => { foreach (var item in batch) workspace.SetSettled(item, true); });
             Add(menu, "撤销收尾", () => { foreach (var item in batch) workspace.SetSettled(item, false); });
             Add(menu, "归档", () => ConfirmArchive(batch), batch.All(item => !MainWindowViewModel.IsRunning(item)));
             Add(menu, "删除", () => ConfirmDeletion(workspace, button, batch));

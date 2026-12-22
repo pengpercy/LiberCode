@@ -1,5 +1,6 @@
 using System.Globalization;
 using LiberCode.Contracts;
+using LiberCode.Core.Orchestration;
 using Microsoft.Data.Sqlite;
 
 namespace LiberCode.Core.Persistence;
@@ -39,6 +40,8 @@ public sealed class SidebarUnpinUndoReceipt
 
 public sealed partial class SqliteOrchestrationEngine
 {
+    public const int PassiveSettleShelfCapacity = 512;
+
     private const string InvalidatePassiveSettleReceiptSchema = """
         CREATE TRIGGER IF NOT EXISTS passive_sidebar_settle_token_update AFTER UPDATE ON thread_ui_state
         BEGIN
@@ -187,7 +190,7 @@ public sealed partial class SqliteOrchestrationEngine
     }
 
     private static (string Revision, string? Settings, string? SettledOrder)? ObservePassiveSettleRow(
-        SqliteConnection connection, SqliteTransaction tx, ThreadRecord thread, ThreadUiState state)
+        SqliteConnection connection, SqliteTransaction tx, ThreadRecord thread, ThreadUiState state, bool bulk = false)
     {
         using var cmd = connection.CreateCommand();
         cmd.Transaction = tx;
@@ -205,6 +208,14 @@ public sealed partial class SqliteOrchestrationEngine
               AND u.auto_settle=$auto AND u.sort_index IS $rank AND u.snoozed_until IS $snooze
               AND u.branch IS $branch AND u.worktree_path IS NULL AND u.settled_at IS $at
               AND NOT EXISTS (SELECT 1 FROM delegated_tasks d WHERE d.child_id=$id)
+              AND ($bulk = 0 OR (
+                   json_extract(t.payload_json,'$.threadId') = t.thread_id
+                   AND json_extract(t.payload_json,'$.projectId') = t.project_id
+                   AND json_extract(t.payload_json,'$.forkedFrom') IS NULL
+                   AND COALESCE(json_extract(t.payload_json,'$.isBorrowedWorktree'),0)=0
+                   AND NOT EXISTS (SELECT 1 FROM delegated_tasks d WHERE d.parent_id=$id
+                       AND COALESCE(json_extract(d.payload_json,'$.State'),-1)
+                           NOT IN ($completed,$failed,$cancelled,$interrupted))))
               AND (p.value IS NULL OR (length(p.value)<=65536 AND json_valid(p.value)
                 AND COALESCE(json_extract(p.value,'$.remoteHost'),'')=''
                 AND COALESCE(json_extract(p.value,'$.workspace'),'')=''
@@ -218,6 +229,11 @@ public sealed partial class SqliteOrchestrationEngine
                    WHERE COALESCE(json_extract(a.value,'$.runOnSettle'),0)<>0
                       OR COALESCE(json_extract(a.value,'$.stopOnSettle'),0)<>0)));
             """;
+        cmd.Parameters.AddWithValue("$bulk", bulk);
+        cmd.Parameters.AddWithValue("$completed", (int)DelegatedTaskState.Completed);
+        cmd.Parameters.AddWithValue("$failed", (int)DelegatedTaskState.Failed);
+        cmd.Parameters.AddWithValue("$cancelled", (int)DelegatedTaskState.Cancelled);
+        cmd.Parameters.AddWithValue("$interrupted", (int)DelegatedTaskState.Interrupted);
         cmd.Parameters.AddWithValue("$id", thread.ThreadId);
         cmd.Parameters.AddWithValue("$project", thread.ProjectId);
         cmd.Parameters.AddWithValue("$status", (int)thread.Status);
@@ -246,14 +262,15 @@ public sealed partial class SqliteOrchestrationEngine
             SELECT t.thread_id,u.sort_index,COALESCE(u.is_pinned,t.is_pinned),COALESCE(u.is_settled,t.is_settled),
                    COALESCE(u.is_archived,0),u.snoozed_until
             FROM threads t LEFT JOIN thread_ui_state u ON u.thread_id=t.thread_id
-            WHERE t.project_id=$project ORDER BY t.thread_id COLLATE BINARY LIMIT 513;
+            WHERE t.project_id=$project ORDER BY t.thread_id COLLATE BINARY LIMIT $limit;
             """;
         cmd.Parameters.AddWithValue("$project", projectId);
+        cmd.Parameters.AddWithValue("$limit", PassiveSettleShelfCapacity + 1);
         using var reader = cmd.ExecuteReader();
         var rows = new List<(string, long?, long, long, long, string?)>();
         while (reader.Read())
         {
-            if (rows.Count == 512) return null;
+            if (rows.Count == PassiveSettleShelfCapacity) return null;
             rows.Add((reader.GetString(0), reader.IsDBNull(1) ? null : reader.GetInt64(1), reader.GetInt64(2),
                 reader.GetInt64(3), reader.GetInt64(4), reader.IsDBNull(5) ? null : reader.GetString(5)));
         }
