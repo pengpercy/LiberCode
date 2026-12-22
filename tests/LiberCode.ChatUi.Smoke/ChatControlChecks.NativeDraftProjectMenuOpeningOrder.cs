@@ -118,10 +118,43 @@ internal static partial class ChatControlChecks
                 Require(menu.IsOpen && vm.DraftProject?.Id == origin && reader.ReadProjectComposerDraft(origin)?.Body == draft,
                     "a retired native menu item cannot modify the open draft");
 
+                vm.Projects.Remove(vm.Projects.Single(x => x.Id == a));
+                vm.Projects.Add(retired);
+                WaitFor(() => menu.IsOpen && ReferenceEquals(trigger.ContextMenu, menu) &&
+                    Ids(menu).SequenceEqual([origin, c, d, b]) && Rows(menu).All(VisibleRow) &&
+                    ReferenceEquals(Rows(menu)[1], keepC),
+                    "removing the first eligible row and appending another keeps the same mounted order and popup");
+                var search = menu.GetVisualDescendants().OfType<TextBox>().Single(box =>
+                    box.Name == "DraftProjectSearchInput" && box.IsEffectivelyVisible);
+                search.Focus();
+                WaitFor(() => search.IsFocused && string.IsNullOrEmpty(search.Text),
+                    "the actual focused chooser search is empty before Down");
+                Require(Rows(menu)[0].IsEffectivelyEnabled == false && Rows(menu).Skip(1).All(x => x.IsEffectivelyEnabled),
+                    "the visible source is disabled and the following three real project rows are focusable candidates");
+                var popup = TopLevel.GetTopLevel(search)!;
+                popup.KeyPress(Key.Down, RawInputModifiers.None, PhysicalKey.ArrowDown, null);
+                popup.KeyRelease(Key.Down, RawInputModifiers.None, PhysicalKey.ArrowDown, null);
+                Pump(100);
+                Require(keepC.IsFocused,
+                    "native project menu order focus old red: Down must focus the first eligible visible survivor, not the last appended row");
+                Require(menu.IsOpen && vm.DraftProject?.Id == origin && input.Text == draft &&
+                    reader.ReadProjectComposerDraft(origin)?.Body == draft && reader.ListThreads().Count == 1 &&
+                    reader.ReadComposerQueue().Count == 0,
+                    "keyboard focus alone preserves the exact project draft, session count and queue");
+
+                // Change the normal catalogue again without changing the mounted
+                // relative order, so a reopened popup must genuinely adopt it.
+                vm.Settings.ProjectPinned = false;
+                WaitFor(() => vm.NewThreadProjectOptions.Where(x => x.Id != origin).Select(x => x.Id).SequenceEqual([d, b, c]) &&
+                    !ProjectConfiguration.Read(reader.ReadSetting(ProjectConfiguration.SettingKey(c))).Pinned,
+                    "clearing the pin changes the live normal order while retaining the exact mounted menu");
+                Pump(100);
+                Require(Ids(menu).SequenceEqual([origin, c, d, b]),
+                    "the open menu still follows its original surviving order");
                 menu.Close();
                 WaitFor(() => !menu.IsOpen, "the open order is scoped to the popup lifetime");
                 var fresh = Open();
-                WaitFor(() => Ids(fresh).SequenceEqual([origin, c, d, a]) && Rows(fresh).All(VisibleRow),
+                WaitFor(() => Ids(fresh).SequenceEqual([origin, d, b, c]) && Rows(fresh).All(VisibleRow),
                     "reopening takes the current normal order instead of reusing the frozen session order");
                 Require(!ReferenceEquals(fresh, menu), "the next opening owns its own physical popup");
                 var newProject = Rows(fresh).Single(x => x.DataContext is ProjectOption { Id: d });
