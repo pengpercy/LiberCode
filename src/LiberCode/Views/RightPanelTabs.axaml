@@ -1187,7 +1187,7 @@
                                                                Text="{Binding #InspectorXlsxGrid.SelectedValue}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                                                     <Button x:Name="InspectorXlsxCopyCell" Grid.Column="2" Classes="ghost"
                                                             Content="{local:UiString '复制'}" AutomationProperties.Name="{local:UiString '复制'}"
-                                                            Click="CopyInspectorXlsxCell" />
+                                                            Click="CopyInspectorXlsxCell" IsEnabled="{Binding #InspectorXlsxGrid.CanCopyCell}" />
                                                 </Grid>
                                                 <local:InspectorXlsxGrid x:Name="InspectorXlsxGrid" Sheet="{Binding InspectorXlsxGridSheet}" />
                                             </StackPanel>

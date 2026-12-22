@@ -24,7 +24,8 @@ public partial class RightPanelTabs : UserControl
     {
         if (sender is not Button { IsEffectivelyVisible: true, IsEffectivelyEnabled: true } button ||
             !ReferenceEquals(button, InspectorXlsxCopyCell) || _workspace is not { } owner ||
-            !owner.IsInspectorXlsxGridVisible || !InspectorXlsxGrid.OwnsSelection(owner.InspectorXlsxGridSheet) ||
+            !owner.IsInspectorXlsxGridVisible || !InspectorXlsxGrid.CanCopyCell ||
+            !InspectorXlsxGrid.OwnsSelection(owner.InspectorXlsxGridSheet) ||
             TopLevel.GetTopLevel(button)?.Clipboard is not { } clipboard) return;
         var text = InspectorXlsxGrid.SelectedValue;
         try { await clipboard.SetTextAsync(text); }

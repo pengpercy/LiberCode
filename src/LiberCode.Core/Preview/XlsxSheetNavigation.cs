@@ -22,6 +22,13 @@ public readonly record struct XlsxGridCell(int Row, int Column)
     }
 }
 
+/// <summary>One horizontal cached-cell selection; both endpoints are admitted visible anchors.</summary>
+public readonly record struct XlsxHorizontalSelection(XlsxGridCell Anchor, XlsxGridCell Focus)
+{
+    public bool IsRange => Anchor != Focus;
+    public string Address => IsRange ? $"{Anchor.Address}:{Focus.Address}" : Anchor.Address;
+}
+
 public sealed class XlsxSheetNavigation
 {
     private readonly bool[] _hiddenRows;
@@ -55,6 +62,31 @@ public sealed class XlsxSheetNavigation
         var nextRow = rows == 0 ? row : Visible(_hiddenRows, row, rows, allowFallback: false);
         var nextCol = columns == 0 ? col : Visible(_hiddenColumns, col, columns, allowFallback: false);
         return nextRow is { } r && nextCol is { } c ? Anchor(new(r, c)) : current;
+    }
+
+    public XlsxHorizontalSelection ExtendHorizontal(XlsxHorizontalSelection selection, int direction)
+    {
+        if (direction is not (-1 or 1) || selection.Anchor.Row != selection.Focus.Row ||
+            Select(selection.Anchor) != selection.Anchor || Select(selection.Focus) != selection.Focus)
+            return selection;
+        if (Move(selection.Focus, 0, direction) is not { } focus || focus.Row != selection.Anchor.Row)
+            return selection;
+        var first = Math.Min(selection.Anchor.Column, focus.Column);
+        var last = Math.Max(selection.Anchor.Column, focus.Column);
+        // This slice never guesses a horizontal range through a merge whose
+        // anchor belongs to a different row. Preserve the last valid range.
+        for (var column = first; column <= last; column++)
+            if (IsVisibleColumn(column) && Anchor(new(focus.Row, column)).Row != focus.Row)
+                return selection;
+        return new(selection.Anchor, focus);
+    }
+
+    public bool Contains(XlsxHorizontalSelection selection, XlsxGridCell cell)
+    {
+        var anchor = Anchor(cell);
+        return IsVisibleRow(cell.Row) && IsVisibleColumn(cell.Column) && anchor.Row == selection.Anchor.Row &&
+            anchor.Column >= Math.Min(selection.Anchor.Column, selection.Focus.Column) &&
+            anchor.Column <= Math.Max(selection.Anchor.Column, selection.Focus.Column);
     }
 
     public XlsxGridCell Anchor(XlsxGridCell cell) => _merges.TryGetValue(cell, out var merge) ? merge.First : cell;

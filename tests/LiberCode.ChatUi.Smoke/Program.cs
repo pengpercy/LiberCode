@@ -1426,6 +1426,11 @@ if (only == "native-explicit-compaction-followup")
     ChatControlChecks.NativeExplicitCompactionFollowUp();
     return 0;
 }
+if (only == "native-xlsx-grid-range")
+{
+    await ChatControlChecks.NativeXlsxGridRange();
+    return 0;
+}
 if (only == "native-xlsx-grid-selection")
 {
     await ChatControlChecks.NativeXlsxGridSelection();

@@ -20,20 +20,25 @@ public sealed class InspectorXlsxGrid : UserControl
     public static readonly DirectProperty<InspectorXlsxGrid, string> SelectedValueProperty =
         AvaloniaProperty.RegisterDirect<InspectorXlsxGrid, string>(nameof(SelectedValue), grid => grid.SelectedValue);
 
+    public static readonly DirectProperty<InspectorXlsxGrid, bool> CanCopyCellProperty =
+        AvaloniaProperty.RegisterDirect<InspectorXlsxGrid, bool>(nameof(CanCopyCell), grid => grid.CanCopyCell);
+
     public XlsxSheetPreview? Sheet { get => GetValue(SheetProperty); set => SetValue(SheetProperty, value); }
     private string _selectedAddress = "";
     private string _selectedValue = "";
     public string SelectedAddress => _selectedAddress;
     public string SelectedValue => _selectedValue;
+    private bool _canCopyCell;
+    public bool CanCopyCell => _canCopyCell;
     public bool OwnsSelection(XlsxSheetPreview? sheet) => sheet is not null && ReferenceEquals(Sheet, sheet) &&
-        _selected is not null && IsEffectivelyVisible;
+        _selected is { IsRange: false } && IsEffectivelyVisible;
 
     private const int VisibleRows = 20;
     private const int VisibleColumns = 12;
     private const double CellWidth = 90;
     private readonly StackPanel _body = new() { Spacing = 2 };
     private readonly Dictionary<XlsxGridCell, Button> _cells = [];
-    private XlsxGridCell? _selected;
+    private XlsxHorizontalSelection? _selected;
     private int[] _rows = [];
     private int[] _cols = [];
     private int _firstRow;
@@ -62,7 +67,7 @@ public sealed class InspectorXlsxGrid : UserControl
         _rows = navigation is null ? [] : Enumerable.Range(1, navigation.RowCount).Where(navigation.IsVisibleRow).ToArray();
         _cols = navigation is null ? [] : Enumerable.Range(1, navigation.ColumnCount).Where(navigation.IsVisibleColumn).ToArray();
         _firstRow = _firstColumn = 0;
-        _selected = navigation?.Select(new(1, 1));
+        _selected = navigation?.Select(new(1, 1)) is { } first ? new(first, first) : null;
         BuildCells();
         PublishSelection();
     }
@@ -71,9 +76,14 @@ public sealed class InspectorXlsxGrid : UserControl
     {
         if (cell is null || Sheet?.Navigation is not { } navigation ||
             navigation.Select(cell.Value) != cell || !IsEffectivelyVisible) return;
-        _selected = cell;
-        var rowIndex = Array.IndexOf(_rows, cell.Value.Row);
-        var colIndex = Array.IndexOf(_cols, cell.Value.Column);
+        SelectRange(new(cell.Value, cell.Value), takeFocus);
+    }
+
+    private void SelectRange(XlsxHorizontalSelection range, bool takeFocus)
+    {
+        _selected = range;
+        var rowIndex = Array.IndexOf(_rows, range.Focus.Row);
+        var colIndex = Array.IndexOf(_cols, range.Focus.Column);
         if (rowIndex < 0 || colIndex < 0) { _selected = null; PublishSelection(); return; }
         var previousRow = _firstRow;
         var previousColumn = _firstColumn;
@@ -84,7 +94,7 @@ public sealed class InspectorXlsxGrid : UserControl
         PublishSelection();
         if (takeFocus)
         {
-            if (_cells.TryGetValue(cell.Value, out var selectedButton)) selectedButton.BringIntoView();
+            if (_cells.TryGetValue(range.Focus, out var selectedButton)) selectedButton.BringIntoView();
             Focus();
         }
     }
@@ -93,7 +103,8 @@ public sealed class InspectorXlsxGrid : UserControl
     {
         SetAndRaise(SelectedAddressProperty, ref _selectedAddress, _selected?.Address ?? "");
         SetAndRaise(SelectedValueProperty, ref _selectedValue,
-            _selected is { } cell ? Sheet?.ValueAt(cell) ?? "" : "");
+            _selected is { IsRange: false } cell ? Sheet?.ValueAt(cell.Focus) ?? "" : "");
+        SetAndRaise(CanCopyCellProperty, ref _canCopyCell, _selected is { IsRange: false });
     }
 
     private static int RetainVisibleIndex(int first, int selected, int count) =>
@@ -150,12 +161,12 @@ public sealed class InspectorXlsxGrid : UserControl
     {
         if (Sheet?.Navigation is not { } navigation) return;
         foreach (var (address, cell) in _cells)
-            cell.Classes.Set("selected", navigation.Anchor(address) == _selected);
+            cell.Classes.Set("selected", _selected is { } selection && navigation.Contains(selection, address));
     }
 
     private void OnGridKey(object? sender, KeyEventArgs args)
     {
-        if (args.Handled || args.KeyModifiers != KeyModifiers.None || !IsEffectivelyVisible ||
+        if (args.Handled || args.KeyModifiers is not (KeyModifiers.None or KeyModifiers.Shift) || !IsEffectivelyVisible ||
             Sheet?.Navigation is not { } navigation || _selected is not { } current ||
             args.Source is not Visual source || !(ReferenceEquals(this, source) || this.IsVisualAncestorOf(source))) return;
         var delta = args.Key switch
@@ -165,7 +176,14 @@ public sealed class InspectorXlsxGrid : UserControl
             _ => (0, 0)
         };
         if (delta == (0, 0)) return;
+        if (args.KeyModifiers == KeyModifiers.Shift)
+        {
+            if (delta.Item1 != 0) return; // horizontal only in this bounded selection slice
+            args.Handled = true;
+            SelectRange(navigation.ExtendHorizontal(current, delta.Item2), takeFocus: true);
+            return;
+        }
         args.Handled = true;
-        Select(navigation.Move(current, delta.Item1, delta.Item2), takeFocus: true);
+        Select(navigation.Move(current.Focus, delta.Item1, delta.Item2), takeFocus: true);
     }
 }
