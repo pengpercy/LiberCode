@@ -89,6 +89,52 @@ public sealed partial class SqliteOrchestrationEngine
         return command.ExecuteNonQuery() == 1;
     }
 
+    public static bool IsValidLocalIssueIdentity(string tracker, string host, string scope, string key) =>
+        LocalIssueKey.Create(tracker, host, scope, key) is not null;
+
+    /// <summary>Explicit picker link; verifies the same local unarchived project and thread in the insert.</summary>
+    public bool TryLinkUnarchivedLocalIssueThread(string projectId, string projectRoot, string threadId,
+        string expectedTitle, string expectedHiddenTags, string tracker, string host, string scope, string key)
+    {
+        if (LocalIssueKey.Create(tracker, host, scope, key) is not { } issue) return false;
+        using var connection = OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandTimeout = 1;
+        command.CommandText = """
+            INSERT INTO local_issue_thread_links (tracker, host_key, scope_key, issue_key, thread_id)
+            SELECT $tracker, $host, $scope, $key, t.thread_id
+            FROM threads t
+            JOIN app_settings location ON location.key = 'project.location:' || t.project_id
+              AND location.value = $root
+            LEFT JOIN app_settings p ON p.key = 'project.settings:' || t.project_id
+            LEFT JOIN thread_ui_state u ON u.thread_id = t.thread_id
+            WHERE t.thread_id = $thread AND t.project_id = $project
+              AND t.title = $title COLLATE BINARY
+              AND COALESCE(u.is_archived, 0) = 0
+              AND NOT EXISTS (SELECT 1 FROM delegated_tasks d WHERE d.child_id = t.thread_id)
+              AND COALESCE((SELECT value FROM app_settings WHERE key = 'workspace.sidebar.hidden-thread-tags'), '') = $hidden COLLATE BINARY
+              AND NOT EXISTS (SELECT 1 FROM thread_tags tag WHERE tag.thread_id = t.thread_id
+                  AND instr(char(10) || $hidden || char(10), char(10) || tag.tag || char(10)) > 0)
+              AND CASE WHEN json_valid(t.payload_json) THEN
+                  json_extract(t.payload_json, '$.threadId') = t.thread_id COLLATE BINARY AND
+                  json_extract(t.payload_json, '$.projectId') = t.project_id COLLATE BINARY AND
+                  json_extract(t.payload_json, '$.title') = $title COLLATE BINARY AND
+                  json_extract(t.payload_json, '$.localSideChatParentId') IS NULL AND
+                  json_extract(t.payload_json, '$.importedConversation') IS NULL ELSE 0 END
+              AND CASE WHEN p.value IS NULL THEN 1 WHEN json_valid(p.value) THEN
+                  COALESCE(json_extract(p.value, '$.remoteHost'), '') = '' AND
+                  COALESCE(json_extract(p.value, '$.archived'), 0) = 0 ELSE 0 END
+            ON CONFLICT(tracker, host_key, scope_key, issue_key, thread_id) DO NOTHING;
+            """;
+        issue.Bind(command);
+        command.Parameters.AddWithValue("$project", projectId);
+        command.Parameters.AddWithValue("$root", projectRoot);
+        command.Parameters.AddWithValue("$title", expectedTitle);
+        command.Parameters.AddWithValue("$hidden", expectedHiddenTags);
+        command.Parameters.AddWithValue("$thread", threadId);
+        return command.ExecuteNonQuery() == 1;
+    }
+
     /// <summary>Reads only linked local conversation summaries, not online issue data or complete transcripts.</summary>
     public IReadOnlyList<LocalIssueLinkedThread> FindLocalIssueThreads(string tracker, string host, string scope, string key)
     {

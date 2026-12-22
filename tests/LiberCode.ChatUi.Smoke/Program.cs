@@ -1436,6 +1436,17 @@ if (only == "native-xlsx-grid-range")
     await ChatControlChecks.NativeXlsxGridRange();
     return 0;
 }
+if (only == "native-local-issue-thread-picker-selection")
+{
+    ChatControlChecks.NativeLocalIssueThreadPickerSelection();
+    return 0;
+}
+if (only == "native-local-issue-thread-picker")
+{
+    ChatControlChecks.NativeLocalIssueThreadPicker();
+    return 0;
+}
+
 if (only == "native-xlsx-grid-selection")
 {
     await ChatControlChecks.NativeXlsxGridSelection();

@@ -2692,3 +2692,6 @@ DOCX 分段纯文本	DOCX plain-text sections
 请核对仓库地址，再点击克隆。	Check the repository URL, then click Clone.
 表格	Grid
 文本	Text
+关联会话	Link to conversation
+搜索会话标题	Search conversation titles
+没有匹配的本机会话。	No matching local conversations.

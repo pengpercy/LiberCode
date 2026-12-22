@@ -369,6 +369,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     partial void OnActiveThreadChanged(ThreadRecord? oldValue, ThreadRecord? newValue)
     {
         RefreshConversationStart();
+        OnPropertyChanged(nameof(LocalIssueAssociationLabel));
         OnPropertyChanged(nameof(HasNativeThreadStash));
         OnPropertyChanged(nameof(HasCanceledQuestionDraftRecovery));
         if (oldValue?.ThreadId != newValue?.ThreadId)

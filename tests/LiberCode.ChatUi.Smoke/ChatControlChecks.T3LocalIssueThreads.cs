@@ -24,6 +24,8 @@ internal static partial class ChatControlChecks
                 store.CreateThread("project", "Fixture", title, Selection).ThreadId;
             using var writer = new SqliteOrchestrationEngine(database);
             writer.WriteSetting("project.location:project", fixture.FullName);
+            writer.WriteSetting("providers.enableUpdateChecks", "false");
+            writer.WriteSetting("providers.configured", "[]");
             var link = typeof(SqliteOrchestrationEngine).GetMethod("SetLocalIssueThreadLink");
             Require(link is not null, "the desktop can explicitly persist an offline issue-to-conversation link");
             void Associate(string id, string tracker = "linear", string host = "linear.app", string scope = "eng", string key = "ENG-7") =>

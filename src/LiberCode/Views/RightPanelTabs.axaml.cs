@@ -382,10 +382,30 @@ public partial class RightPanelTabs : UserControl
         active.Host.Children.Remove(active.Body);
     }
 
+    private void LocalIssueThreadPickerSearchKeyDown(object? sender, KeyEventArgs args)
+    {
+        if (!args.Handled && args.Key == Key.Escape && args.KeyModifiers == KeyModifiers.None &&
+            ReferenceEquals(sender, LocalIssueThreadPickerSearch) && LocalIssueThreadPickerSearch.IsFocused &&
+            _workspace is { IsLocalIssueThreadPickerOpen: true } owner)
+        {
+            owner.CancelLocalIssueThreadPickerCommand.Execute(null);
+            if (LocalIssueAssociationButton.IsEffectivelyVisible) LocalIssueAssociationButton.Focus();
+            args.Handled = true;
+        }
+    }
+
     private void WorkspaceChanged(object? sender, PropertyChangedEventArgs args)
     {
         if (sender is MainWindowViewModel workspace && ReferenceEquals(workspace, _workspace))
         {
+            if (args.PropertyName == nameof(MainWindowViewModel.IsLocalIssueThreadPickerOpen) &&
+                workspace.IsLocalIssueThreadPickerOpen)
+                Dispatcher.UIThread.Post(() =>
+                {
+                    if (ReferenceEquals(workspace, _workspace) && workspace.IsLocalIssueThreadPickerOpen &&
+                        LocalIssueThreadPickerSearch.IsEffectivelyVisible)
+                        LocalIssueThreadPickerSearch.Focus();
+                }, DispatcherPriority.Loaded);
             RetireInvalidFileTreeCopyPath();
             if (args.PropertyName is nameof(MainWindowViewModel.FileContentSearchResults) or
                 nameof(MainWindowViewModel.FileContentSearchQuery) or nameof(MainWindowViewModel.IsFileContentSearchMode) or
