@@ -501,7 +501,7 @@ ff7996017c1b8a28	apps/web/src/components/Sidebar.drag.test.ts	166	partial_verifi
 e2330015e7a9d674	apps/web/src/components/Sidebar.drag.test.ts	311	gap_confirmed		原生按当前边界拒绝置顶拖到 active。
 24a02fa402d1291c	apps/web/src/components/Sidebar.drag.test.ts	332	verified	native-active-drop-to-settled	Linux light/dark native full Active drag previews insertion in Settled with canonical slim pitch and fixed hit surfaces; drop persists exact insertion and Core verifies whole-shelf/order CAS.
 5b090293e78f406c	apps/web/src/components/Sidebar.drag.test.ts	352	verified	native-settled-drop-to-active;SidebarSettledDropTests	Linux 双主题从真实已收尾行拖入活跃区时按完整卡片高度预览、不移动命中区域；取消无写入，放下才原子恢复并重排，重开后顺序保留。Core 覆盖精确行归属和并发冲突。
-e8e6f62bea9dadaa	apps/web/src/components/Sidebar.drag.test.ts	371	gap_confirmed		无网页变换几何缓存。
+e8e6f62bea9dadaa	apps/web/src/components/Sidebar.drag.test.ts	371	partial_verified	ChatControlChecks.NativePinnedDropToActive	Linux 原生置顶会话拖到活动区时，同一位置和行距复用预览；行高变化后按实测行距更新预览，不提交拖放。不覆盖网页跨目标变换缓存或其他平台原生行为。
 f5c2947d2b48d207	apps/web/src/components/Sidebar.drag.test.ts	387	gap_confirmed		无拖动已分组的整组成员投影。
 75d009964d4dfba2	apps/web/src/components/Sidebar.drag.test.ts	436	gap_confirmed		没有网页 drag 标签 clamp 修饰器。
 600cd38cf1db7c95	apps/web/src/components/Sidebar.logic.browser.test.tsx	13	partial_verified	native-snooze-sweep	原生一次清理四十个不同过期时间、保留未来项并幂等；没有实际休眠或网页计时回调。
