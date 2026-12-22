@@ -3636,7 +3636,7 @@ f4569ca218767b0a	packages/provider-pi/src/server/adapter.test.ts	4331	gap_confir
 6e3adcd06701eaa4	packages/provider-pi/src/server/adapter.test.ts	4395	gap_confirmed	-	No late prompt acknowledgment session reuse gate.
 a887e1fc9dc2092b	packages/provider-pi/src/server/adapter.test.ts	4560	gap_confirmed	-	No scoped canceled admission while waiting for ack.
 8b51134c46167f42	packages/provider-pi/src/server/adapter.test.ts	4687	partial_verified	-	Scoped manual compaction status, not automatic compaction or token summary.
-19521664946ba185	packages/provider-pi/src/server/adapter.test.ts	4753	gap_confirmed	-	No auto_retry_start/end flow.
+19521664946ba185	packages/provider-pi/src/server/adapter.test.ts	4753	partial_verified	T3PiOwnedRetryLifecycleTests; T3PiOwnedRetryLifecycleNegativeTests	Linux 模拟真实原生受管本机进程精确 prompt 回执后，显式 willRetry 与递增 attempt、匹配 end 在同一轮保持恢复文本及后续审批；失败/失配/无对应重试/重复 prompt 回执/早终止及最终探测非空闲/矛盾回执不显示成功，不重发且不投影原始错误。先前或待重试审批保守拒绝，已注册压缩传输拒绝；不覆盖其他原生重试序列、独立恢复行、重试延时展示或真实提供方。
 e8c4467955cd301d	packages/provider-pi/src/server/adapter.test.ts	4848	gap_confirmed	-	Agent end does not respect willRetry.
 7a9762485c736db4	packages/provider-pi/src/server/adapter.test.ts	4904	partial_verified	-	Native per-turn disposal on cancel, not confirmed abort/retire equivalence.
 47291b500f5ed740	packages/provider-pi/src/server/adapter.test.ts	4958	gap_confirmed	-	No retry row to settle on Stop.
