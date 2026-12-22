@@ -41,6 +41,7 @@ public sealed partial class MainWindowViewModel
                     _batchSelection.Remove(claim.Applied.ThreadId);
                     ApplyBulkSnoozeTarget(claim.Applied);
                 }
+                RetireBulkUnpinRowsSnoozedBy(store, visit, changed);
                 ScheduleThreadSnoozeExpiry();
                 UpdateThreadRows();
                 OfferSidebarSnoozeUndo(changed);

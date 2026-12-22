@@ -115,6 +115,7 @@ internal static partial class ChatControlChecks
             typeof(MainWindowViewModel).GetMethod("CloseOrchestration", hidden)!.Invoke(vm, []);
         }
         NativeSidebarBulkUnpinUndo();
+        NativeSidebarBulkUnpinSnooze();
     }
 
     private static void NativeSidebarBulkUnpinUndo()

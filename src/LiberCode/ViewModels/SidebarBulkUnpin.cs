@@ -83,6 +83,31 @@ public sealed partial class MainWindowViewModel
         };
     }
 
+    private void RetireBulkUnpinRowsSnoozedBy(SqliteOrchestrationEngine store, long visit,
+        IReadOnlyList<SidebarSnoozeClaim> changed)
+    {
+        if (_sidebarBulkUnpin is not { Applied.Count: > 0 } notice ||
+            !ReferenceEquals(store, notice.Store) || notice.Visit != visit || !OwnsBulkUnpinVisit(store, visit)) return;
+        var remaining = notice.Applied.Where(row => !changed.Any(snooze =>
+            snooze.Prior.ThreadId == row.Thread.ThreadId && snooze.Prior.ProjectId == row.Project.Id &&
+            snooze.Prior.State == row.Receipt.Unpinned)).ToArray();
+        if (remaining.Length == notice.Applied.Count) return;
+        if (remaining.Length == 0)
+        {
+            SetSidebarBulkUnpin(null);
+            return;
+        }
+
+        // Keep the same undo authority and monotonic deadline for unrelated pins.
+        // The text describes what can still be undone, not what originally changed.
+        SetSidebarBulkUnpin(notice with
+        {
+            Applied = remaining,
+            Text = remaining.Length == 1 ? UiText.T("可恢复置顶 1 个会话") :
+                string.Format(UiText.T("可恢复置顶 {0} 个会话"), remaining.Length)
+        });
+    }
+
     private int ExactBulkUnpinIndex(ThreadRecord thread, ProjectOption project, ThreadUiState state)
     {
         if (!CanOwnBulkUnpinThread(thread, out var currentProject) || !ReferenceEquals(project, currentProject) ||

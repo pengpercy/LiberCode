@@ -276,6 +276,8 @@ Esc 关闭	Esc to close
 取消置顶	Unpin
 批量取消置顶	Unpin selected conversations
 已取消置顶 {0} 个会话，跳过 {1} 个	Unpinned {0} conversations; skipped {1}
+可恢复置顶 1 个会话	Undo available for 1 unpinned conversation
+可恢复置顶 {0} 个会话	Undo available for {0} unpinned conversations
 已恢复置顶 {0} 个会话，跳过 {1} 个	Restored {0} pinned conversations; skipped {1}
 收尾	Settle
 唤醒会话	Wake conversation
