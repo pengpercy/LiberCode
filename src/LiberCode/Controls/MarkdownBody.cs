@@ -320,7 +320,7 @@ public sealed partial class MarkdownBody : ContentControl
         else if (change.Property == TurnProperty || change.Property == SourceTextProperty ||
             change.Property == OpenChatLinksExternallyProperty || change.Property == PreviewMarkdownFencesProperty ||
             change.Property == IsStreamingReplyProperty || change.Property == OfferCodexArtifactTemplatesProperty ||
-            change.Property == EnableWebReferenceLinksProperty)
+            change.Property == EnableWebReferenceLinksProperty || change.Property == EnablePlainEqualsHeadingsProperty)
         {
             if (change.Property == TurnProperty || string.IsNullOrEmpty(SourceText)) _fenceWrapOverrides.Clear();
             if (change.Property != SourceTextProperty) _canReusePrefix = false;
@@ -357,6 +357,8 @@ public sealed partial class MarkdownBody : ContentControl
         var turn = Turn;
         var pullRequest = PullRequestDescription;
         var webReferencesEnabled = CanRenderWebReferences(source);
+        var plainEqualsHeadings = EnablePlainEqualsHeadings && !IsStreamingReply && !InertAttachment &&
+            !InsideMarkdownDisclosure && turn is { SupportsCompletedWebReferences: true } && !source.Contains('<');
         if (_renderedBody is not null && ReferenceEquals(_renderedPullRequestDescription, pullRequest) &&
             (ReferenceEquals(_renderedModelProviders, ModelProviders) || !source.Contains("model:", StringComparison.Ordinal)) &&
             string.Equals(_renderedSource, source, StringComparison.Ordinal) &&
@@ -364,7 +366,7 @@ public sealed partial class MarkdownBody : ContentControl
             _renderedOpenExternally == openExternally &&
             _renderedPreviewMarkdownFences == PreviewMarkdownFences &&
             _renderedStreamingReply == IsStreamingReply && _renderedArtifactTemplates == OfferCodexArtifactTemplates &&
-            _renderedWebReferencesEnabled == webReferencesEnabled &&
+            _renderedWebReferencesEnabled == webReferencesEnabled && _renderedPlainEqualsHeadings == plainEqualsHeadings &&
             (!(IsStreamingReply || OfferCodexArtifactTemplates) || ReferenceEquals(_renderedTurn, turn)) &&
             (!openExternally || ReferenceEquals(_renderedTurn, turn) ||
                 !source.Contains("t3-thread://", StringComparison.Ordinal) && !source.Contains("://file/", StringComparison.Ordinal) &&
@@ -385,7 +387,8 @@ public sealed partial class MarkdownBody : ContentControl
             return;
         }
         var held = CaptureLiveSelection();
-        var reuse = _canReusePrefix && ReferenceEquals(_renderedPullRequestDescription, pullRequest);
+        var reuse = _canReusePrefix && _renderedPlainEqualsHeadings == plainEqualsHeadings &&
+            ReferenceEquals(_renderedPullRequestDescription, pullRequest);
         _renderedPullRequestDescription = pullRequest;
         _renderedModelProviders = ModelProviders;
         _canReusePrefix = true;
@@ -394,6 +397,7 @@ public sealed partial class MarkdownBody : ContentControl
         _renderedPreviewMarkdownFences = PreviewMarkdownFences;
         _renderedStreamingReply = IsStreamingReply;
         _renderedWebReferencesEnabled = webReferencesEnabled;
+        _renderedPlainEqualsHeadings = plainEqualsHeadings;
         _renderedArtifactTemplates = OfferCodexArtifactTemplates;
         _previousTypeScriptFence = _currentTypeScriptFence;
         _currentTypeScriptFence = null;
@@ -575,6 +579,16 @@ public sealed partial class MarkdownBody : ContentControl
             else if (ListMarker(lines[lineIndex]) is not null)
             {
                 body.Children.Add(BuildList(lines, ref lineIndex, files));
+            }
+            else if (_renderedPlainEqualsHeadings && TryReadPlainEqualsHeading(lines, lineIndex, out var title, out var afterTitle))
+            {
+                var heading = InlineText(title, files, isProse: false, inert: true);
+                heading.SelectionHeadingLevel = 1;
+                heading.FontSize = 18;
+                heading.FontWeight = FontWeight.SemiBold;
+                heading.Margin = new Thickness(0, 5, 0, 0);
+                body.Children.Add(heading);
+                lineIndex = afterTitle;
             }
             else if (HeadingLevel(line) is var level && level > 0)
             {

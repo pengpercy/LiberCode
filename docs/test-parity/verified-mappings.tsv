@@ -1597,7 +1597,7 @@ ae3c52028e8d6b9d	apps/web/src/markdown-links.test.ts	62	verified	T3WebMarkdownLi
 9a0bcaaa7fad0ef0	apps/web/src/markdown-links.test.ts	70	verified	T3WebMarkdownLinkMetadataTests	英国及同类国家域名在没有显式位置的行内代码中保留原样，既有带行号 C++ 名称和相对文件路径仍可识别。
 c7a7a020b28c361e	apps/web/src/markdown-links.test.ts	90	partial_verified	TranscriptMarkdown.cs	原生已有合成引用行列保留，无实际索引查找或打开与复制。
 34c772303389c765	apps/web/src/markdown/wordsHast.test.ts	89	partial_verified	T3MarkdownWordsProjectionTests; streaming-copy	原生可见纯文字及部分 Markdown 搜索，无网页 HAST。
-a607d831320ae6f7	apps/web/src/markdown/wordsHast.test.ts	93	partial_verified	T3MarkdownWordsProjectionTests; streaming-copy	有原生 soft line 投影，不含完整 br/setext 语义。
+a607d831320ae6f7	apps/web/src/markdown/wordsHast.test.ts	93	partial_verified	PlainEqualsHeadingFindTests; NativeCompletedMultilineSetextHeading (native-markdown-stream-blocks)	Linux 原生已完成回复支持纯文本多行等号一级标题，保留可选两行并使 Find 跳过结构下划线；原始源文保留。未覆盖其他 Setext、列表、原始 HTML 或流式场景。
 a4b63999acbcbb1d	apps/web/src/markdown/wordsHast.test.ts	124	partial_verified	AuthoredStrikeProjectionTests; ChatUi.Smoke/native-authored-strike-copy; ChatUi.Smoke/messages; ChatUi.Smoke/native-find-crlf-highlights	Native authored safe paired strike ranges render without delimiters while literal code, unmatched tildes, ordinary copy, exact raw selection and repeated Find remain intact. No link can be synthesized by display projection. Wide list markers and tab continuation remain unported.
 94db800bc90d0205	apps/web/src/markdown/wordsHast.test.ts	149	partial_verified	T3MarkdownWordsProjectionTests; streaming-copy	原生真实搜索结果持有 UTF-16 偏移与投影标签，不是 HAST 节点坐标。
 f662f0a8af6165b7	apps/web/src/markdown/wordsHast.test.ts	182	gap_confirmed		无 raw HTML pre 转为浏览器词流。

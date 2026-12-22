@@ -1,6 +1,11 @@
+using System.Reflection;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
+using Avalonia.VisualTree;
 using LiberCode.Controls;
+using LiberCode.Core.Orchestration;
+using LiberCode.ViewModels;
+using LiberCode.Views;
 
 namespace LiberCode.ChatUi.Smoke;
 
@@ -37,6 +42,56 @@ internal static partial class ChatControlChecks
                     "a settled heading must remain mounted when following blocks stream");
             }
         }
+        NativeCompletedMultilineSetextHeading();
+    }
+
+    private static void NativeCompletedMultilineSetextHeading()
+    {
+        const string authored = "Before ordinary text.\n\nPlan for today\nthen tomorrow\n===\n\nAfter ordinary text."
+            + "\n\n" + "```text\nLiteral fence title\n===\n```";
+        var engine = new InMemoryOrchestrationEngine();
+        var thread = engine.CreateThread("native-setext-heading", "Fixture", "Completed multiline heading", Selection);
+        var saved = engine.AppendTurn(thread.ThreadId, "Prior local prompt.", authored, Selection);
+        var workspace = new MainWindowViewModel(engine, staticPreview: true) { ActiveThread = engine.GetThread(thread.ThreadId) };
+        var timeline = new MessagesTimeline { DataContext = workspace };
+        var window = new Window { Width = 1060, Height = 830, Content = timeline, DataContext = workspace };
+        window.Show();
+        window.Activate();
+        try
+        {
+            MarkdownBody? body = null;
+            WaitFor(() => (body = timeline.GetVisualDescendants().OfType<MarkdownBody>().SingleOrDefault(candidate =>
+                candidate.IsEffectivelyVisible && candidate.Name == "SettledAssistantMessage" && candidate.SourceText == authored &&
+                candidate.Turn is { HasFinalReply: true } owner && owner.Record.TurnId == saved.TurnId)) is not null,
+                "the actual settled native assistant renderer owns the exact saved original Markdown");
+            var blocks = body!.GetVisualDescendants().OfType<FindTextBlock>()
+                .Where(block => block.IsEffectivelyVisible && block.Bounds.Height > 0).ToArray();
+            var level = typeof(FindTextBlock).GetProperty("SelectionHeadingLevel", BindingFlags.Instance | BindingFlags.NonPublic)!;
+            Require(blocks.Any(block => Words(block).Contains("Before ordinary text.", StringComparison.Ordinal)) &&
+                blocks.Any(block => Words(block).Contains("After ordinary text.", StringComparison.Ordinal)) &&
+                blocks.Any(block => Words(block).Contains("Plan for today", StringComparison.Ordinal)),
+                "the before/title/after exact prose is already mounted and selectable in the ordinary rendered reply");
+            Require(blocks.Count(block => Equals(level.GetValue(block), 1) &&
+                    Words(block) == "Plan for today\nthen tomorrow") == 1 &&
+                blocks.Count(block => Words(block).Contains("===", StringComparison.Ordinal)) == 1 &&
+                blocks.Any(block => Words(block).Contains("Literal fence title", StringComparison.Ordinal) &&
+                    Words(block).Contains("===", StringComparison.Ordinal) && Equals(level.GetValue(block), 0)),
+                "native multiline Setext heading old red: both authored title lines form one level-one heading without exposing its underline");
+            Require(body.SourceText == authored && engine.GetThread(thread.ThreadId)!.Turns.Single().AssistantMarkdown == authored,
+                "semantic heading projection never replaces the original Markdown or the saved turn");
+
+            static string Words(FindTextBlock block)
+            {
+                if (block.Inlines is not { Count: > 0 } inlines) return block.Text ?? "";
+                return string.Concat(inlines.Select(inline => inline switch
+                {
+                    Run run => run.Text,
+                    LineBreak => "\n",
+                    _ => ""
+                }));
+            }
+        }
+        finally { window.Close(); }
     }
 
     private static IEnumerable<string?> StreamBlockSnapshot(Control root)

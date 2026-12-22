@@ -182,7 +182,7 @@ public sealed partial class MainWindowViewModel
                     var hits = await Task.Run(() => turns.SelectMany(turn =>
                         ThreadFind.TranscriptHits(turn.TurnId, turn.User, turn.Assistant, turn.Progress,
                             turn.Activities, turn.Files, turn.Attachments, turn.NativeSteerInputs,
-                            DemoConversation.TranslateMarkdown, query, token, webReferenceLinks: turn.WebReferenceLinks))
+                            DemoConversation.TranslateMarkdown, query, token, webReferenceLinks: turn.WebReferenceLinks, plainEqualsHeadings: turn.PlainEqualsHeadings))
                         .Take(MaxThreadFindHits + 1).ToArray(), token);
                     if (_threadFindSearch != source || !IsThreadFindOpen || ActiveThread?.ThreadId != owner) return;
                     if (hits.Length == 0)
@@ -238,7 +238,7 @@ public sealed partial class MainWindowViewModel
     private sealed record FindTurnSnapshot(string TurnId, string User, string Assistant,
         IReadOnlyList<TurnProgressMessage> Progress, IReadOnlyList<TurnActivityItem> Activities,
         IReadOnlyList<InlineFileReference> Files, IReadOnlyList<MessageAttachment> Attachments,
-        IReadOnlyList<string> NativeSteerInputs, bool WebReferenceLinks);
+        IReadOnlyList<string> NativeSteerInputs, bool WebReferenceLinks, bool PlainEqualsHeadings);
 
     private static FindTurnSnapshot Snapshot(ChatTurnRecord record, ChatTurnViewModel? model)
     {
@@ -253,7 +253,7 @@ public sealed partial class MainWindowViewModel
             record.ReferencedFiles,
             wake ? [] : model?.SentAttachmentRecords ?? SentAttachmentPresentation.DisplayedRecords(record.Attachments),
             model?.NativeSteerInputs ?? record.Execution?.SteerTexts() ?? [],
-            !live && ChatTurnViewModel.HasReferenceLinkSource(record));
+            !live && ChatTurnViewModel.HasReferenceLinkSource(record), !live && ChatTurnViewModel.HasReferenceLinkSource(record));
     }
 
     private void ObserveFindLiveTurn()
