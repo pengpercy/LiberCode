@@ -45,6 +45,47 @@ public sealed class QueuedAttachmentRemovalTests : IDisposable
         Assert.Equal(original.Attachments, Assert.Single(store.ReadComposerQueue()).Attachments);
     }
 
+    [Fact]
+    public async Task MoveToStashKeepsOnlyRetainedSlotsAndDoesNotWriteTheDraft()
+    {
+        using var store = new SqliteOrchestrationEngine(Database);
+        var original = await Queue(store, "queued", 3);
+        var files = original.Attachments!;
+        store.WriteComposerDraft(original.ThreadId, "main draft");
+        Assert.True(store.TryMoveEditedComposerPromptToStash(original, "edited", [1]));
+        using var fresh = new SqliteOrchestrationEngine(Database);
+        Assert.Empty(fresh.ReadComposerQueue());
+        Assert.Equal("edited", Assert.Single(fresh.ListThreadComposerStash(original.ThreadId)).Preview);
+        Assert.Equal("main draft", fresh.ReadComposerDraft(original.ThreadId));
+        Assert.Null(fresh.TryRestoreFullStashedComposerDraft(original.ThreadId));
+        Assert.DoesNotContain(files[1].Hash, fresh.ReadReferencedComposerFiles());
+        Assert.Contains(files[0].Hash, fresh.ReadReferencedComposerFiles());
+        Assert.Contains(files[2].Hash, fresh.ReadReferencedComposerFiles());
+        fresh.WriteComposerDraft(original.ThreadId, "");
+        var restored = Assert.IsType<StashedComposerDraft>(fresh.TryRestoreFullStashedComposerDraft(original.ThreadId));
+        Assert.Equal("edited", restored.Body);
+        Assert.Equal(new[] { files[0], files[2] }, restored.Attachments);
+    }
+
+    [Fact]
+    public async Task StashRefusesInvalidSlotsOrAnEditorWithAnOldExactQueueRow()
+    {
+        using var store = new SqliteOrchestrationEngine(Database);
+        var original = await Queue(store, "queued", 2);
+        store.WriteComposerDraft(original.ThreadId, "keep draft");
+        Assert.False(store.TryMoveEditedComposerPromptToStash(original, "", [0, 1]));
+        Assert.False(store.TryMoveEditedComposerPromptToStash(original, "edit", [1, 1]));
+        Assert.False(store.TryMoveEditedComposerPromptToStash(original, "edit", [2]));
+        using var peer = new SqliteOrchestrationEngine(Database);
+        Assert.True(peer.TryEditComposerPrompt(original, "new peer text", null));
+        Assert.False(store.TryMoveEditedComposerPromptToStash(original, "old editor text", [1]));
+        var current = Assert.Single(store.ReadComposerQueue());
+        Assert.Equal("new peer text", current.Text);
+        Assert.Equal(original.Attachments, current.Attachments);
+        Assert.Empty(store.ListThreadComposerStash(original.ThreadId));
+        Assert.Equal("keep draft", store.ReadComposerDraft(original.ThreadId));
+    }
+
     private static async Task<StoredComposerPrompt> Queue(SqliteOrchestrationEngine store, string text, int fileCount)
     {
         var thread = store.CreateThread("fixture-project", "Fixture", "Queue attachment", Model);

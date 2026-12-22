@@ -2714,6 +2714,11 @@ if (only == "native-thread-details-reopen")
     ChatControlChecks.T3NativeThreadDetailsReopen();
     return 0;
 }
+if (only == "native-queued-edited-attachment-stash")
+{
+    ChatControlChecks.NativeQueuedAttachmentRemoval(stashEdited: true);
+    return 0;
+}
 if (only is null or "native-queued-attachment-removal")
 {
     ChatControlChecks.NativeQueuedAttachmentRemoval();
