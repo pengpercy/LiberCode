@@ -440,8 +440,12 @@ public sealed partial class MainWindowViewModel
     private bool _isPrCommentsExpanded = true;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(PrCommentsSortLabel), nameof(VisiblePrComments), nameof(VisiblePrActivityComments))]
+    [NotifyPropertyChangedFor(nameof(PrCommentsSortLabel), nameof(VisiblePrComments))]
     private bool _isPrCommentsNewestFirst = true;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PrActivitySortLabel), nameof(PrActivitySortAction), nameof(VisiblePrActivityComments))]
+    private bool _isPrActivityNewestFirst = true;
 
     public bool IsPullRequestDetailVisible => SelectedPullRequest is not null;
     public bool IsPullRequestListVisible => SelectedPullRequest is null;
@@ -453,9 +457,14 @@ public sealed partial class MainWindowViewModel
         ? []
         : IsPrCommentsNewestFirst ? SelectedPullRequest.CommentsNewestFirst : SelectedPullRequest.CommentsOldestFirst;
 
-    // Do not mount a hidden copy of a collapsed Summary comment in Activity.
+    public string PrActivitySortLabel => IsPrActivityNewestFirst ? UiText.T("最新在前") : UiText.T("最早在前");
+    public string PrActivitySortAction => IsPrActivityNewestFirst
+        ? UiText.T("先显示最早的动态") : UiText.T("先显示最新的动态");
+
+    // Only the visible Activity owns these rows and its own display order.
     public IReadOnlyList<PullRequestCommentItem> VisiblePrActivityComments =>
-        IsPrActivitySubTab ? VisiblePrComments : [];
+        IsPrActivitySubTab && SelectedPullRequest is { } pr
+            ? IsPrActivityNewestFirst ? pr.CommentsNewestFirst : pr.CommentsOldestFirst : [];
 
     partial void OnActivePullRequestSubTabChanged(string value)
     {
@@ -486,6 +495,13 @@ public sealed partial class MainWindowViewModel
 
     [RelayCommand]
     private void TogglePrCommentsSort() => IsPrCommentsNewestFirst = !IsPrCommentsNewestFirst;
+
+    [RelayCommand]
+    private void TogglePrActivitySort()
+    {
+        if (IsPrActivitySubTab && SelectedPullRequest is not null)
+            IsPrActivityNewestFirst = !IsPrActivityNewestFirst;
+    }
 
     public string SideChatContextTitle => ActiveThread?.Title is { Length: > 0 } title ? title : UiText.T("当前会话");
 

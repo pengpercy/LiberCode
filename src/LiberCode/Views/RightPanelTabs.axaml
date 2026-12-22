@@ -1506,6 +1506,11 @@
 
                         <!-- Activity sub-tab -->
                         <StackPanel IsVisible="{Binding IsPrActivitySubTab}" Margin="16,14" Spacing="10">
+                            <Button x:Name="PrActivitySortButton" Classes="ghost" Height="24" Padding="7,0"
+                                    HorizontalAlignment="Right" Command="{Binding TogglePrActivitySortCommand}"
+                                    AutomationProperties.Name="{Binding PrActivitySortAction}">
+                                <TextBlock Text="{Binding PrActivitySortLabel}" Classes="muted" FontSize="12" FontWeight="Medium" />
+                            </Button>
                             <TextBlock Text="{local:UiString '还没有动态记录。'}" Classes="muted" FontSize="12"
                                        IsVisible="{Binding !SelectedPullRequest?.HasComments}" />
                             <ItemsControl ItemsSource="{Binding VisiblePrActivityComments}">
