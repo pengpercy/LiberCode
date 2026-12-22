@@ -295,6 +295,11 @@ if (only == "native-composer-third-enter")
     ChatControlChecks.NativeComposerThirdEnter();
     return 0;
 }
+if (only == "native-inline-markdown-disclosure")
+{
+    await ChatControlChecks.NativeInlineMarkdownDisclosure();
+    return 0;
+}
 if (only == "native-markdown-split-disclosure")
 {
     ChatControlChecks.NativeMarkdownSplitDisclosure();

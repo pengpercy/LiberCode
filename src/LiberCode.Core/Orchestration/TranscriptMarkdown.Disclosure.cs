@@ -52,6 +52,15 @@ public static partial class TranscriptMarkdown
             fence = ReadFence(line);
             if (fence is not null) continue;
 
+            // The frozen compact-history case uses a complete, attribute-free
+            // details/summary/body on one exact source line. Use the tracked
+            // details depth, fence and comment state; this is not a general HTML parser.
+            if (depth == 0 && TryReadClosedInlineDisclosure(line, at, row, out var inline))
+            {
+                result.Add(row, inline);
+                continue;
+            }
+
             if (trimmed.StartsWith("<details", StringComparison.OrdinalIgnoreCase) && trimmed.Length > 8 &&
                 (trimmed[8] == '>' || char.IsWhiteSpace(trimmed[8])))
             {
@@ -101,5 +110,40 @@ public static partial class TranscriptMarkdown
             result.Add(first, new(start, source.Length, label, bodyStart..source.Length, nextLine));
         }
         return result;
+    }
+
+    private static bool TryReadClosedInlineDisclosure(ReadOnlySpan<char> line, int sourceOffset, int row,
+        out Disclosure disclosure)
+    {
+        disclosure = default;
+        const string opening = DisclosureOpen + SummaryOpen;
+        if (line.Length > MaxDisclosureChars ||
+            !line.StartsWith(opening, StringComparison.Ordinal) ||
+            !line.EndsWith(DisclosureClose, StringComparison.Ordinal)) return false;
+        var contentEnd = line.Length - DisclosureClose.Length;
+        if (contentEnd <= opening.Length) return false;
+        var summaryEnd = line[opening.Length..contentEnd].IndexOf(SummaryClose, StringComparison.Ordinal);
+        if (summaryEnd < 0) return false;
+        summaryEnd += opening.Length;
+        var summary = line[opening.Length..summaryEnd].Trim();
+        if (summary.Length is 0 or > 200 || summary.IndexOfAny('<', '>') >= 0) return false;
+        foreach (var ch in summary)
+            if (char.IsControl(ch)) return false;
+
+        var bodyStart = summaryEnd + SummaryClose.Length;
+        var body = line[bodyStart..contentEnd];
+        // Limit this single-line candidate to the bounded lexical subset below.
+        // Its body still uses the existing inert Markdown presentation, not an
+        // HTML renderer; this does not define new heading or list semantics.
+        if (body.IsWhiteSpace() || body.IndexOfAny('<', '>') >= 0 ||
+            body.IndexOfAny('[', ']', '`') >= 0 ||
+            body.IndexOfAny('*', '_', '~') >= 0 ||
+            body.Contains("://", StringComparison.Ordinal)) return false;
+        foreach (var ch in body)
+            if (char.IsControl(ch) && ch != '\t') return false;
+
+        disclosure = new(sourceOffset, sourceOffset + line.Length, summary.ToString(),
+            (sourceOffset + bodyStart)..(sourceOffset + contentEnd), row + 1);
+        return true;
     }
 }

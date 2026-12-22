@@ -616,7 +616,7 @@ dab7ed8b41f43ebd	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	
 e8e8b0c51e5d3eb3	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	516	partial_verified	native timeline smoke and projection	现有命令语法高亮不等于 T3 按文件读取行懒加载。
 7ecd2521c21feafb	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	601	partial_verified	native timeline smoke and projection	原生输出与工具失败展示，不覆盖该网页路径精确次数。
 553dd1d8737426e2	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	634	partial_verified	native timeline smoke and projection	显示普通输出，未对齐 Cursor/Grok 特定结构。
-a66c47d20b94ce4a	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	694	partial_verified	native timeline smoke and projection	原生有变高虚拟行和基准守卫，非网页等字数折叠基准。
+a66c47d20b94ce4a	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	694	partial_verified	InlineMarkdownDisclosureTests; native-inline-markdown-disclosure; native-markdown-disclosure; native-markdown-split-disclosure	原生支持冻结样例的 18,000 字符独立单行无属性 details 词法子集，实际打开和关闭改变尺寸并保持同名折叠独立，所测源范围和完成回复复制保留原始 UTF-16 字面内容；单行候选属性/角标签/受限标记仍拒绝，保留已跟踪 details 深度、围栏及注释保护，正文沿用惰性 Markdown 渲染。非通用外层 HTML 解析器，不声称标题/列表新语义或任意原文复制等价；未复刻网页 80 行 React profiler 或完整等字数虚拟列表基准，未验证其他平台。
 c09ee44e788862aa	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	739	partial_verified	native timeline smoke and projection	原生已存项目顺序稳定，未模拟两次换线程切换前端定时器。
 e5177bf64d7c58e2	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	780	partial_verified	native timeline smoke and projection	真实原生列表滚到底和保留锚点；不等价网页初始工作短缺帧。
 139673544b34d2f4	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	825	verified	messages	真实原生用户气泡使用字面文本，不把用户 HTML 生成为图片、链接或运行内容。
