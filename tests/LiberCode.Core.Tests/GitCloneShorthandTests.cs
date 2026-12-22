@@ -50,4 +50,45 @@ public sealed class GitCloneShorthandTests
     [InlineData("./repo")]
     public void LeavesOtherInputsForNormalValidation(string? input) =>
         Assert.Null(GitProjectClone.ExpandGitHubShorthand(input));
+
+    [Theory]
+    [InlineData("firmware#2.git", "firmware#2")]
+    [InlineData("Project With Space.git", "Project With Space")]
+    [InlineData("Project #2.GIT", "Project #2")]
+    public void SuggestsLiteralLocalAbsoluteLeafWithoutOpeningRepository(string repository, string expected)
+    {
+        var root = Path.GetFullPath("clone-local-name-fixture");
+        var source = Path.Combine(root, "sources", repository);
+        var parent = Path.Combine(root, "new");
+        Assert.Equal(Path.Combine(parent, expected), GitProjectClone.SuggestPickedDestination(source, parent));
+        var alreadyNamed = Path.Combine(root, expected);
+        Assert.Equal(alreadyNamed + Path.DirectorySeparatorChar,
+            GitProjectClone.SuggestPickedDestination(source, alreadyNamed));
+    }
+
+    [Theory]
+    [InlineData("repo#?.git")]
+    [InlineData("repo# .git")]
+    [InlineData("repo#.git.")]
+    [InlineData("#repo.git")]
+    [InlineData("repo#%2F.git")]
+    [InlineData(".git")]
+    public void RefusesUnsafeOrUnsupportedLocalLeaves(string repository)
+    {
+        var root = Path.GetFullPath("clone-local-name-fixture");
+        Assert.Null(GitProjectClone.SuggestPickedDestination(Path.Combine(root, "sources", repository), root));
+    }
+
+    [Fact]
+    public void LocalLiteralSuggestionDoesNotRelaxRemoteOrRelativeSourceRules()
+    {
+        var root = Path.GetFullPath("clone-local-name-fixture");
+        Assert.Equal(Path.Combine(root, "repo"), GitProjectClone.SuggestPickedDestination("https://github.com/owner/repo.git", root));
+        Assert.Null(GitProjectClone.SuggestPickedDestination("https://github.com/owner/firmware#2.git", root));
+        Assert.Null(GitProjectClone.SuggestPickedDestination("https://github.com/owner/Project%20With%20Space.git", root));
+        Assert.Null(GitProjectClone.SuggestPickedDestination("https://github.com/owner/%2Fetc.git", root));
+        Assert.Null(GitProjectClone.SuggestPickedDestination("https://user:pass@github.com/owner/repo.git", root));
+        Assert.Null(GitProjectClone.SuggestPickedDestination("git@github.com:owner/firmware#2.git", root));
+        Assert.Null(GitProjectClone.SuggestPickedDestination("relative/firmware#2.git", root));
+    }
 }

@@ -87,8 +87,14 @@ public static class GitProjectClone
             var leaf = local ? Path.GetFileName(Path.TrimEndingDirectorySeparator(normalized)) :
                 Path.GetFileName(new Uri(normalized, UriKind.Absolute).AbsolutePath.TrimEnd('/'));
             if (leaf.EndsWith(".git", StringComparison.OrdinalIgnoreCase)) leaf = leaf[..^4];
+            // A local path already admitted by TrySource can carry literal # or interior
+            // spaces in its ordinary leaf. This is not URL decoding or a new clone source.
+            // Apply the same ordinary-name rule as PlanDestination for the newly admitted slice.
+            var extraLocalCharacters = local && (leaf.Contains('#') || leaf.Contains(' '));
             if (leaf.Length is < 1 or > 128 || !char.IsAsciiLetterOrDigit(leaf[0]) || leaf[^1] == '.' ||
-                leaf.Any(ch => !char.IsAsciiLetterOrDigit(ch) && ch is not ('.' or '_' or '-')))
+                leaf.Any(ch => !char.IsAsciiLetterOrDigit(ch) && ch is not ('.' or '_' or '-') &&
+                    !(extraLocalCharacters && ch is ('#' or ' '))) ||
+                extraLocalCharacters && (!WorkspaceTextCreate.OrdinaryName(leaf) || WorkspaceTextCreate.ReservedGitName(leaf)))
                 return null;
             var folder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(pickedFolder));
             var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
