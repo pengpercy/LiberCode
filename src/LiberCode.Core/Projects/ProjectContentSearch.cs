@@ -288,6 +288,43 @@ public static class ProjectContentSearch
         catch (Exception error) when (IsUnavailable(error)) { return null; }
     }
 
+    // Dedicated fixed metadata projection. The native helper emits only one
+    // admitted credentialless literal HTTPS origin in a synthetic frame, not
+    // the raw configuration. Ordinary preview/search still rejects .git.
+    internal static async Task<byte[]?> ReadImportOriginConfigAsync(string root, CancellationToken token)
+    {
+        const int maximum = 16 * 1024;
+        token.ThrowIfCancellationRequested();
+        if (!IsSupported || SafeRoot(root) is not { } fullRoot ||
+            !string.Equals(root, fullRoot, StringComparison.Ordinal)) return null;
+        try
+        {
+            token.ThrowIfCancellationRequested();
+            using var helper = Start("--read-import-origin-config", fullRoot);
+            try
+            {
+                var bytes = new byte[maximum + 1];
+                var used = 0;
+                while (used < bytes.Length)
+                {
+                    var count = await helper.StandardOutput.BaseStream.ReadAsync(bytes.AsMemory(used), token)
+                        .ConfigureAwait(false);
+                    if (count == 0) break;
+                    used += count;
+                }
+                if (used is 0 or > maximum) return null;
+                await helper.WaitForExitAsync(token).ConfigureAwait(false);
+                return helper.ExitCode == 0 ? bytes[..used] : null;
+            }
+            finally
+            {
+                Stop(helper);
+                await helper.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
+            }
+        }
+        catch (Exception error) when (IsUnavailable(error)) { return null; }
+    }
+
     private static string? SafeRoot(string root)
     {
         try

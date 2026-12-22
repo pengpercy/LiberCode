@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using LiberCode.Contracts;
 using LiberCode.Core.Projects;
+using LiberCode.Core.Git;
 using LiberCode.Core.Orchestration;
 using LiberCode.Providers;
 
@@ -92,11 +93,39 @@ public sealed partial class MainWindowViewModel
             .ToHashSet(ProjectWorkspace.PathComparer) : null;
         var now = local ? ProjectImportClock.GetUtcNow() : default;
         var cutoff = local ? now.AddDays(-30) : default;
+        var groupLocal = local && Settings.ExplainsLocalImportGrouping;
         // One worker for the bounded scanner results, one directory observation
         // per normalized local group. A local path can itself live on a slow mount.
         var projects = local ? await Task.Run(BuildChoices, token).WaitAsync(token) : BuildChoices();
         token.ThrowIfCancellationRequested();
         if (local && !Settings.OwnsLocalProjectImportRoute(device)) return ([], null);
+        // Only the expressly described local scan may read fixed origin
+        // metadata. No other root, route, transport or import is affected.
+        if (groupLocal)
+        {
+            using var groupBudget = CancellationTokenSource.CreateLinkedTokenSource(token);
+            groupBudget.CancelAfter(TimeSpan.FromSeconds(6));
+            try
+            {
+                // No UI-thread filesystem/mount probe. The array is not
+                // published yet; route changes cancel this owned worker and
+                // it drains before the results can reach the picker.
+                await Task.Run(async () =>
+                {
+                    foreach (var choice in projects.Take(128))
+                    {
+                        groupBudget.Token.ThrowIfCancellationRequested();
+                        var observation = await GitImportOriginReader.ObserveAsync(choice.Location, groupBudget.Token);
+                        if (observation is null) continue;
+                        choice.Origin = observation.Origin;
+                        choice.IsOtherFolder = observation.IsOtherFolder;
+                    }
+                }, groupBudget.Token);
+            }
+            catch (OperationCanceledException) when (!token.IsCancellationRequested) { }
+            token.ThrowIfCancellationRequested();
+            if (!Settings.OwnsLocalProjectImportRoute(device)) return ([], null);
+        }
         var errors = results.Select(result => result.Error).OfType<string>().ToArray();
         return (projects, errors.Length == 0 ? null : string.Join("\n", errors));
 

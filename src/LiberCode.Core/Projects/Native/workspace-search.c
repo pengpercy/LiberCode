@@ -276,14 +276,177 @@ done:
     if (parent>=0) close(parent);
     return rc;
 }
+/* One fixed, explicitly disclosed local import metadata read. No generic
+ * .git path is admitted, no config interpretation or external read occurs. */
+enum { ORIGIN_CONFIG_LIMIT=16384 };
+static int import_git_dir(int root,uint64_t mount) {
+    struct statx st;
+    int git=openat(root,".git",O_PATH|O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC);
+    if (git<0) return -1;
+    if (!metadata(git,&st) || statx_mnt_id(&st)!=mount) { close(git); return -1; }
+    const char *names[]={"HEAD","objects","refs"};
+    for (int i=0;i<3;++i) {
+        int fd=openat(git,names[i],O_PATH|O_NOFOLLOW|O_CLOEXEC|(i?O_DIRECTORY:0));
+        int ok=fd>=0 && metadata(fd,&st) && statx_mnt_id(&st)==mount &&
+            (i?S_ISDIR(st.stx_mode):S_ISREG(st.stx_mode));
+        if (fd>=0) close(fd);
+        if (!ok) { close(git); return -1; }
+    }
+    return git;
+}
+static int import_ascii_alnum(unsigned char ch) {
+    return (ch>='a' && ch<='z') || (ch>='A' && ch<='Z') || (ch>='0' && ch<='9');
+}
+static char *import_trim(char *s) {
+    while (*s==' ' || *s=='\t' || *s=='\r') ++s;
+    size_t n=strlen(s);
+    while (n && (s[n-1]==' ' || s[n-1]=='\t' || s[n-1]=='\r')) s[--n]='\0';
+    return s;
+}
+static int import_key(const char *s) {
+    if (!*s) return 0;
+    for (;*s;++s) if (!import_ascii_alnum((unsigned char)*s) && *s!='-') return 0;
+    return 1;
+}
+static int import_https_origin(const char *url) {
+    if (strlen(url)>2048 || strncmp(url,"https://",8)) return 0;
+    const char *host=url+8,*path=strchr(host,'/');
+    if (!path || path==host) return 0;
+    const char *port=memchr(host,':',(size_t)(path-host));
+    const char *host_end=port?port:path, *label=host;
+    for (const char *p=host;p<=host_end;++p) {
+        if (p==host_end || *p=='.') {
+            if (p==label || !import_ascii_alnum((unsigned char)*label) ||
+                !import_ascii_alnum((unsigned char)p[-1])) return 0;
+            label=p+1;
+        } else if (!import_ascii_alnum((unsigned char)*p) && *p!='-') return 0;
+    }
+    if (port) {
+        if (port+1==path || path-port>6 || (port[1]=='0' && port+2!=path)) return 0;
+        unsigned value=0;
+        for (const char *p=port+1;p<path;++p) {
+            if (*p<'0' || *p>'9') return 0;
+            value=value*10+(unsigned)(*p-'0');
+        }
+        if (!value || value>65535) return 0;
+    }
+    unsigned segments=0;
+    const char *part=path+1;
+    for (const char *p=part;;++p) {
+        if (*p=='/' || !*p) {
+            size_t n=(size_t)(p-part);
+            if (!n || (n==1 && part[0]=='.') || (n==2 && part[0]=='.' && part[1]=='.')) return 0;
+            ++segments;
+            if (!*p) break;
+            part=p+1;
+        } else if (!import_ascii_alnum((unsigned char)*p) && *p!='.' && *p!='_' && *p!='-') return 0;
+    }
+    return segments>=2;
+}
+/* Interpret only the strict ordinary literal syntax. Never forward unrelated
+ * config fields, credentials, include paths, or helper/rewrite expressions. */
+static const char *import_origin_projection(unsigned char *bytes,size_t used) {
+    for (size_t i=0;i<used;++i)
+        if ((bytes[i]<32 && bytes[i]!=9 && bytes[i]!=10 && bytes[i]!=13) || bytes[i]>=127) return NULL;
+    bytes[used]=0;
+    char *cursor=(char *)bytes,*line,*url=NULL;
+    int have_section=0,in_origin=0,seen_origin=0;
+    while ((line=strsep(&cursor,"\n"))!=NULL) {
+        char *text=import_trim(line);
+        if (!*text || *text=='#' || *text==';') continue;
+        if (strchr(text,'\\') || strchr(text,'\r')) return NULL;
+        if (*text=='[') {
+            size_t n=strlen(text);
+            if (n<3 || text[n-1]!=']') return NULL;
+            text[n-1]=0;
+            char *name=import_trim(text+1),*sub=strchr(name,' ');
+            if (sub) { *sub++=0; sub=import_trim(sub); }
+            if (!import_key(name) || !strcasecmp(name,"include") ||
+                !strcasecmp(name,"includeIf") || !strcasecmp(name,"url")) return NULL;
+            if (sub) {
+                size_t nsub=strlen(sub);
+                if (nsub<2 || sub[0]!='"' || sub[nsub-1]!='"') return NULL;
+                sub[nsub-1]=0;
+                if (strchr(sub+1,'"')) return NULL;
+                ++sub;
+            }
+            in_origin=!strcasecmp(name,"remote") && sub && !strcmp(sub,"origin");
+            if (!strcasecmp(name,"remote") && sub && !strcasecmp(sub,"origin") && !in_origin) return NULL;
+            if (in_origin && seen_origin) return NULL;
+            if (in_origin) seen_origin=1;
+            have_section=1;
+        } else {
+            char *equals=strchr(text,'=');
+            if (!have_section || !equals) return NULL;
+            *equals++=0;
+            char *key=import_trim(text);
+            if (!import_key(key)) return NULL;
+            if (in_origin && !strcasecmp(key,"url")) {
+                if (url) return NULL;
+                url=import_trim(equals);
+            }
+        }
+    }
+    return url && import_https_origin(url) ? url : NULL;
+}
+static int read_import_origin_config(struct scan *state,int root,const char *absolute) {
+    int rc=4, git=-1, probe=-1, current_root=-1, current_git=-1, current_leaf=-1;
+    struct statx before,current;
+    char root_id[DOCX_ID_LIMIT+1],git_id[DOCX_ID_LIMIT+1],check[DOCX_ID_LIMIT+1];
+    size_t used;
+    if (!directory_id(root,root_id,sizeof root_id)) goto done;
+    // Only actual absence at the pinned ordinary root qualifies as Other.
+    // A gitfile, symlink, permission failure, broken repository, or race is
+    // unknown and stays an independently selectable leaf.
+    int marker=openat(root,".git",O_PATH|O_NOFOLLOW|O_CLOEXEC);
+    if (marker<0) {
+        if (errno!=ENOENT) goto done;
+        int base=open("/",O_PATH|O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC);
+        if (base<0) goto done;
+        current_root=walk(base,absolute+1,0);
+        if (current_root<0 || !directory_id(current_root,check,sizeof check) || strcmp(root_id,check)) goto done;
+        marker=openat(current_root,".git",O_PATH|O_NOFOLLOW|O_CLOEXEC);
+        if (marker>=0) { close(marker); goto done; }
+        if (errno!=ENOENT) goto done;
+        rc=fputs("OTHER\n",stdout)>=0 && fflush(stdout)==0 ? 0 : 5;
+        goto done;
+    }
+    close(marker);
+    git=import_git_dir(root,state->mount);
+    if (git<0 || !directory_id(git,git_id,sizeof git_id)) goto done;
+    probe=openat(git,"config",O_PATH|O_NOFOLLOW|O_CLOEXEC);
+    if (probe<0 || !regular(probe,&before) || before.stx_nlink!=1 ||
+        statx_mnt_id(&before)!=state->mount || before.stx_size==0 ||
+        before.stx_size>ORIGIN_CONFIG_LIMIT || !snapshot(state,probe,&before,&used)) goto done;
+    int base=open("/",O_PATH|O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC);
+    if (base<0) goto done;
+    current_root=walk(base,absolute+1,0);
+    if (current_root<0 || !directory_id(current_root,check,sizeof check) || strcmp(root_id,check)) goto done;
+    current_git=import_git_dir(current_root,state->mount);
+    if (current_git<0 || !directory_id(current_git,check,sizeof check) || strcmp(git_id,check)) goto done;
+    current_leaf=openat(current_git,"config",O_PATH|O_NOFOLLOW|O_CLOEXEC);
+    if (current_leaf<0 || !regular(current_leaf,&current) || current.stx_nlink!=1 || !equal(&before,&current)) goto done;
+    const char *origin=import_origin_projection(state->bytes,used);
+    if (!origin) goto done;
+    rc=fputs("[remote \"origin\"]\nurl = ",stdout)>=0 && fputs(origin,stdout)>=0 &&
+        fputc('\n',stdout)!=EOF && fflush(stdout)==0 ? 0 : 5;
+done:
+    if (current_leaf>=0) close(current_leaf);
+    if (current_git>=0) close(current_git);
+    if (current_root>=0) close(current_root);
+    if (probe>=0) close(probe);
+    if (git>=0) close(git);
+    return rc;
+}
 int main(int argc,char **argv) {
     struct scan state={0}; struct statx rootstat;
     char path[MAX_PATH_BYTES+1];
     int scan=argc==3 && !strcmp(argv[1],"--scan");
+    int origin=argc==3 && !strcmp(argv[1],"--read-import-origin-config");
     int owned=argc==5 && !strcmp(argv[1],"--read-identity");
     int docx=(argc==4 || argc==5) && !strcmp(argv[1],"--read-docx");
     int read=docx || owned || (argc==4 && !strcmp(argv[1],"--read"));
-    if ((!scan && !read) || argv[2][0]!='/' || !argv[2][1] ||
+    if ((!scan && !read && !origin) || argv[2][0]!='/' || !argv[2][1] ||
         strlen(argv[2])>MAX_PATH_BYTES || !utf8((const unsigned char *)argv[2]) ||
         (read && (!argv[3][0] || argv[3][0]=='/' || strlen(argv[3])>MAX_PATH_BYTES ||
                   !utf8((const unsigned char *)argv[3])))) return 2;
@@ -294,6 +457,7 @@ int main(int argc,char **argv) {
     if (anchor<0) return 4;
     if (!metadata(anchor,&rootstat) || (state.procfd=proc_fd())<0) return 3;
     state.mount=statx_mnt_id(&rootstat);
+    if (origin) return read_import_origin_config(&state,anchor,argv[2]);
     if (docx) return read_docx(&state,anchor,argv[2],argv[3],argc==5?argv[4]:NULL);
     if (scan) {
         if (!scan_dir(&state,anchor,path,0,0) || !emit(0,(uint32_t)state.status,NULL,NULL) ||

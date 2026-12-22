@@ -2222,6 +2222,11 @@ if (only == "native-closed-side-chat")
     ChatControlChecks.NativeClosedSideChat();
     return 0;
 }
+if (only == "native-project-import-grouping-boundaries")
+{
+    ChatControlChecks.NativeProjectImportGroupingBoundaries();
+    return 0;
+}
 if (only == "native-owned-file-tab-reopen")
 {
     ChatControlChecks.NativeOwnedFileTabReopen();
@@ -3271,6 +3276,11 @@ if (only == "native-claude-long-history-import")
 if (only == "native-claude-bare-command-import")
 {
     ChatControlChecks.NativeClaudeBareCommandImport();
+    return 0;
+}
+if (only == "native-project-import-grouping")
+{
+    ChatControlChecks.NativeProjectImportGrouping();
     return 0;
 }
 if (only == "native-project-import-recent-default")

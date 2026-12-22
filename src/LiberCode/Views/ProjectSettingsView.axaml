@@ -2,6 +2,19 @@
              xmlns:vm="using:LiberCode.ViewModels" xmlns:local="using:LiberCode.Controls"
              xmlns:projects="using:LiberCode.Core.Projects" xmlns:contracts="using:LiberCode.Contracts" xmlns:git="using:LiberCode.Core.Git"
              x:Class="LiberCode.Views.ProjectSettingsView" x:DataType="vm:SettingsViewModel">
+    <UserControl.Resources>
+                                <DataTemplate x:Key="ImportProjectChoiceTemplate" x:DataType="vm:ImportedProjectChoice">
+                                    <CheckBox IsChecked="{Binding IsSelected}" HorizontalAlignment="Stretch" Margin="0,2" Click="ProjectImportChoiceClicked">
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                                            <StackPanel Spacing="2">
+                                                <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Text="{Binding Location}" Classes="muted mono" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Location}" />
+                                            </StackPanel>
+                                            <TextBlock Grid.Column="1" Text="{Binding SessionCount}" Classes="muted" VerticalAlignment="Center" />
+                                        </Grid>
+                                    </CheckBox>
+                                </DataTemplate>
+    </UserControl.Resources>
     <StackPanel Spacing="12" Margin="0,12,0,0">
         <Border Classes="projectCard" IsVisible="{Binding SupportsProjectImport}">
             <StackPanel Spacing="10">
@@ -21,25 +34,28 @@
                                   AutomationProperties.Name="{local:UiString '来源设备'}">
                             <ComboBox.ItemTemplate><DataTemplate x:DataType="contracts:ProviderDevice"><TextBlock Text="{Binding Label}" /></DataTemplate></ComboBox.ItemTemplate>
                         </ComboBox>
-                        <Button Grid.Column="1" Classes="soft" Content="{local:UiString '扫描会话'}" Command="{Binding ScanImportProjectsCommand}" />
+                        <Button Grid.Column="1" Classes="soft" Content="{Binding ProjectImportScanLabel}" Command="{Binding ScanImportProjectsCommand}" />
                     </Grid>
+                    <TextBlock Text="{local:UiString '本机扫描会读取普通仓库的本地 origin 配置用于分组，不会联系远端。'}"
+                               Classes="muted" TextWrapping="Wrap" IsVisible="{Binding ExplainsLocalImportGrouping}" />
                     <TextBlock Text="{Binding ProjectImportStatus}" Classes="muted" TextWrapping="Wrap"
                                IsVisible="{Binding HasProjectImportStatus}" AutomationProperties.LiveSetting="Polite" />
                     <StackPanel Spacing="6" IsVisible="{Binding !!ImportProjectChoices.Count}" IsEnabled="{Binding !IsProjectImportBusy}">
                         <ScrollViewer MaxHeight="224" VerticalScrollBarVisibility="Auto">
-                            <ItemsControl ItemsSource="{Binding ImportProjectChoices}">
-                                <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:ImportedProjectChoice">
-                                    <CheckBox IsChecked="{Binding IsSelected}" HorizontalAlignment="Stretch" Margin="0,2" Click="ProjectImportChoiceClicked">
-                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-                                            <StackPanel Spacing="2">
-                                                <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" />
-                                                <TextBlock Text="{Binding Location}" Classes="muted mono" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Location}" />
-                                            </StackPanel>
-                                            <TextBlock Grid.Column="1" Text="{Binding SessionCount}" Classes="muted" VerticalAlignment="Center" />
-                                        </Grid>
-                                    </CheckBox>
-                                </DataTemplate></ItemsControl.ItemTemplate>
-                            </ItemsControl>
+                            <StackPanel>
+                                <ItemsControl ItemsSource="{Binding ImportProjectChoices}" ItemTemplate="{StaticResource ImportProjectChoiceTemplate}"
+                                              IsVisible="{Binding !HasGroupedImportProjects}" />
+                                <ItemsControl ItemsSource="{Binding ImportProjectGroups}" IsVisible="{Binding HasGroupedImportProjects}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:ImportedProjectGroup">
+                                            <Expander Classes="projectImportGroup" Classes.projectImportOther="{Binding IsOther}"
+                                                      Header="{Binding Header}" IsExpanded="{Binding IsExpanded}">
+                                                <ItemsControl ItemsSource="{Binding Choices}" ItemTemplate="{StaticResource ImportProjectChoiceTemplate}" />
+                                            </Expander>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
                         </ScrollViewer>
                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
                             <CheckBox IsChecked="{Binding IncludeProjectSessions}" Content="{local:UiString '同时导入会话历史'}" />

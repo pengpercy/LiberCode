@@ -2695,3 +2695,6 @@ DOCX 分段纯文本	DOCX plain-text sections
 关联会话	Link to conversation
 搜索会话标题	Search conversation titles
 没有匹配的本机会话。	No matching local conversations.
+扫描会话和本机仓库来源	Scan sessions and local repository origins
+本机扫描会读取普通仓库的本地 origin 配置用于分组，不会联系远端。	Local scans read ordinary repositories’ local origin configuration for grouping, without contacting remotes.
+其他文件夹	Other folders
