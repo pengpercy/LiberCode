@@ -269,6 +269,18 @@ public partial class Composer
             var advanced = new MenuItem { Header = UiText.T("更多新建选项…") };
             advanced.Click += (_, _) => { if (Current()) workspace.OpenNewThreadCommand.Execute(null); };
             menu.Items.Add(advanced);
+            if (source is not null && workspace.HasRecoverableSidebarGroupDrafts(source))
+            {
+                var recover = new MenuItem { Name = "RecoverDraftProjectGroupedDrafts", Header = UiText.T("恢复分组草稿…") };
+                recover.Click += async (_, _) =>
+                {
+                    if (!Current() || workspace.ComposerDraftVisit != sourceVisit ||
+                        TopLevel.GetTopLevel(this) is not Window { IsVisible: true } owner) return;
+                    await LiberCode.Controls.PreviewDialog.RecoverSidebarGroupDraftsAsync(owner, source.Name,
+                        workspace.ReadRecoverableSidebarGroupDrafts(source));
+                };
+                menu.Items.Add(recover);
+            }
         }
         menu.Opening += (_, opening) =>
         {

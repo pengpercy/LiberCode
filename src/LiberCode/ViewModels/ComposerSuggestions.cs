@@ -49,6 +49,7 @@ public sealed record ComposerSubmission(string Text, IReadOnlyList<ComposerAttac
     internal ClaudeResumeContextOffer? ExplicitClaudeCompactionOffer { get; init; }
     internal bool SuppressAutomaticContinuation { get; init; }
     internal bool SuppressAutomaticWorkspaceRestore { get; init; }
+    internal string? RequiredLocalCheckout { get; init; }
     internal ScheduledPromptOrigin? ScheduledPrompt { get; init; }
     internal ParkedQueuedEditRecovery? ParkedQueueEdit { get; init; }
     internal AcpCompactComposerIntent? AcpCompactIntent { get; init; }
