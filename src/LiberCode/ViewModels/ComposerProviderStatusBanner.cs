@@ -7,7 +7,7 @@ namespace LiberCode.ViewModels;
 public sealed record ComposerProviderStatusNotice(string Message, string InstanceId, bool Authenticated,
     string ProjectId, string ThreadId, long Visit, bool IsSide,
     string? CompatibilityModelId = null, string? InstalledVersion = null, string? RequiredVersion = null,
-    long CompatibilityObservation = 0)
+    long CompatibilityObservation = 0, ProviderDriverKind? CompatibilityDriver = null)
 {
     public string LocalizedMessage => InstalledVersion is not null && RequiredVersion is not null
         ? string.Format(UiText.T(Message), InstalledVersion, RequiredVersion) : UiText.T(Message);
@@ -17,13 +17,13 @@ public sealed partial class MainWindowViewModel
 {
     private const int RememberedProviderDismissals = 32;
     private sealed record ProviderStatusDismissal(string Instance, bool Authenticated, string PublicMessage,
-        string? ModelId, string? Installed, string? Required);
+        string? ModelId, string? Installed, string? Required, ProviderDriverKind? Driver);
     private readonly LinkedList<ProviderStatusDismissal> _providerBannerDismissals = new();
     private long _providerCompatibilityObservation;
 
     private static ProviderStatusDismissal DismissalFor(ComposerProviderStatusNotice notice) =>
         new(notice.InstanceId, notice.Authenticated, notice.Message, notice.CompatibilityModelId,
-            notice.InstalledVersion, notice.RequiredVersion);
+            notice.InstalledVersion, notice.RequiredVersion, notice.CompatibilityDriver);
 
     public ComposerProviderStatusNotice? MainProviderStatusNotice => CurrentProviderStatusNotice(side: false);
     public ComposerProviderStatusNotice? SideProviderStatusNotice => CurrentProviderStatusNotice(side: true);
@@ -49,15 +49,17 @@ public sealed partial class MainWindowViewModel
         // Use the conversation selection, not a transiently opened picker or
         // a default provider available after this backend reports failure.
         var selection = side ? thread.Selection : ComposerProviderStatusSelection(parent);
-        if (selection.Driver != ProviderDriverKind.Claude) return null;
         ComposerProviderStatusNotice notice;
-        if (Settings.GetLocalClaudePublicDiagnostic(selection.InstanceId) is { } status)
+        if (selection.Driver == ProviderDriverKind.Claude &&
+            Settings.GetLocalClaudePublicDiagnostic(selection.InstanceId) is { } status)
             notice = new(status.Detail, selection.InstanceId, status.Authenticated, project.Id, thread.ThreadId, ComposerDraftVisit, side);
-        else if (Settings.GetLocalClaudeModelCompatibility(selection.InstanceId, selection.ModelId) is { } compatibility &&
+        else if (Settings.GetLocalModelCompatibility(selection.InstanceId, selection.Driver, selection.ModelId) is { } compatibility &&
             CanShowModelCompatibilityInProject(project.Id, selection.InstanceId))
-            notice = new("当前模型需要新版 Claude CLI（已安装 v{0}，最低 v{1}）。", selection.InstanceId, true,
+            notice = new(selection.Driver == ProviderDriverKind.Codex
+                ? "当前模型需要新版 Codex CLI（已安装 v{0}，最低 v{1}）。"
+                : "当前模型需要新版 Claude CLI（已安装 v{0}，最低 v{1}）。", selection.InstanceId, true,
                 project.Id, thread.ThreadId, ComposerDraftVisit, side, selection.ModelId, compatibility.Installed,
-                compatibility.Required, _providerCompatibilityObservation);
+                compatibility.Required, _providerCompatibilityObservation, selection.Driver);
         else return null;
         return _providerBannerDismissals.Contains(DismissalFor(notice)) ? null : notice;
     }
@@ -95,12 +97,13 @@ public sealed partial class MainWindowViewModel
             var next = node.Next;
             var current = updated.FirstOrDefault(provider => provider.InstanceId == node.Value.Instance);
             var previous = Providers.FirstOrDefault(provider => provider.InstanceId == node.Value.Instance);
-            if (current is not { Driver: ProviderDriverKind.Claude } ||
-                !string.IsNullOrEmpty(current.Configuration?.RemoteHost) ||
-                previous?.Configuration != current.Configuration ||
-                (node.Value.ModelId is { } model &&
-                    (Settings.GetLocalClaudeModelCompatibility(node.Value.Instance, model) is not { } compatibility ||
-                     compatibility.Installed != node.Value.Installed || compatibility.Required != node.Value.Required)))
+            if (current is null || !string.IsNullOrEmpty(current.Configuration?.RemoteHost) ||
+                previous is null || previous.Driver != current.Driver || previous.Configuration != current.Configuration ||
+                (node.Value.ModelId is { } model
+                    ? node.Value.Driver != current.Driver ||
+                      Settings.GetLocalModelCompatibility(node.Value.Instance, current.Driver, model) is not { } compatibility ||
+                      compatibility.Installed != node.Value.Installed || compatibility.Required != node.Value.Required
+                    : current.Driver != ProviderDriverKind.Claude))
                 _providerBannerDismissals.Remove(node);
             node = next;
         }

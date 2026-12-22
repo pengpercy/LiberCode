@@ -36,7 +36,12 @@ internal static partial class ChatControlChecks
             var other = selected with { InstanceId = "offline-claude-banner-b" };
             var instance = Provider(selected);
             var sibling = Provider(other);
+            var codexPick = new ModelSelection("offline-codex-model-requirement", ProviderDriverKind.Codex, "offline-codex-model", "");
+            var codex = Provider(codexPick) with { IsAuthenticated = true, Models = [],
+                ModelUpdateRequirements = [new(codexPick.ModelId, "opaque fixture model label", "0.155.0")] };
             var parent = store.CreateThread(project, "Fixture", "Local banner parent", selected);
+            var codexThread = store.CreateThread(project, "Fixture", "Local Codex version witness", codexPick);
+            store.WriteComposerDraft(codexThread.ThreadId, "Preserve Codex draft");
             var neighbor = store.CreateThread(project, "Fixture", "Local banner sibling", other);
             var child = store.CreateLocalSideChat(parent.ThreadId, parent.ProjectId, "Local banner child", selected,
                 parent.RuntimeMode, parent.InteractionMode)!;
@@ -176,6 +181,31 @@ internal static partial class ChatControlChecks
                 AcceptCompatibility(unsupported with { Models = instance.Models }, "1.0.1");
                 WaitFor(() => !mainBanner!.IsEffectivelyVisible && !sideBanner!.IsEffectivelyVisible && UnchangedDraftsAndTurns(),
                     "a present exact model overrides stale requirement metadata without sending or changing draft ownership");
+
+                AcceptCompatibility(codex, "0.150.0");
+                SelectRow(codexThread.ThreadId);
+                WaitFor(() => registered.Any(row => row.Instance.InstanceId == codexPick.InstanceId &&
+                    row.Health == ProviderHealth.Ready && row.Version == "0.150.0" &&
+                    row.Instance.ModelUpdateRequirements?.SingleOrDefault()?.MinimumVersion == "0.155.0") &&
+                    vm.ActiveThread?.ThreadId == codexThread.ThreadId && vm.ActiveThread?.Selection == codexPick &&
+                    peer.GetThread(codexThread.ThreadId)?.Selection == codexPick && main.Text == "Preserve Codex draft",
+                    "the real native main editor retains its exact persisted affected Codex model and owned input");
+                Require(Visible(mainBanner!, dismissMain!) && Diagnostic(mainBanner!).Contains("Codex CLI", StringComparison.Ordinal) &&
+                    Diagnostic(mainBanner!).Contains("0.150.0", StringComparison.Ordinal) &&
+                    Diagnostic(mainBanner!).Contains("0.155.0", StringComparison.Ordinal) &&
+                    !Diagnostic(mainBanner!).Contains("opaque fixture model label", StringComparison.Ordinal),
+                    "native codex selected model compatibility old red: healthy local Codex needs a model-scoped passive version notice");
+                PhysicalClick(dismissMain!);
+                AcceptCompatibility(codex, "0.150.0");
+                Pump(110);
+                Require(!mainBanner!.IsEffectivelyVisible, "the identical Codex verdict stays dismissed");
+                AcceptCompatibility(codex, "0.151.0");
+                WaitFor(() => Visible(mainBanner!, dismissMain!) && Diagnostic(mainBanner!).Contains("0.151.0", StringComparison.Ordinal),
+                    "a changed observed Codex version updates and reopens the notice");
+                AcceptCompatibility(codex, "0.155.0");
+                WaitFor(() => !mainBanner!.IsEffectivelyVisible && peer.GetThread(codexThread.ThreadId)?.Turns.Count == 0 &&
+                    peer.ReadComposerDraft(codexThread.ThreadId) == "Preserve Codex draft" && peer.ReadComposerQueue().Count == 0,
+                    "an installed version meeting the minimum suppresses stale model-gate metadata without sending");
 
                 void AcceptCompatibility(ProviderInstanceInfo provider, string installedVersion) =>
                     replace.Invoke(vm.Settings, [new SettingsProvider(provider, ProviderHealth.Ready, Version: installedVersion), false]);

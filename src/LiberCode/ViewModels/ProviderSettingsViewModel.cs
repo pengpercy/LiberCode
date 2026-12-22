@@ -487,11 +487,13 @@ public sealed partial class SettingsViewModel
         return detail is null ? null : (row.Instance.IsAuthenticated, detail);
     }
 
-    internal (string Installed, string Required)? GetLocalClaudeModelCompatibility(string instanceId, string modelId)
+    internal (string Installed, string Required)? GetLocalModelCompatibility(string instanceId, ProviderDriverKind driver, string modelId)
     {
         var row = _allProviders.FirstOrDefault(item => item.Instance.InstanceId == instanceId);
-        if (row is not { Instance.Driver: ProviderDriverKind.Claude, Health: ProviderHealth.Ready, Instance.IsAvailable: true,
+        if (driver is not (ProviderDriverKind.Codex or ProviderDriverKind.Claude) ||
+            row is not { Health: ProviderHealth.Ready, Instance.IsAvailable: true,
                 Instance.IsAuthenticated: true, Version.Length: > 0 and <= 32 } ||
+            row.Instance.Driver != driver ||
             !string.IsNullOrEmpty(row.Instance.Configuration?.RemoteHost) ||
             row.Instance.Models.Any(item => item.Id == modelId) ||
             row.Instance.ModelUpdateRequirements is not { Count: > 0 and <= 256 } requirements ||

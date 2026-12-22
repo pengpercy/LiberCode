@@ -248,7 +248,9 @@ public sealed partial class ProviderSetup
                     _ => null
                 }),
                 DetailValues = antigravityDetailValues ?? fx?.DetailValues ?? pi?.DetailValues ?? registry?.DetailValues ?? claudeDetailValues,
-                Version = antigravityVersion ?? muse?.Version ?? kiro?.Version ?? fx?.Version ?? pi?.Version ?? (instance.Driver == ProviderDriverKind.Claude ? modelVersion?.ToString() : null) ??
+                Version = antigravityVersion ?? muse?.Version ?? kiro?.Version ?? fx?.Version ?? pi?.Version ?? (instance.Driver == ProviderDriverKind.Claude ||
+                    instance.Driver == ProviderDriverKind.Codex && string.IsNullOrEmpty(config.RemoteHost) && launch?.Remote is null
+                    ? modelVersion?.ToString() : null) ??
                     (registry is null ? null : config.RegistryVersion.Length > 0 ? config.RegistryVersion : registry.Version)
             };
         }
