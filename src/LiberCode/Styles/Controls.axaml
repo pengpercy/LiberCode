@@ -176,7 +176,7 @@
         <Setter Property="BorderBrush" Value="Transparent" />
         <Setter Property="BorderThickness" Value="1" />
     </Style>
-    <Style Selector="Button.file-tree-row.fileTreeSearchActive /template/ ContentPresenter">
+    <Style Selector="Button.file-tree-row.fileTreeSearchActive /template/ ContentPresenter, Button#FilesContentSearchResult.selected /template/ ContentPresenter">
         <Setter Property="Background" Value="{DynamicResource ControlHoverBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource PrimaryTextBrush}" />
         <Setter Property="BorderThickness" Value="1" />
@@ -637,6 +637,27 @@
                                         ItemsPanel="{TemplateBinding ItemsPanel}"
                                         KeyboardNavigation.TabNavigation="Continue" />
                     </ScrollViewer>
+                </Border>
+            </ControlTemplate>
+        </Setter>
+    </Style>
+    <Style Selector="ContextMenu.draftProjectPicker">
+        <Setter Property="Template">
+            <ControlTemplate TargetType="ContextMenu">
+                <Border Margin="{StaticResource DropdownShadowMargin}"
+                        Background="{TemplateBinding Background}"
+                        BorderBrush="{TemplateBinding BorderBrush}"
+                        BorderThickness="{TemplateBinding BorderThickness}"
+                        CornerRadius="{TemplateBinding CornerRadius}"
+                        BoxShadow="{DynamicResource DropdownShadow}"
+                        Padding="{TemplateBinding Padding}">
+                    <DockPanel>
+                        <ContentPresenter DockPanel.Dock="Top" Content="{TemplateBinding Tag}" Margin="5,4,5,2" />
+                        <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                            <ItemsPresenter Name="PART_ItemsPresenter" ItemsPanel="{TemplateBinding ItemsPanel}"
+                                            KeyboardNavigation.TabNavigation="Continue" />
+                        </ScrollViewer>
+                    </DockPanel>
                 </Border>
             </ControlTemplate>
         </Setter>

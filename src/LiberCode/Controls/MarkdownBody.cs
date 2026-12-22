@@ -251,6 +251,9 @@ public sealed partial class MarkdownBody : ContentControl
     internal bool InertAttachment { get; init; }
     internal bool JoinGitLabProse { get; init; }
 
+    // Local Files previews opt in independently of assistant transcript layout.
+    internal bool LocalFilesListDirection { get; init; }
+
     // Only the local Files editor provides an owner-bound mutation for a complete draft.
     internal Func<int, bool, bool>? EditLocalTask { get; init; }
     internal Func<string, Image?>? LocalImageSlot { get; init; }
@@ -316,7 +319,8 @@ public sealed partial class MarkdownBody : ContentControl
         }
         else if (change.Property == TurnProperty || change.Property == SourceTextProperty ||
             change.Property == OpenChatLinksExternallyProperty || change.Property == PreviewMarkdownFencesProperty ||
-            change.Property == IsStreamingReplyProperty || change.Property == OfferCodexArtifactTemplatesProperty)
+            change.Property == IsStreamingReplyProperty || change.Property == OfferCodexArtifactTemplatesProperty ||
+            change.Property == EnableWebReferenceLinksProperty)
         {
             if (change.Property == TurnProperty || string.IsNullOrEmpty(SourceText)) _fenceWrapOverrides.Clear();
             if (change.Property != SourceTextProperty) _canReusePrefix = false;
@@ -352,6 +356,7 @@ public sealed partial class MarkdownBody : ContentControl
         var openExternally = OpenChatLinksExternally;
         var turn = Turn;
         var pullRequest = PullRequestDescription;
+        var webReferencesEnabled = CanRenderWebReferences(source);
         if (_renderedBody is not null && ReferenceEquals(_renderedPullRequestDescription, pullRequest) &&
             (ReferenceEquals(_renderedModelProviders, ModelProviders) || !source.Contains("model:", StringComparison.Ordinal)) &&
             string.Equals(_renderedSource, source, StringComparison.Ordinal) &&
@@ -359,12 +364,14 @@ public sealed partial class MarkdownBody : ContentControl
             _renderedOpenExternally == openExternally &&
             _renderedPreviewMarkdownFences == PreviewMarkdownFences &&
             _renderedStreamingReply == IsStreamingReply && _renderedArtifactTemplates == OfferCodexArtifactTemplates &&
+            _renderedWebReferencesEnabled == webReferencesEnabled &&
             (!(IsStreamingReply || OfferCodexArtifactTemplates) || ReferenceEquals(_renderedTurn, turn)) &&
             (!openExternally || ReferenceEquals(_renderedTurn, turn) ||
                 !source.Contains("t3-thread://", StringComparison.Ordinal) && !source.Contains("://file/", StringComparison.Ordinal) &&
                 !source.Contains(NativeThreadLinks.HostedPrefix, StringComparison.Ordinal)))
         {
             _canReusePrefix = true;
+            ScheduleSettledDisclosureTransfer(source);
             return;
         }
         if (source.Length == 0 && _renderedBody is null)
@@ -374,6 +381,7 @@ public sealed partial class MarkdownBody : ContentControl
             _renderedFiles = files;
             _renderedOpenExternally = openExternally;
             _renderedTurn = turn;
+            ScheduleSettledDisclosureTransfer(source);
             return;
         }
         var held = CaptureLiveSelection();
@@ -385,15 +393,25 @@ public sealed partial class MarkdownBody : ContentControl
         _renderedTurn = turn;
         _renderedPreviewMarkdownFences = PreviewMarkdownFences;
         _renderedStreamingReply = IsStreamingReply;
+        _renderedWebReferencesEnabled = webReferencesEnabled;
         _renderedArtifactTemplates = OfferCodexArtifactTemplates;
         _previousTypeScriptFence = _currentTypeScriptFence;
         _currentTypeScriptFence = null;
         try
         {
             Content = Render(source, files, reusePrefix: reuse, retainPanel: held is not null);
+            if (Classes.Contains("assistantMarkdownDirection"))
+            {
+                var rtl = ResolveProseDirection(source) == ProseDirection.RightToLeft;
+                // Direction belongs to assistant prose, not the whole
+                // Markdown body or its code and controls.
+                foreach (var block in _findBlocks)
+                    block.Classes.Set("assistantRtlProse", rtl && block.Classes.Contains("markdownProse"));
+            }
         }
         finally { _previousTypeScriptFence = null; }
         if (held is not null) RestoreLiveSelection(held);
+        ScheduleSettledDisclosureTransfer(source);
     }
 
     private int _pendingQuotedFenceLine = -1;
@@ -403,10 +421,23 @@ public sealed partial class MarkdownBody : ContentControl
         // Preserve settled native controls, but reconsider boundaries affected
         // by the mutable final line or a parser's one-line lookahead.
         var maskedSource = MaskMarkdownFrontmatter(source, out var frontmatterEnd);
-        var append = reusePrefix && _renderedBody is not null && ReferenceEquals(files, _renderedFiles) &&
+        var previousReferences = _webReferences;
+        _webReferences = _renderedWebReferencesEnabled && maskedSource.Contains("]:", StringComparison.Ordinal)
+            ? ReadWebReferenceLinks(maskedSource) : null;
+        // Reference definitions may resolve earlier text, so an append is not
+        // safe if either revision has one. Streaming never enters this branch.
+        var hadLocalFootnotes = _localFootnotes is not null;
+        var append = reusePrefix && !hadLocalFootnotes && OwnsLocalFootnotePreview is null && _webReferences is not { Definitions.Count: > 0 } &&
+            previousReferences is not { Definitions.Count: > 0 } &&
+            _renderedBody is not null && ReferenceEquals(files, _renderedFiles) &&
             _renderedFrontmatterEnd == frontmatterEnd &&
             source.StartsWith(_renderedSource, StringComparison.Ordinal);
         var lines = SplitLines(maskedSource);
+        _localFootnotes = OwnsLocalFootnotePreview is not null && source.Contains("[^", StringComparison.Ordinal)
+            ? new LocalFootnoteRender(ReadFootnotes(source), source, lines) : null;
+        if (_webReferences is { Definitions.Count: > 0 } references)
+            for (var row = 0; row < lines.Length; row++)
+                if (references.IsDefinitionLine(row)) lines[row] = "";
         var keep = append ? Math.Max(0, _renderedBlocks.Count - 1) : 0;
         // An enabled template button is bound to the exact authored reply.
         // Keep the unrelated prefix, but never retain an action across a reply revision.
@@ -439,7 +470,7 @@ public sealed partial class MarkdownBody : ContentControl
         if (append && previousFold is not null && keep == previousFold.BlockIndex &&
             (disclosures = ReadDisclosures(maskedSource, streaming: true)).TryGetValue(previousFold.Line, out var tail))
         {
-            previousFold.Update(source[tail.Body]);
+            previousFold.Update(source[tail.Body], tail);
             _renderedBlocks[keep] = (tail.NextLine, _renderedBlocks[keep].FindCount);
             keep++;
             _liveFold = previousFold;
@@ -491,7 +522,7 @@ public sealed partial class MarkdownBody : ContentControl
             else if (!InsideMarkdownDisclosure && IsDisclosureStart(lines[lineIndex]) &&
                      (disclosures ??= ReadDisclosures(maskedSource, IsStreamingReply)).TryGetValue(lineIndex, out var disclosure))
             {
-                body.Children.Add(BuildDisclosure(disclosure.Summary, source[disclosure.Body],
+                body.Children.Add(BuildDisclosure(disclosure, source[disclosure.Body],
                     IsStreamingReply ? lineIndex : null));
                 lineIndex = disclosure.NextLine;
             }
@@ -530,6 +561,13 @@ public sealed partial class MarkdownBody : ContentControl
                 body.Children.Add(quote);
                 lineIndex = quoted.NextLine;
             }
+            else if (_localFootnotes is { } footnotes &&
+                     footnotes.Definitions.TryGetValue(lineIndex, out var footnote))
+            {
+                var definition = footnote.Literal is { } literal ? FootnoteLiteral(literal) : InlineText(line, files);
+                body.Children.Add(LocalFootnoteDefinition(footnotes, footnote.Note, definition));
+                lineIndex = footnote.After;
+            }
             else if (IsTableStart(lines, lineIndex))
             {
                 body.Children.Add(BuildTable(lines, ref lineIndex, files));
@@ -540,7 +578,8 @@ public sealed partial class MarkdownBody : ContentControl
             }
             else if (HeadingLevel(line) is var level && level > 0)
             {
-                var heading = InlineText(line[(level + 1)..], files, isProse: false);
+                var heading = InlineText(line[(level + 1)..], files, isProse: false, allowWebReferences: true);
+                heading.SelectionHeadingLevel = level;
                 heading.FontSize = level == 1 ? 18 : 15;
                 heading.FontWeight = FontWeight.SemiBold;
                 heading.Margin = new Thickness(0, 5, 0, 0);
@@ -573,13 +612,15 @@ public sealed partial class MarkdownBody : ContentControl
                        (InsideMarkdownDisclosure || !IsDisclosureStart(lines[lineIndex])) &&
                        !TryReadNativeDisplayMath(lines, lineIndex, out _, out _) && !TryReadCodexArtifactCard(lines[lineIndex], 0, out _) &&
                        !IsGithubAlertStart(lines, lineIndex) &&
+                       _localFootnotes?.Definitions.ContainsKey(lineIndex) != true &&
                        HeadingLevel(lines[lineIndex].Trim()) == 0 && ListMarker(lines[lineIndex]) is null && !IsTableStart(lines, lineIndex) &&
                        !TryReadStandaloneImage(lines[lineIndex].Trim(), out _, out _))
                     paragraph.Add(lines[lineIndex].Trim());
                 var prose = InertAttachment && JoinGitLabProse && paragraph.Count > 1
                     ? GitLabParagraph(lines, firstParagraphLine, paragraph) : string.Join('\n', paragraph);
                 var paragraphControl = InlineText(prose, files,
-                    threadLiteralLines: threadLiteralLines, threadFirstLine: firstParagraphLine);
+                    threadLiteralLines: threadLiteralLines, threadFirstLine: firstParagraphLine, allowWebReferences: true,
+                    localFootnotes: MapLocalFootnoteReferences(lines, firstParagraphLine, lineIndex));
                 paragraphControl.IsRichListParagraph = !InertAttachment;
                 body.Children.Add(paragraphControl);
             }
@@ -877,6 +918,7 @@ public sealed partial class MarkdownBody : ContentControl
             {
                 var text = InlineText(column < cells.Length ? cells[column] : "", files, isProse: !isHeader);
                 visibleCells[column] = text;
+                text.RichTableCell = new(table, row, column, column < separators.Length ? separators[column] : "");
                 text.CopyTableCsv = () => CopyTable(false);
                 text.CopyTableForChat = () => CopyTable(true);
                 text.CopyTablePng = copyPng;
@@ -1034,7 +1076,8 @@ public sealed partial class MarkdownBody : ContentControl
                 var before = _findBlocks.Count;
                 var control = block.FenceLanguage is { } language
                     ? BuildCode(language, block.Text, block.OpeningLine)
-                    : InlineText(block.Text, files);
+                    : InlineText(block.Text, files, rtlListProse: LocalFilesListDirection && InertAttachment &&
+                        Turn is null && ResolveProseDirection(block.Text) == ProseDirection.RightToLeft);
                 if (_findBlocks.Count > before)
                 {
                     if (hasPriorBlock) _findBlocks[before].SelectionSeparator = "\n";
@@ -1058,10 +1101,12 @@ public sealed partial class MarkdownBody : ContentControl
     }
 
     private FindTextBlock InlineText(string text, IReadOnlyList<InlineFileReference> files, bool isProse = true, bool inert = false,
-        bool[]? threadLiteralLines = null, int threadFirstLine = -1)
+        bool[]? threadLiteralLines = null, int threadFirstLine = -1, bool rtlListProse = false,
+        bool allowWebReferences = false, IReadOnlyDictionary<int, FootnoteReference>? localFootnotes = null)
     {
         inert |= InertAttachment;
         var block = new FindTextBlock { SelectionOwner = this, FindQuery = FindQuery, TextWrapping = TextWrapping.Wrap, Inlines = new InlineCollection() };
+        if (rtlListProse) block.FlowDirection = FlowDirection.RightToLeft;
         if (isProse) block.Classes.Add("markdownProse");
         _findBlocks.Add(block);
         // In an unbound or non-prose chat block a hosted thread URL must stay text;
@@ -1076,7 +1121,14 @@ public sealed partial class MarkdownBody : ContentControl
             Inline? inline = null;
             string? inlineLabel = null;
             int? textLength = null;
-            if (!inert && readThreads &&
+            if (_localFootnotes is { } footnotes && localFootnotes?.TryGetValue(index, out var reference) == true &&
+                text.AsSpan(index).StartsWith("[^" + reference.Id + "]", StringComparison.OrdinalIgnoreCase))
+            {
+                end = index + reference.Id.Length + 3;
+                inline = CreateLocalFootnoteReference(footnotes, reference);
+                inlineLabel = text[index..end]; // Preserve the original marker in selection/copy.
+            }
+            else if (!inert && readThreads &&
                 TryBuildNativeThreadInline(block, text, index, threadLiteralLines, threadFirstLine, out inline, out inlineLabel, out end))
             {
                 // A transcript reference is never delegated to URL/file navigation.
@@ -1090,6 +1142,8 @@ public sealed partial class MarkdownBody : ContentControl
             else if (TryReadInlineCode(text, index, out var codeText, out var codeEnd))
             {
                 var code = BuildInlineCodePill(block, codeText);
+                if (rtlListProse || Classes.Contains("assistantMarkdownDirection"))
+                    code.FlowDirection = FlowDirection.LeftToRight;
                 if (!inert && !InertAttachment && OpenChatLinksExternally && Turn is { } owner &&
                     owner.Record.ReferencedFiles.Count > 0 && codeText is { Length: > 0 and <= 4096 })
                 {
@@ -1198,6 +1252,16 @@ public sealed partial class MarkdownBody : ContentControl
                 end = link.End;
             }
 
+            else if (!inert && allowWebReferences && _webReferences is { Definitions.Count: > 0 } references &&
+                     references.TryReadLink(text, index, out var webReference) &&
+                     ChatWebUrls.TryCreate(webReference.Destination, out var webDestination))
+            {
+                // Reference syntax can only enter the explicit browser-link
+                // route, never a local file, issue fetch, or attachment action.
+                inlineLabel = webReference.Label;
+                inline = new InlineUIContainer(ChatBrowserLink.Build(block, inlineLabel, webDestination));
+                end = webReference.End;
+            }
             else if (!inert && TryReadCodexFollowUp(text, index, out var followUpLabel, out var followUpEnd))
             {
                 var span = new Avalonia.Controls.Documents.Span();

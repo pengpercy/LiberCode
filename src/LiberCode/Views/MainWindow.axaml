@@ -121,20 +121,23 @@
         <Border Grid.Column="1" Grid.ColumnSpan="2" Classes="toolbarDivider" />
         <!-- Keep window controls reachable even while their corresponding body columns are at zero width. -->
         <Grid Grid.ColumnSpan="3" ColumnDefinitions="Auto,*,Auto">
-            <Grid x:Name="LeadingToolbar" ColumnDefinitions="Auto,Auto,*" VerticalAlignment="Stretch">
-                <Border x:Name="LeadingToolbarSurface" Grid.ColumnSpan="3" Background="{DynamicResource SidebarBackgroundBrush}"
+            <Grid x:Name="LeadingToolbar" ColumnDefinitions="Auto,Auto,Auto,*" VerticalAlignment="Stretch">
+                <Border x:Name="LeadingToolbarSurface" Grid.ColumnSpan="4" Background="{DynamicResource SidebarBackgroundBrush}"
                         IsVisible="False" IsHitTestVisible="False" />
                 <Border x:Name="LeftCaptionSpace" IsHitTestVisible="False" />
                 <Image x:Name="SmallAppIcon" Source="/Assets/Branding/app_icon.png" Width="20" Height="20" Margin="14,0,8,0"
                        IsHitTestVisible="False" />
-                <StackPanel Grid.Column="1" Classes="windowControls" Orientation="Horizontal" Spacing="3" Margin="5,0,7,0" VerticalAlignment="Center"
+                <StackPanel x:Name="LeadingToolbarControls" Grid.Column="2" Classes="windowControls"
+                            Orientation="Horizontal" Spacing="3" Margin="5,0,7,0" VerticalAlignment="Center"
                             chrome:WindowDecorationProperties.ElementRole="User">
-                    <Button Classes="ghost tool" ToolTip.Tip="{local:UiString '切换侧边栏'}" AutomationProperties.Name="{local:UiString '切换侧边栏'}" Command="{Binding ToggleSidebarCommand}" ><local:SymbolIcon Classes="icon" IconKey="SidebarIcon" /></Button>
+                    <Button x:Name="SidebarToggleButton" Classes="ghost tool"
+                            ToolTip.Tip="{local:UiString '切换侧边栏'}" AutomationProperties.Name="{local:UiString '切换侧边栏'}"
+                            Command="{Binding ToggleSidebarCommand}"><local:SymbolIcon Classes="icon" IconKey="SidebarIcon" /></Button>
                     <TextBlock Classes="windowTitle" Text="LiberCode" FontWeight="SemiBold" FontSize="12" Margin="4,0,4,0"/>
                     <Button Classes="ghost tool" Width="24" Height="24" ToolTip.Tip="{local:UiString '上一个会话'}" AutomationProperties.Name="{local:UiString '上一个会话'}" Click="PreviousThread"><local:SymbolIcon Classes="icon xs" IconKey="LeftIcon" /></Button>
                     <Button Classes="ghost tool" Width="24" Height="24" ToolTip.Tip="{local:UiString '下一个会话'}" AutomationProperties.Name="{local:UiString '下一个会话'}" Click="NextThread"><local:SymbolIcon Classes="icon xs" IconKey="RightIcon" /></Button>
                 </StackPanel>
-                <Border x:Name="LeadingToolbarDivider" Grid.Column="2" Classes="windowDivider" IsVisible="False" />
+                <Border x:Name="LeadingToolbarDivider" Grid.Column="3" Classes="windowDivider" IsVisible="False" />
             </Grid>
             <Grid Grid.Column="1" x:Name="AppUpdateToolbarAnchor" ColumnDefinitions="*,Auto" Margin="12,0,8,0">
                 <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
@@ -184,7 +187,13 @@
             <Grid x:Name="TrailingToolbar" Grid.Column="2" ColumnDefinitions="*,Auto,Auto">
                 <StackPanel Grid.Column="0" Classes="windowControls" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" Margin="8,0,6,0"
                             IsVisible="{Binding IsRightPanelOpen}" chrome:WindowDecorationProperties.ElementRole="User">
-                    <ScrollViewer HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled" MaxWidth="460">
+                    <Button x:Name="InspectorTabPageLeft" Classes="ghost tool" Width="24" Height="24"
+                            IsVisible="False" IsEnabled="False" Focusable="False" Click="PageInspectorTabs"
+                            ToolTip.Tip="{local:UiString '向左翻看检查器页签'}" AutomationProperties.Name="{local:UiString '向左翻看检查器页签'}">
+                        <local:SymbolIcon Classes="icon xs" IconKey="LeftIcon" />
+                    </Button>
+                    <ScrollViewer x:Name="InspectorTabScroll" ScrollChanged="OnInspectorTabScrollChanged"
+                                  HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled" ClipToBounds="True" MaxWidth="460">
                         <ItemsControl ItemsSource="{Binding InspectorTabs}">
                             <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="4" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                             <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:InspectorTab">
@@ -217,6 +226,11 @@
                             </DataTemplate></ItemsControl.ItemTemplate>
                         </ItemsControl>
                     </ScrollViewer>
+                    <Button x:Name="InspectorTabPageRight" Classes="ghost tool" Width="24" Height="24"
+                            IsVisible="False" IsEnabled="False" Focusable="False" Click="PageInspectorTabs"
+                            ToolTip.Tip="{local:UiString '向右翻看检查器页签'}" AutomationProperties.Name="{local:UiString '向右翻看检查器页签'}">
+                        <local:SymbolIcon Classes="icon xs" IconKey="RightIcon" />
+                    </Button>
                     <Button x:Name="AddPanelButton" Classes="ghost tool" Width="26" Height="26"
                             ToolTip.Tip="{local:UiString '打开面板'}" AutomationProperties.Name="{local:UiString '打开面板'}">
                         <local:SymbolIcon Classes="icon" IconKey="PlusIcon" Width="12" Height="12" />
@@ -369,6 +383,12 @@
             <Border Classes="resizeLine" Height="1" VerticalAlignment="Center"
                     Background="{DynamicResource AccentBrush}" IsHitTestVisible="False" />
         </Border>
+        <Canvas x:Name="TranscriptSelectionOverlay" Grid.RowSpan="3" Grid.ColumnSpan="3" ZIndex="9"
+                ClipToBounds="True">
+            <Button x:Name="TranscriptSelectionCopy" Width="132" Height="30" IsVisible="False" Focusable="False"
+                    Classes="soft" Content="{local:UiString '复制所选文字'}"
+                    AutomationProperties.Name="{local:UiString '复制所选文字'}" Click="CopyTranscriptSelection" />
+        </Canvas>
         <Popup x:Name="DetailsPopup" ShouldUseOverlayLayer="True" Placement="BottomEdgeAlignedRight" VerticalOffset="6" IsLightDismissEnabled="True">
             <views:ThreadDetails Width="280" MaxHeight="580" />
         </Popup>

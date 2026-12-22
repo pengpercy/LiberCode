@@ -5,6 +5,7 @@ using LiberCode.Contracts;
 using LiberCode.Core.Git;
 using LiberCode.Core.Persistence;
 using LiberCode.Core.Projects;
+using Microsoft.Data.Sqlite;
 
 namespace LiberCode.Core.Tests;
 
@@ -50,6 +51,145 @@ public sealed class ProjectSettingsTests : IDisposable
         Assert.Equal(42, after.RootElement.GetProperty("future").GetInt32());
         Assert.Equal("A", after.RootElement.GetProperty("title").GetString());
         Assert.Equal("B", ProjectConfiguration.Read(store.ReadSetting(b)).Title);
+    }
+
+    [Fact]
+    public void ProviderGroupWriteUpdatesOnlyExactCheckoutsAndRetainsEachOpaqueOption()
+    {
+        using var store = new SqliteOrchestrationEngine(Path.Combine(_root, "providers.db"));
+        const string first = """{"title":"First","firstOption":{"retain":true}}""";
+        const string sibling = """{"title":"Sibling","newWorktreesStartFromOrigin":true}""";
+        const string outside = """{"disabledProviderInstances":["unrelated"],"future":17}""";
+        var a = ProjectConfiguration.Read(first);
+        var b = ProjectConfiguration.Read(sibling);
+        store.WriteSettings([
+            ("project.location:project/main", "/checkout/main"),
+            ("project.location:project/worktree", "/checkout/worktree"),
+            (ProjectConfiguration.SettingKey("project/main"), first),
+            (ProjectConfiguration.SettingKey("project/worktree"), sibling),
+            (ProjectConfiguration.SettingKey("project/worktree-other"), outside)
+        ]);
+
+        Assert.True(store.TryWriteProjectConfigurations(
+            [("project/main", a with { DisabledProviderInstances = ["hidden"] }),
+                ("project/worktree", b with { DisabledProviderInstances = ["hidden"] })],
+            providerGroupBaselines: [("project/main", a), ("project/worktree", b)],
+            providerGroupLocations: [("project/main", "/checkout/main"), ("project/worktree", "/checkout/worktree")]));
+
+        var mainJson = store.ReadSetting(ProjectConfiguration.SettingKey("project/main"))!;
+        var worktreeJson = store.ReadSetting(ProjectConfiguration.SettingKey("project/worktree"))!;
+        Assert.True(ProjectConfiguration.Read(mainJson).IsProviderDisabled("hidden"));
+        Assert.True(ProjectConfiguration.Read(worktreeJson).IsProviderDisabled("hidden"));
+        Assert.Equal("Sibling", ProjectConfiguration.Read(worktreeJson).Title);
+        using var main = JsonDocument.Parse(mainJson);
+        using var worktree = JsonDocument.Parse(worktreeJson);
+        Assert.True(main.RootElement.GetProperty("firstOption").GetProperty("retain").GetBoolean());
+        Assert.True(worktree.RootElement.GetProperty("newWorktreesStartFromOrigin").GetBoolean());
+        Assert.False(main.RootElement.TryGetProperty("newWorktreesStartFromOrigin", out _));
+        Assert.Equal(outside, store.ReadSetting(ProjectConfiguration.SettingKey("project/worktree-other")));
+    }
+
+    [Theory]
+    [InlineData("""{"newWorktreesStartFromOrigin":false}""")]
+    [InlineData("""{"newWorktreesStartFromOrigin":true,"pinned":"invalid"}""")]
+    public void ProviderGroupWriteDoesNotOverwriteAStaleOrCorruptSibling(string changed)
+    {
+        var path = Path.Combine(_root, "stale-providers.db");
+        using var store = new SqliteOrchestrationEngine(path);
+        using var peer = new SqliteOrchestrationEngine(path);
+        const string first = """{"title":"First","future":true}""";
+        const string sibling = """{"newWorktreesStartFromOrigin":true}""";
+        var a = ProjectConfiguration.Read(first);
+        var b = ProjectConfiguration.Read(sibling);
+        store.WriteSettings([("project.location:a", "/checkout/a"), ("project.location:b", "/checkout/b"),
+            (ProjectConfiguration.SettingKey("a"), first), (ProjectConfiguration.SettingKey("b"), sibling)]);
+        peer.WriteSetting(ProjectConfiguration.SettingKey("b"), changed);
+
+        Assert.False(store.TryWriteProjectConfigurations(
+            [("a", a with { DisabledProviderInstances = ["hidden"] }), ("b", b with { DisabledProviderInstances = ["hidden"] })],
+            providerGroupBaselines: [("a", a), ("b", b)],
+            providerGroupLocations: [("a", "/checkout/a"), ("b", "/checkout/b")]));
+        Assert.Equal(first, peer.ReadSetting(ProjectConfiguration.SettingKey("a")));
+        Assert.Equal(changed, peer.ReadSetting(ProjectConfiguration.SettingKey("b")));
+    }
+
+    [Fact]
+    public void IgnoredProviderGroupWriteRollsBackAnEarlierCheckout()
+    {
+        var path = Path.Combine(_root, "ignored-providers.db");
+        using var store = new SqliteOrchestrationEngine(path);
+        const string first = """{"title":"First"}""";
+        const string sibling = """{"newWorktreesStartFromOrigin":true}""";
+        var a = ProjectConfiguration.Read(first);
+        var b = ProjectConfiguration.Read(sibling);
+        store.WriteSettings([("project.location:a", "/checkout/a"), ("project.location:b", "/checkout/b"),
+            (ProjectConfiguration.SettingKey("a"), first), (ProjectConfiguration.SettingKey("b"), sibling)]);
+        using (var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path }.ToString()))
+        {
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = """
+                CREATE TRIGGER ignore_provider_sibling BEFORE UPDATE ON app_settings
+                WHEN OLD.key = 'project.settings:b' BEGIN SELECT RAISE(IGNORE); END;
+                """;
+            command.ExecuteNonQuery();
+        }
+
+        Assert.False(store.TryWriteProjectConfigurations(
+            [("a", a with { DisabledProviderInstances = ["hidden"] }), ("b", b with { DisabledProviderInstances = ["hidden"] })],
+            providerGroupBaselines: [("a", a), ("b", b)],
+            providerGroupLocations: [("a", "/checkout/a"), ("b", "/checkout/b")]));
+        Assert.Equal(first, store.ReadSetting(ProjectConfiguration.SettingKey("a")));
+        Assert.Equal(sibling, store.ReadSetting(ProjectConfiguration.SettingKey("b")));
+    }
+
+    [Fact]
+    public void ProviderGroupWriteRejectsBlindAndDuplicateCheckoutWrites()
+    {
+        using var store = new SqliteOrchestrationEngine(Path.Combine(_root, "blind-providers.db"));
+        var a = new ProjectConfiguration();
+        var edit = a with { DisabledProviderInstances = ["hidden"] };
+
+        Assert.False(store.TryWriteProjectConfigurations([("a", edit), ("b", edit)],
+            providerGroupBaselines: [("a", a)], providerGroupLocations: [("a", "/checkout/a")]));
+        Assert.False(store.TryWriteProjectConfigurations([("a", edit)],
+            providerGroupBaselines: [("a", a), ("a", a)], providerGroupLocations: [("a", "/checkout/a")]));
+        Assert.False(store.TryWriteProjectConfigurations([("a", edit), ("a", edit)],
+            providerGroupBaselines: [("a", a)], providerGroupLocations: [("a", "/checkout/a")]));
+        Assert.False(store.TryWriteProjectConfigurations([("a", edit)],
+            providerGroupBaselines: [("a", a)], providerGroupLocations: [("b", "/checkout/a")]));
+        Assert.False(store.TryWriteProjectConfigurations([("a", edit)],
+            providerGroupBaselines: [("a", a)], providerGroupLocations: [("a", "/checkout/a"), ("a", "/checkout/a")]));
+        Assert.False(store.TryWriteProjectConfigurations([("a", edit)], providerGroupBaselines: [("a", a)]));
+        Assert.Null(store.ReadSetting(ProjectConfiguration.SettingKey("a")));
+        Assert.Null(store.ReadSetting(ProjectConfiguration.SettingKey("b")));
+    }
+
+    [Theory]
+    [InlineData("deleted")]
+    [InlineData("moved")]
+    [InlineData("unregistered")]
+    public void ProviderGroupWritesRequireTheExactRegisteredLocationEvenWithAnAbsentDefaultSettingsRow(string kind)
+    {
+        var path = Path.Combine(_root, $"provider-location-{kind}.db");
+        using var store = new SqliteOrchestrationEngine(path);
+        using var peer = new SqliteOrchestrationEngine(path);
+        const string aKey = "project.location:a", bKey = "project.location:b";
+        const string aLocation = "/checkout/a", bLocation = "/checkout/b";
+        store.WriteSetting(aKey, aLocation);
+        if (kind != "unregistered") store.WriteSetting(bKey, bLocation);
+        var defaults = new ProjectConfiguration();
+        var change = defaults with { DisabledProviderInstances = ["hidden"] };
+        if (kind == "deleted") peer.DeleteProject("b");
+        if (kind == "moved") peer.WriteSetting(bKey, "/checkout/B");
+
+        Assert.False(store.TryWriteProjectConfigurations([("a", change), ("b", change)],
+            providerGroupBaselines: [("a", defaults), ("b", defaults)],
+            providerGroupLocations: [("a", aLocation), ("b", bLocation)]));
+        Assert.Null(peer.ReadSetting(ProjectConfiguration.SettingKey("a")));
+        Assert.Null(peer.ReadSetting(ProjectConfiguration.SettingKey("b")));
+        Assert.Equal(kind == "moved" ? "/checkout/B" : null, peer.ReadSetting(bKey));
+        Assert.Equal(aLocation, peer.ReadSetting(aKey));
     }
 
     [Fact]

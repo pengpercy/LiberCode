@@ -1,12 +1,15 @@
 using System.Collections;
 using System.Reflection;
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Documents;
 using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Presenters;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Input.Raw;
+using Avalonia.Media;
 using Avalonia.VisualTree;
 using LiberCode.Core.Persistence;
 using LiberCode.ViewModels;
@@ -17,14 +20,45 @@ namespace LiberCode.ChatUi.Smoke;
 internal static partial class ChatControlChecks
 {
     internal static void NativeProjectContentSearch(bool checkRegex = false, bool checkComposition = false, bool checkFileCap = false,
-        bool checkUnicodeCapitals = false, bool checkLegacy = false)
+        bool checkUnicodeCapitals = false, bool checkLegacy = false, bool checkGitIgnore = false)
     {
         // Frozen workspace Files/Contents case 7a888e5aa4ef2947.
+        static Run[] Marks(TextBlock text) => text.Inlines?.OfType<Run>()
+            .Where(run => run.Background is not null && run.FontWeight == FontWeight.SemiBold).ToArray() ?? [];
+        static string InlineText(TextBlock text) => string.Concat(text.Inlines?.OfType<Run>().Select(run => run.Text) ?? []);
+        static string Printed(TextBlock text) => string.IsNullOrEmpty(text.Text) ? InlineText(text) : text.Text;
         var fixture = Directory.CreateTempSubdirectory("libercode-project-contents-");
         const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
         try
         {
             var root = fixture.CreateSubdirectory("checkout").FullName;
+            if (checkGitIgnore)
+            {
+                RunFixtureGit("init", "-q", "--template=");
+                Directory.CreateDirectory(Path.Combine(root, "src"));
+                Directory.CreateDirectory(Path.Combine(root, ".git", "info"));
+                File.WriteAllText(Path.Combine(root, ".gitignore"), "ignored.txt\ntracked-ignore.txt\n");
+                File.WriteAllText(Path.Combine(root, ".git", "info", "exclude"), "info-excluded.txt\n");
+                File.WriteAllText(Path.Combine(root, "src", "keep.ts"), "square\nSquare\n");
+                File.WriteAllText(Path.Combine(root, "ignored.txt"), "Square\n");
+                File.WriteAllText(Path.Combine(root, "info-excluded.txt"), "Square\n");
+                File.WriteAllText(Path.Combine(root, "tracked-ignore.txt"), "TrackedWitness\n");
+                RunFixtureGit("add", "-f", "--", "tracked-ignore.txt");
+            }
+            void RunFixtureGit(params string[] args)
+            {
+                var start = new System.Diagnostics.ProcessStartInfo("git") { WorkingDirectory = root };
+                foreach (var key in start.Environment.Keys.Where(key => key.StartsWith("GIT_", StringComparison.Ordinal)).ToArray())
+                    start.Environment.Remove(key);
+                start.Environment["GIT_CONFIG_NOSYSTEM"] = "1";
+                start.Environment["GIT_CONFIG_GLOBAL"] = "/dev/null";
+                start.Environment["GIT_TERMINAL_PROMPT"] = "0";
+                foreach (var arg in args) start.ArgumentList.Add(arg);
+                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+                var result = Task.Run(() => LiberCode.Core.Projects.ProjectMachine.RunProcessAsync(start, null, timeout.Token)).GetAwaiter().GetResult();
+                Require(result.ExitCode == 0, "isolated Git fixture initialization succeeds");
+            }
+
             var notes = Path.Combine(root, "notes.md");
             var words = Path.Combine(root, checkUnicodeCapitals ? "words.md" : "words.ts");
             const string unicodeNotes = "Über alles\nÜBER\nCafé au lait\nη οδος εδω\n";
@@ -51,6 +85,17 @@ internal static partial class ChatControlChecks
                 File.WriteAllText(Path.Combine(root, "excluded.md"), "needles éneedle unneedle");
                 File.WriteAllText(Path.Combine(root, "needle-filename.txt"), "Filename match only.");
             }
+            const string cutoffWord = "edgecutoff";
+            const string lateWord = "zLateFixtureNeedle";
+            const string longName = "long-line.ts";
+            var longPath = Path.Combine(root, longName);
+            // The trailing X belongs to the same word and sits just after UTF-16
+            // column 4096. The emoji before it distinguishes UTF-16 from scalar
+            // and UTF-8 byte offsets for the later genuine hit.
+            var longLine = "\U0001F680" + new string('x', 4083) + " " + cutoffWord + "X " +
+                new string('y', 431) + " " + lateWord + " valid-right-context " + new string('z', 720);
+            if (!checkRegex && !checkComposition && !checkFileCap && !checkUnicodeCapitals && !checkLegacy)
+                File.WriteAllText(longPath, "preamble\n" + longLine + "\n");
             const string sourceLine = "call(Foo(bar));";
             var calls = Path.Combine(root, "src", "calls.ts");
             if (checkRegex)
@@ -64,6 +109,10 @@ internal static partial class ChatControlChecks
                 File.WriteAllText(Path.Combine(root, "b-exact.ts"), string.Concat(Enumerable.Repeat("tagexact\n", 100)) +
                     string.Concat(Enumerable.Repeat("xtagexact\n", 51)));
                 File.WriteAllText(Path.Combine(root, "z-other.ts"), "tagdense\ntagexact\n");
+                var firstGroup = Directory.CreateDirectory(Path.Combine(root, "left"));
+                var secondGroup = Directory.CreateDirectory(Path.Combine(root, "right"));
+                File.WriteAllText(Path.Combine(firstGroup.FullName, "same.ts"), "groupprobe, groupprobe\ngroupprobe\n");
+                File.WriteAllText(Path.Combine(secondGroup.FullName, "same.ts"), "header\ngroupprobe\n");
             }
             if (checkComposition)
                 foreach (var name in new[] { "c.ts", "b.ts", "a.ts" })
@@ -95,6 +144,43 @@ internal static partial class ChatControlChecks
                 WaitFor(() => mode.IsChecked == true && Visible<TextBox>("FilesContentSearchField") is not null &&
                     Visible<TextBox>("FileTreeSearchField") is null, "real Contents action opens its own input and hides filename filter");
                 var query = Visible<TextBox>("FilesContentSearchField")!;
+                if (checkGitIgnore)
+                {
+                    var work = typeof(MainWindowViewModel).GetField("_projectSearchWork", hidden)!;
+                    var indexPath = Path.Combine(root, ".git", "index");
+                    var indexBefore = File.ReadAllBytes(indexPath);
+                    var gitMatchCase = Visible<ToggleButton>("FilesContentSearchMatchCase")!;
+                    if (gitMatchCase.IsChecked != true) Activate(gitMatchCase);
+                    Require(gitMatchCase.IsChecked == true && Visible<ToggleButton>("FilesContentSearchRegex")!.IsChecked == false &&
+                        Visible<ToggleButton>("FilesContentSearchWholeWord")!.IsChecked == false,
+                        "real Files input uses case-sensitive literal comparison");
+                    Enter(query, "Square");
+                    WaitFor(() => vm.FileContentSearchQuery == "Square" && work.GetValue(vm) is null &&
+                        vm.FileContentSearchResults.Any(row => row.RelativePath == "src/keep.ts"),
+                        "settled Files Contents search reaches the authorized frozen fixture result");
+                    Require(vm.FileContentSearchResults.Select(row => (row.RelativePath, row.LineNumber))
+                            .SequenceEqual([("src/keep.ts", 2)]),
+                        "native project Git ignore red: visible Contents excludes both Git ignored paths");
+                    WaitFor(() => Snapshot().SequenceEqual(["src/keep.ts:2:0-6"]),
+                        "only the exact retained result is mounted");
+                    Activate(Buttons().Single());
+                    WaitFor(() => vm.IsFileViewerVisible && vm.ActiveInspectorFile is { LineRange: "2", Column: 1 } active &&
+                        active.FullPath == Path.Combine(root, "src", "keep.ts") &&
+                        vm.InspectorFileLines.Any(row => row is { Number: 2, IsTarget: true, Text: "Square" }),
+                        "the real retained result opens the validated source at line 2 and column 1");
+                    var close = inspector.GetVisualDescendants().OfType<Button>().Single(button => button.IsEffectivelyVisible &&
+                        ReferenceEquals(button.Command, vm.CloseFileCommand) && ReferenceEquals(button.CommandParameter, vm.ActiveInspectorFile));
+                    Activate(close);
+                    WaitFor(() => !vm.IsFileViewerVisible && Visible<TextBox>("FilesContentSearchField") is not null,
+                        "closing the preview returns to the Contents input");
+                    Enter(Visible<TextBox>("FilesContentSearchField")!, "TrackedWitness");
+                    WaitFor(() => vm.FileContentSearchQuery == "TrackedWitness" && work.GetValue(vm) is null &&
+                        Snapshot().SequenceEqual(["tracked-ignore.txt:1:0-14"]),
+                        "ignored-pattern matching does not hide an already tracked file");
+                    Require(File.ReadAllBytes(indexPath).AsSpan().SequenceEqual(indexBefore) && !File.Exists(indexPath + ".lock"),
+                        "search has not modified the Git index");
+                    return;
+                }
                 if (checkLegacy)
                 {
                     // Frozen WorkspaceSearchIndex.test.ts:525, 0ab9ea76fe7a22c8.
@@ -131,7 +217,7 @@ internal static partial class ChatControlChecks
                         vm.FileContentSearchResults.All(row => row.RelativePath == "latin1.ts"),
                         "neither literal nor regex search returns the ASCII needle from the NUL file");
                     var legacyHitRow = Buttons().Single(button => Read(button.DataContext, "LineNumber") is 2);
-                    Require(legacyHitRow.GetVisualDescendants().OfType<TextBlock>().Any(text => text.Text == "caf�� needle needle"),
+                    Require(legacyHitRow.GetVisualDescendants().OfType<TextBlock>().Any(text => Printed(text) == "caf�� needle needle"),
                         "the mounted result renders replacement glyphs and unchanged surrounding text");
                     Activate(legacyHitRow);
                     WaitFor(() => vm.IsFileViewerVisible && vm.ActiveInspectorFile is { LineRange: "2", Column: 7 } selected &&
@@ -240,7 +326,7 @@ internal static partial class ChatControlChecks
                     WaitFor(() => Snapshot().SequenceEqual(["notes.md:4:2-6"]),
                         "the Greek result mounts at the frozen UTF-16 rather than UTF-8 offsets");
                     var result = Buttons().Single();
-                    Require(result.GetVisualDescendants().OfType<TextBlock>().Any(text => text.Text == "η οδος εδω"),
+                    Require(result.GetVisualDescendants().OfType<TextBlock>().Any(text => Printed(text) == "η οδος εδω"),
                         "actual result renders the exact Greek line");
                     Activate(result);
                     WaitFor(() => vm.ActiveInspectorFile is { LineRange: "4", Column: 3 } active &&
@@ -270,6 +356,27 @@ internal static partial class ChatControlChecks
                     var capWholeWord = Visible<ToggleButton>("FilesContentSearchWholeWord")!;
                     if (capWholeWord.IsChecked != true) Activate(capWholeWord);
                     Require(capWholeWord.IsChecked == true, "the real Contents query uses the whole-word selector");
+                    Enter(query, "absentprobe");
+                    WaitFor(() => query.Text == "absentprobe" &&
+                        Visible<TextBlock>("FilesContentSearchStatus")?.Text is "没有匹配结果" or "No matching results" or "No matching results.",
+                        "the real no-match query has settled before testing the empty summary");
+                    Require(Visible<TextBlock>("FilesContentSearchSummary") is null && vm.FileContentSearchResults.Count == 0,
+                        "no stale summary is shown for a completed empty query");
+                    Enter(query, "groupprobe");
+                    WaitFor(() => Snapshot().SequenceEqual(["left/same.ts:1:0-10,12-22",
+                        "left/same.ts:2:0-10", "right/same.ts:2:0-10"]) && Buttons().Length == 3,
+                        "the physical query returns ordered rows from two different files sharing a basename");
+                    WaitFor(() => Headers().Length == 2,
+                        "native project content group headers red: each exact file path has a mounted returned-row count");
+                    var headers = Headers();
+                    Require(HeadingCounts("left/same.ts", 2, "right/same.ts", 1) &&
+                        headers.All(header => !header.IsHitTestVisible),
+                        "headings distinguish directories, count matching lines not highlight spans, and are never selectable results");
+                    Require(Buttons().Select(button => button.CommandParameter)
+                        .SequenceEqual(vm.FileContentSearchResults, ReferenceEqualityComparer.Instance),
+                        "group headers do not replace or reorder any raw navigation result");
+                    WaitFor(() => Summary("3", 2),
+                        "native project content summary red: mounted total reports three matching lines across two exact paths");
                     Enter(query, "tagdense");
                     WaitFor(() => vm.FileContentSearchResults.Any(row => row.RelativePath == "z-other.ts" && row.LineNumber == 1) &&
                         Buttons().Any(button => Read(button.DataContext, "RelativePath") is "z-other.ts"),
@@ -284,12 +391,21 @@ internal static partial class ChatControlChecks
                     Require(dense.Select(row => row.LineNumber).SequenceEqual(Enumerable.Range(1, 100)) &&
                         vm.FileContentSearchResults.Count == 101 && Partial(notice),
                         "W1116 red: a dense file yields only its first hundred matching rows, with the sibling and partial notice.");
+                    WaitFor(() => HeadingCounts("a-dense.ts", 100, "z-other.ts", 1),
+                        "the same mounted headings report returned rows only without hiding the partial-result notice");
+                    WaitFor(() => Summary("101+", 2),
+                        "only the truncated result is reported as a lower bound across the two displayed files");
                     Enter(query, "tagexact");
                     WaitFor(() => vm.FileContentSearchResults.Any(row => row.RelativePath == "z-other.ts" && row.LineNumber == 2) &&
                         Buttons().Any(button => Read(button.DataContext, "RelativePath") is "z-other.ts" &&
                             Read(button.DataContext, "LineNumber") is 2),
                          "the exact-count query settles and mounts the other file at the next line");
+                    WaitFor(() => Summary("101", 2),
+                        "the exact same-size response is displayed without a lower-bound marker");
                     var exact = vm.FileContentSearchResults.Where(row => row.RelativePath == "b-exact.ts").ToArray();
+
+                    bool Summary(string count, int files) => Visible<TextBlock>("FilesContentSearchSummary")?.Text is { } text &&
+                        (text == $"结果：{count} 条 · 已显示文件：{files} 个" || text == $"Results: {count} · Files shown: {files}");
                     Require(exact.Select(row => row.LineNumber).SequenceEqual(Enumerable.Range(1, 100)) &&
                         vm.FileContentSearchResults.Count == 101 && vm.FileContentSearchStatus == "",
                         "one hundred whole-word rows with fifty-one lookalikes do not indicate a truncated result");
@@ -297,8 +413,19 @@ internal static partial class ChatControlChecks
                     WaitFor(() => vm.ActiveInspectorFile is { LineRange: "2", Column: 1 } selected &&
                         selected.FullPath == Path.Combine(root, "z-other.ts"),
                         "the actual independent result opens its verified local line and column");
-                    Console.WriteLine("W1116 native Files search: dense-file cap, exact-count completeness and sibling navigation passed.");
+                    Console.WriteLine("W1116 native Files search: returned rows per exact file, dense-file cap, exact-count completeness and sibling navigation passed.");
                     return;
+
+                    TextBlock[] Headers() => inspector.GetVisualDescendants().OfType<TextBlock>()
+                        .Where(header => header.Name == "FilesContentSearchGroupHeader" && header.IsEffectivelyVisible &&
+                            header.Bounds.Width > 0).ToArray();
+
+                    bool HeadingCounts(string left, int leftCount, string right, int rightCount)
+                    {
+                        var labels = Headers().Select(header => header.Text).ToArray();
+                        return labels.SequenceEqual([$"{left} · 已返回 {leftCount} 条结果", $"{right} · 已返回 {rightCount} 条结果"]) ||
+                            labels.SequenceEqual([$"{left} · {leftCount} returned results", $"{right} · {rightCount} returned results"]);
+                    }
                 }
                 if (checkComposition)
                 {
@@ -338,13 +465,69 @@ internal static partial class ChatControlChecks
                         vm.InspectorFileLines.Any(line => line is { Number: 1, IsTarget: true } && line.Text == "計画") &&
                         database.GetThread(thread.ThreadId)!.Turns.Count == 0,
                         "the same owned result path opens at the frozen line exactly once and replaces the search surface");
-                    Console.WriteLine("W1076 project keyboard: preedit yields; plain Enter opens the first owned result exactly once.");
+                    ReenterContents();
+                    var beforeUp = Requests();
+                    Press(Key.Up);
+                    var pickedLast = Selected() is "c.ts";
+                    Require(vm.ActiveInspectorFile is null && Requests() == beforeUp && query.IsFocused,
+                        "using an arrow in the real focused editor does not open or move keyboard focus");
+                    Press(Key.Enter);
+                    WaitFor(() => vm.ActiveInspectorFile is { LineRange: "1", Column: 1 } last &&
+                        last.FullPath == Path.Combine(root, "c.ts") && vm.IsFileViewerVisible,
+                        "native project content keyboard selection red: Up from the first real result wraps and Enter opens c.ts");
+                    Require(pickedLast && Requests() == beforeUp + 1 && vm.OpenFiles.Count == 1,
+                        "the exact final row was visibly selected before Enter and opened only once");
+
+                    ReenterContents();
+                    var beforeDown = Requests();
+                    Press(Key.Down);
+                    Require(Selected() is "b.ts" && vm.ActiveInspectorFile is null && Requests() == beforeDown &&
+                        query.IsFocused, "Down selects the exact second visible row without opening it");
+                    Press(Key.Enter);
+                    WaitFor(() => vm.ActiveInspectorFile is { LineRange: "1", Column: 1 } second &&
+                        second.FullPath == Path.Combine(root, "b.ts") && vm.IsFileViewerVisible,
+                        "Enter opens the selected second result's verified first line");
+                    Require(Requests() == beforeDown + 1 && database.GetThread(thread.ThreadId)!.Turns.Count == 0 &&
+                        new[] { "a.ts", "b.ts", "c.ts" }.All(name => File.ReadAllText(Path.Combine(root, name)) == "計画\n"),
+                        "keyboard navigation opens only the intended file and never edits or starts a turn");
+                    Console.WriteLine("W1076 project keyboard: preedit yields; default and wrapped/current owned results open exactly once.");
                     return;
+
+                    object? Selected() => Buttons().SingleOrDefault(button => button.Classes.Contains("selected")) is { } selectedButton
+                        ? Read(selectedButton.DataContext, "RelativePath") : null;
+
+                    void ReenterContents()
+                    {
+                        var close = inspector.GetVisualDescendants().OfType<Button>().Single(button =>
+                            button.IsEffectivelyVisible && ReferenceEquals(button.Command, vm.CloseFileCommand) &&
+                            ReferenceEquals(button.CommandParameter, vm.ActiveInspectorFile));
+                        Activate(close);
+                        WaitFor(() => vm.OpenFiles.Count == 0 && vm.ActiveInspectorFile is null &&
+                            Visible<TextBox>("FilesContentSearchField") is not null,
+                            "closing through the real file button returns to the Contents results");
+                        query = Visible<TextBox>("FilesContentSearchField")!;
+                        Require(query.Focus(), "the reopened actual input takes focus before starting a new query");
+                        query.SelectAll();
+                        window.KeyPress(Key.Back, RawInputModifiers.None, PhysicalKey.Backspace, null);
+                        window.KeyRelease(Key.Back, RawInputModifiers.None, PhysicalKey.Backspace, null);
+                        WaitFor(() => string.IsNullOrEmpty(query.Text) && vm.FileContentSearchResults.Count == 0,
+                            "changing the query invalidates the previous exact results and their selection");
+                        Enter(query, "計画");
+                        WaitFor(() => query.IsFocused && Snapshot().SequenceEqual(["a.ts:1:0-2", "b.ts:1:0-2", "c.ts:1:0-2"]),
+                            "the same view has a fresh exact ordered result list and the input keeps focus");
+                    }
 
                     void Press(Key key)
                     {
-                        window.KeyPress(key, RawInputModifiers.None, default, null);
-                        window.KeyRelease(key, RawInputModifiers.None, default, null);
+                        var physical = key switch
+                        {
+                            Key.Up => PhysicalKey.ArrowUp,
+                            Key.Down => PhysicalKey.ArrowDown,
+                            Key.Enter => PhysicalKey.Enter,
+                            _ => default,
+                        };
+                        window.KeyPress(key, RawInputModifiers.None, physical, null);
+                        window.KeyRelease(key, RawInputModifiers.None, physical, null);
                         Pump(90);
                     }
                 }
@@ -367,6 +550,9 @@ internal static partial class ChatControlChecks
                     Enter(query, emptyQuery);
                     WaitFor(() => Snapshot().SequenceEqual(["src/calls.ts:1:5-8"]) && !InvalidWarning(),
                         "valid regex is evaluated as a pattern, not literal text, and clears the earlier warning");
+                    WaitFor(() => Buttons() is [var regexHit] && regexHit.GetVisualDescendants().OfType<TextBlock>()
+                        .Any(text => text.IsEffectivelyVisible && Marks(text) is [var regexMark] && regexMark.Text == "Foo"),
+                        "the real result highlights the exact matched Foo text, not the regex pattern");
                     Enter(query, invalid);
                     WaitFor(() => Snapshot().SequenceEqual([expected]) && InvalidWarning(),
                         "return to the frozen invalid query before opening its mounted result");
@@ -392,7 +578,7 @@ internal static partial class ChatControlChecks
                     Snapshot().SequenceEqual(["notes.md:1:0-6", "words.ts:2:0-6,8-14"]),
                     "settled case-insensitive workspace results expose exact paths, lines and match ranges");
                 var target = Buttons().Single(button => Read(button.DataContext, "RelativePath") is "words.ts");
-                Require(target.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text == "needle, Needle"),
+                Require(target.GetVisualDescendants().OfType<TextBlock>().Any(text => Printed(text) == "needle, Needle"),
                     "the native result renders its exact source preview");
                 Activate(target);
                 WaitFor(() => vm.ActiveInspectorFile?.FullPath == words && vm.IsFileViewerVisible &&
@@ -400,7 +586,54 @@ internal static partial class ChatControlChecks
                     "the real scoped result opens the existing file preview at matched line two");
                 Require(File.ReadAllText(notes) == "needle on its own\n" && File.ReadAllText(words) == "header\nneedle, Needle\n",
                     "searching and opening a result preserve exact local bytes");
-                Console.WriteLine("Native Files Contents: default filename mode, exact case/whole-word ranges, scoped preview line.");
+                var returnToResults = inspector.GetVisualDescendants().OfType<Button>().Single(button =>
+                    button.IsEffectivelyVisible && ReferenceEquals(button.Command, vm.CloseFileCommand) &&
+                    ReferenceEquals(button.CommandParameter, vm.ActiveInspectorFile));
+                Activate(returnToResults);
+                WaitFor(() => !vm.IsFileViewerVisible && vm.OpenFiles.Count == 0 &&
+                    Visible<TextBox>("FilesContentSearchField") is not null,
+                    "close the ordinary result and return to the same mounted Contents search");
+                var longQuery = Visible<TextBox>("FilesContentSearchField")!;
+                var runningSearch = typeof(MainWindowViewModel).GetField("_projectSearchWork", hidden)!;
+                Require(wholeWord.IsChecked == true && longLine.IndexOf(cutoffWord, StringComparison.Ordinal) + cutoffWord.Length == 4096,
+                    "the real Whole Word option tests a word that appears complete at the old line cutoff");
+                Enter(longQuery, cutoffWord);
+                WaitFor(() => vm.FileContentSearchQuery == cutoffWord && runningSearch.GetValue(vm) is null,
+                    "the cutoff-prefix query settles through the ordinary mounted search input");
+                Require(vm.FileContentSearchResults.Count == 0 && Buttons().Length == 0 && vm.OpenFiles.Count == 0,
+                    "cutting the original line for display never fabricates a whole-word result at UTF-16 offset 4096");
+                var utf16Start = longLine.IndexOf(lateWord, StringComparison.Ordinal);
+                Require(utf16Start > 4096, "the genuine result lies beyond the old long-line cap");
+                Enter(longQuery, lateWord);
+                WaitFor(() => vm.FileContentSearchQuery == lateWord && runningSearch.GetValue(vm) is null,
+                    "the beyond-cutoff query settles through the same visible search input");
+                Require(vm.FileContentSearchResults is [{ RelativePath: longName, LineNumber: 2 }],
+                    "native long-line semantic red: the true post-4096 match must appear in the project result list");
+                var matched = vm.FileContentSearchResults.Single();
+                Require(matched.Ranges is [var original] && original.Start == utf16Start &&
+                    original.End == utf16Start + lateWord.Length, "the result receipt uses exact full-line UTF-16 offsets");
+                WaitFor(() => Buttons() is [var loaded] && Read(loaded.DataContext, "RelativePath") is longName,
+                    "the exact late result has one real mounted row");
+                var late = Buttons().Single();
+                var displayed = late.GetVisualDescendants().OfType<TextBlock>().Single(text =>
+                    text.IsEffectivelyVisible && Printed(text) is { Length: <= 256 } snippet &&
+                    snippet.Contains(lateWord, StringComparison.Ordinal) && snippet.Length < longLine.Length);
+                Require(Printed(displayed) == matched.DisplaySnippet &&
+                    matched.DisplaySnippet.StartsWith('…') && matched.DisplaySnippet.EndsWith('…'),
+                    "the mounted result supplies the exact bounded excerpt and its omission markers");
+                Require(Marks(displayed) is [var mark] && mark.Text == lateWord &&
+                    AutomationProperties.GetName(displayed) == matched.DisplaySnippet &&
+                    string.Concat(displayed.Inlines!.OfType<Run>().Select(run => run.Text)) == matched.DisplaySnippet,
+                    "native project content match highlight red: only the true matched substring in the clipped result is marked");
+                Activate(late);
+                WaitFor(() => vm.ActiveInspectorFile is { LineRange: "2" } selected &&
+                    selected.FullPath == longPath && selected.Column == utf16Start + 1 && vm.IsFileViewerVisible &&
+                    vm.InspectorFileLines.Any(line => line is { Number: 2, IsTarget: true } && line.Text == longLine),
+                    "clicking the real late result opens the full verified line at the exact original one-based UTF-16 column");
+                Require(File.ReadAllText(longPath) == "preamble\n" + longLine + "\n" &&
+                    database.GetThread(thread.ThreadId)?.Turns.Count == 0 && database.ReadComposerQueue().Count == 0,
+                    "the long-line search and click leave source bytes and conversation history unchanged");
+                Console.WriteLine("Native Files Contents: default filename, exact word options, bounded long-line snippet and absolute UTF-16 navigation.");
 
                 T? Visible<T>(string name) where T : Control => inspector.GetVisualDescendants().OfType<T>()
                     .SingleOrDefault(control => control.IsEffectivelyVisible && control.Name == name);

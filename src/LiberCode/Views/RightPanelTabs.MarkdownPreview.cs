@@ -98,10 +98,11 @@ public partial class RightPanelTabs
             body.AdoptUnchangedTasks(previous);
         _previewTaskScope = scope;
         InspectorMarkdownHost.Child = body;
+        RefreshMarkdownHeadingNavigation();
         if (reset && large && workspace is not null) QueueAutoMarkdownPreview(workspace);
     }
 
-    private static MarkdownBody CreateLocalMarkdownBody(MainWindowViewModel workspace)
+    private MarkdownBody CreateLocalMarkdownBody(MainWindowViewModel workspace)
     {
         var read = workspace.CaptureMarkdownImageReader();
         var slots = new List<(string Target, Image View)>();
@@ -117,11 +118,23 @@ public partial class RightPanelTabs
             return view;
         }
 
+        var file = workspace.ActiveInspectorFile;
+        var visit = workspace.InspectorTaskScope;
+        var context = workspace.ComposerContextId;
+        var source = workspace.InspectorTextDraft;
+        MarkdownBody? exactBody = null;
         var body = new MarkdownBody
         {
+            OwnsLocalFootnotePreview = () => exactBody is not null && ReferenceEquals(InspectorMarkdownHost.Child, exactBody) &&
+                InspectorMarkdownHost.IsEffectivelyVisible && InspectorMarkdownPreviewToggle.IsChecked == true &&
+                ReferenceEquals(workspace, _workspace) && ReferenceEquals(file, workspace.ActiveInspectorFile) &&
+                context == workspace.ComposerContextId && visit is not null &&
+                visit == workspace.InspectorTaskScope &&
+                string.Equals(source, workspace.InspectorTextDraft, StringComparison.Ordinal),
             InertAttachment = true, EditLocalTask = workspace.CaptureInspectorTaskEdit(),
-            LocalImageSlot = Reserve, SourceText = workspace.InspectorTextDraft
+            LocalFilesListDirection = true, LocalImageSlot = Reserve, SourceText = source
         };
+        exactBody = body;
         if (read is null || slots.Count == 0) return body;
 
         // Serial reads bound the amount being decoded at once. No chat cache, file actions or links.
@@ -176,7 +189,11 @@ public partial class RightPanelTabs
         InspectorReadOnlyMarkdownRows.ItemTemplate = new FuncDataTemplate<ReadOnlyMarkdownPreview>((row, _) =>
             row is null ? null : row.Literal
                 ? new SelectableTextBlock { Text = row.Source, TextWrapping = TextWrapping.Wrap, Classes = { "mono" } }
-                : new MarkdownBody { InertAttachment = true, ReadOnlyLocalTasks = true, MinHeight = 18, SourceText = row.Source });
+                : new MarkdownBody
+                {
+                    InertAttachment = true, ReadOnlyLocalTasks = true, LocalFilesListDirection = true,
+                    MinHeight = 18, SourceText = row.Source
+                });
         AttachedToVisualTree += (_, _) =>
         {
             if (_workspace is { AutoRenderLargeMarkdown: true, CanPreviewLargeMarkdown: true })

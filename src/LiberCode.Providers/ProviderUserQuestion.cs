@@ -18,6 +18,7 @@ public sealed class ProviderUserQuestion
     private readonly Lock _sync = new();
     private readonly TaskCompletionSource _ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private string? _reply;
+    private bool _acceptedAnswer;
     private bool _retired;
     private OpenCodeQuestionAttachments? _attachmentStore;
     private OpenCodeAcpForms.Field[]? _elicitation;
@@ -32,6 +33,13 @@ public sealed class ProviderUserQuestion
     internal string WireId { get; }
     public IReadOnlyList<ProviderUserQuestionItem> Questions { get; }
     public bool IsPending { get { lock (_sync) return !_ready.Task.IsCompleted; } }
+
+    // A transport may already have consumed or cleared the reply buffer.
+    // Preserve whether an answer was ever accepted, independently of its bytes.
+    internal bool IsClosedWithoutAcceptedAnswer
+    {
+        get { lock (_sync) return _ready.Task.IsCompleted && !_acceptedAnswer; }
+    }
 
     // The desktop acquires and validates its SQLite write transaction before
     // calling this. The callback performs only the synchronous write/commit:
@@ -53,6 +61,7 @@ public sealed class ProviderUserQuestion
         {
             if (_retired || _ready.Task.IsCompleted || _imports != 0) return false;
             if (!WriteAnswer(answers)) return false;
+            _acceptedAnswer = true;
             // Only active files entered the reply. Discard the unsubmitted answer
             // before delivery, even if the eventual delivery outcome is unknown.
             ClearSetAsideAttachments();
@@ -111,8 +120,12 @@ public sealed class ProviderUserQuestion
     }
 
     internal static ProviderUserQuestion? ParseOpenCodeElicitation(string wireId, JsonElement body, string root)
+        => ParseOpenCodeElicitation(wireId, body, root, out _);
+
+    internal static ProviderUserQuestion? ParseOpenCodeElicitation(string wireId, JsonElement body, string root,
+        out bool unsupportedUploadForm)
     {
-        if (OpenCodeAcpForms.Read(body) is not { } fields) return null;
+        if (OpenCodeAcpForms.Read(body, out unsupportedUploadForm) is not { } fields) return null;
         return new(wireId, Array.AsReadOnly(fields.Select(field => field.Question).ToArray()))
         {
             _elicitation = fields,

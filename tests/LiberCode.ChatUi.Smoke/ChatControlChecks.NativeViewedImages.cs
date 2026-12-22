@@ -5,6 +5,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
+using Avalonia.Input.Raw;
 using Avalonia.VisualTree;
 using LiberCode.Contracts;
 using LiberCode.Controls;
@@ -59,6 +60,7 @@ internal static partial class ChatControlChecks
 
             if (openGallery)
             {
+                CheckSentGallery();
                 Replay("gallery-first", topbar.FilePath);
                 Replay("gallery-second", rejected.FilePath);
                 Replay("gallery-third", sidebar.FilePath);
@@ -102,6 +104,17 @@ internal static partial class ChatControlChecks
                     Console.WriteLine("Native viewed gallery: one owned window, middle index and ordered cached images verified.");
                 }
                 finally { gallery.Close(); }
+                var ownedAgain = OpenSentGallery();
+                var otherConversation = engine.CreateThread(thread.ProjectId, thread.ProjectName, "Unaffiliated conversation", Selection);
+                var singleRecord = engine.AppendTurn(otherConversation.ThreadId, "One separately sent image", "", Selection,
+                    attachments: [other], execution: new(Selection, null, null, Status: ThreadStatus.Completed));
+                vm.ActiveThread = engine.GetThread(otherConversation.ThreadId)!;
+                WaitFor(() => !ownedAgain.IsVisible && vm.ActiveThread?.ThreadId == otherConversation.ThreadId &&
+                    vm.ActiveTurns.Count == 1 && vm.ActiveTurns[0].Record.TurnId == singleRecord.TurnId,
+                    "navigating to a different conversation closes the previous sent-message gallery");
+                var single = new ChatTurnViewModel(singleRecord, root.FullName);
+                vm.ActiveTurns[0] = single;
+                CheckSingleSentImage(single);
                 return;
             }
 
@@ -158,6 +171,102 @@ internal static partial class ChatControlChecks
                         image.Bounds.Height > 0 && !image.IsHitTestVisible &&
                         image.GetVisualAncestors().OfType<Button>().Single().Classes.Contains("viewedImageButton")),
                     "only the two cached user bitmaps appear, once each in view order with only the read-only gallery action");
+            }
+
+            void CheckSentGallery()
+            {
+                var gallery = OpenSentGallery();
+                try
+                {
+                    var viewer = gallery.FindControl<ZoomImageCanvas>("Viewer")!;
+                    var counter = gallery.FindControl<TextBlock>("ViewedGalleryCounter")!;
+                    CheckFrame(1);
+                    KeyStroke(Key.Left, PhysicalKey.ArrowLeft);
+                    CheckFrame(0);
+                    KeyStroke(Key.Right, PhysicalKey.ArrowRight);
+                    CheckFrame(1);
+                    KeyStroke(Key.Right, PhysicalKey.ArrowRight);
+                    CheckFrame(2);
+                    Require(!gallery.FindControl<Button>("SaveImageButton")!.IsVisible &&
+                        !gallery.FindControl<Button>("CopyImageButton")!.IsVisible && viewer.ContextMenu is null,
+                        "the sent gallery displays only cached images and has no save/copy actions");
+                    KeyStroke(Key.Escape, PhysicalKey.Escape);
+                    WaitFor(() => !gallery.IsVisible && ReferenceEquals(vm.ActiveTurns.Single(), turn),
+                        "Escape closes only the sent-message gallery without altering the active message");
+
+                    void CheckFrame(int index) => WaitFor(() =>
+                        ReferenceEquals(viewer.Source, original[index].CachedPreview) &&
+                        counter.Text == $"{index + 1}/{original.Length}" && gallery.Title == original[index].Name &&
+                        window!.OwnedWindows.OfType<ImagePreviewWindow>().Count(child => child.IsVisible) == 1,
+                        "the exact cached sent image, title and index match the physical keyboard step");
+
+                    void KeyStroke(Key key, PhysicalKey physical)
+                    {
+                        gallery.KeyPress(key, RawInputModifiers.None, physical, null);
+                        if (gallery.IsVisible) gallery.KeyRelease(key, RawInputModifiers.None, physical, null);
+                    }
+                }
+                finally { if (gallery.IsVisible) gallery.Close(); }
+            }
+
+            ImagePreviewWindow OpenSentGallery()
+            {
+                var button = timeline.GetVisualDescendants().OfType<Button>().Single(candidate =>
+                    candidate.IsEffectivelyVisible && candidate.Classes.Contains("sentAttachment") &&
+                    ReferenceEquals(candidate.DataContext, original[1]));
+                button.BringIntoView();
+                Pump(100);
+                var at = Center(button, window!);
+                Require(window!.InputHitTest(at) is Visual target &&
+                    (ReferenceEquals(target, button) || button.IsVisualAncestorOf(target)),
+                    "the real mouse target is the second cached sent attachment");
+                window.MouseMove(at);
+                window.MouseDown(at, MouseButton.Right);
+                window.MouseUp(at, MouseButton.Right);
+                MenuItem? action = null;
+                WaitFor(() => (action = window.OpenedPopups.Select(popup => popup.Child).OfType<ContextMenu>()
+                    .Where(menu => menu.IsOpen).SelectMany(menu => menu.Items.OfType<MenuItem>())
+                    .SingleOrDefault(item => item.Name == "BrowseSentMessageImages")) is
+                        { IsEffectivelyEnabled: true, IsEffectivelyVisible: true, Bounds: { Width: > 0, Height: > 0 } },
+                    "native sent image gallery red: right-clicking the second owned thumbnail offers browse images in this message");
+                Require(!window.OwnedWindows.OfType<ImagePreviewWindow>().Any(child => child.IsVisible),
+                    "opening the context menu alone does not open any gallery");
+                var popup = TopLevel.GetTopLevel(action!)!;
+                var hit = action!.TranslatePoint(new Point(action.Bounds.Width / 2, action.Bounds.Height / 2), popup)!.Value;
+                popup.MouseMove(hit);
+                popup.MouseDown(hit, MouseButton.Left);
+                popup.MouseUp(hit, MouseButton.Left);
+                WaitFor(() => window.OwnedWindows.OfType<ImagePreviewWindow>().Count(child => child.IsVisible) == 1,
+                    "the physical context action opens exactly one owned image preview window");
+                return window.OwnedWindows.OfType<ImagePreviewWindow>().Single(child => child.IsVisible);
+            }
+
+            void CheckSingleSentImage(ChatTurnViewModel single)
+            {
+                var card = single.MessageAttachments.Single();
+                Button? button = null;
+                WaitFor(() => (button = timeline.GetVisualDescendants().OfType<Button>().SingleOrDefault(candidate =>
+                    candidate.IsEffectivelyVisible && candidate.Classes.Contains("sentAttachment") &&
+                    ReferenceEquals(candidate.DataContext, card))) is { Bounds: { Width: > 0, Height: > 0 } } &&
+                    card.CachedPreview is not null,
+                    "the separate saved message mounts exactly one real cached sent thumbnail");
+                var at = Center(button!, window!);
+                Require(window!.InputHitTest(at) is Visual hit &&
+                    (ReferenceEquals(hit, button) || button!.IsVisualAncestorOf(hit)),
+                    "the real mouse target is the single image's sent button");
+                window.MouseMove(at);
+                window.MouseDown(at, MouseButton.Right);
+                window.MouseUp(at, MouseButton.Right);
+                ContextMenu? menu = null;
+                WaitFor(() => (menu = window.OpenedPopups.Select(popup => popup.Child).OfType<ContextMenu>()
+                    .SingleOrDefault(candidate => candidate.IsOpen))?.Items.OfType<MenuItem>().Any(item =>
+                        item.IsEffectivelyVisible && item.IsEffectivelyEnabled && item.Header is "Copy image" or "复制图片") == true,
+                    "the original Copy Image action is present in the real one-image context menu");
+                Require(!menu!.Items.OfType<MenuItem>().Any(item =>
+                        item.Name == "BrowseSentMessageImages" && item.IsEffectivelyVisible) &&
+                    !window.OwnedWindows.OfType<ImagePreviewWindow>().Any(child => child.IsVisible),
+                    "one cached image does not offer Browse or borrow frames from the former conversation");
+                menu!.Close();
             }
 
             void Replay(string id, string path, string kind = "imageView", string? status = null, string turnId = "one", bool owns = true)

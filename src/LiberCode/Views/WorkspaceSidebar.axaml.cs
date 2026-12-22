@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Shapes;
 using Avalonia.Controls.Presenters;
 using Avalonia.Threading;
@@ -20,6 +21,9 @@ namespace LiberCode.Views;
 
 public partial class WorkspaceSidebar : UserControl
 {
+    internal (double Left, double Width, double GlyphSize) FooterSettingsSlot =>
+        (SidebarFooter.Padding.Left, SidebarSettingsButton.Width, SidebarSettingsGlyph.Width);
+
     private void CaptureNewConversationRelease(object? sender, PointerReleasedEventArgs args)
     {
         if (!ReferenceEquals(sender, NewConversationButton) || args.InitialPressMouseButton != MouseButton.Left ||
@@ -64,6 +68,9 @@ public partial class WorkspaceSidebar : UserControl
     public WorkspaceSidebar()
     {
         InitializeComponent();
+        DragDrop.SetAllowDrop(PinnedDragLabel, true);
+        PinnedDragLabel.AddHandler(DragDrop.DragOverEvent, DragOverFirstPin);
+        PinnedDragLabel.AddHandler(DragDrop.DropEvent, DropFirstPin);
         NewConversationButton.AddHandler(PointerReleasedEvent, CaptureNewConversationRelease, RoutingStrategies.Tunnel);
         SizeChanged += (_, _) => FitShelfViewports();
         PropertyChanged += (_, change) =>
@@ -369,6 +376,40 @@ public partial class WorkspaceSidebar : UserControl
 
         if (args.Key is Key.Left or Key.Right)
         {
+            // Find the nearest rendered named group, never infer parentage from a thread ID or status.
+            // The unnamed Active projection has no keyboard parent.
+            var activeSectionPanel = (current as ToggleButton)?.Name == "SidebarActiveGroupDisclosure"
+                ? current.GetVisualParent() as StackPanel
+                : IsRow(current) ? current.GetVisualAncestors().OfType<StackPanel>().FirstOrDefault(panel =>
+                    panel.Children.OfType<ToggleButton>().Any(toggle => toggle.Name == "SidebarActiveGroupDisclosure"))
+                : null;
+            var activeHeader = activeSectionPanel?.Children.OfType<ToggleButton>().FirstOrDefault(toggle =>
+                toggle.Name == "SidebarActiveGroupDisclosure" && toggle.IsEffectivelyVisible &&
+                toggle.IsEffectivelyEnabled && toggle.Focusable &&
+                toggle.DataContext is SidebarActiveGroupSection { FoldKey: not null });
+            if (activeHeader?.DataContext is SidebarActiveGroupSection section)
+            {
+                if (!workspace.SidebarActiveGroupSections.Any(latest => ReferenceEquals(latest, section))) return;
+                var expandActive = args.Key == Key.Right;
+                if (current != activeHeader && (expandActive || section.IsCollapsed || !OwnsActiveRow(current))) return;
+
+                bool OwnsActiveRow(Button row) => row.DataContext is ThreadRow candidate &&
+                    section.Rows.Any(member => ReferenceEquals(member, candidate));
+                args.Handled = true;
+                CancelRouteReveal();
+                if (current != activeHeader)
+                    activeHeader.Focus(NavigationMethod.Directional);
+                else if (section.IsCollapsed == expandActive)
+                    ToggleSidebarGroupDisclosure(activeHeader, args);
+                else if (expandActive && activeSectionPanel!.Children.OfType<ItemsControl>().SingleOrDefault()
+                    ?.GetVisualDescendants().OfType<Button>().FirstOrDefault(row => CanFocusRow(row) && OwnsActiveRow(row)) is { } activeFirst)
+                {
+                    activeFirst.BringIntoView();
+                    activeFirst.Focus(NavigationMethod.Directional);
+                }
+                return;
+            }
+
             // Pair by actual container, not thread state: a running row may be pinned outside its shelf.
             var running = current == RunningShelfHeader || IsRow(current) && RunningShelfRows.IsVisualAncestorOf(current);
             var snoozed = current == SnoozedShelfHeader || IsRow(current) && SnoozedShelfRows.IsVisualAncestorOf(current);
@@ -714,6 +755,16 @@ public partial class WorkspaceSidebar : UserControl
             _activeSettledOrigin = null;
             _rowDrag = null;
         }
+        // The native platform loop can outlast detach and remount of this same
+        // sidebar. An Active-to-empty-pin grant belongs only to its visual visit.
+        if (_firstPinDrag is not null)
+        {
+            _firstPinDrag = null;
+            _rowDrag = null;
+            _dragStart = null;
+            _draftPress = null;
+            PinnedDragLabel.IsVisible = false;
+        }
         // Native transport can complete after this same sidebar is remounted.
         // An old Settled press/receipt must not survive a visual visit.
         if (_dragging?.IsSettled == true || _draftPress is { } press &&
@@ -822,7 +873,7 @@ public partial class WorkspaceSidebar : UserControl
             if (SnoozedShelfRows.IsVisualAncestorOf(button)) workspace.WakeSidebarRow(row);
         }
         else if (SettledShelfRows.IsVisualAncestorOf(button) && workspace.VisibleSettledThreads.Any(item => ReferenceEquals(item, row)))
-            workspace.SetSettled(row.Thread, false);
+            workspace.ReopenSidebarThread(row);
     }
 
     private void UnpinRow(object? sender, RoutedEventArgs args)
@@ -1001,10 +1052,12 @@ public partial class WorkspaceSidebar : UserControl
         {
             if (press is null || !ReferenceEquals(Workspace, press.Owner) || press.Source != row.Thread.ThreadId) return;
             _pinDragOrigin = press.Owner.CapturePinDrag(row);
+            _firstPinDrag = _activeSettledOrigin is null && press.Matches(Workspace, row.Thread.ThreadId)
+                ? press.Owner.CaptureFirstSidebarPin(row) : null;
             if (row.Thread.IsSettled && _pinDragOrigin is null) return;
             var token = !row.Thread.IsSettled && press.Context is not null && press.Matches(Workspace, row.Thread.ThreadId) &&
                 press.Owner.DraftThreadReference(row.Thread) is not null ? Guid.NewGuid().ToString("N") : null;
-            var pinToken = _pinDragOrigin is null ? null : Guid.NewGuid().ToString("N");
+            var pinToken = _pinDragOrigin is null && _firstPinDrag is null ? null : Guid.NewGuid().ToString("N");
             _rowDrag = new(press, token, pinToken);
             if (token is not null) transfer.Add(DataTransferItem.Create(DraftGrantFormat, token));
             if (pinToken is not null) transfer.Add(DataTransferItem.Create(PinDropGrantFormat, pinToken));
@@ -1025,6 +1078,7 @@ public partial class WorkspaceSidebar : UserControl
             ClearSettledDropPreview();
             ClearPinDropPreview();
             _pinDragOrigin = null;
+            _firstPinDrag = null;
             _rowDrag = null;
             _dragging = null;
             PinnedDragLabel.IsVisible = false;
@@ -1040,6 +1094,14 @@ public partial class WorkspaceSidebar : UserControl
         var after = args.GetPosition(button).Y >= button.Bounds.Height / 2;
         ClearDropHighlight(button);
         args.Handled = true;
+        if (IsGroupedActiveRankDrop(Workspace, row, source))
+        {
+            ClearActiveSettledPreview();
+            ClearSettledDropPreview();
+            ClearPinDropPreview();
+            args.DragEffects = DragDropEffects.None;
+            return;
+        }
         if (row.Thread.IsSettled && SettledShelfRows.IsVisualAncestorOf(button) && source is { IsSettled: false, IsPinned: false })
         {
             ClearSettledDropPreview();
@@ -1090,7 +1152,8 @@ public partial class WorkspaceSidebar : UserControl
         ClearActiveSettledPreview();
         ClearSettledDropPreview();
         ClearPinDropPreview();
-        if (ResolveRowDrop(args.DataTransfer, consume: true) is not { } source || !ReferenceEquals(button.DataContext, row))
+        if (ResolveRowDrop(args.DataTransfer, consume: true) is not { } source || !ReferenceEquals(button.DataContext, row) ||
+            IsGroupedActiveRankDrop(Workspace, row, source))
             return;
         if (!source.IsSettled && !source.IsPinned && row.Thread.IsSettled && SettledShelfRows.IsVisualAncestorOf(button))
         {
@@ -1128,6 +1191,7 @@ public partial class WorkspaceSidebar : UserControl
 
     private void RequestMenu(object? sender, ContextRequestedEventArgs args)
     {
+        _sidebarActiveGroupMenuEpoch++;
         if (sender is not Button button || Workspace is not { } workspace)
             return;
         var row = button.DataContext switch
@@ -1145,6 +1209,16 @@ public partial class WorkspaceSidebar : UserControl
         var batch = workspace.SelectedThreads.ToArray();
         if (batch.Length > 1 && batch.Any(item => item.ThreadId == thread.ThreadId))
         {
+            if (workspace.CaptureSidebarBulkUnpin(batch) is { } unpin)
+            {
+                var context = button.DataContext;
+                Add(menu, "批量取消置顶", () =>
+                {
+                    if (ReferenceEquals(Workspace, workspace) && button.IsAttachedToVisualTree() &&
+                        button.IsEffectivelyVisible && ReferenceEquals(button.DataContext, context))
+                        unpin();
+                }).Name = "SidebarBulkUnpin";
+            }
             if (workspace.CaptureBulkSnooze(batch) is { } apply)
             {
                 var snooze = Add(menu, "暂缓");
@@ -1153,7 +1227,18 @@ public partial class WorkspaceSidebar : UserControl
                     ReferenceEquals(Workspace, workspace) && button.IsAttachedToVisualTree() &&
                     button.IsEffectivelyVisible && ReferenceEquals(button.DataContext, context), apply, manage: false);
             }
-            Add(menu, "收尾", () => { foreach (var item in batch) workspace.SetSettled(item, true); });
+            if (workspace.CaptureSidebarBulkSettle(batch) is { } settle)
+            {
+                var context = button.DataContext;
+                Add(menu, "收尾", () =>
+                {
+                    if (ReferenceEquals(Workspace, workspace) && button.IsAttachedToVisualTree() &&
+                        button.IsEffectivelyVisible && ReferenceEquals(button.DataContext, context))
+                        settle();
+                });
+            }
+            else
+                Add(menu, "收尾", () => { foreach (var item in batch) workspace.SetSettled(item, true); });
             Add(menu, "撤销收尾", () => { foreach (var item in batch) workspace.SetSettled(item, false); });
             Add(menu, "归档", () => ConfirmArchive(batch), batch.All(item => !MainWindowViewModel.IsRunning(item)));
             Add(menu, "删除", () => ConfirmDeletion(workspace, button, batch));
@@ -1170,7 +1255,16 @@ public partial class WorkspaceSidebar : UserControl
                     workspace.NewThreadBranch = branch;
                 });
             Add(menu, thread.IsPinned ? "取消置顶" : "置顶", () => workspace.SetPinned(thread, !thread.IsPinned));
-            if (thread.IsSettled) Add(menu, "撤销收尾", () => workspace.SetSettled(thread, false));
+            if (thread.IsSettled)
+            {
+                var context = button.DataContext;
+                Add(menu, "撤销收尾", () =>
+                {
+                    if (ReferenceEquals(Workspace, workspace) && button.IsAttachedToVisualTree() &&
+                        button.IsEffectivelyVisible && ReferenceEquals(button.DataContext, context))
+                        workspace.ReopenSidebarThread(row);
+                });
+            }
             else Add(menu, "收尾", () => _ = workspace.ParkSidebarThreadAsync(thread));
             if (workspace.IsSnoozed(thread))
                 Add(menu, "唤醒会话", () => workspace.Snooze(thread, null));
@@ -1192,6 +1286,7 @@ public partial class WorkspaceSidebar : UserControl
             Add(menu, "重命名", () => BeginRename(button, row), button.DataContext is ThreadRow);
             AddThreadTagMenu(menu, workspace, thread);
             AddThreadGoalMenu(menu, workspace, thread);
+            AddSidebarActiveGroupMenu(menu, workspace, button, row);
             Add(menu, "重新生成标题", () => workspace.RenameThread(thread,
                 thread.Turns.FirstOrDefault()?.UserMessage.Split('\n')[0] ?? thread.Title), thread.Turns.Count > 0);
             if (!row.IsRunning && thread.Status == ThreadStatus.Completed)

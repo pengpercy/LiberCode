@@ -3,6 +3,8 @@ using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
 using System.Xml.Linq;
+using Avalonia;
+using Avalonia.Input;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
 using Avalonia.Media;
@@ -44,6 +46,11 @@ internal static partial class ChatControlChecks
             originalHashes[i] = SHA256.HashData(File.ReadAllBytes(file));
             originalMtimes[i] = File.GetLastWriteTimeUtc(file);
         }
+
+        const string largeReport = "04-sectional-report.docx";
+        var reportPath = Path.Combine(checkout.FullName, largeReport);
+        if (LiberCode.Core.Preview.ObservedDocxPreview.IsSupported)
+            CreateSectionalDocxFixture(reportPath);
 
         using var store = new SqliteOrchestrationEngine(Path.Combine(fixture.Root.FullName, "fixture.db"));
         const string project = "native-docx-preview";
@@ -115,6 +122,88 @@ internal static partial class ChatControlChecks
             Console.WriteLine("Native DOCX Files preview: ordinary parts, python-style package, and default template render read-only.");
 
             Run[] Runs() => preview.Inlines.OfType<Run>().ToArray();
+            if (LiberCode.Core.Preview.ObservedDocxPreview.IsSupported) CheckSectionalReport();
+
+            void CheckSectionalReport()
+            {
+                const string finalHeading = "page 100", finalCell = "report 100 row 10 cell 5";
+                using (var package = ZipFile.OpenRead(reportPath))
+                using (var member = package.GetEntry("word/document.xml")!.Open())
+                {
+                    XNamespace w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+                    var texts = XDocument.Load(member).Descendants(w + "t").Select(element => element.Value).ToArray();
+                    Require(texts.Length == 5100 && texts[0] == "page 1" && texts[5049] == finalHeading &&
+                        texts[^1] == finalCell && package.GetEntry("word/media/image.png")?.Length == 2_500_000,
+                        "the real package contains all 100 report groups and exact unused media");
+                }
+                var bytes = File.ReadAllBytes(reportPath);
+                var mtime = File.GetLastWriteTimeUtc(reportPath);
+                Open(largeReport);
+                WaitFor(() => vm.ActiveInspectorFile?.FullPath == reportPath &&
+                    (vm.InspectorFileText is ("无法读取当前项目文件" or "Could not read the current project files") ||
+                     (preview.IsEffectivelyVisible && preview.Inlines?.OfType<Run>().Any(run => run.Text == "page 1") == true)),
+                    "the ordinary mounted report preview settles for the exact real Files route");
+                Require(vm.ActiveInspectorFile?.FullPath == reportPath && !vm.CanEditInspectorText &&
+                    !vm.InspectorFileLines.Any(line => line.Text == finalHeading) &&
+                    !(preview.Inlines?.OfType<Run>().Any(run => run.Text == finalHeading) ?? false),
+                    "the ordinary read-only viewport does not display the terminal heading");
+                var action = panel.FindControl<Button>("InspectorDocxSectionsOpen");
+                Require(action is { IsEffectivelyVisible: true, IsEffectivelyEnabled: true },
+                    "native DOCX sectional report red: the mounted ordinary Files route cannot reach the final report section");
+                var label = action!.GetVisualDescendants().OfType<TextBlock>()
+                    .SingleOrDefault(text => text.Text == action.Content?.ToString());
+                Require(label is { Bounds.Width: > 0 } && label.DesiredSize.Width > 30 &&
+                    label.TranslatePoint(default, action) is { } labelPoint &&
+                    labelPoint.X >= 0 && labelPoint.X + label.DesiredSize.Width <= action.Bounds.Width + 0.5,
+                    "the entire localized report action label fits inside the real button");
+                PhysicalClick(window, action);
+                Window? modal = null;
+                WaitFor(() => (modal = window.OwnedWindows.SingleOrDefault(child => child.IsVisible &&
+                    child.Name == "DocxSectionTextPreview")) is not null,
+                    "the actual action opens the owned read-only preview window");
+                var dialog = modal!;
+                WaitFor(() => Paragraph("page 1") is not null && Paragraph(finalHeading) is null,
+                    "the initial bounded snapshot section renders its first heading");
+                PhysicalClick(dialog, Action("LastDocxSection"));
+                WaitFor(() => Paragraph(finalHeading) is not null && Paragraph(finalCell) is not null &&
+                    Paragraph("page 1") is null && !Action("NextDocxSection").IsEffectivelyEnabled,
+                    "the real last action mounts the final heading and cell, without keeping earlier sections");
+                Arrange(Paragraph(finalHeading)!);
+                Arrange(Paragraph(finalCell)!);
+                PhysicalClick(dialog, Action("CloseDocxSections"));
+                WaitFor(() => !dialog.IsVisible && vm.ActiveInspectorFile?.FullPath == reportPath,
+                    "closing the preview returns to the same selected real report");
+                Require(File.ReadAllBytes(reportPath).AsSpan().SequenceEqual(bytes) &&
+                    File.GetLastWriteTimeUtc(reportPath) == mtime && vm.ActiveThread?.ThreadId == thread.ThreadId &&
+                    store.ReadComposerDraft(thread.ThreadId) == draft && store.ReadComposerQueue().Count == 0 &&
+                    store.GetThread(thread.ThreadId)!.Turns.Count == 0,
+                    "report navigation changes neither real source bytes nor the owning conversation or its draft");
+                Back();
+
+                Button Action(string name) => dialog.GetVisualDescendants().OfType<Button>()
+                    .Single(button => button.Name == name && button.IsEffectivelyVisible);
+                TextBlock? Paragraph(string text) => dialog.GetVisualDescendants().OfType<TextBlock>()
+                    .SingleOrDefault(line => line.Name == "InspectorDocxSectionParagraph" && line.Text == text && line.IsEffectivelyVisible);
+                void Arrange(TextBlock line)
+                {
+                    var viewer = dialog.GetVisualDescendants().OfType<ScrollViewer>().Single(v => v.IsVisualAncestorOf(line));
+                    line.BringIntoView();
+                    WaitFor(() => line.TranslatePoint(default, viewer) is { } location && line.Bounds.Height > 0 &&
+                        location.Y < viewer.Viewport.Height && location.Y + line.Bounds.Height > 0,
+                        "the requested final report text is arranged inside the owned scroll viewport");
+                }
+                static void PhysicalClick(Window host, Button button)
+                {
+                    button.BringIntoView();
+                    Pump(80);
+                    var point = Center(button, host);
+                    Require(button.IsEffectivelyEnabled && host.InputHitTest(point) is Avalonia.Visual hit &&
+                        (ReferenceEquals(button, hit) || button.IsVisualAncestorOf(hit)),
+                        "the real pointer targets the mounted DOCX action");
+                    Click(host, button);
+                }
+            }
+
             void Back()
             {
                 var back = panel.GetVisualDescendants().OfType<Button>().Single(button =>
@@ -138,6 +227,54 @@ internal static partial class ChatControlChecks
         {
             window.Close();
             typeof(MainWindowViewModel).GetMethod("CloseOrchestration", hidden)!.Invoke(vm, null);
+        }
+    }
+
+    private static void CreateSectionalDocxFixture(string path)
+    {
+        const string word = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+        var body = new StringBuilder($"<w:document xmlns:w=\"{word}\"><w:body>");
+        for (var page = 1; page <= 100; page++)
+        {
+            Paragraph($"page {page}");
+            body.Append("<w:tbl>");
+            for (var row = 1; row <= 10; row++)
+            {
+                body.Append("<w:tr>");
+                for (var col = 1; col <= 5; col++)
+                {
+                    body.Append("<w:tc><w:tcPr><w:tcW w:w=\"1800\"/></w:tcPr>");
+                    Paragraph($"report {page} row {row} cell {col}");
+                    body.Append("</w:tc>");
+                }
+                body.Append("</w:tr>");
+            }
+            body.Append("</w:tbl>");
+        }
+        body.Append("</w:body></w:document>");
+        using var package = ZipFile.Open(path, ZipArchiveMode.Create);
+        Write("word/document.xml", Encoding.UTF8.GetBytes(body.ToString()));
+        Write("word/media/image.png", new byte[2_500_000]);
+        Write("_rels/.rels", """
+            <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+              <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>
+            </Relationships>
+            """u8.ToArray());
+        Write("[Content_Types].xml", """
+            <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+              <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+              <Default Extension="png" ContentType="image/png"/>
+              <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
+            </Types>
+            """u8.ToArray());
+
+        void Paragraph(string text) =>
+            body.Append("<w:p><w:pPr><w:spacing w:after=\"120\"/><w:jc w:val=\"left\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Calibri\"/><w:sz w:val=\"22\"/></w:rPr><w:t>")
+                .Append(text).Append("</w:t></w:r></w:p>");
+        void Write(string name, byte[] data)
+        {
+            using var member = package.CreateEntry(name, CompressionLevel.NoCompression).Open();
+            member.Write(data);
         }
     }
 

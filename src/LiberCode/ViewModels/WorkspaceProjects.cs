@@ -70,8 +70,44 @@ public sealed partial class MainWindowViewModel
                     Pinned = before.Pinned != configuration.Pinned ? configuration.Pinned : member.Configuration.Pinned,
                     Archived = before.Archived != configuration.Archived ? configuration.Archived : member.Configuration.Archived
                 };
+        var beforeDisabled = before.DisabledProviderInstances ?? [];
+        var afterDisabled = configuration.DisabledProviderInstances ?? [];
+        var providerOverridesChanged = !beforeDisabled.SequenceEqual(afterDisabled, StringComparer.Ordinal);
+        List<(string Id, ProjectConfiguration Configuration)>? providerGroupBaselines = null;
+        List<(string Id, string Location)>? providerGroupLocations = null;
+        if (providerOverridesChanged && !addingAction && !project.IsRemote && !project.IsArchived &&
+            (configuration with { DisabledProviderInstances = before.DisabledProviderInstances }) == before)
+        {
+            var added = afterDisabled.Except(beforeDisabled, StringComparer.Ordinal).ToArray();
+            if (added is [var instanceId] && !string.IsNullOrEmpty(instanceId) &&
+                !beforeDisabled.Except(afterDisabled, StringComparer.Ordinal).Any())
+            {
+                // A shared remote can group independent clones for display. It
+                // must not authorize writing their independent local settings.
+                if (project.CheckoutIdentity?.LocalCommonDirectory is { Length: > 0 } commonDirectory)
+                {
+                    var group = project.GroupKey;
+                    foreach (var member in Projects.Where(member => !ReferenceEquals(member, project) &&
+                        !member.IsRemote && !member.IsArchived && member.GroupKey == group &&
+                        string.Equals(member.CheckoutIdentity?.LocalCommonDirectory, commonDirectory, StringComparison.Ordinal)))
+                    {
+                        var baseline = member.Configuration;
+                        (providerGroupBaselines ??= [(project.Id, before)]).Add((member.Id, baseline));
+                        (providerGroupLocations ??= [(project.Id, project.Location)]).Add((member.Id, member.Location));
+                        if (baseline.IsProviderDisabled(instanceId)) continue;
+                        updates[member] = baseline with
+                        {
+                            DisabledProviderInstances = (baseline.DisabledProviderInstances ?? [])
+                                .Append(instanceId).OrderBy(id => id, StringComparer.Ordinal).ToArray()
+                        };
+                    }
+                }
+            }
+        }
+
         if (PersistentEngine?.TryWriteProjectConfigurations(updates.Select(entry => (entry.Key.Id, entry.Value)),
-            addingAction ? (project.Id, before) : null, inheritedActionsBaseline) == false)
+            addingAction ? (project.Id, before) : null, inheritedActionsBaseline,
+            providerGroupBaselines: providerGroupBaselines, providerGroupLocations: providerGroupLocations) == false)
         {
             if (addingAction) throw new IOException(UiText.T("项目操作已在另一窗口变更或无法读取，请重新打开设置后重试。"));
             throw new UnreadableProjectSettingsException();
@@ -84,12 +120,12 @@ public sealed partial class MainWindowViewModel
                 foreach (var (terminal, run) in _activeLifecycleActions.Where(entry => entry.Value.Route.ProjectId == member.Id).ToArray())
                     if (!LifecycleActionIsCurrent(run.Route, run.Action)) RemoveActionTerminal(terminal);
         }
-        if (!(before.DisabledProviderInstances ?? []).SequenceEqual(configuration.DisabledProviderInstances ?? [], StringComparer.Ordinal))
+        if (providerOverridesChanged)
         {
             OnPropertyChanged(nameof(SessionProviders));
             OnPropertyChanged(nameof(NewThreadProviders));
             OnPropertyChanged(nameof(CanCreateThread));
-            if (CurrentProject == project) RefreshPicker();
+            if (CurrentProject is { } current && updates.ContainsKey(current)) RefreshPicker();
         }
         if (before.Title != configuration.Title || before.Pinned != configuration.Pinned)
             Settings.RefreshOrderedProjectOptions();
@@ -397,6 +433,15 @@ public sealed partial class MainWindowViewModel
 
     internal bool CanFocusInspectorTerminal(TerminalTab terminal) => CanShowActionTerminal(terminal);
 
+    internal bool OwnsInspectorCycleTerminal(TerminalTab terminal) =>
+        !IsStaticPreview && !IsImportedPreview && !IsOrchestrationClosing &&
+        CurrentProject is { IsRemote: false, IsArchived: false } project &&
+        ActiveThread is { LocalSideChatParentId: null } thread && thread.ProjectId == project.Id &&
+        !_archivedThreads.Contains(thread.ThreadId) &&
+        terminal is { LifecycleRoute: null, RemoteHost: null, InteractiveRoute: { Host: null } route } &&
+        route.Matches(CurrentInteractiveTerminalRoute()) && Terminals.Contains(terminal) &&
+        (ReferenceEquals(ActiveTerminal, terminal) || ReferenceEquals(SecondaryTerminal, terminal));
+
     internal bool OwnsLocalTerminalMouse(TerminalTab target) =>
         !IsStaticPreview && !IsOrchestrationClosing && (IsTerminalOpen || IsRightPanelOpen && IsInspectorTerminal) &&
         !IsOverlayOpen && !IsSettingsOpen && !IsModelPickerOpen && !IsComposerMenuOpen && !HasProviderQuestion &&
@@ -636,10 +681,21 @@ public sealed partial class MainWindowViewModel
                 ComposerText == originalText && Attachments.SequenceEqual(attachments) && ReplyDraft == submission.ReplyTo &&
                 CurrentSelection() == selection && ActiveRuntimeMode == mode && _draftInteractionMode == interaction &&
                 ReferenceEquals(ComposerWorktreeOptions, options) && IsSameProjectComposerRevision(starterDraft);
+            var tracksWorkspaceChoice = HasCenteredDraftWorkspaceOwner(project);
+            var hasSavedWorkspaceChoice = HasPersistedCenteredDraftWorkspace(project);
             bool OriginalOptionsStillOwned() => initialOverride == options?.WorkspaceOverride &&
                 initialBranch == options?.BaseBranchOverride &&
                 ((initialRepositories is null && options?.SelectedRepositories is null) ||
                  (initialRepositories is not null && options?.SelectedRepositories?.SetEquals(initialRepositories) == true));
+            bool OwnsSavedWorkspaceChoice() => !tracksWorkspaceChoice ||
+                ReviewStillOwned() && OriginalOptionsStillOwned() && CanDispatchCenteredDraftWorkspace(project);
+            var refusedSavedWorkspaceChoice = false;
+            bool AllowSavedWorkspacePreparation()
+            {
+                if (OwnsSavedWorkspaceChoice()) return true;
+                refusedSavedWorkspaceChoice = true;
+                return false;
+            }
             async Task PresentOwnedReviewAsync(Func<bool> current, CancellationToken token)
             {
                 if (!token.IsCancellationRequested && ReviewStillOwned() && current() &&
@@ -676,7 +732,8 @@ public sealed partial class MainWindowViewModel
                 chosenOverride = options.WorkspaceOverride;
                 chosenBranch = options.BaseBranchOverride;
                 chosenRepositories = options.SelectedRepositories?.ToArray();
-                bool CanStartMovedWorktree() => MovedDraftStillOwned() && MovedOptionsUnchanged();
+                bool CanStartMovedWorktree() => MovedDraftStillOwned() && MovedOptionsUnchanged() &&
+                    AllowSavedWorkspacePreparation();
                 if (!(chosenOverride ?? useWorktree)) worktree = null;
                 else if (PrepareMovedDraftWorktreeOverride is { } prepare) worktree = await prepare(project, CanStartMovedWorktree);
                 else worktree = await PrepareProjectWorktreeAsync(project, chosenBranch,
@@ -688,9 +745,14 @@ public sealed partial class MainWindowViewModel
             }
             else worktree = await PrepareProjectWorktreeAsync(project, options?.BaseBranchOverride,
                 options?.SelectedRepositories, options?.WorkspaceOverride,
+                canStart: tracksWorkspaceChoice ? AllowSavedWorkspacePreparation : null,
                 reviewBlockedLayout: layoutPresenter is null ? null :
                     token => PresentOwnedReviewAsync(OriginalOptionsStillOwned, token));
-            if (!Projects.Contains(project) || project.IsArchived) return null;
+            // A stopped preparation also returns null. That is not permission
+            // to send this explicitly independent draft from the current checkout.
+            if (refusedSavedWorkspaceChoice || !OwnsSavedWorkspaceChoice() ||
+                hasSavedWorkspaceChoice && worktree is null ||
+                !Projects.Contains(project) || project.IsArchived) return null;
             if (submission.Attachments.Count > 0)
             {
                 // Finish the verified attachment copy before creating the conversation or
@@ -701,7 +763,7 @@ public sealed partial class MainWindowViewModel
                 };
                 if (_hostLifetime.IsCancellationRequested || !Projects.Contains(project) || project.IsArchived) return null;
             }
-            if (moved && (!MovedDraftStillOwned() || !MovedOptionsUnchanged())) return null;
+            if (!OwnsSavedWorkspaceChoice() || moved && (!MovedDraftStillOwned() || !MovedOptionsUnchanged())) return null;
             if (project.Id == ScratchProjectId && (!IsOwnedScratchProject(project) || !MovedDraftStillOwned())) return null;
             // The title is presentation only. Keep the authored text and the
             // already prepared attachment untouched for storage and dispatch.

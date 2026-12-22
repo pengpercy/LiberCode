@@ -9,7 +9,7 @@ public sealed partial class MainWindowViewModel
 {
     // A scratch conversation still needs a real working directory. The reserved
     // ID is never a null project (which would fall back to an unrelated checkout).
-    private const string ScratchProjectId = "libercode-local-scratch";
+    private const string ScratchProjectId = ScratchProjectIdentity.Id;
     private const string ScratchLocationKey = "project.location:" + ScratchProjectId;
     private const string ScratchTokenKey = "desktop.scratch-directory-id";
 
@@ -88,7 +88,15 @@ public sealed partial class MainWindowViewModel
     [RelayCommand]
     private Task OpenConversationStartAsync() => OpenConversationStartForAsync(PreferredNewThreadProject());
 
-    internal Task<bool> OpenConversationStartForAsync(ProjectOption? project, bool remember = true, Func<bool>? stillAllowed = null)
+    internal bool CanOpenScratchConversation => PersistentEngine is not null && !_creatingThread &&
+        !_hostLifetime.IsCancellationRequested && !IsRecordingVoice && !ComposerImportInProgress() &&
+        !IsSavingCurrentComposerQueue;
+
+    internal Task<bool> OpenScratchConversationAsync() =>
+        OpenConversationStartForAsync(null, stillAllowed: () => CanOpenScratchConversation, moveProjectDraft: false);
+
+    internal Task<bool> OpenConversationStartForAsync(ProjectOption? project, bool remember = true,
+        Func<bool>? stillAllowed = null, bool moveProjectDraft = true)
     {
         if (stillAllowed?.Invoke() == false || _creatingThread || IsRecordingVoice || ComposerImportInProgress() || IsSavingCurrentComposerQueue)
             return Task.FromResult(false);
@@ -113,7 +121,7 @@ public sealed partial class MainWindowViewModel
                         AttachmentFeedback = UiText.T("无法打开本地工作区，原草稿已保留。");
                         return false;
                     }
-                    if (ActiveThread is null && DraftProject is { } source && source != target &&
+                    if (moveProjectDraft && ActiveThread is null && DraftProject is { } source && source != target &&
                         (ComposerText.Length > 0 || Attachments.Count > 0 || ReplyDraft is not null))
                     {
                         // Use the existing revision, attachment and model ownership

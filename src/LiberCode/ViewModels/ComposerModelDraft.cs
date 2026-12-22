@@ -47,6 +47,8 @@ public sealed partial class MainWindowViewModel
             AttachmentFeedback = "";
         if (IsModelPickerOpen) RefreshPicker();
         RefreshPendingHandoffPresentation();
+        RefreshComposerProviderStatus();
+        NotifyQueueOnlyFollowUp();
     }
 
     private void ShowProviderLockFeedback() => AttachmentFeedback = UiText.T(ProviderLockFeedback);
@@ -56,6 +58,7 @@ public sealed partial class MainWindowViewModel
         // Paint the choice and the pending handoff immediately. The dispatcher
         // collapses repeated picks before doing any SQLite work.
         _deferredPickerSelections[thread.ThreadId] = new(thread, selection, AreSelectedModelOptionsUnknown);
+        RefreshComposerProviderStatus();
         if (PersistentEngine is null)
         {
             FlushDeferredPickerSelections();
@@ -92,6 +95,7 @@ public sealed partial class MainWindowViewModel
                 PersistPickerSelection(thread, selection, explicitPick: true);
         }
         RefreshPendingHandoffPresentation();
+        RefreshComposerProviderStatus();
     }
 
     private void StagePickerSelection(ThreadRecord thread, ModelSelection pick)

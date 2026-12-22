@@ -317,10 +317,30 @@ public sealed partial class MainWindowViewModel
         try
         {
             var media = _mediaCapture;
-            result = await Task.Run(() => pending is not null
-                ? media.RetryTranscriptionAsync(pending, active.Stop.Token)
-                : media.RecordAndTranscribeAsync(language, active.Finish.Token, active.Stop.Token,
-                    hold is null ? null : token => MarkVoiceHoldReadyAsync(active, hold, token)));
+            // Read only after the existing explicit capture gesture. An
+            // explicit device must still resolve, never silently redirect
+            // recording to the default. Retained PCM retry does not reopen it.
+            var preference = pending is null ? Settings.ReadLinuxMicrophonePreference() : null;
+            result = await Task.Run(async () =>
+            {
+                if (pending is not null) return await media.RetryTranscriptionAsync(pending, active.Stop.Token);
+                var desired = preference?.Device?.Id;
+                if (preference is { CanUseSystemDefault: false })
+                {
+                    if (desired is not { } selected || !OperatingSystem.IsLinux())
+                        return new ComposerVoiceResult(ComposerMediaStatus.Unavailable);
+
+                    LinuxMicrophoneInventory inventory;
+                    try { inventory = await LinuxDictationMicrophoneReader.ReadAsync(active.Stop.Token); }
+                    catch (OperationCanceledException) when (active.Stop.IsCancellationRequested)
+                    { return new ComposerVoiceResult(ComposerMediaStatus.Canceled); }
+                    if (inventory.Status != LinuxMicrophoneInventoryStatus.Complete ||
+                        !inventory.Devices.Any(device => device.Id == selected))
+                        return new ComposerVoiceResult(ComposerMediaStatus.Unavailable);
+                }
+                return await media.RecordAndTranscribeAsync(language, active.Finish.Token, active.Stop.Token,
+                    hold is null ? null : token => MarkVoiceHoldReadyAsync(active, hold, token), desired);
+            });
             if (!OwnsMediaDraft(active)) return;
             if (!OwnsVoiceAnchor(anchor))
             {
@@ -395,6 +415,15 @@ public sealed partial class MainWindowViewModel
             if (bytes is not null) CryptographicOperations.ZeroMemory(bytes);
             FinishComposerMedia(active);
         }
+    }
+
+    internal bool TryCancelOwnedVoiceRecordingFromShortcut()
+    {
+        if (!OperatingSystem.IsLinux() || IsOrchestrationClosing || !IsRecordingVoice ||
+            _composerMedia is not { Voice: true } active || !OwnsMediaDraft(active))
+            return false;
+        CancelComposerMedia();
+        return true;
     }
 
     [RelayCommand]

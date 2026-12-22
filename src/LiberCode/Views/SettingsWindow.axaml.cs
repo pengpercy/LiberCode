@@ -221,7 +221,10 @@ public partial class SettingsWindow : Window
         UpdateSheetFocus();
     }
 
-    private sealed record FontChoices(Flyout Menu, TextBox Search, ListBox List, TextBlock Empty, string[] Families);
+    private sealed record FontChoices(Flyout Menu, TextBox Search, ListBox List, TextBlock Empty, string[] Families)
+    {
+        public string? RenderedSearch { get; set; }
+    }
     private FontChoices? _fontChoices;
 
     private void OpenInterfaceFontChoices(object? sender, EventArgs args)
@@ -255,10 +258,12 @@ public partial class SettingsWindow : Window
     private static void UpdateFontChoices(FontChoices choices)
     {
         // Search never edits InterfaceFontDraft. Only explicitly choosing a row can save it.
-        var query = choices.Search.Text?.Trim() ?? "";
+        choices.RenderedSearch = choices.Search.Text;
+        var query = choices.RenderedSearch?.Trim() ?? "";
         var matches = query.Length == 0 ? choices.Families :
             choices.Families.Where(name => name.Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray();
         choices.List.ItemsSource = matches;
+        choices.List.SelectedIndex = -1;
         choices.List.IsVisible = matches.Length != 0;
         choices.Empty.IsVisible = matches.Length == 0;
         if (matches.Length > 0) choices.List.ScrollIntoView(0);
@@ -266,15 +271,39 @@ public partial class SettingsWindow : Window
 
     private void InterfaceFontSearchKeyDown(object? sender, KeyEventArgs args)
     {
-        if (args.Key != Key.Enter || args.KeyModifiers != KeyModifiers.None || _fontChoices is not { } choices ||
-            !ReferenceEquals(sender, choices.Search) || EditingInterfaceFont(choices.Search)) return;
-        UpdateFontChoices(choices);
+        if (args.Key is not (Key.Up or Key.Down or Key.Enter) || args.KeyModifiers != KeyModifiers.None ||
+            _fontChoices is not { Menu.IsOpen: true } choices || !ReferenceEquals(sender, choices.Search) ||
+            !choices.Search.IsFocused || EditingInterfaceFont(choices.Search)) return;
+        // A text change invalidates selection even if a pending TextChanged
+        // notification has not yet refreshed the rows.
+        if (choices.RenderedSearch != choices.Search.Text) UpdateFontChoices(choices);
+        if (args.Key is Key.Up or Key.Down)
+        {
+            var count = choices.List.ItemCount;
+            if (count == 0) return;
+            var current = choices.List.SelectedIndex;
+            var next = current < 0 ? (args.Key == Key.Up ? count - 1 : 0) :
+                Math.Clamp(current + (args.Key == Key.Up ? -1 : 1), 0, count - 1);
+            choices.List.SelectedIndex = next;
+            choices.List.ScrollIntoView(next);
+            args.Handled = true;
+            return;
+        }
+
+        args.Handled = true;
+        if (choices.List.SelectedItem is string selected)
+        {
+            ApplyFontChoice(choices, selected);
+            return;
+        }
+        // Retain the prior direct Enter action for nonempty queries with
+        // one remaining result or an exact installed family name.
         var query = choices.Search.Text?.Trim();
+        if (string.IsNullOrEmpty(query)) return;
         var matches = choices.List.Items.Cast<string>();
         var match = choices.List.ItemCount == 1 ? matches.Single() :
             matches.FirstOrDefault(name => string.Equals(name, query, StringComparison.OrdinalIgnoreCase));
-        if (!string.IsNullOrEmpty(query) && match is not null) ApplyFontChoice(choices, match);
-        args.Handled = true;
+        if (match is not null) ApplyFontChoice(choices, match);
     }
 
     private void ChooseInterfaceFont(object? sender, RoutedEventArgs args)
@@ -285,7 +314,8 @@ public partial class SettingsWindow : Window
 
     private void ApplyFontChoice(FontChoices choices, string family)
     {
-        if (!IsVisible || !choices.Menu.IsOpen || choices.Menu.Target is not
+        if (!ReferenceEquals(_fontChoices, choices) || !IsVisible || !choices.Menu.IsOpen ||
+            choices.RenderedSearch != choices.Search.Text || choices.Menu.Target is not
             Button { IsEffectivelyVisible: true, DataContext: SettingsViewModel settings } ||
             !ReferenceEquals(_settings, settings) || !choices.List.Items.Cast<string>().Contains(family)) return;
         CancelInterfaceFontCommit();
@@ -323,8 +353,15 @@ public partial class SettingsWindow : Window
 
     private void InterfaceFontKeyDown(object? sender, KeyEventArgs args)
     {
-        if (args.Key != Key.Enter || args.KeyModifiers != KeyModifiers.None ||
-            sender is not TextBox box || EditingInterfaceFont(box)) return;
+        if (args.KeyModifiers != KeyModifiers.None || sender is not TextBox box || EditingInterfaceFont(box)) return;
+        if (args.Key == Key.Escape)
+        {
+            // Leave the text and focus alone. Only Enter or a later blur can
+            // finish this edit; a pending debounce must not fire after Escape.
+            CancelInterfaceFontCommit();
+            return;
+        }
+        if (args.Key != Key.Enter) return;
         FinishInterfaceFontEdit(sender, args);
         args.Handled = true;
     }
@@ -339,6 +376,7 @@ public partial class SettingsWindow : Window
 
     private void UnsubscribeSettings()
     {
+        _settings?.EndLinuxMicrophoneRefresh();
         _fontChoices?.Menu.Hide();
         CancelInterfaceFontCommit();
         if (_settings is null)
@@ -455,6 +493,7 @@ public partial class SettingsWindow : Window
 
     private void ShowSelectedPage(SettingsPage page)
     {
+        if (!page.IsChatSection) _settings?.EndLinuxMicrophoneRefresh();
         if (page.IsProviderSection) _settings?.DevicePairing.EnterGuestPolicy();
         SettingsScroll.Offset = default;
         SettingsSelectionSlide.InvalidateArrange();
@@ -471,6 +510,24 @@ public partial class SettingsWindow : Window
                     border.DataContext is SettingRowViewModel { IsSearchMatch: true });
             match?.BringIntoView();
         }, DispatcherPriority.Loaded);
+    }
+
+    private async void RefreshLinuxMicrophoneDevices(object? sender, RoutedEventArgs args)
+    {
+        if (sender is Button { DataContext: SettingsViewModel settings } &&
+            IsVisible && ReferenceEquals(_settings, settings) && settings.SelectedPage?.IsChatSection == true)
+            await settings.RefreshLinuxMicrophonesAsync();
+    }
+
+    private void CommitLinuxMicrophoneDevice(object? sender, RoutedEventArgs args)
+    {
+        if (sender is not Button { DataContext: SettingsViewModel settings } button ||
+            !IsVisible || !ReferenceEquals(_settings, settings) || settings.SelectedPage?.IsChatSection != true)
+            return;
+        var picker = button.FindAncestorOfType<Border>()?.GetVisualDescendants().OfType<ComboBox>()
+            .SingleOrDefault(candidate => candidate.Name == "LinuxMicrophonePicker" && candidate.IsEffectivelyVisible);
+        if (picker?.SelectedItem is LiberCode.Core.Composer.LinuxMicrophoneOption option)
+            settings.ApplyLinuxMicrophone(option);
     }
 
     private void ClearSearch(object? sender, RoutedEventArgs args)
@@ -576,6 +633,9 @@ public partial class SettingsWindow : Window
         if (sender is Button { DataContext: SettingRowViewModel row }) _settings?.ApplyComposerShortcut(row, "");
     }
 
+    private void ResetNewConversationShortcutClick(object? sender, RoutedEventArgs args) =>
+        _settings?.ApplyNewConversationShortcut(SettingsViewModel.DefaultNewConversationBinding);
+
     private void ResetThreadNavigationShortcutClick(object? sender, RoutedEventArgs args)
     {
         if (sender is Button { DataContext: SettingRowViewModel row })
@@ -624,6 +684,15 @@ public partial class SettingsWindow : Window
                 settings.ApplyComposerShortcut(row, composerChord);
             }
         }
+        else if (_settings is { } newConversation && ReferenceEquals(row, newConversation.NewConversationShortcutRow))
+        {
+            if (args.Key is not (Key.None or Key.LeftCtrl or Key.RightCtrl or Key.LeftShift or Key.RightShift or
+                Key.LeftAlt or Key.RightAlt or Key.LWin or Key.RWin or Key.ImeProcessed or Key.DeadCharProcessed))
+            {
+                CancelPickerShortcutRecording();
+                newConversation.ApplyNewConversationShortcut(SettingsViewModel.ReadNewConversationShortcut(args));
+            }
+        }
         else if (_settings is { } navigation && navigation.OwnsThreadNavigationShortcutRow(row))
         {
             if (SettingsViewModel.ReadThreadNavigationShortcut(args) is { } navigationChord)
@@ -632,7 +701,8 @@ public partial class SettingsWindow : Window
                 navigation.ApplyThreadNavigationShortcut(row, navigationChord);
             }
         }
-        else if (SettingsViewModel.ReadRecordedPickerShortcut(args) is { } chord)
+        else if (SettingsViewModel.ReadRecordedPickerShortcut(args,
+                     allowSpace: !ReferenceEquals(row, _settings?.PaletteShortcutRow)) is { } chord)
         {
             CancelPickerShortcutRecording();
             if (ReferenceEquals(row, _settings?.PaletteShortcutRow)) _settings?.ApplyPaletteShortcut(chord);
@@ -707,6 +777,10 @@ public partial class SettingsWindow : Window
         if (ProjectSettingsView.OwnsShortcutKey(args) || SettingsSearchOwnsComposition(args.Key)) return;
         if (args.Key == Key.Escape && !args.Handled && !ProjectIconOverlay.IsVisible)
         {
+            if (args.KeyModifiers == KeyModifiers.None && !HasSettingsOverlay &&
+                FocusManager?.GetFocusedElement() is TextBox { Name: "InterfaceFontInput", IsEffectivelyVisible: true } font &&
+                _settings is { } settings && ReferenceEquals(font.DataContext, settings))
+                return;
             if (_activeSheet == ScheduledEditorOverlay || _scheduledEditor?.EditorOpen == true)
                 _scheduledEditor?.CancelCommand.Execute(null);
             else if (HasSettingsOverlay)

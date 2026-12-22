@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Text;
 
@@ -18,6 +19,7 @@ public enum TerminalCellFlags : byte
 public readonly record struct TerminalCell(char Char, uint Fg, uint Bg, TerminalCellFlags Flags)
 {
     public static readonly TerminalCell Empty = new(' ', 0, 0, TerminalCellFlags.None);
+    public string? CombiningSuffix { get; init; }
 }
 
 /// <summary>A real auto-wrap edge; the final column is exclusive and may precede wide-character padding.</summary>
@@ -36,6 +38,10 @@ public sealed record TerminalRenderSnapshot(
     public IReadOnlyList<bool> KnownHardDiagnosticRows { get; init; } = [];
     public bool CursorBlock { get; init; }
     public bool CursorBlinking { get; init; }
+    // Program display overrides, independent from configured terminal colors.
+    public uint? DisplayForegroundRgb { get; init; }
+    public uint? DisplayBackgroundRgb { get; init; }
+    public long RetainedSelectionVersion { get; init; }
 }
 
 /// <summary>
@@ -44,6 +50,9 @@ public sealed record TerminalRenderSnapshot(
 public sealed partial class VtScreenBuffer
 {
     private const int MaxScrollback = 2000;
+    private const int MaximumCombiningSuffix = 64;
+    private TerminalCell[]? _combiningRow;
+    private int _combiningColumn;
     private const int MaximumCsiCharacters = 256;
 
     private enum ParseState
@@ -60,6 +69,8 @@ public sealed partial class VtScreenBuffer
     }
 
     private readonly object _sync = new();
+    private uint? _displayForegroundRgb;
+    private uint? _displayBackgroundRgb;
     private readonly Decoder _utf8Decoder = Encoding.UTF8.GetDecoder();
     private readonly char[] _decodeBuf = new char[4096];
     private readonly List<TerminalCell[]> _scrollback = [];
@@ -152,6 +163,8 @@ public sealed partial class VtScreenBuffer
         {
             if (cols == _cols && rows == _rows) return;
             resized = true;
+            _retainedSelectionVersion++;
+            _combiningRow = null;
             _dragSurface++;
             _screen = ResizeScreen(_screen, rows, cols);
             if (_altSavedScreen is { } primary)
@@ -189,6 +202,7 @@ public sealed partial class VtScreenBuffer
 
         lock (_sync)
         {
+            _retainedSelectionVersion++;
             var offset = 0;
             while (offset < bytes.Length)
             {
@@ -222,6 +236,7 @@ public sealed partial class VtScreenBuffer
     {
         lock (_sync)
         {
+            _retainedSelectionVersion++;
             _utf8Decoder.Reset();
             _state = ParseState.Ground;
             _csiBuf.Clear();
@@ -248,7 +263,9 @@ public sealed partial class VtScreenBuffer
     {
         lock (_sync)
         {
+            _retainedSelectionVersion++;
             _scrollback.Clear();
+            _combiningRow = null;
             _dragSurface++;
             _screen = AllocateScreen(_rows, _cols);
             _cursorCol = 0;
@@ -364,7 +381,9 @@ public sealed partial class VtScreenBuffer
                 totalScrollback, lines)
             {
                 CursorBlock = _cursorBlock, CursorBlinking = _cursorBlinking, RowWraps = wraps ?? [],
-                KnownHardDiagnosticRows = hardRows ?? []
+                KnownHardDiagnosticRows = hardRows ?? [],
+                DisplayForegroundRgb = _displayForegroundRgb, DisplayBackgroundRgb = _displayBackgroundRgb,
+                RetainedSelectionVersion = _retainedSelectionVersion
             };
         }
     }
@@ -398,6 +417,7 @@ public sealed partial class VtScreenBuffer
             {
                 if ((row[c].Flags & TerminalCellFlags.WideContinuation) != 0) continue;
                 lineSb.Append(row[c].Char == '\0' ? ' ' : row[c].Char);
+                lineSb.Append(row[c].CombiningSuffix);
             }
             sb.Append(lineSb.ToString().TrimEnd());
             if (r < endRow) sb.Append('\n');
@@ -412,6 +432,14 @@ public sealed partial class VtScreenBuffer
         if (_state != ParseState.Ground && ch is '\x18' or '\x1A')
         {
             _state = ParseState.Ground;
+            return;
+        }
+        // CR and LF execute while a CSI is still being parsed, including
+        // an oversized CSI whose payload is being ignored. Neither control
+        // belongs to the parameter buffer, and neither finishes the CSI.
+        if ((_state is ParseState.CsiEntry or ParseState.CsiIgnore) && (ch is '\r' or '\n'))
+        {
+            ProcessGround(ch);
             return;
         }
         switch (_state)
@@ -493,6 +521,7 @@ public sealed partial class VtScreenBuffer
 
     private void ProcessGround(char ch)
     {
+        if (char.IsControl(ch)) _combiningRow = null;
         switch (ch)
         {
             case '\x1B':
@@ -542,6 +571,17 @@ public sealed partial class VtScreenBuffer
 
         if (ch < 0x20 || ch is >= '\x7F' and <= '\u009F') return;
 
+        // Preserve a bounded BMP non-spacing suffix on the preceding print.
+        // In particular this runs before a pending wrap and across Feed calls.
+        var combining = char.GetUnicodeCategory(ch) == UnicodeCategory.NonSpacingMark;
+        if (combining && _combiningRow is { } anchor && ReferenceEquals(anchor, _screen[_cursorRow]))
+        {
+            var baseCell = anchor[_combiningColumn];
+            if ((baseCell.CombiningSuffix?.Length ?? 0) < MaximumCombiningSuffix)
+                anchor[_combiningColumn] = baseCell with { CombiningSuffix = baseCell.CombiningSuffix + ch };
+            return;
+        }
+
         if (_overwriteWrapOnPrint)
         {
             BreakCurrentWrap();
@@ -557,6 +597,8 @@ public sealed partial class VtScreenBuffer
         }
 
         _screen[_cursorRow][_cursorCol] = new TerminalCell(ch, _currentFg, _currentBg, _currentFlags);
+        _combiningRow = combining || char.IsWhiteSpace(ch) || char.IsSurrogate(ch) ? null : _screen[_cursorRow];
+        _combiningColumn = _cursorCol;
         if (wide && _cursorCol + 1 < _cols)
         {
             _screen[_cursorRow][_cursorCol + 1] = new TerminalCell(' ', _currentFg, _currentBg, _currentFlags | TerminalCellFlags.WideContinuation);
@@ -648,23 +690,49 @@ public sealed partial class VtScreenBuffer
         var raw = _oscBuf.ToString();
         if (raw == "11;?")
         {
-            // OSC 11 setters remain unsupported. This exact read-only query
-            // reports the theme, never the current SGR or screen-cell color.
+            // This exact query still reports the configured theme. Per-buffer
+            // display overrides do not alter the reported or saved color.
             var (red, green, blue) = _reportedBackground;
             responses ??= [];
             responses.Add(Encoding.ASCII.GetBytes(FormattableString.Invariant(
                 $"\x1B]11;rgb:{red * 257:x4}/{green * 257:x4}/{blue * 257:x4}\x1B\\")));
             return;
         }
+        if (raw == "110") { _displayForegroundRgb = null; return; }
+        if (raw == "111") { _displayBackgroundRgb = null; return; }
+
         var sep = raw.IndexOf(';');
         if (sep <= 0) return;
         var code = raw[..sep];
-        var payload = raw[(sep + 1)..];
+        if (code is "10" or "11")
+        {
+            if (!TryReadDisplayRgb(raw.AsSpan(sep + 1), out var rgb)) return;
+            if (code == "10") _displayForegroundRgb = rgb;
+            else _displayBackgroundRgb = rgb;
+            return;
+        }
         if (code is "0" or "1" or "2")
         {
+            var payload = raw[(sep + 1)..];
             Title = payload;
             newTitle = payload;
         }
+    }
+
+    private static bool TryReadDisplayRgb(ReadOnlySpan<char> value, out uint rgb)
+    {
+        rgb = 0;
+        if (value.Length != 12 || !value.StartsWith("rgb:".AsSpan(), StringComparison.Ordinal) ||
+            value[6] != '/' || value[9] != '/' ||
+            !char.IsAsciiHexDigit(value[4]) || !char.IsAsciiHexDigit(value[5]) ||
+            !char.IsAsciiHexDigit(value[7]) || !char.IsAsciiHexDigit(value[8]) ||
+            !char.IsAsciiHexDigit(value[10]) || !char.IsAsciiHexDigit(value[11]) ||
+            !byte.TryParse(value.Slice(4, 2), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var red) ||
+            !byte.TryParse(value.Slice(7, 2), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var green) ||
+            !byte.TryParse(value.Slice(10, 2), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var blue))
+            return false;
+        rgb = ((uint)red << 16) | ((uint)green << 8) | blue;
+        return true;
     }
 
     private void ExecuteCsi(char final, ref List<byte[]>? responses)

@@ -40,9 +40,10 @@ public sealed partial class SqliteOrchestrationEngine
         using var connection = OpenConnection();
         using var command = connection.CreateCommand();
         command.CommandTimeout = 1;
-        command.CommandText = """
+        var clearWorkspace = HasProjectComposerWorkspaceChoiceColumn(command) ? ", workspace_choice_json = NULL" : "";
+        command.CommandText = $$"""
             UPDATE project_composer_drafts SET project_id = $destination, revision = $next,
-                draft_id = COALESCE(draft_id, revision), model_json = $model
+                draft_id = COALESCE(draft_id, revision), model_json = $model{{clearWorkspace}}
             WHERE project_id = $source AND revision = $expected AND COALESCE(draft_id, revision) = $draft
               AND (body <> '' OR attachments_json IS NOT NULL)
               AND NOT EXISTS (SELECT 1 FROM project_composer_drafts WHERE project_id = $destination)

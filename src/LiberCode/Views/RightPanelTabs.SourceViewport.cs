@@ -13,6 +13,8 @@ public partial class RightPanelTabs
     private MainWindowViewModel.FileViewportKey? _sourceViewportOwner;
     private InlineFileReference? _sourceViewportFile;
     private bool _sourceViewportPending;
+    private MainWindowViewModel.InspectorSourceRevealRequest? _pendingSourceReveal;
+    private MainWindowViewModel.InspectorSourceRevealRequest? _appliedSourceReveal;
 
     private void WireInspectorSourceViewport()
     {
@@ -21,6 +23,7 @@ public partial class RightPanelTabs
         WireFileReviewCopy();
         WireRevealActiveFileInTree();
         WireInspectorSiblingFiles();
+        WireInspectorHostFileLocation();
         InspectorFileViewport.ScrollChanged += (_, change) =>
         {
             // Layout changes while switching files are not a user's saved scroll position.
@@ -51,6 +54,8 @@ public partial class RightPanelTabs
         _sourceViewportFile = null;
         _sourceViewportOwner = null;
         _sourceViewportPending = false;
+        _pendingSourceReveal = null;
+        _appliedSourceReveal = null;
     }
 
     private void ObserveInspectorSourceViewport(string? name)
@@ -58,7 +63,8 @@ public partial class RightPanelTabs
         if (name is not (nameof(MainWindowViewModel.ActiveInspectorFile) or nameof(MainWindowViewModel.ActiveThread) or
             nameof(MainWindowViewModel.DraftProject) or nameof(MainWindowViewModel.IsFileViewerVisible) or
             nameof(MainWindowViewModel.IsFilesTab) or nameof(MainWindowViewModel.IsRightPanelOpen) or
-            nameof(MainWindowViewModel.IsInspectorTextEditing) or nameof(MainWindowViewModel.InspectorFileLines))) return;
+            nameof(MainWindowViewModel.IsInspectorTextEditing) or nameof(MainWindowViewModel.InspectorFileLines) or
+            nameof(MainWindowViewModel.InspectorSourceReveal))) return;
         if (name == nameof(MainWindowViewModel.InspectorFileLines))
         {
             ClearPreviewFind();
@@ -81,18 +87,37 @@ public partial class RightPanelTabs
 
     private void ScheduleSourceViewportRestore()
     {
-        if (CurrentSourceViewport() is not { } current || _sourceViewportPending ||
-            ReferenceEquals(_sourceViewportFile, current.File) && MainWindowViewModel.SameSourceViewport(_sourceViewportOwner, current.Key)) return;
+        if (CurrentSourceViewport() is not { } current) return;
+        var reveal = SourceRevealFor(current);
+        if (ReferenceEquals(_sourceViewportFile, current.File) &&
+            MainWindowViewModel.SameSourceViewport(_sourceViewportOwner, current.Key) &&
+            (reveal is null || ReferenceEquals(_appliedSourceReveal, reveal))) return;
+        if (_sourceViewportPending && ReferenceEquals(_pendingSourceReveal, reveal)) return;
+        _pendingSourceReveal = reveal;
         _sourceViewportPending = true;
         Dispatcher.UIThread.Post(TryRestoreInspectorSourceViewport, DispatcherPriority.Loaded);
     }
 
+    private MainWindowViewModel.InspectorSourceRevealRequest? SourceRevealFor(
+        (MainWindowViewModel.FileViewportKey Key, InlineFileReference File) current) =>
+        _workspace?.InspectorSourceReveal is { } reveal && ReferenceEquals(reveal.File, current.File) &&
+        MainWindowViewModel.SameSourceViewport(reveal.Key, current.Key) ? reveal : null;
+
     private void TryRestoreInspectorSourceViewport()
     {
-        if (!_sourceViewportPending) return;
-        if (CurrentSourceViewport() is not { } current) { _sourceViewportPending = false; return; }
+        if (!_sourceViewportPending || !this.IsAttachedToVisualTree()) return;
+        if (CurrentSourceViewport() is not { } current ||
+            (_pendingSourceReveal is { } pending && !ReferenceEquals(pending, SourceRevealFor(current))))
+        {
+            _sourceViewportPending = false;
+            _pendingSourceReveal = null;
+            return;
+        }
         if (!InspectorFileViewport.IsEffectivelyVisible || !FileLines.IsEffectivelyVisible ||
             InspectorFileViewport.Viewport.Height <= 0 || _workspace is not { } vm) return;
+        // Use the current accepted request even when a normal initial layout
+        // was pending before the explicit user open event was published.
+        var reveal = SourceRevealFor(current);
         var lines = vm.InspectorFileLines;
         if (lines.Count > 0 && (FileLines.ContainerFromIndex(0) is not Control first ||
             first.DataContext is not InspectorFileLine firstLine || firstLine != lines[0] || first.Bounds.Height <= 0)) return;
@@ -130,6 +155,8 @@ public partial class RightPanelTabs
         }
         _sourceViewportOwner = current.Key;
         _sourceViewportFile = current.File;
+        _appliedSourceReveal = reveal;
+        _pendingSourceReveal = null;
         _sourceViewportPending = false;
     }
 }

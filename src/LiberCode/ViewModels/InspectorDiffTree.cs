@@ -66,12 +66,18 @@ public sealed partial class MainWindowViewModel
         }
     }
 
+    internal int? CurrentDiffJumpFrame => HasCurrentDiffReadingRows ? _workspaceRequest : null;
+
+    internal bool OwnsCurrentDiffJumpDirectory(DiffJumpRow row) =>
+        DiffFolderCollapseMode && row.CanCollapse && DiffEntryStillCurrent() &&
+        _diffProjectionScope is { } scope && scope.Conversation == ComposerContextId &&
+        scope.Directory == InspectorWorkingDirectory && row.Request == _diffRowsRequest &&
+        row.Visit == ComposerDraftVisit;
+
     internal void ToggleDiffJumpFolder(DiffJumpRow row)
     {
-        if (!DiffFolderCollapseMode || !row.CanCollapse || !DiffEntryStillCurrent() ||
-            _diffProjectionScope is not { } scope || scope.Conversation != ComposerContextId ||
-            scope.Directory != InspectorWorkingDirectory || row.Request != _diffRowsRequest ||
-            row.Visit != ComposerDraftVisit || !DiffJumpRows.Any(current => current.IsDirectory &&
+        if (!OwnsCurrentDiffJumpDirectory(row) || _diffProjectionScope is not { } scope ||
+            !DiffJumpRows.Any(current => current.IsDirectory &&
                 current.Node.Path == row.Node.Path && current.IsExpanded == row.IsExpanded)) return;
         var key = (scope, row.Node.Path);
         if (!_collapsedDiffJumpFolders.Remove(key))

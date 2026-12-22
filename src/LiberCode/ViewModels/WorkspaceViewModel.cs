@@ -317,6 +317,7 @@ public sealed partial class MainWindowViewModel
         if (index < 0) return;
         var current = Threads[index];
         if (current.IsPinned == pinned && (!pinned || !_snoozes.ContainsKey(current.ThreadId))) return;
+        if (!pinned && TryHandleSidebarUnpin(index, current)) return;
         var next = current with { IsPinned = pinned, IsSettled = pinned ? false : current.IsSettled };
         var state = CaptureThreadUiState(next);
         if (!TryCommitThreadLifecycle(next, pinned ? state with { SnoozedUntil = null } : state)) return;
@@ -325,6 +326,45 @@ public sealed partial class MainWindowViewModel
     }
 
     public void SetSettled(ThreadRecord thread, bool settled) => TrySetSettled(thread, settled);
+
+    internal void ReopenSidebarThread(ThreadRow row)
+    {
+        if (IsOrchestrationClosing) return;
+        var thread = row.Thread;
+        var index = Threads.ToList().FindIndex(item => ReferenceEquals(item, thread));
+        if (index < 0 || !thread.IsSettled) return;
+        if (PersistentEngine is not { } sqlite || IsStaticPreview ||
+            row.Project is not { IsRemote: false, IsArchived: false } ||
+            !IsAvailableLocalThread(thread) || thread.IsPinned || row.IsRunning || row.HasPendingTitleInput ||
+            row.SnoozedUntil is not null || thread.LocalSideChatParentId is not null ||
+            thread.ImportedConversation is not null || thread.ForkedFrom is not null || thread.IsBorrowedWorktree ||
+            thread.Status is not (ThreadStatus.Idle or ThreadStatus.Completed or ThreadStatus.Interrupted or
+                ThreadStatus.Failed or ThreadStatus.Cancelled) ||
+            _threadUiStates.GetValueOrDefault(thread.ThreadId) is not
+                { IsSettled: true, IsPinned: false, IsArchived: false, SnoozedUntil: null, SettledAt: { } stamp })
+        {
+            // Legacy or unsupported rows retain ordinary restore behavior.
+            TrySetSettled(thread, false);
+            return;
+        }
+
+        ThreadUiState? reopened;
+        try
+        {
+            if (!sqlite.TryReopenSidebarThread(thread, stamp, DateTimeOffset.UtcNow, out reopened) ||
+                reopened is null) return;
+        }
+        catch (DbException error)
+        {
+            AppDiagnostics.Event("sidebar.explicit_reopen_failed", error);
+            return;
+        }
+
+        // Rejected optimistic writes must never fall through to the broad
+        // legacy writer, which cannot check what a peer window changed.
+        _threadUiStates[thread.ThreadId] = reopened;
+        PublishSidebarThread(index, thread with { IsSettled = false });
+    }
 
     private bool TrySetSettled(ThreadRecord thread, bool settled)
     {
@@ -373,6 +413,8 @@ public sealed partial class MainWindowViewModel
 
     private void PublishSidebarThread(int index, ThreadRecord thread)
     {
+        if (_sidebarUnpinClaim is { } unpin && unpin.Thread.ThreadId == thread.ThreadId &&
+            !ReferenceEquals(unpin.Thread, thread)) SetSidebarUnpinClaim(null);
         if (Threads[index] != thread) Threads[index] = thread;
         if (ActiveThread?.ThreadId == thread.ThreadId)
             ActiveThread = thread;
@@ -729,6 +771,8 @@ public sealed partial class MainWindowViewModel
         return null;
     }
 
+    internal Func<string, CancellationToken, Task<bool>>? LocalProjectContainerProbe { get; set; }
+
     internal async Task<string?> AddLocalProjectAsync(string path, Func<bool> isCurrent)
     {
         if (string.IsNullOrWhiteSpace(path))
@@ -736,7 +780,8 @@ public sealed partial class MainWindowViewModel
         if (ResolveProjectDirectory(path) is not { } location || !Directory.Exists(location))
             return "请选择一个现有的本地文件夹。";
 
-        var isWorktreeContainer = await LiberCode.Core.Git.LocalWorktreeContainer.IsContainerAsync(location, _hostLifetime.Token);
+        var isWorktreeContainer = await (LocalProjectContainerProbe ?? LiberCode.Core.Git.LocalWorktreeContainer.IsContainerAsync)
+            (location, _hostLifetime.Token);
         if (!isCurrent()) return null;
         if (isWorktreeContainer)
             return "此文件夹不是工作树。请添加其中一个工作树作为项目。";
@@ -1389,7 +1434,11 @@ public sealed partial class MainWindowViewModel
         }
         // Replace only changed rows instead of resetting the navigation on an
         // unrelated title, unread marker, or background update.
-        SyncVisibleRows(RecentThreads, recent, refreshLabels);
+        // Resolve fallback activity ties first; real authored timestamps take precedence.
+        var activityOrderedRecent = ResolveRecentActivityTies(recent);
+        var authoredOrderedRecent = activityOrderedRecent as List<ThreadRow> ?? activityOrderedRecent.ToList();
+        OrderLocalRecentByAuthoredInput(authoredOrderedRecent);
+        SyncVisibleRows(RecentThreads, authoredOrderedRecent, refreshLabels);
         SyncVisibleRows(RunningThreads, running, refreshLabels);
         ApplyManualSettledOrder(orderedSettled);
         SyncVisibleRows(SettledThreads, orderedSettled, refreshLabels);
@@ -1400,6 +1449,59 @@ public sealed partial class MainWindowViewModel
         OnPropertyChanged(nameof(ShowEmptySidebarTagFilter));
         OnPropertyChanged(nameof(IsBatchSelection));
         PublishBackgroundAnnouncementFrame(announcements);
+    }
+
+    private IReadOnlyList<ThreadRow> ResolveRecentActivityTies(List<ThreadRow> recent)
+    {
+        // The ordinary descending activity path can prove there are no ties
+        // without allocating a dictionary on every sidebar refresh.
+        var previous = long.MaxValue;
+        var verifyBuckets = false;
+        foreach (var row in recent)
+        {
+            if (EligibleInstant(row) is not { } instant) continue;
+            if (instant >= previous) { verifyBuckets = true; break; }
+            previous = instant;
+        }
+        if (!verifyBuckets) return recent;
+
+        // Existing ordering may be non-monotonic. Refill only exact equal-time
+        // slots, never shifting remote, ranked, pinned or older/newer rows.
+        var firstSlots = new Dictionary<long, int>();
+        Dictionary<long, List<int>>? ties = null;
+        for (var slot = 0; slot < recent.Count; slot++)
+        {
+            if (EligibleInstant(recent[slot]) is not { } instant || firstSlots.TryAdd(instant, slot)) continue;
+            ties ??= [];
+            if (!ties.TryGetValue(instant, out var slots)) ties[instant] = slots = [firstSlots[instant]];
+            slots.Add(slot);
+        }
+
+        if (ties is null) return recent;
+        ThreadRow[]? ordered = null;
+        foreach (var slots in ties.Values)
+        {
+            var occupants = slots.Select(slot => recent[slot])
+                .OrderByDescending(row => row.Thread.ThreadId, StringComparer.Ordinal).ToArray();
+            for (var index = 0; index < slots.Count; index++)
+            {
+                var slot = slots[index];
+                if (ReferenceEquals(recent[slot], occupants[index])) continue;
+                ordered ??= recent.ToArray();
+                ordered[slot] = occupants[index];
+            }
+        }
+        return (IReadOnlyList<ThreadRow>?)ordered ?? recent;
+
+        long? EligibleInstant(ThreadRow row)
+        {
+            var thread = row.Thread;
+            if (row.Project.IsRemote || row.IsRunning || row.HasPendingTitleInput || row.SnoozedUntil is not null ||
+                thread.IsPinned || thread.IsSettled || thread.ImportedConversation is not null ||
+                _threadUiStates.GetValueOrDefault(thread.ThreadId)?.SortIndex is not null)
+                return null;
+            return thread.LastActivityAt?.UtcTicks;
+        }
     }
 
     private void RefreshShelves(bool refreshLabels = false)
@@ -1416,6 +1518,7 @@ public sealed partial class MainWindowViewModel
         OnPropertyChanged(nameof(RunningMoreLabel));
         OnPropertyChanged(nameof(CanShowMoreSettled));
         OnPropertyChanged(nameof(SettledMoreLabel));
+        RefreshSidebarActiveGroupProjection();
     }
 
     private static string ShowMoreLabel(int hiddenCount, int pageCount) =>

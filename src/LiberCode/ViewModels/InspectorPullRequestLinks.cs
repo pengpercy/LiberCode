@@ -52,6 +52,7 @@ public sealed partial class MainWindowViewModel
         ++_pullRequestNumberViewEpoch;
         _pullRequestNumberRepository = null;
         ClearPullRequestNumberIntent();
+        OnPropertyChanged(nameof(CanUseInspectorPullRequestSavedViews));
     }
 
     private void ClearPullRequestNumberIntent()
@@ -66,6 +67,7 @@ public sealed partial class MainWindowViewModel
         _pullRequestNumberRepository = before is { } owner && owner == CurrentPullRequestNumberLookupOwner() &&
             verifiedRoute is not null ? (owner, verifiedRoute) : null;
         FindLoadedPrNumberCommand.NotifyCanExecuteChanged();
+        OnPropertyChanged(nameof(CanUseInspectorPullRequestSavedViews));
     }
 
     private PullRequestItemViewModel? ResolveLoadedPrNumber()
@@ -181,6 +183,7 @@ public sealed partial class MainWindowViewModel
                 InspectorGitHubStatus = UiText.T(linked ? "已保存本机关联。" : "已移除本机关联。");
                 PalettePullRequestLinksChanged?.Invoke();
             }
+            RefreshBranchPullRequestDismissal(source.ProjectId, id, source.Url);
             RefreshSelectedPullRequestLink(row);
         }
         catch (DbException) { InspectorGitHubStatus = UiText.T("暂时无法保存本机关联。"); }

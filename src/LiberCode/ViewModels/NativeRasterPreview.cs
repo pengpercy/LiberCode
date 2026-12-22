@@ -9,7 +9,10 @@ namespace LiberCode.ViewModels;
 
 internal static class NativeRasterPreview
 {
-    internal static Bitmap Decode(Stream stream, int maxDimension, int maxPixels = 64_000_000)
+    internal static Bitmap Decode(Stream stream, int maxDimension, int maxPixels = 64_000_000) =>
+        Decode(stream, maxDimension, out _, maxPixels);
+
+    internal static Bitmap Decode(Stream stream, int maxDimension, out PixelSize naturalSize, int maxPixels = 64_000_000)
     {
         // Header metadata is bounded and advisory. The codec still verifies
         // dimensions and produces pixels, preserving the caller's trust boundary.
@@ -41,6 +44,8 @@ internal static class NativeRasterPreview
             var origin = codec.EncodedOrigin;
             if (origin == SKEncodedOrigin.TopLeft && codec.EncodedFormat is SKEncodedImageFormat.Png or SKEncodedImageFormat.Jpeg)
                 origin = declaredOrigin;
+            var swap = origin is >= SKEncodedOrigin.LeftTop and <= SKEncodedOrigin.LeftBottom;
+            naturalSize = swap ? new PixelSize(info.Height, info.Width) : new PixelSize(info.Width, info.Height);
             if (origin is >= SKEncodedOrigin.TopRight and <= SKEncodedOrigin.LeftBottom)
                 return DrawOriented(codec, origin, maxDimension);
             width = ScaleDimension(info.Width, info, maxDimension);

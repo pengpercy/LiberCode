@@ -87,6 +87,44 @@ internal static partial class ChatControlChecks
                     ReferenceEquals(HitRow(DropPoint(Row(pin.ThreadId), after: true)), Row(pin.ThreadId)) &&
                     ReferenceEquals(HitRow(DropPoint(other, after: true)), other),
                     "the fixed window hit plane owns both target halves and shifted paint cannot steal another row");
+                // Frozen T3 Sidebar.drag.test.ts:371. Keep the exact native pointer
+                // and routed destination, but remeasure the mounted source by 8 DIP.
+                var originalTransform = paint.RenderTransform;
+                var sourceRow = Row(pin.ThreadId);
+                var sourceHeight = sourceRow.Height;
+                var cursor = DropPoint(target, after: true);
+                Require(Dispatch(DragDrop.DragOverEvent, target, original, absolutePoint: cursor).DragEffects == DragDropEffects.Move &&
+                    ReferenceEquals(originalTransform, paint.RenderTransform),
+                    "same pinned preview measurement reuses the exact paint transform");
+                sourceRow.Height = sourceHeight + 8;
+                Pump(100);
+                var remeasured = Y(target) - Y(sourceRow);
+                Require(sourceRow.Bounds.Height == sourceHeight + 8 && remeasured == height + 8 &&
+                    ReferenceEquals(Row(pin.ThreadId), sourceRow) && ReferenceEquals(Row(a.ThreadId), target) &&
+                    ReferenceEquals(Paint(target), paint) && ReferenceEquals(originalTransform, paint.RenderTransform) &&
+                    ReferenceEquals(HitRow(cursor), target) && window.TranslatePoint(cursor, target) is { } local &&
+                    local.Y >= target.Bounds.Height / 2 && local.Y < target.Bounds.Height &&
+                    drag is { Task.IsCompleted: false },
+                    "only actual mounted row pitch changes; the live drag and the exact absolute pointer still hit the same lower half");
+                var remeasuredTargetY = Y(target);
+                var remeasuredOtherY = Y(other);
+                var remeasuredFooterY = Y(footer);
+                Require(Dispatch(DragDrop.DragOverEvent, target, original, absolutePoint: cursor).DragEffects == DragDropEffects.Move &&
+                    paint.RenderTransform is TranslateTransform remeasuredTransform && remeasuredTransform.Y == -remeasured &&
+                    !ReferenceEquals(remeasuredTransform, originalTransform),
+                    "native pinned drop remeasure red: the same physical cursor updates paint to the new measured Active slot pitch");
+                var freshTransform = paint.RenderTransform;
+                Require(Dispatch(DragDrop.DragOverEvent, target, original, absolutePoint: cursor).DragEffects == DragDropEffects.Move &&
+                    ReferenceEquals(freshTransform, paint.RenderTransform) && Paint(other).RenderTransform is null &&
+                    Y(target) == remeasuredTargetY && Y(other) == remeasuredOtherY && Y(footer) == remeasuredFooterY &&
+                    ReferenceEquals(HitRow(cursor), target) && Unchanged(initial),
+                    "the new paint transform is reused and the preview leaves adjacent hit surfaces and saved ranks unchanged");
+                sourceRow.Height = sourceHeight;
+                Pump(100);
+                Require(Y(target) == frozenTarget && Y(other) == frozenOther &&
+                    Dispatch(DragDrop.DragOverEvent, target, original, absolutePoint: cursor).DragEffects == DragDropEffects.Move &&
+                    paint.RenderTransform is TranslateTransform restoredTransform && restoredTransform.Y == -height,
+                    "restoring the original mounted source measurement refreshes the same drag without moving the pointer");
                 Require(Dispatch(DragDrop.DragOverEvent, target, original, after: false).DragEffects == DragDropEffects.Move &&
                     paint.RenderTransform is null && Paint(Row(pin.ThreadId)).Opacity == 0,
                     "the upper half previews before the same unchanged row instead of reusing the lower placement");
@@ -242,10 +280,11 @@ internal static partial class ChatControlChecks
                 new Point(target.Bounds.Width / 2, after ? target.Bounds.Height - 6 : 6), window)!.Value;
             Button? HitRow(Point point) => (window.InputHitTest(point) as Visual)?.GetSelfAndVisualAncestors()
                 .OfType<Button>().FirstOrDefault(button => button.Classes.Contains("threadRow"));
-            DragEventArgs Dispatch(RoutedEvent<DragEventArgs> routed, Button target, IDataTransfer data, bool after = true)
+            DragEventArgs Dispatch(RoutedEvent<DragEventArgs> routed, Button target, IDataTransfer data, bool after = true,
+                Point? absolutePoint = null)
             {
                 // Headless substitutes the platform transport, not window hit testing or the mounted route.
-                var point = DropPoint(target, after);
+                var point = absolutePoint ?? DropPoint(target, after);
                 var hit = window.InputHitTest(point) as Interactive;
                 Require(hit is not null && ReferenceEquals(HitRow(point), target),
                     "the actual window must hit the exact intended drop row");
@@ -272,5 +311,6 @@ internal static partial class ChatControlChecks
             Environment.SetEnvironmentVariable("PATH", path);
             fixture.Delete(recursive: true);
         }
+        NativeEmptySidebarPinDrop();
     }
 }

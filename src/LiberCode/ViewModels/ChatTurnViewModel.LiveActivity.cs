@@ -20,14 +20,20 @@ public sealed partial class ChatTurnViewModel
 
     private bool ProviderTurnEnded => Record.Execution?.ProviderCompletedAt is not null;
 
-    private HashSet<string>? _compactionIds;
+    private Dictionary<string, bool>? _compactionIds;
     private bool _compactionOwnsSlot;
 
-    internal void RegisterLiveCompaction(string id) => (_compactionIds ??= []).Add(id);
+    internal void RegisterLiveCompaction(string id, bool explicitCompact) =>
+        (_compactionIds ??= new(StringComparer.Ordinal)).TryAdd(id, explicitCompact);
+
+    internal bool HasRunningExplicitCodexCompaction =>
+        IsLive && HasLiveActivity && !ProviderTurnEnded && _compactionIds is { } compactions &&
+        VisibleActivities.Any(activity => activity.Item.Lifecycle == TurnActivityLifecycle.Running &&
+            compactions.GetValueOrDefault(activity.Item.Id));
 
     private bool HasOtherRunningTool => VisibleActivities.Any(activity =>
         activity.Item.Lifecycle == TurnActivityLifecycle.Running && !activity.IsReasoning && !activity.IsProviderPlan &&
-        _compactionIds?.Contains(activity.Item.Id) != true);
+        _compactionIds?.ContainsKey(activity.Item.Id) != true);
 
     internal void ResumeAfterCompactionEvent() =>
         ObserveLiveProviderOutput(HasOtherRunningTool ? "正在执行工具…" : "正在思考…");
@@ -37,10 +43,10 @@ public sealed partial class ChatTurnViewModel
         if (_compactionIds is null) return;
         var current = IsLive && !ProviderTurnEnded && _livePauseKey is null && _liveActivityState == LiveActivityState.Working
             ? VisibleActivities.LastOrDefault(activity => activity.Item.Lifecycle == TurnActivityLifecycle.Running &&
-                _compactionIds.Contains(activity.Item.Id)) : null;
+                _compactionIds.ContainsKey(activity.Item.Id)) : null;
         foreach (var activity in VisibleActivities)
         {
-            if (!_compactionIds.Contains(activity.Item.Id)) continue;
+            if (!_compactionIds.ContainsKey(activity.Item.Id)) continue;
             activity.SetCompactionLabel(activity.Item.Lifecycle switch
             {
                 TurnActivityLifecycle.Completed => "上下文已压缩",

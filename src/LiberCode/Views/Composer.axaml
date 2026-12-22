@@ -27,6 +27,14 @@
         <Style Selector="Button.draftHero ContentPresenter TextBlock">
             <Setter Property="TextTrimming" Value="CharacterEllipsis" />
         </Style>
+        <Style Selector="Button.draftHero.stacked">
+            <Setter Property="ContentTemplate">
+                <DataTemplate x:DataType="x:String">
+                    <TextBlock Text="{Binding $parent[Button].Tag}" FontSize="16"
+                               TextTrimming="CharacterEllipsis" />
+                </DataTemplate>
+            </Setter>
+        </Style>
         <Style Selector="Button.draftSubheading">
             <Setter Property="Padding" Value="6,2" />
             <Setter Property="FontSize" Value="14" />
@@ -155,9 +163,14 @@
     </UserControl.Styles>
     <Grid Classes="composerFrame" Classes.startPage="{Binding IsProjectDraftOpen}">
       <StackPanel Spacing="6">
-        <StackPanel x:Name="DraftHero" IsVisible="{Binding IsProjectDraftOpen}" Spacing="6" Margin="0,0,0,11">
+        <StackPanel x:Name="DraftHero" IsVisible="{Binding IsProjectDraftOpen}" Spacing="6" Margin="0,0,0,11"
+                    LayoutUpdated="RefreshDraftProjectHeadingLayout">
+            <TextBlock x:Name="CompactDraftProjectHeading" IsVisible="False" HorizontalAlignment="Center"
+                       Text="{local:UiString '要构建什么？'}" TextAlignment="Center" TextWrapping="Wrap"
+                       FontSize="24" FontWeight="Medium" />
             <Button x:Name="DraftProjectTrigger" Classes="ghost draftHero" IsVisible="{Binding IsNamedProjectDraft}"
-                    Content="{Binding DraftHeading}" Click="OpenDraftProjectPicker" ToolTip.Tip="{Binding DraftProject?.Location}" />
+                    Content="{Binding DraftHeading}" Tag="{Binding DraftProject?.Name}" AutomationProperties.Name="{Binding DraftHeading}"
+                    Click="OpenDraftProjectPicker" ToolTip.Tip="{Binding DraftProject?.Location}" />
             <TextBlock x:Name="ScratchHeading" IsVisible="{Binding IsScratchDraft}" HorizontalAlignment="Center"
                        Text="{local:UiString '要做些什么？'}" FontSize="30" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
             <Button x:Name="StartScratchButton" Classes="ghost draftSubheading" IsVisible="{Binding CanStartScratch}"
@@ -319,6 +332,18 @@
                     <Button x:Name="CancelCompactHistoryButton" Classes="ghost soft" Content="{local:UiString '取消'}"
                             Command="{Binding CancelCompactClaudeHistoryCommand}" />
                 </StackPanel>
+            </Grid>
+        </Border>
+        <Border x:Name="MainProviderStatusBanner" IsVisible="{Binding !!MainProviderStatusNotice}"
+                Padding="10,5" CornerRadius="8" BorderThickness="1"
+                Background="{DynamicResource SurfaceCardBrush}" BorderBrush="{DynamicResource BorderHairlineBrush}">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <TextBlock Text="{Binding MainProviderStatusNotice.LocalizedMessage}"
+                           Foreground="{DynamicResource WarningBrush}" FontSize="12" TextWrapping="Wrap"
+                           VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+                <Button Grid.Column="1" x:Name="DismissMainProviderStatus" Classes="ghost compact"
+                        Content="{local:UiString '关闭提示'}" Command="{Binding DismissComposerProviderStatusCommand}"
+                        CommandParameter="{Binding MainProviderStatusNotice}" />
             </Grid>
         </Border>
         <Border x:Name="UsageLimitRecoveryBanner" IsVisible="{Binding UsageLimitBannerVisible}"
@@ -538,15 +563,32 @@
                                 Content="{local:UiString '取消'}" Command="{Binding CancelComposerMediaCommand}"
                                 IsEnabled="{Binding CanCancelComposerMedia}"/>
                     </Grid>
+                    <Grid x:Name="CanceledQuestionDraftRecoveryNotice" ColumnDefinitions="*,Auto" ColumnSpacing="8"
+                          IsVisible="{Binding HasCanceledQuestionDraftRecovery}">
+                        <TextBlock Text="{local:UiString '回答未能加入草稿，仅保留在此窗口。'}"
+                                   Classes="muted" FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center"
+                                   AutomationProperties.LiveSetting="Polite" />
+                        <Button Grid.Column="1" x:Name="CopyCanceledQuestionAnswersButton" Classes="ghost compact"
+                                Content="{local:UiString '复制回答'}" AutomationProperties.Name="{local:UiString '复制回答'}"
+                                Click="CopyCanceledQuestionDraftRecovery" />
+                    </Grid>
                     <TextBlock x:Name="AttachmentFeedbackLabel" Text="{Binding AttachmentFeedback}"
                                IsVisible="{Binding HasAttachmentFeedback}" TextWrapping="Wrap"
                                FontSize="12" Foreground="{DynamicResource WarningBrush}" AutomationProperties.LiveSetting="Polite" />
-                    <TextBox x:Name="MessageInput" Classes="flat" MinHeight="55" MaxHeight="140" AcceptsReturn="True"
-                             TextWrapping="Wrap" Text="{Binding ComposerText}" FontSize="14"
-                             Foreground="{DynamicResource ComposerTextBrush}" Padding="8,5,8,0"
-                             VerticalContentAlignment="Top"
-                             PlaceholderText="{local:UiString '想问什么都可以。@ 引用文件，$ 使用技能，/ 输入命令'}"
-                             AutomationProperties.Name="{local:UiString '输入消息'}" />
+                    <Grid>
+                        <TextBox x:Name="MessageInput" Classes="flat" MinHeight="55" MaxHeight="140" AcceptsReturn="True"
+                                 TextWrapping="Wrap" Text="{Binding ComposerText}" FontSize="14"
+                                 Foreground="{DynamicResource ComposerTextBrush}" Padding="8,5,8,0"
+                                 VerticalContentAlignment="Top"
+                                 PlaceholderText="{local:UiString '想问什么都可以。@ 引用文件，$ 使用技能，/ 输入命令'}"
+                                 AutomationProperties.Name="{local:UiString '输入消息'}" />
+                        <TextBlock x:Name="InlineRecommendedPrompt" Classes="muted" IsVisible="False"
+                                   Margin="9,5,8,0" VerticalAlignment="Top" IsHitTestVisible="False" FontSize="14"
+                                   AutomationProperties.LiveSetting="Polite"
+                                   AutomationProperties.HelpText="{local:UiString '按 Tab 或右方向键填入，按 Esc 取消。'}" />
+                        <TextBlock Classes="muted" Text="Tab / →" IsVisible="{Binding #InlineRecommendedPrompt.IsVisible}"
+                                   IsHitTestVisible="False" Margin="9,25,8,0" VerticalAlignment="Top" FontSize="11" />
+                    </Grid>
                     <Grid x:Name="ComposerToolbar" MinHeight="32" ColumnDefinitions="Auto,Auto,*,Auto">
                         <Button Classes="ghost tool" Width="32" Height="30" VerticalAlignment="Center" Click="AttachFile"
                                 IsEnabled="{Binding !IsAttachmentImporting}" ToolTip.Tip="{local:UiString '添加附件'}" AutomationProperties.Name="{local:UiString '添加附件'}">
@@ -560,10 +602,13 @@
                             <local:SymbolIcon Classes="icon" IconKey="PaperclipIcon" />
                         </Button>
                         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="5" Margin="5,0,0,0" VerticalAlignment="Center">
-                            <Button Classes="ghost tool" Width="30" Height="30" Classes.selected="{Binding IsPlanMode}"
+                            <Button Classes="ghost" MinWidth="30" Height="30" Padding="6,0" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" Classes.selected="{Binding IsPlanMode}"
                                     IsVisible="{Binding IsPlanMode}" Command="{Binding ToggleInteractionModeCommand}"
                                     ToolTip.Tip="{local:UiString '切换计划模式'}" AutomationProperties.Name="{local:UiString '切换计划模式'}">
-                                <local:SymbolIcon Classes="icon" IconKey="ListIcon" />
+                                <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                                    <local:SymbolIcon Classes="icon" IconKey="ListIcon" />
+                                    <TextBlock Text="{local:UiString '计划模式'}" FontSize="12" VerticalAlignment="Center" />
+                                </StackPanel>
                             </Button>
                             <Button x:Name="ComposerScreenshotButton" IsVisible="{Binding !HasFreshComposerContext}" Classes="ghost tool" Width="30" Height="30"
                                     ToolTip.Tip="{Binding ComposerScreenshotToolTip}" AutomationProperties.Name="{local:UiString '截取屏幕区域'}"
@@ -605,7 +650,22 @@
                                     Content="{local:UiString '继续原 Codex 会话'}"
                                     IsVisible="{Binding OffersCodexManualResume}" IsEnabled="{Binding !IsActiveThreadRunning}"
                                     Command="{Binding ContinueNativeCodexConversationCommand}" />
-                            <Button x:Name="FollowUpSendButton" Classes="ghost tool circleAction composerFollowUp" IsVisible="{Binding IsActiveThreadRunning}"
+                            <Button x:Name="QueueOnlyFollowUpSendButton" Classes="ghost compact"
+                                    IsVisible="{Binding IsQueueOnlyFollowUp}" Margin="4,0,0,0"
+                                    Content="{local:UiString '排队'}" ToolTip.Tip="{local:UiString '排队'}" AutomationProperties.Name="{local:UiString '排队'}"
+                                    Command="{Binding SendPromptCommand}" CommandParameter="queue-unsupported">
+                                <Button.IsEnabled>
+                                    <MultiBinding Converter="{x:Static views:Composer.SendRowEnabled}">
+                                        <Binding Path="ComposerText" />
+                                        <Binding Path="Attachments.Count" />
+                                        <Binding Path="CanWriteMainConversation" />
+                                        <Binding Path="HasProviderQuestion" />
+                                        <Binding Path="IsActiveThreadSettling" />
+                                        <Binding Path="CanSendOrdinaryFollowUp" />
+                                    </MultiBinding>
+                                </Button.IsEnabled>
+                            </Button>
+                            <Button x:Name="FollowUpSendButton" Classes="ghost tool circleAction composerFollowUp" IsVisible="{Binding ShowsOrdinaryFollowUp}"
                                     Command="{Binding SendPromptCommand}" Margin="4,0,0,0"
                                     ToolTip.Tip="{local:UiString '发送后续消息'}" AutomationProperties.Name="{local:UiString '发送后续消息'}">
                                 <Button.ContextMenu>
@@ -681,7 +741,7 @@
                 </Button.Flyout>
             </Button>
             <Button Grid.Column="1" x:Name="DraftBranchButton" Classes="ghost" Padding="7,3" MaxWidth="148"
-                    Click="OpenDraftBranchDetails">
+                    Click="OpenDraftBranchDetails" AutomationProperties.Name="{Binding #DraftBranchCaption.Text}">
                 <Button.IsVisible>
                     <MultiBinding Converter="{x:Static converters:BoolConverters.And}">
                         <Binding Path="IsNamedProjectDraft" />
@@ -690,7 +750,16 @@
                 </Button.IsVisible>
                 <Grid ColumnDefinitions="Auto,*" ColumnSpacing="5">
                     <local:SymbolIcon Classes="icon xs" IconKey="BranchIcon" />
-                    <TextBlock Grid.Column="1" Text="{Binding DetailsBranchDisplay}" Classes="muted" FontSize="12" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Grid.Column="1" x:Name="DraftBranchCaption" Classes="muted" FontSize="12" TextTrimming="CharacterEllipsis">
+                        <TextBlock.Text>
+                            <MultiBinding Converter="{x:Static views:Composer.DraftBranchCaptionConverter}">
+                                <Binding Path="ComposerWorktreeOptions.UsesWorktree" FallbackValue="False" />
+                                <Binding Path="ComposerWorktreeOptions.SelectedBaseReference" />
+                                <Binding Path="ComposerWorktreeOptions.BaseBranch" />
+                                <Binding Path="DetailsBranchDisplay" />
+                            </MultiBinding>
+                        </TextBlock.Text>
+                    </TextBlock>
                 </Grid>
             </Button>
             <Button Grid.Column="2" x:Name="DraftPermissionButton" Classes="ghost" Padding="7,3"

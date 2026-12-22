@@ -9,8 +9,8 @@ public static class TimelineHistoryPaging
     public const int EarlierUserTurns = 20;
     public const int MaximumPageTurns = 75;
     public const int MaximumDetachedTurns = 2 * MaximumPageTurns;
-    private const int MaximumPageItems = 500;
-    private const int InlineActivityLimit = 150;
+    internal const int MaximumPageItems = 500;
+    internal const int InlineActivityLimit = 150;
 
     public readonly record struct Cursor(int Position, string Id, string? PreviousId, string? NextId);
 

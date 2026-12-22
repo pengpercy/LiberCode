@@ -24,6 +24,7 @@ public sealed record TerminalPrintedWebLink(Uri Uri, int Start, int End)
         }
         var row = screen.Lines[cell.Row];
         if (row.Length is 0 or > MaximumRowLength || (uint)cell.Col >= (uint)row.Length) return null;
+        if (Array.Exists(row, static glyph => glyph.CombiningSuffix is not null)) return null;
         var text = string.Create(row.Length, row, static (span, cells) =>
         {
             for (var i = 0; i < cells.Length; i++)

@@ -1,4 +1,8 @@
+using Avalonia;
+using System.Buffers;
 using System.Diagnostics;
+using System.Globalization;
+using System.Text;
 using Avalonia.Controls;
 using Avalonia.Controls.Presenters;
 using Avalonia.Input;
@@ -14,13 +18,19 @@ using LiberCode.ViewModels;
 
 namespace LiberCode.Views;
 
-public sealed record ProjectFolderChoice(string Path, string Name, string Icon);
+public sealed record ProjectFolderChoice(string Path, string Name, string Icon)
+{
+    internal bool IsLiteralPrefix { get; init; } = true;
+}
 
 public partial class WorkspaceFlyout : UserControl
 {
     private IInputElement? _projectReturnFocus;
     private int _projectSession;
     private int _folderQuery;
+    private sealed record FolderPrefixSnapshot(MainWindowViewModel Owner, int Session, int Query,
+        string Text, string Directory, string Prefix, ProjectFolderChoice[] Rows);
+    private FolderPrefixSnapshot? _folderPrefixSnapshot;
     private bool _pickingFolder;
     private CancellationTokenSource? _projectClone;
 
@@ -279,6 +289,7 @@ public partial class WorkspaceFlyout : UserControl
     private void ClearProjectFolders()
     {
         _folderQuery++;
+        _folderPrefixSnapshot = null;
         ProjectFolderList.ItemsSource = null;
         ShowProjectFeedback(null);
     }
@@ -290,7 +301,9 @@ public partial class WorkspaceFlyout : UserControl
 
         ClearProjectFolders();
         var query = _folderQuery;
-        var text = ProjectPathField.Text?.Trim() ?? "";
+        var session = _projectSession;
+        var rawText = ProjectPathField.Text ?? "";
+        var text = rawText.Trim();
         if (workspace.ResolveProjectDirectory(text) is not { } path)
             return;
         var browseChildren = text is "." or ".." or "~" || Path.EndsInDirectorySeparator(text);
@@ -303,19 +316,29 @@ public partial class WorkspaceFlyout : UserControl
         if (query != _folderQuery)
             return;
         var folders = await Task.Run(() => ReadProjectFolders(directory, prefix));
-        if (query == _folderQuery)
+        if (query == _folderQuery && session == _projectSession && ReferenceEquals(Workspace, workspace) &&
+            ProjectPalette.IsVisible && ProjectFolders.IsVisible && ProjectPathField.Text == rawText)
+        {
+            if (!browseChildren && rawText == text)
+                _folderPrefixSnapshot = new(workspace, session, query, text, directory, prefix, folders);
             ProjectFolderList.ItemsSource = folders;
+        }
     }
 
     private static ProjectFolderChoice[] ReadProjectFolders(string directory, string prefix)
     {
         try
         {
+            var needle = prefix.EnumerateRunes().Select(Rune.ToUpperInvariant).ToArray();
             var folders = new DirectoryInfo(directory).EnumerateDirectories()
-                .Where(folder => folder.Name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-                .OrderBy(folder => folder.Name, StringComparer.OrdinalIgnoreCase)
-                .Select(folder => new ProjectFolderChoice(folder.FullName, folder.Name, "FolderIcon"))
-                .ToList();
+                .Select(folder => (Folder: folder, Score: ScoreFolderName(folder.Name, prefix, needle)))
+                .Where(hit => hit.Score is not null)
+                .OrderBy(hit => hit.Score)
+                .ThenBy(hit => hit.Folder.Name, StringComparer.OrdinalIgnoreCase)
+                .Select(hit => new ProjectFolderChoice(hit.Folder.FullName, hit.Folder.Name, "FolderIcon")
+                {
+                    IsLiteralPrefix = hit.Folder.Name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+                }).ToList();
             if (prefix.Length == 0 && Directory.GetParent(directory) is { } parent)
                 folders.Insert(0, new ProjectFolderChoice(parent.FullName, UiText.T("上一级目录"), "UpIcon"));
             return folders.ToArray();
@@ -324,6 +347,39 @@ public partial class WorkspaceFlyout : UserControl
         {
             return [];
         }
+    }
+
+    // Score only already-enumerated sibling names; the typed parent is never
+    // inferred from a fuzzy match. Existing ordinal case comparison is kept.
+    private static int? ScoreFolderName(string name, string prefix, Rune[] needle)
+    {
+        if (prefix.Length == 0 || name.Equals(prefix, StringComparison.OrdinalIgnoreCase)) return 0;
+        var lengthPenalty = Math.Clamp(name.Length - prefix.Length, 0, 64);
+        if (name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) return 1_000 + lengthPenalty;
+        if (name[0] == '.' && prefix[0] != '.') return null;
+
+        var match = name.IndexOf(prefix, StringComparison.OrdinalIgnoreCase);
+        for (var i = 0; i < name.Length - prefix.Length; i++)
+            if (name[i] is ' ' or '-' or '_' or '.' &&
+                name.AsSpan(i + 1).StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                return 2_000 + (i + 1) * 2 + lengthPenalty;
+        if (match >= 0) return 3_000 + match * 2 + lengthPenalty;
+
+        int position = 0, first = 0, previousEnd = 0, matched = 0, gaps = 0;
+        foreach (var rune in name.EnumerateRunes())
+        {
+            var end = position + rune.Utf16SequenceLength;
+            if (Rune.ToUpperInvariant(rune) == needle[matched])
+            {
+                if (matched == 0) first = position;
+                else gaps += position - previousEnd;
+                previousEnd = end;
+                if (++matched == needle.Length)
+                    return 4_000 + first * 2 + gaps * 3 + (end - first - prefix.Length) + lengthPenalty;
+            }
+            position = end;
+        }
+        return null;
     }
 
     private void OpenFolderRow(object? sender, PointerReleasedEventArgs args)
@@ -378,6 +434,12 @@ public partial class WorkspaceFlyout : UserControl
         }
         else if (args.Key == Key.Tab && CompleteProjectPath() is { } path)
             SetProjectPath(path);
+        else if (args.Key == Key.Tab && CompleteProjectFolderPrefix() is { } text)
+        {
+            // Unlike selecting a directory, completing a prefix must not append a separator.
+            ProjectPathField.Text = text;
+            ProjectPathField.CaretIndex = text.Length;
+        }
         else if (args.Key == Key.Back && string.IsNullOrEmpty(ProjectPathField.Text))
             ShowProjectSources();
         else
@@ -389,10 +451,131 @@ public partial class WorkspaceFlyout : UserControl
     private string? CompleteProjectPath()
     {
         if (ProjectFolderList.SelectedItem is ProjectFolderChoice selected)
-            return selected.Path;
-        if (ProjectFolderList.ItemsSource is ProjectFolderChoice[] items && items.Length == 1 && items[0].Icon == "FolderIcon")
-            return items[0].Path;
-        return null;
+            return selected.IsLiteralPrefix ? selected.Path : null;
+        if (ProjectFolderList.ItemsSource is not ProjectFolderChoice[] items) return null;
+        ProjectFolderChoice? onlyLiteral = null;
+        foreach (var item in items)
+        {
+            if (!item.IsLiteralPrefix) continue;
+            if (onlyLiteral is not null) return null;
+            onlyLiteral = item;
+        }
+        return onlyLiteral is { Icon: "FolderIcon" } ? onlyLiteral.Path : null;
+    }
+
+    private string? CompleteProjectFolderPrefix()
+    {
+        if (_folderPrefixSnapshot is not { } snapshot || snapshot.Session != _projectSession ||
+            snapshot.Query != _folderQuery || !ReferenceEquals(snapshot.Owner, Workspace) ||
+            !ProjectPalette.IsEffectivelyVisible || !ProjectFolders.IsEffectivelyVisible ||
+            !snapshot.Owner.IsAddProjectOpen || ProjectFolderList.SelectedItem is not null ||
+            !ReferenceEquals(ProjectFolderList.ItemsSource, snapshot.Rows) ||
+            ProjectPathField.Text != snapshot.Text || ProjectPathField.CaretIndex != snapshot.Text.Length ||
+            ProjectPathField.SelectionStart != ProjectPathField.SelectionEnd) return null;
+
+        var (text, directory, prefix) = (snapshot.Text, snapshot.Directory, snapshot.Prefix);
+        var rows = snapshot.Rows.Where(row => row.IsLiteralPrefix)
+            .OrderBy(row => row.Name, StringComparer.OrdinalIgnoreCase).ToArray();
+        if (!prefix.All(char.IsAscii) || rows.Any(row => !row.Name.All(char.IsAscii)))
+            return CompleteUnicodeProjectFolderPrefix(text, directory, prefix, rows);
+
+        // Only extend an existing absolute typed basename. Do not normalize or substitute its parent.
+        if (rows.Length < 2 || prefix.Length == 0 || !prefix.All(char.IsAsciiLetter) ||
+            !Path.IsPathFullyQualified(text) || !text.All(char.IsAscii) ||
+            !text.EndsWith(prefix, StringComparison.Ordinal) ||
+            !string.Equals(Path.GetDirectoryName(text), directory, StringComparison.Ordinal)) return null;
+
+        var first = rows[0].Name;
+        var length = first.Length;
+        foreach (var row in rows)
+        {
+            if (row.Icon != "FolderIcon" || !row.Name.All(char.IsAscii) ||
+                !row.Name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) ||
+                !string.Equals(Path.GetDirectoryName(row.Path), directory, StringComparison.Ordinal)) return null;
+            length = Math.Min(length, row.Name.Length);
+            var i = 0;
+            // A shared exact spelling prevents choosing between case-distinct sibling names.
+            while (i < length && first[i] == row.Name[i]) i++;
+            length = i;
+            if (length <= prefix.Length) return null;
+        }
+
+        var common = first[..length];
+        if (!common.All(char.IsAsciiLetter)) return null;
+        return text[..^prefix.Length] + common;
+    }
+
+    private static string? CompleteUnicodeProjectFolderPrefix(
+        string text, string directory, string prefix, ProjectFolderChoice[] rows)
+    {
+        if (rows.Length < 2 || !IsLiteralUnicodeFolderName(prefix) || !Path.IsPathFullyQualified(text) ||
+            !text.EndsWith(prefix, StringComparison.Ordinal) ||
+            !text[..^prefix.Length].All(c => char.IsAscii(c) && !char.IsControl(c)) ||
+            !string.Equals(Path.GetDirectoryName(text), directory, StringComparison.Ordinal))
+            return null;
+
+        var first = rows[0].Name;
+        var boundaries = new HashSet<int>();
+        var commonLength = first.Length;
+        for (var index = 0; index < rows.Length; index++)
+        {
+            var row = rows[index];
+            if (row.Icon != "FolderIcon" || !IsLiteralUnicodeFolderName(row.Name) ||
+                !row.Name.StartsWith(prefix, StringComparison.Ordinal) ||
+                !string.Equals(Path.GetFileName(row.Path), row.Name, StringComparison.Ordinal) ||
+                !string.Equals(Path.GetDirectoryName(row.Path), directory, StringComparison.Ordinal))
+                return null;
+
+            var starts = StringInfo.ParseCombiningCharacters(row.Name);
+            if (row.Name.Length != prefix.Length && Array.BinarySearch(starts, prefix.Length) < 0)
+                return null;
+
+            commonLength = Math.Min(commonLength, row.Name.Length);
+            var matching = prefix.Length;
+            while (matching < commonLength && first[matching] == row.Name[matching])
+                matching++;
+            commonLength = matching;
+            if (commonLength <= prefix.Length)
+                return null;
+
+            if (index == 0)
+            {
+                foreach (var start in starts)
+                    if (start > prefix.Length) boundaries.Add(start);
+                boundaries.Add(first.Length);
+            }
+            else
+            {
+                boundaries.RemoveWhere(end => end > commonLength ||
+                    end != row.Name.Length && Array.BinarySearch(starts, end) < 0);
+                if (boundaries.Count == 0)
+                    return null;
+            }
+        }
+
+        var common = first[..boundaries.Max()];
+        return common.All(char.IsAscii) || !IsLiteralUnicodeFolderName(common)
+            ? null : text[..^prefix.Length] + common;
+    }
+
+    private static bool IsLiteralUnicodeFolderName(string value)
+    {
+        const int MaximumNameLength = 1024;
+        if (value.Length is 0 or > MaximumNameLength || value is "." or ".." ||
+            value != value.Trim() || value.EndsWith('.') || value.IndexOfAny(['/', '\\', ':']) >= 0)
+            return false;
+
+        var remaining = value.AsSpan();
+        while (!remaining.IsEmpty)
+        {
+            if (Rune.DecodeFromUtf16(remaining, out var rune, out var consumed) != OperationStatus.Done ||
+                Rune.GetUnicodeCategory(rune) is UnicodeCategory.Control or UnicodeCategory.Format or
+                    UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator)
+                return false;
+            remaining = remaining[consumed..];
+        }
+        // Never choose a filesystem spelling by folding case or canonical equivalents.
+        return value.IsNormalized(NormalizationForm.FormC);
     }
 
     private void SubmitProjectPath(object? sender, RoutedEventArgs args)
@@ -409,19 +592,44 @@ public partial class WorkspaceFlyout : UserControl
             return;
 
         var session = _projectSession;
-        bool IsCurrent() => Workspace == workspace && workspace.IsAddProjectOpen && ProjectFolders.IsEffectivelyVisible && session == _projectSession &&
-            (!fromText || string.Equals(ProjectPathField.Text?.Trim(), path, StringComparison.Ordinal));
+        var retired = false;
+        // A later edit revokes a text submission even if the user restores
+        // its original spelling before the inspection finishes.
+        void OriginTextChanged(object? sender, AvaloniaPropertyChangedEventArgs args)
+        {
+            if (args.Property == TextBox.TextProperty) retired = true;
+        }
+        bool IsCurrent()
+        {
+            // A closed/replaced picker can also complete with null. Remember
+            // that retirement across the await rather than treating it as success.
+            if (Workspace != workspace || !workspace.IsAddProjectOpen || !ProjectFolders.IsEffectivelyVisible ||
+                session != _projectSession ||
+                fromText && !string.Equals(ProjectPathField.Text?.Trim(), path, StringComparison.Ordinal))
+                retired = true;
+            return !retired;
+        }
         string? feedback;
         _addingLocalProject = true;
+        if (fromText) ProjectPathField.PropertyChanged += OriginTextChanged;
         try { feedback = await workspace.AddLocalProjectAsync(path, IsCurrent); }
         catch (OperationCanceledException) { return; }
-        finally { _addingLocalProject = false; }
-        if (feedback is not null && !IsCurrent()) return;
+        finally
+        {
+            if (fromText) ProjectPathField.PropertyChanged -= OriginTextChanged;
+            _addingLocalProject = false;
+        }
+        if (retired || feedback is not null && !IsCurrent()) return;
         if (feedback is null)
         {
+            var visit = workspace.ComposerDraftVisit;
+            var context = workspace.ComposerContextId;
+            var window = TopLevel.GetTopLevel(this) as MainWindow;
             Dispatcher.UIThread.Post(() =>
             {
-                if (Workspace == workspace && !workspace.IsOverlayOpen && TopLevel.GetTopLevel(this) is MainWindow window)
+                if (window is { IsActive: true } && ReferenceEquals(TopLevel.GetTopLevel(this), window) &&
+                    ReferenceEquals(Workspace, workspace) && ReferenceEquals(window.DataContext, workspace) &&
+                    visit == workspace.ComposerDraftVisit && context == workspace.ComposerContextId && !workspace.IsOverlayOpen)
                     window.FindControl<Composer>("ChatComposer")?.FocusEditor();
             }, DispatcherPriority.Loaded);
             return;

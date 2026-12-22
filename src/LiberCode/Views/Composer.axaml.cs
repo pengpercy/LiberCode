@@ -21,8 +21,17 @@ public partial class Composer : UserControl
     private bool _focusEffortOnOpen;
     private Key? _heldComposerActionKey;
 
+    private (MainWindowViewModel Owner, Window Window, long Visit, long Scope, string Text, int Caret)? _citationCaretBookmark;
+
     internal void FocusCitationCommentEditor(MainWindowViewModel owner)
     {
+        var bookmark = _citationCaretBookmark;
+        _citationCaretBookmark = null;
+        if (bookmark is { } insertion && ReferenceEquals(insertion.Owner, owner) &&
+            ReferenceEquals(DataContext, owner) && TopLevel.GetTopLevel(this) == insertion.Window &&
+            owner.ComposerDraftVisit == insertion.Visit && insertion.Scope == _draftUndoScopeRevision &&
+            MessageInput.Text == insertion.Text)
+            owner.CaptureCitationCommentInsertion(insertion.Text, insertion.Caret);
         var visit = _draftUndoScopeRevision;
         Dispatcher.UIThread.Post(() =>
         {
@@ -43,6 +52,8 @@ public partial class Composer : UserControl
         ObserveVoiceHold();
         ConfigureCodeFenceMenu();
         ConfigureQueueEditor();
+        DataContextChanged += (_, _) => DismissInlinePrompt();
+        DetachedFromVisualTree += (_, _) => DismissInlinePrompt();
         MessageInput.PropertyChanged += OnEditorPropertyChanged;
         MessageInput.AddHandler(KeyDownEvent, HandleInputKey, RoutingStrategies.Tunnel);
         CitationCommentInput.AddHandler(KeyDownEvent, HandleCitationCommentKey, RoutingStrategies.Tunnel);
@@ -59,8 +70,14 @@ public partial class Composer : UserControl
         }, RoutingStrategies.Tunnel, handledEventsToo: true);
         MessageInput.LostFocus += (_, _) =>
         {
+            _citationCaretBookmark = DataContext is MainWindowViewModel { IsCitationCommentOpen: false } owner &&
+                ReferenceEquals(MessageInput.DataContext, owner) && TopLevel.GetTopLevel(this) is Window window &&
+                MessageInput.Text is { Length: > 0 } text && owner.ComposerText == text &&
+                MessageInput.SelectionStart == MessageInput.SelectionEnd && !ImeOwnsEditorKey(Key.None)
+                ? (owner, window, owner.ComposerDraftVisit, _draftUndoScopeRevision, text, MessageInput.CaretIndex) : null;
             _enterHeld = _suppressEnterRepeat = false;
             _heldComposerActionKey = null;
+            DismissInlinePrompt();
             (DataContext as MainWindowViewModel)?.DismissComposerSuggestions();
         };
         MessageInput.PastingFromClipboard += PasteIntoComposer;
@@ -123,9 +140,29 @@ public partial class Composer : UserControl
             }, DispatcherPriority.Loaded));
             return;
         }
-        // Unmodified Enter still saves only through the existing guarded command.
-        var save = owner.SaveCitationCommentCommand;
-        if (save.CanExecute(null)) save.Execute(null);
+        var ownedWindow = TopLevel.GetTopLevel(this) as Window;
+        var ownedVisit = owner.ComposerDraftVisit;
+        var ownedThread = owner.ActiveThread?.ThreadId;
+        var scope = _draftUndoScopeRevision;
+        if (owner.SaveOwnedCitationComment() is not int caret || ownedWindow is null) return;
+        var savedText = owner.ComposerText;
+        // This is the same input event that committed the annotation. Never
+        // reclaim focus later, after the user has had a chance to move it.
+        if (!ReferenceEquals(DataContext, owner) || TopLevel.GetTopLevel(this) != ownedWindow ||
+            !ownedWindow.IsActive || _draftUndoScopeRevision != scope || owner.ComposerDraftVisit != ownedVisit ||
+            owner.ActiveThread?.ThreadId != ownedThread || owner.IsCitationCommentOpen ||
+            owner.IsOverlayOpen || owner.IsSettingsOpen || owner.IsModelPickerOpen || MessageInput.Text != savedText ||
+            !MessageInput.IsEffectivelyVisible || !MessageInput.IsEffectivelyEnabled || ImeOwnsEditorKey(Key.None))
+            return;
+        var currentFocus = ownedWindow.FocusManager?.GetFocusedElement();
+        if (currentFocus is not null && !ReferenceEquals(currentFocus, ownedWindow) &&
+            !ReferenceEquals(currentFocus, CitationCommentInput) && !ReferenceEquals(currentFocus, MessageInput))
+            return;
+        if (!MessageInput.IsFocused && !MessageInput.Focus()) return;
+        MessageInput.SelectionStart = MessageInput.SelectionEnd = caret;
+        MessageInput.CaretIndex = caret;
+        // The save key is still down when focus changes.
+        _enterHeld = _suppressEnterRepeat = true;
     }
 
     private void HandleCitationCommentOutsidePress(object? sender, PointerPressedEventArgs args)
@@ -154,6 +191,12 @@ public partial class Composer : UserControl
     internal bool OwnsThreadNavigationFocus =>
         MessageInput.IsFocused && MessageInput.IsEffectivelyVisible && MessageInput.IsEffectivelyEnabled &&
         !ImeOwnsEditorKey(Key.None);
+
+    internal bool OwnsNewConversationShortcutFocus(MainWindowViewModel workspace, KeyEventArgs args) =>
+        ReferenceEquals(DataContext, workspace) && OwnsThreadNavigationFocus &&
+        args.Source is Visual source && source.GetSelfAndVisualAncestors().Contains(MessageInput) &&
+        !workspace.IsComposerMenuOpen && !workspace.IsEditingQueuedPrompt &&
+        !workspace.IsBrowsingComposerHistory && !workspace.IsCitationCommentOpen;
 
     internal bool HasCollapsedMessageCaret =>
         MessageInput.IsKeyboardFocusWithin && MessageInput.SelectionStart == MessageInput.SelectionEnd;
@@ -241,7 +284,11 @@ public partial class Composer : UserControl
 
     private void OnEditorPropertyChanged(object? sender, AvaloniaPropertyChangedEventArgs args)
     {
-        if (args.Property == TextBox.TextProperty) _capturedContext = null;
+        if (args.Property == TextBox.TextProperty)
+        {
+            _capturedContext = null;
+            if (MessageInput.Text is { Length: > 0 }) DismissInlinePrompt();
+        }
         if (args.Property != TextBox.CaretIndexProperty && args.Property != TextBox.TextProperty) return;
         if (_editorSyncPosted) return;
         // The text binding and the native editor set their caret on separate notifications.
@@ -266,6 +313,7 @@ public partial class Composer : UserControl
         // Avalonia's native IME forwards processed keys to the platform only
         // if the routed event is unhandled. Leave every composition key alone.
         if (imeOwnsKey) return;
+        if (TryHandleInlinePromptKey(sender, args)) return;
         if (!args.Handled && ReferenceEquals(sender, MessageInput) && OwnsUsageOpenShortcut(args))
         {
             args.Handled = true;
@@ -322,7 +370,7 @@ public partial class Composer : UserControl
         {
             if (args.Key == Key.Escape)
             {
-                workspace.DismissComposerSuggestions();
+                workspace.DismissComposerSuggestionsOnEscape(MessageInput.Text ?? "", MessageInput.CaretIndex);
                 args.Handled = true;
                 return;
             }
@@ -398,6 +446,12 @@ public partial class Composer : UserControl
             args.Handled = true;
             return true;
         }
+        if (workspace.IsQueueOnlyFollowUp && workspace.Settings.MatchesComposerAlternate(args))
+        {
+            _heldComposerActionKey = args.Key;
+            args.Handled = true;
+            return true;
+        }
         var action = workspace.Settings.MatchesComposerAlternate(args) && workspace.CanSendActiveFollowUp &&
                      ComposerSendRowPolicy.HasContent(workspace.ComposerText, workspace.Attachments.Count)
             ? workspace.Settings.ReadComposerPreferences().FollowUp == ComposerFollowUp.Steer ? "queue" : "steer"
@@ -447,7 +501,7 @@ public partial class Composer : UserControl
         {
             // Once the alternate action is remapped, the ordinary primary
             // chord keeps its normal send semantics instead of reversing it.
-            if (!repeated || !workspace.Settings.HasComposerAlternateRemap)
+            if (!repeated && !workspace.IsQueueOnlyFollowUp)
                 workspace.SendPromptCommand.Execute(workspace.Settings.HasComposerAlternateRemap ? null :
                     workspace.Settings.ReadComposerPreferences().FollowUp == ComposerFollowUp.Steer ? "queue" : "steer");
             args.Handled = true;
@@ -461,6 +515,8 @@ public partial class Composer : UserControl
         {
             case ComposerEnterAction.NativeEditor when !imeOwnsKey && args.KeyModifiers == KeyModifiers.None &&
                 !workspace.IsComposerMenuOpen && (TryIndentCodeNewline() || TryContinueMarkdownBulletNewline()):
+            case ComposerEnterAction.NativeEditor when !imeOwnsKey && args.KeyModifiers == KeyModifiers.Shift &&
+                !workspace.IsComposerMenuOpen && TryContinueMarkdownBulletNewline(onlyNonTaskLists: true):
                 args.Handled = true;
                 break;
             case ComposerEnterAction.AcceptSuggestion when suggestion is not null:
@@ -476,10 +532,13 @@ public partial class Composer : UserControl
                 args.Handled = true;
                 break;
             case ComposerEnterAction.Send:
-                if (ComposerSendRowPolicy.CanSubmit(workspace.ComposerText, workspace.Attachments.Count,
+                // A held Enter can outlast the draft it first submitted. Never
+                // let its repeats send/queue later content under the same press.
+                if (!repeated && ComposerSendRowPolicy.CanSubmit(workspace.ComposerText, workspace.Attachments.Count,
                     workspace.CanWriteMainConversation, workspace.HasProviderQuestion,
                     workspace.IsActiveThreadStopping && !workspace.CanQueueOrdinarySendWhileStopping, routeEnabled: true))
-                    workspace.SendPromptCommand.Execute(null);
+                    workspace.SendPromptCommand.Execute(workspace.IsQueueOnlyFollowUp
+                        ? MainWindowViewModel.ConfirmedQueueOnlyAction : null);
                 args.Handled = true;
                 break;
         }

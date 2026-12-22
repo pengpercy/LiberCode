@@ -1,6 +1,7 @@
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using LiberCode.Core.Orchestration;
 using LiberCode.Providers;
 
 namespace LiberCode.ViewModels;
@@ -260,6 +261,30 @@ public sealed partial class ComposerProviderQuestion : ViewModelBase
         Changed();
     }
 
+    internal string? SnapshotUnsentPlainTextForStop()
+    {
+        if (_submitted || !Request.IsPending || _attachmentImport is not null || _setAside.Count != 0)
+            return null;
+        const int maxRecoveryLength = 16_384;
+        var fragments = new List<string>();
+        var length = 0;
+        foreach (var item in Request.Questions)
+        {
+            // A rich answer cannot be safely represented as ordinary draft text.
+            if (Request.AttachmentsFor(item.Id).Count != 0) return null;
+            var text = _answers.GetValueOrDefault(item.Id)?.Custom;
+            if (string.IsNullOrWhiteSpace(text)) continue;
+            if (text.Length > maxRecoveryLength - length - (fragments.Count == 0 ? 0 : 2) ||
+                text.Contains("t3-thread://", StringComparison.OrdinalIgnoreCase) ||
+                text.Contains("t3-context://", StringComparison.OrdinalIgnoreCase) ||
+                text.Contains(NativeThreadLinks.HostedPrefix, StringComparison.OrdinalIgnoreCase) ||
+                ComposerInlineTokens.Collect(text + " ").Count != 0) return null;
+            length += text.Length + (fragments.Count == 0 ? 0 : 2);
+            fragments.Add(text);
+        }
+        return fragments.Count > 0 ? string.Join("\n\n", fragments) : null;
+    }
+
     internal void ClearAnswers()
     {
         CancelAttachmentPick();
@@ -325,7 +350,7 @@ public sealed partial class MainWindowViewModel
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasProviderQuestion), nameof(CanSendActiveFollowUp), nameof(CanQueueOrdinarySendWhileStopping),
-        nameof(CanSendOrdinaryFollowUp), nameof(CanSteer))]
+        nameof(CanSendOrdinaryFollowUp), nameof(CanSteer), nameof(IsQueueOnlyFollowUp), nameof(ShowsOrdinaryFollowUp))]
     private ComposerProviderQuestion? _providerQuestion;
 
     public bool HasProviderQuestion => ProviderQuestion is not null;

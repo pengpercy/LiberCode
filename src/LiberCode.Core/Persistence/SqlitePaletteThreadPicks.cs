@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using LiberCode.Core.Orchestration;
+using LiberCode.Core.Projects;
 
 namespace LiberCode.Core.Persistence;
 
@@ -109,9 +110,10 @@ public sealed partial class SqliteOrchestrationEngine
         var key = source.PalettePickKey;
         // Qualify the uncut query; the persisted key alone cannot prove a title match.
         var title = source.ScorePaletteTerm(origin.Title);
+        var projectTerm = ScratchProjectIdentity.PaletteProjectTerm(origin.ProjectId, origin.ProjectName);
         var titleHit = origin.TitleWon && key.Length >= 3 && title >= 8 &&
-            title >= source.ScorePaletteTerm(origin.ProjectName) && title >= source.ScorePaletteTerm(origin.Branch) &&
-            title >= source.ScorePaletteThreadFields(origin.Title, origin.ProjectName, origin.Branch);
+            title >= source.ScorePaletteTerm(projectTerm) && title >= source.ScorePaletteTerm(origin.Branch) &&
+            title >= source.ScorePaletteThreadFields(origin.Title, projectTerm, origin.Branch);
         WritePaletteThreadPick(origin.ThreadId, key, now, origin, titleHit);
     }
 

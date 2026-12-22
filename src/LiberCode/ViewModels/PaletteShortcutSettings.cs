@@ -26,7 +26,8 @@ public sealed partial class SettingsViewModel
     }
 
     private static PickerShortcut? ParsePaletteChord(string text) =>
-        PickerShortcut.TryParse(text, OperatingSystem.IsMacOS(), out var chord) ? chord : null;
+        PickerShortcut.TryParse(text, OperatingSystem.IsMacOS(), out var chord) && chord is { Key: not "space" }
+            ? chord : null;
 
     private bool CanUsePaletteChord(string value)
     {

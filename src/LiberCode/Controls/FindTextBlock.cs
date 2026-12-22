@@ -7,6 +7,7 @@ using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
 using Avalonia.Threading;
 using LiberCode.Core.Orchestration;
+using LiberCode.Views;
 
 namespace LiberCode.Controls;
 
@@ -54,6 +55,7 @@ public sealed partial class FindTextBlock : SelectableTextBlock
     internal MarkdownBody? SelectionOwner { get; init; }
     internal string SelectionSeparator { get; set; } = "\n\n";
     internal string? SelectionListMarker { get; set; }
+    internal int SelectionHeadingLevel { get; set; }
     internal int ListCodeLeadIndex { get; set; } = -1;
     internal FindTextBlock? QuotedFenceLead { get; set; }
     internal int TextLength => Text?.Length ?? Inlines?.Text?.Length ?? 0;
@@ -68,8 +70,18 @@ public sealed partial class FindTextBlock : SelectableTextBlock
     {
         if (change.Property == FindQueryProperty || change.Property == TextProperty)
             _findSpans = null;
+        if (change.Property == DataContextProperty || change.Property == TextProperty)
+            _sourceSelectionMark = null;
         base.OnPropertyChanged(change);
-        if (change.Property == ChatPlainTextProperty) RenderChatPlainText(ChatPlainText);
+        if (change.Property == ChatPlainTextProperty)
+        {
+            ApplyChatPlainTextDirection();
+            RenderChatPlainText(ChatPlainText);
+        }
+        else if (change.Property == UseChatProseDirectionProperty)
+            ApplyChatPlainTextDirection();
+        else if (change.Property == RenderAuthoredStrikethroughProperty)
+            RenderChatPlainText(ChatPlainText);
     }
 
     internal (int Offset, int Length)[] FindSpans()
@@ -124,6 +136,8 @@ public sealed partial class FindTextBlock : SelectableTextBlock
         var selected = SelectedText;
         if (selected.Length == 0) return selected;
         var start = Math.Min(SelectionStart, SelectionEnd);
+        if (_authoredStrike is { } authored)
+            return authored.CopyRawRange(AuthoredDisplayOffset(start), AuthoredDisplayOffset(Math.Max(SelectionStart, SelectionEnd)));
         // The gutter isn't a selected character. Include the displayed item
         // marker only when the user selected from the start of this item.
         var marker = start == 0 ? SelectionListMarker : null;
@@ -148,7 +162,12 @@ public sealed partial class FindTextBlock : SelectableTextBlock
         // An enabled citation button owns its press, including the drag
         // threshold. Do not move text selection capture onto the parent.
         if (InlineFileChip.IsEditorCitationPointerSource(e.Source) || InlineCodeSelection.OwnsInput(e.Source)) return;
-        var isLeft = e.GetCurrentPoint(this).Properties.IsLeftButtonPressed;
+        var pointer = e.GetCurrentPoint(this).Properties;
+        // The selectable paragraph would otherwise capture the right press
+        // and receive the menu request instead of the exact embedded link.
+        if (pointer.PointerUpdateKind == PointerUpdateKind.RightButtonPressed &&
+            ChatBrowserLink.OwnsMarkdownCopyPointerSource(this, e.Source)) return;
+        var isLeft = pointer.IsLeftButtonPressed;
         if (isLeft) SelectionOwner?.ClearBlockSelection();
         base.OnPointerPressed(e);
         if (!IsSourceLine && isLeft && e.ClickCount == 3 && e.Pointer.Type == PointerType.Mouse &&
@@ -202,11 +221,16 @@ public sealed partial class FindTextBlock : SelectableTextBlock
 
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
+        var selectedByMouse = _dragStart is not null && e.InitialPressMouseButton == MouseButton.Left;
         _dragStart = null;
         // Right-click opens the text menu without moving the selection.
         if (!IsSourceLine && e.InitialPressMouseButton == MouseButton.Right && e.Pointer.Captured == this)
             e.Pointer.Capture(null);
         base.OnPointerReleased(e);
+        if (selectedByMouse && SelectionStart != SelectionEnd && CanCopy && !IsSourceLine &&
+            Classes.Contains("markdownProse") && SelectionOwner is { HasBlockSelection: false } &&
+            TopLevel.GetTopLevel(this) is MainWindow window)
+            window.ShowTranscriptSelectionAction(this, e.GetPosition(this));
     }
 
     protected override void OnLostFocus(FocusChangedEventArgs e)
@@ -346,17 +370,18 @@ public sealed partial class FindTextBlock : SelectableTextBlock
             SelectAll();
     }
 
-    private async void CopySelection()
+    internal async void CopySelection()
     {
         if (!IsEffectivelyVisible || TopLevel.GetTopLevel(this) is not { Clipboard: { } clipboard } owner) return;
-        if (TryGetRichListClipboard() is { } rich)
+        if ((TryGetRichListClipboard() ?? SelectionOwner?.TryBuildRichTableSelection(this)) is { } rich)
         {
             if (!await WindowClipboardWrites.For(owner).TryCopyTextAsync(rich.Text,
                     value => MarkdownBody.WriteHtmlTableClipboardAsync(clipboard, rich.Html, value)))
                 System.Diagnostics.Trace.TraceWarning("Unable to copy chat selection.");
             return;
         }
-        if (SelectionOwner?.HasBlockSelection != true && _inlineLabels is null && SelectionListMarker is null)
+        if (SelectionOwner?.HasBlockSelection != true && _inlineLabels is null && _authoredStrike is null &&
+            SelectionListMarker is null)
         {
             if (!CanCopy) return;
             WindowClipboardWrites.For(owner).NotifyStart();
@@ -369,9 +394,27 @@ public sealed partial class FindTextBlock : SelectableTextBlock
             System.Diagnostics.Trace.TraceWarning("Unable to copy chat selection.");
     }
 
+    private (int Start, int Length)? _sourceSelectionMark;
+
+    internal void MarkSourceSelection(int start, int length)
+    {
+        (int, int)? mark = length > 0 ? (start, length) : null;
+        if (mark == _sourceSelectionMark) return;
+        _sourceSelectionMark = mark;
+        InvalidateVisual();
+    }
+
+    internal int SourceCaretAt(Point position)
+    {
+        var hit = TextLayout.HitTestPoint(position - new Point(Padding.Left, Padding.Top)).CharacterHit;
+        var offset = Math.Clamp(hit.FirstCharacterIndex + hit.TrailingLength, 0, TextLength);
+        return Text is { } text && offset > 0 && offset < text.Length &&
+            char.IsHighSurrogate(text[offset - 1]) && char.IsLowSurrogate(text[offset]) ? offset - 1 : offset;
+    }
+
     protected override void RenderTextLayout(DrawingContext context, Point origin)
     {
-        if (IsSourceLine && _findSpans is null) { base.RenderTextLayout(context, origin); return; }
+        if (IsSourceLine && _findSpans is null && _sourceSelectionMark is null) { base.RenderTextLayout(context, origin); return; }
         var query = IsSourceLine ? FindQuery : FindQuery?.Trim();
         if (query is { Length: > 0 } &&
             this.TryFindResource("WarningSurfaceBrush", out var resource) && resource is IBrush brush)
@@ -386,8 +429,8 @@ public sealed partial class FindTextBlock : SelectableTextBlock
                 }
         }
         // Draw the selection behind the text with rounded corners while retaining Avalonia's text layout.
-        var start = Math.Min(SelectionStart, SelectionEnd);
-        var length = Math.Abs(SelectionEnd - SelectionStart);
+        var (start, length) = _sourceSelectionMark ??
+            (Math.Min(SelectionStart, SelectionEnd), Math.Abs(SelectionEnd - SelectionStart));
         if (length > 0 && SelectionBrush is { } selectionBrush)
             foreach (var rect in TextLayout.HitTestTextRange(start, length))
                 context.FillRectangle(selectionBrush, rect.Translate(new Vector(origin.X, origin.Y)), cornerRadius: 2);

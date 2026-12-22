@@ -1,10 +1,12 @@
 using System.Reflection;
+using System.Text;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Input.Raw;
 using LiberCode.Contracts;
 using LiberCode.Core.Persistence;
+using LiberCode.Core.Preview;
 using LiberCode.ViewModels;
 using LiberCode.Views;
 
@@ -83,6 +85,46 @@ internal static partial class ChatControlChecks
                 store.GetThread(conversation.ThreadId)!.Turns.Count == 0,
                 "external notifications never replace a dirty draft or write its source after conflict");
             Console.WriteLine("Native inspector external reload: mounted clean revision, fresh undo, preserved dirty conflict.");
+            Click(window, inspector.FindControl<Button>("CancelInspectorTextEdit")!, settleMs: 0);
+
+            // Frozen :361–383 is an independent clean reload. Keep the previous
+            // dirty-conflict fixture separate and allow the real writer if called.
+            var mixedPath = Path.Combine(Directory.CreateDirectory(Path.Combine(checkout, "mixed")).FullName, "server.ts");
+            const string mixed = "const server = 2;\r\nconst port = 3;\n";
+            var expectedBytes = Encoding.UTF8.GetBytes(mixed);
+            File.WriteAllBytes(mixedPath, Encoding.UTF8.GetBytes(original));
+            var writerField = typeof(MainWindowViewModel).GetField("_writeInspectorText", hidden)!;
+            var realWriter = (Func<WorkspaceTextSnapshot, string, CancellationToken, Task<WorkspaceTextSaveOutcome>>)
+                writerField.GetValue(workspace)!;
+            var writeAttempts = 0;
+            Func<WorkspaceTextSnapshot, string, CancellationToken, Task<WorkspaceTextSaveOutcome>> observedWriter =
+                (snapshot, text, token) =>
+                {
+                    Interlocked.Increment(ref writeAttempts);
+                    return realWriter(snapshot, text, token);
+                };
+            writerField.SetValue(workspace, observedWriter);
+            workspace.OpenFileInRightPanelCommand.Execute(new InlineFileReference("server.ts", mixedPath, null, "", ""));
+            Await(() => workspace.ActiveInspectorFile?.FullPath == mixedPath && workspace.CanStartInspectorTextEdit &&
+                workspace.InspectorFileText.Contains(original.TrimEnd(), StringComparison.Ordinal),
+                "the independent mixed-newline fixture opens the initial LF disk revision");
+            Click(window, edit);
+            Await(() => editor.IsEffectivelyVisible && editor.Text == original,
+                "the real native editor is showing the initial LF fixture");
+            var revision = workspace.InspectorTextReloadVersion;
+            File.WriteAllBytes(mixedPath, expectedBytes); // Same-file in-place external write.
+            Await(() => workspace.InspectorTextReloadVersion > revision && workspace.IsInspectorTextEditing &&
+                ReferenceEquals(inspector.FindControl<TextBox>("InspectorTextEditor"), editor) &&
+                editor.IsEffectivelyVisible && editor.Text?.Replace("\r\n", "\n", StringComparison.Ordinal) ==
+                    "const server = 2;\nconst port = 3;\n",
+                "mixed-newline reload: the same mounted editor displays both new lines from disk");
+            var autosaveDelay = (TimeSpan)typeof(MainWindowViewModel)
+                .GetField("InspectorAutosaveDelay", hidden | BindingFlags.Static)!.GetValue(null)!;
+            Pump((int)autosaveDelay.TotalMilliseconds + 180);
+            Require(Volatile.Read(ref writeAttempts) == 0 && !workspace.IsSavingInspectorText &&
+                File.ReadAllBytes(mixedPath).SequenceEqual(expectedBytes),
+                "mixed-newline reload never attempts an app write after an autosave interval and preserves every original byte");
+            Console.WriteLine("Native inspector mixed-newline reload: two rendered lines, no application write, exact CRLF/LF bytes.");
             Click(window, inspector.FindControl<Button>("CancelInspectorTextEdit")!, settleMs: 0);
         }
         finally

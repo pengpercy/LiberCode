@@ -23,9 +23,13 @@ public sealed partial class MarkdownBody
         var record = turn.Record;
         var visit = vm.ComposerDraftVisit;
         if (!CurrentOwner()) return null;
+        var heading = HeadingMarkdownAction(block, menu, root, CurrentOwner);
         if (!ReferenceEquals(SingleSelectableBlock(), block))
-            return ParagraphQuoteActions(menu, root, vm, turn, thread.ThreadId, record.TurnId, source, CurrentOwner);
-        if (SelectionText(block) is not { } text) return null;
+            return WithHeading(ParagraphQuoteActions(menu, root, vm, turn, thread.ThreadId, record.TurnId, source, CurrentOwner));
+        if (SelectionText(block) is not { } text) return WithHeading(null);
+
+        Control[]? WithHeading(Control[]? actions) => heading is null ? actions :
+            actions is null ? [new Separator(), heading] : [.. actions, heading];
 
         bool Current() => CurrentOwner() && ReferenceEquals(SingleSelectableBlock(), block);
         bool CurrentOwner() => request == _quoteRequest && vm.ComposerDraftVisit == visit &&
@@ -106,7 +110,7 @@ public sealed partial class MarkdownBody
             block.SelectionEnd = range.End;
             block.BringIntoView(block.TextLayout.HitTestTextPosition(range.Start));
         };
-        return [new Separator(), copy, locate, comment];
+        return WithHeading([new Separator(), copy, locate, comment]);
     }
 
     private Control[]? ParagraphQuoteActions(ContextMenu menu, TopLevel root, MainWindowViewModel vm,

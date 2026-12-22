@@ -60,6 +60,100 @@ public partial class TerminalDrawer : UserControl
         TerminalAddButton.ContextMenu = menu;
     }
 
+    private bool _terminalClosePending;
+
+    private async void CloseTerminalFromToolbar(object? sender, Avalonia.Interactivity.RoutedEventArgs args)
+    {
+        if (_terminalClosePending || !ReferenceEquals(sender, TerminalCloseButton) || !TerminalCloseButton.IsEffectivelyVisible ||
+            DataContext is not MainWindowViewModel workspace)
+            return;
+
+        // Only this bottom-drawer button and its ordinary single local pane
+        // opt into the preference. Keyboard, inspector and split stay as before.
+        if (workspace.IsStaticPreview || !workspace.Settings.ConfirmTerminalDrawerClose || FillAvailableSpace ||
+            !workspace.IsTerminalOpen || workspace.IsRightPanelOpen && workspace.IsInspectorTerminal ||
+            workspace.SecondaryTerminal is not null ||
+            workspace.ActiveTerminal is not { RemoteHost: null, LifecycleRoute: null,
+                InteractiveRoute: { Host: null, ThreadId.Length: > 0 } route } terminal)
+        {
+            workspace.CloseTerminalCommand.Execute(null);
+            return;
+        }
+
+        if (TopLevel.GetTopLevel(this) is not MainWindow owner ||
+            !ReferenceEquals(owner.FindControl<TerminalDrawer>("Terminal"), this))
+            return;
+
+        var scope = workspace.CaptureInspectorTerminalFocusOwner();
+        bool CurrentOwner()
+        {
+            var current = workspace.CaptureInspectorTerminalFocusOwner();
+            return !FillAvailableSpace && owner.IsVisible && IsEffectivelyVisible && TerminalCloseButton.IsEffectivelyVisible &&
+                ReferenceEquals(TopLevel.GetTopLevel(this), owner) && ReferenceEquals(owner.DataContext, workspace) &&
+                ReferenceEquals(DataContext, workspace) && ReferenceEquals(PrimaryTerminalCanvas.Session, terminal) &&
+                workspace.Settings.ConfirmTerminalDrawerClose && workspace.IsTerminalOpen &&
+                !(workspace.IsRightPanelOpen && workspace.IsInspectorTerminal) &&
+                workspace.SecondaryTerminal is null && ReferenceEquals(workspace.ActiveTerminal, terminal) &&
+                workspace.Terminals.Any(tab => ReferenceEquals(tab, terminal)) &&
+                ReferenceEquals(terminal.InteractiveRoute, route) &&
+                scope.Visit == current.Visit && route.Matches(current.Route);
+        }
+
+        if (!CurrentOwner()) return;
+        _terminalClosePending = true;
+        var invalidated = false;
+        void CheckWorkspace(object? _, System.ComponentModel.PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName is nameof(MainWindowViewModel.ActiveTerminal) or nameof(MainWindowViewModel.SecondaryTerminal)
+                or nameof(MainWindowViewModel.IsTerminalOpen) or nameof(MainWindowViewModel.ComposerDraftVisit)
+                or nameof(MainWindowViewModel.IsRightPanelOpen) or nameof(MainWindowViewModel.IsInspectorTerminal))
+                invalidated = true;
+        }
+        void CheckSetting(object? _, System.ComponentModel.PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == nameof(SettingsViewModel.ConfirmTerminalDrawerClose)) invalidated = true;
+        }
+        void Detach(object? _, VisualTreeAttachmentEventArgs e) => invalidated = true;
+        void ContextChange(object? _, EventArgs e) => invalidated = true;
+        void VisibilityChange(object? _, AvaloniaPropertyChangedEventArgs e)
+        {
+            if (e.Property == IsVisibleProperty && e.Sender is Visual { IsVisible: false })
+                invalidated = true;
+        }
+        void ChangeTabs(object? _, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
+        {
+            if (!workspace.Terminals.Any(tab => ReferenceEquals(tab, terminal))) invalidated = true;
+        }
+
+        workspace.PropertyChanged += CheckWorkspace;
+        workspace.Settings.PropertyChanged += CheckSetting;
+        workspace.Terminals.CollectionChanged += ChangeTabs;
+        DataContextChanged += ContextChange;
+        owner.DataContextChanged += ContextChange;
+        PropertyChanged += VisibilityChange;
+        owner.PropertyChanged += VisibilityChange;
+        DetachedFromVisualTree += Detach;
+        try
+        {
+            if (await LiberCode.Controls.PreviewDialog.ConfirmAsync(owner, "关闭终端？", "关闭终端",
+                    UiText.T("关闭会停止终端进程并清除其历史记录。"), defaultAccept: false) &&
+                !invalidated && CurrentOwner())
+                workspace.CloseTerminalCommand.Execute(null);
+        }
+        finally
+        {
+            workspace.PropertyChanged -= CheckWorkspace;
+            workspace.Settings.PropertyChanged -= CheckSetting;
+            workspace.Terminals.CollectionChanged -= ChangeTabs;
+            DataContextChanged -= ContextChange;
+            owner.DataContextChanged -= ContextChange;
+            PropertyChanged -= VisibilityChange;
+            owner.PropertyChanged -= VisibilityChange;
+            DetachedFromVisualTree -= Detach;
+            _terminalClosePending = false;
+        }
+    }
+
     private async void OpenLocalLinuxPtyTerminal()
     {
         if (TopLevel.GetTopLevel(this) is not Window owner || DataContext is not MainWindowViewModel workspace) return;

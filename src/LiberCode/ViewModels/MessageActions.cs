@@ -218,7 +218,14 @@ public sealed partial class MainWindowViewModel
     private void CancelReply() => ReplyDraft = null;
 
     [RelayCommand]
-    private void OpenReplySource(TurnReplyReference? reply)
+    private void OpenReplySource(TurnReplyReference? reply) => OpenReplySourceCore(reply, null);
+
+    internal void OpenSentTimelineReplySource(ChatTurnViewModel sender, Action releaseTimeline)
+    {
+        if (ActiveTurns.Contains(sender)) OpenReplySourceCore(sender.ReplyTo, releaseTimeline);
+    }
+
+    private void OpenReplySourceCore(TurnReplyReference? reply, Action? releaseTimeline)
     {
         if (reply is null) return;
         if (reply.ActivityId is { } activityId)
@@ -235,7 +242,9 @@ public sealed partial class MainWindowViewModel
         }
 
         bool SourceIsVisible() => ActiveTurns.Any(turn => turn.Record.TurnId == reply.TurnId && turn.HasFinalReply);
-        if (!SourceIsVisible()) LoadEarlierHistory(reply.TurnId);
+        if (!SourceIsVisible() &&
+            (releaseTimeline is null || !TryRetainReplySourceHistory(reply.TurnId, releaseTimeline)))
+            LoadEarlierHistory(reply.TurnId);
         if (ActiveThread?.ThreadId != reply.ThreadId || !SourceIsVisible())
         {
             AttachmentFeedback = UiText.T(MissingReplySourceFeedback);

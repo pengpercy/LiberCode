@@ -379,6 +379,7 @@ public sealed class CodexLiveAppServerTests
             RequireExactResume = true,
             Attachments = attachment ? [new("notes.txt", "text/plain", path)] : []
         };
+        if (!native) await File.WriteAllTextAsync(Path.Combine(fixture.Root, "ordinary-compaction-items"), "");
         var previousFrames = 0;
         if (native)
         {
@@ -409,14 +410,26 @@ public sealed class CodexLiveAppServerTests
             {
                 Assert.Equal("codex-compaction:compact-item", e.ActivityId);
                 Assert.Equal("压缩上下文", e.ToolDisplayName);
+                Assert.True(e.IsOwnedExplicitCodexCompaction);
+                Assert.Equal("compact-fixture", e.NativeTurnId);
                 Assert.False(e.ToolFailed);
             });
             Assert.DoesNotContain(events, e => e.Kind == ProviderStreamEventKind.Error);
 
         }
-        else if (attachment)
+        else
         {
-            Assert.Contains("notes.txt", parameters.GetProperty("input").GetRawText(), StringComparison.Ordinal);
+            if (attachment)
+                Assert.Contains("notes.txt", parameters.GetProperty("input").GetRawText(), StringComparison.Ordinal);
+            var compact = events.Where(e => e.ToolName == "context_compaction").ToArray();
+            Assert.Equal(new[] { ProviderStreamEventKind.ToolCallStarted, ProviderStreamEventKind.ToolCallCompleted },
+                compact.Select(e => e.Kind));
+            Assert.All(compact, e =>
+            {
+                Assert.Equal("codex-compaction:ordinary-compact", e.ActivityId);
+                Assert.False(e.IsOwnedExplicitCodexCompaction);
+                Assert.Null(e.NativeTurnId);
+            });
         }
     }
 
@@ -1245,6 +1258,10 @@ public sealed class CodexLiveAppServerTests
                           printf '{"method":"item/agentMessage/delta","params":{"threadId":"foreign-thread","turnId":"turn-%s","itemId":"foreign","delta":"must not leak"}}\n' "$turn"
                           if [ -f "$CODEX_HOME/mcp-tool" ]; then
                             printf '{"method":"item/started","params":{"threadId":"%s","turnId":"wrong-turn","item":{"type":"mcpToolCall","id":"wrong-item","server":"libercode","tool":"orchestrator_capabilities","arguments":{}}}}\n' "$native"
+                          fi
+                          if [ -f "$CODEX_HOME/ordinary-compaction-items" ]; then
+                            printf '{"method":"item/started","params":{"threadId":"%s","turnId":"turn-%s","item":{"type":"contextCompaction","id":"ordinary-compact"}}}\n' "$native" "$turn"
+                            printf '{"method":"item/completed","params":{"threadId":"%s","turnId":"turn-%s","item":{"type":"contextCompaction","id":"ordinary-compact"}}}\n' "$native" "$turn"
                           fi
                           printf '{"method":"item/agentMessage/delta","params":{"threadId":"%s","turnId":"turn-%s","itemId":"reply","delta":"current reply"}}\n' "$native" "$turn"
                           if [ -f "$CODEX_HOME/mcp-tool" ]; then

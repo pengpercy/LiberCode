@@ -16,7 +16,7 @@ public sealed partial class MainWindowViewModel
 
     private readonly ConditionalWeakTable<ComposerProviderQuestion, string> _backgroundQuestionIds = new();
 
-    internal event Action<MainWindowViewModel, string>? BackgroundAnnouncementRequested;
+    internal event Action<MainWindowViewModel, string, bool>? BackgroundAnnouncementRequested;
 
     private void RecordBackgroundAnnouncementSettlement(string threadId, string runId, TurnExecutionInfo? execution,
         DateTimeOffset completedAt)
@@ -90,7 +90,8 @@ public sealed partial class MainWindowViewModel
                 _backgroundAnnouncementSettlements.Remove(id);
         if (frame.Notices.Count == 0 || BackgroundAnnouncementRequested is not { } announce) return;
         // Match the live region's one-event update without unbounded text or a repeated focus change.
-        var text = string.Join(". ", frame.Notices.Take(8).Select(notice =>
+        var visibleNotices = frame.Notices.Take(8).ToArray();
+        var text = string.Join(". ", visibleNotices.Select(notice =>
         {
             var label = notice.Kind switch
             {
@@ -103,6 +104,8 @@ public sealed partial class MainWindowViewModel
             string title = new(notice.Title.Take(256).Where(c => !char.IsControl(c)).ToArray());
             return string.Format(CultureInfo.CurrentCulture, UiText.T(label), title);
         }));
-        announce(this, text);
+        // Approval, input, failure, and stopped/mixed frames must not
+        // wait on the focus debounce for ordinary background completions.
+        announce(this, text, visibleNotices.All(notice => notice.Kind == BackgroundThreadAnnouncement.Kind.Done));
     }
 }

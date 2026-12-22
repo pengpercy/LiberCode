@@ -3,7 +3,10 @@ namespace LiberCode.Core.Composer;
 /// <summary>Continues a non-empty Markdown bullet at a literal editor insertion point.</summary>
 public static class MarkdownBulletContinuation
 {
-    public static string? NewLine(string text, int caret, string defaultNewLine)
+    public static string? NewLine(string text, int caret, string defaultNewLine) =>
+        NewLine(text, caret, defaultNewLine, continueTasks: true);
+
+    public static string? NewLine(string text, int caret, string defaultNewLine, bool continueTasks)
     {
         if (caret <= 0 || caret > text.Length ||
             caret < text.Length && text[caret - 1] == '\r' && text[caret] == '\n' ||
@@ -34,7 +37,7 @@ public static class MarkdownBulletContinuation
         if (task)
         {
             var content = body[3..].TrimStart();
-            if (content.IsEmpty || caret < lineEnd - content.Length) return null;
+            if (!continueTasks || content.IsEmpty || caret < lineEnd - content.Length) return null;
         }
         else if (prefix[(marker + 1)..].TrimStart().IsEmpty) return null;
 

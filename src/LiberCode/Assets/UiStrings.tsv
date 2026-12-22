@@ -22,11 +22,16 @@
 侧边栏	Sidebar
 关闭右侧检查器	Close right sidebar
 切换侧边栏	Toggle sidebar
+侧边栏切换快捷键	Sidebar toggle shortcut
+使用 ⌘B 展开或收起侧边栏。关闭后仍可使用工具栏按钮。	Use ⌘B to show or hide the sidebar. The toolbar button still works when turned off.
+使用 Ctrl+B 展开或收起侧边栏。关闭后仍可使用工具栏按钮。	Use Ctrl+B to show or hide the sidebar. The toolbar button still works when turned off.
 发现新版本	New version available
 右侧检查器	Toggle right sidebar
 搜索会话	Search conversations
 文件	Files
 新建会话	New conversation
+新建无项目会话	New conversation without a project
+显示第二个终端窗格	Show second terminal pane
 在项目中新建会话…	New conversation in…
 按项目切换会话…	Switch conversation by project…
 搜索此项目的会话…	Search conversations in this project…
@@ -88,6 +93,8 @@
 已回滚	Rolled back
 已提交	Committed
 打开面板	Open panel
+向左翻看检查器页签	Scroll inspector tabs left
+向右翻看检查器页签	Scroll inspector tabs right
 本地预览地址	Local preview address
 没有可比较的文件	No files to compare
 浏览器	Browser
@@ -140,6 +147,8 @@ Esc 关闭	Esc to close
 本地文件夹	Local folder
 浏览磁盘上的文件夹	Browse a folder on disk
 搜索项目来源…	Search project sources…
+搜索已登记项目…	Search projects…
+没有匹配的项目	No matching projects
 没有匹配的项目来源	No matching project sources
 文件夹路径	Folder path
 选择项目文件夹	Choose a project folder
@@ -166,6 +175,8 @@ Esc 关闭	Esc to close
 无法更新暂缓时间，请重试。	Could not update snooze times. Please try again.
 已暂缓 1 个会话	Snoozed 1 conversation
 已暂缓 {0} 个会话	Snoozed {0} conversations
+已收尾 {0} 个会话	Settled {0} conversations
+无法批量收尾，会话未更改。请重新打开菜单后再试。	Could not settle the conversations. Nothing changed. Reopen the menu to try again.
 撤销暂缓	Undo snooze
 关闭暂缓提示	Dismiss snooze notice
 撤销收尾	Un-settle
@@ -263,6 +274,11 @@ Esc 关闭	Esc to close
 此设备	Device
 自定义…	Custom…
 取消置顶	Unpin
+批量取消置顶	Unpin selected conversations
+已取消置顶 {0} 个会话，跳过 {1} 个	Unpinned {0} conversations; skipped {1}
+可恢复置顶 1 个会话	Undo available for 1 unpinned conversation
+可恢复置顶 {0} 个会话	Undo available for {0} unpinned conversations
+已恢复置顶 {0} 个会话，跳过 {1} 个	Restored {0} pinned conversations; skipped {1}
 收尾	Settle
 唤醒会话	Wake conversation
 暂缓	Snooze
@@ -291,6 +307,9 @@ Esc 关闭	Esc to close
 无法撤销归档，请重试。	Could not undo the archive. Try again.
 会话已收尾	Conversation settled
 关闭收尾提示	Dismiss settle notice
+已取消置顶	Conversation unpinned
+撤销取消置顶	Undo unpin
+关闭取消置顶提示	Dismiss unpin notice
 撤销归档	Undo archive
 关闭归档提示	Dismiss archive notice
 删除会话？	Delete conversation?
@@ -718,6 +737,7 @@ ChatGPT 登录未完成，请重试。	ChatGPT sign-in did not complete. Try aga
 保存图标	Save icon
 搜索图像文件…	Search image files…
 正在索引项目文件…	Indexing project files…
+结果：{0} 条 · 已显示文件：{1} 个	Results: {0} · Files shown: {1}
 正在搜索项目文件…	Searching project files…
 未找到图像文件。	No image files found.
 未找到匹配的图像文件。	No matching image files.
@@ -1277,6 +1297,9 @@ SSH 的本地进程使用重定向输入和输出。此面板不提供本地 PTY
 无法保存会话目标，请重试。	Could not save the conversation goal. Try again.
 无法读取会话目标	Could not load the conversation goal
 推荐提示词	Suggested prompts
+显示行内建议	Show inline suggestion
+运行检查	Run the checks
+按 Tab 或右方向键填入，按 Esc 取消。	Press Tab or Right to fill, or Esc to dismiss.
 对照会话目标	Review the conversation goal
 请对照下面的会话目标，说明当前进展、尚未完成的事项和建议的下一步。先不要执行。	Compare the current progress with the conversation goal below. Outline what is unfinished and suggest the next step. Do not execute it yet.
 目标或草稿已更改，未插入提示词。	The goal or draft changed. The prompt was not inserted.
@@ -1571,6 +1594,7 @@ macOS 后台调度	macOS background scheduling
 后台任务仅支持本机 Codex 的只读新会话。	Background tasks only support read-only new conversations in local Codex.
 后台任务的提供方不可用，请打开应用检查登录状态和模型。	The background provider is unavailable. Open the app to check sign-in and model availability.
 本机 Webhook	Local Webhook
+附加触发：本机 Webhook	Additional trigger: Local Webhook
 监听已开启	Listening
 监听已关闭	Not listening
 停止本机监听	Stop listening
@@ -1660,6 +1684,7 @@ Webhook 地址	Webhook URL
 在可见文件中查找正则表达式	Find regex in visible files
 使用正则表达式	Use regular expression
 正则表达式无效，已按字面文本搜索。	Invalid regular expression. Searched as literal text.
+未能应用 Git 忽略规则。	Git ignore rules could not be applied.
 不支持此正则表达式。	Unsupported regular expression.
 正则表达式搜索超时。	Regular expression search timed out.
 （仅部分文件或行）	 (some files or lines omitted)
@@ -1693,15 +1718,25 @@ Webhook 地址	Webhook URL
 上下文来自	Context from
 想问什么都可以。@ 引用文件，$ 使用技能，/ 输入命令	Ask anything. @ files, $ skills, / commands
 左右分屏终端	Split Terminal Right
+终端历史滚动条	Terminal history scrollbar
 上下分屏终端	Split Terminal Down
 打开	Open
 在 Finder 中显示	Reveal in Finder
 打开方式	Open With
 复制提及	Copy Mention
 打开工作区文件夹	Open Workspace Folder
+自动（仓库默认）	Automatic (repository default)
 关闭右侧标签	Close tabs to the right
 关闭其他标签	Close other tabs
 无法记录批量关闭，标签未改动。	The tab close history could not be saved. No tabs were closed.
+详情显示选项	Details display options
+默认显示本机记录	Show local records by default
+显示此项	Show this item
+隐藏此项	Hide this item
+上下文窗口：已记录 {0} 个令牌	Context window: recorded {0} tokens
+最近记录的限额 · 重置时间 {0}	Last recorded limit · reset time {0}
+最近记录的限额 · 重置时间未知	Last recorded limit · reset time unknown
+未能保存会话详情显示设置。	Could not save thread details display options.
 提交并推送	Commit & Push
 创建首次本地提交	Create First Local Commit
 仅提交选中文件	Commit Selected Files
@@ -1717,6 +1752,8 @@ Webhook 地址	Webhook URL
 筛选评论	Filter comments
 最新在前	Newest first
 最早在前	Oldest first
+先显示最早的动态	Show oldest activity first
+先显示最新的动态	Show newest activity first
 还没有评论。	No comments yet.
 还没有动态记录。	No activity yet.
 在差异面板查看	View in Diff
@@ -1741,6 +1778,9 @@ Webhook 地址	Webhook URL
 引导	Steer
 当前不能引导，草稿已保留。可选择排队。	Steering is unavailable. Your draft was kept; you can choose Queue.
 此 Claude 技能需要单独一轮，草稿已保留。可选择排队。	This Claude skill needs a separate turn. Your draft was kept; you can choose Queue.
+你在 {0} 后停止了运行	You stopped after {0}
+运行在 {0} 后中断	Run interrupted after {0}
+你停止了运行	You stopped the run
 运行已中断	Run interrupted
 正在运行	Running
 正在运行 {0}	Running {0}
@@ -1810,6 +1850,7 @@ fx 已安装，但无法确定登录状态。	fx is installed but login state co
 fx 的默认后端 {0} 未登录。请选择其他后端的模型，或登录。	fx's default backend, {0}, is signed out. Pick a model on another backend or sign in.
 fx 已安装，但无法列出所有模型。模型选项可能不完整。	fx is installed but model listing failed. Model options may be incomplete.
 在 PATH 中找不到 Claude Agent CLI（`claude`）。	Claude Agent CLI (`claude`) was not found on PATH.
+关闭提示	Dismiss notice
 Claude Agent CLI 已安装，但运行失败。	Claude Agent CLI is installed but failed to run.
 Claude Agent CLI 已安装，但运行失败。运行命令时超时。	Claude Agent CLI is installed but failed to run. Timed out while running command.
 无法执行 Claude Agent CLI 状态检查。	Failed to execute Claude Agent CLI health check.
@@ -2234,6 +2275,9 @@ Codex 返回了不匹配的会话 ID，未发送消息。	Codex returned a diffe
 查看最近的合并请求	Show recent pull requests
 所选推理强度已不可用，请重新选择。	The selected reasoning effort is no longer available. Choose it again.
 分支提交	Branch commits
+已提交的文件改动	Committed file changes
+此分支没有已提交的文件改动。	This branch has no committed file changes.
+无法读取此分支已提交的文件改动。	Could not read committed file changes for this branch.
 仅显示最近的 100 个提交。	Showing only the latest 100 commits.
 无法读取当前分支的提交。	Could not read commits for this branch.
 此分支没有独有提交。	This branch has no unique commits.
@@ -2399,7 +2443,9 @@ Mermaid 图表	Mermaid diagram
 显示 Mermaid 源码	Show Mermaid source
 显示渲染后的图表	Show rendered diagram
 此图表语法暂不支持，仅显示源码。	This diagram syntax is not supported. Showing source only.
+此图表包含不支持的标记。可以查看源码。	This diagram uses unsupported markup. You can show its source.
 要在 {0} 中构建什么？	What should we build in {0}?
+要构建什么？	What should we build?
 要做些什么？	What should we work on?
 或不使用项目开始	or start without a project
 无项目	No project
@@ -2531,3 +2577,92 @@ Git 索引已锁定。请等待其他 Git 操作完成后重试。	Git's index i
 原始搜索输出	Raw search output
 初次导入时省略了 {0} 条消息	Initial import omitted {0} messages.
 浏览同目录	Browse folder contents
+已保存的 PR 视图	Saved PR views
+还没有保存的视图。	No views saved yet.
+视图名称	View name
+保存当前视图	Save current view
+无法应用保存的视图，请重新打开此菜单。	Could not apply this saved view. Reopen the menu and try again.
+无法读取保存的视图。	Could not read saved views.
+已达到 16 个保存视图的上限。	You can save up to 16 views.
+无法保存视图，请检查名称或重新打开此菜单。	Could not save this view. Check the name or reopen the menu.
+已保存的视图	Saved views
+管理保存的视图	Manage saved views
+完成管理	Done managing
+新视图名称	New view name
+确认重命名	Confirm rename
+移除视图“{0}”？	Remove view “{0}”?
+重命名视图“{0}”	Rename view “{0}”
+移除视图“{0}”	Remove view “{0}”
+请输入视图名称。	Enter a view name.
+已有同名视图。	A view with this name already exists.
+无法更改保存的视图，请重新打开此菜单。	Could not change the saved view. Reopen this menu and try again.
+回答未能加入草稿，仅保留在此窗口。	The answers could not be added to the draft. They are kept in this window only.
+复制回答	Copy answers
+无法复制回答，文本仍保留在此窗口。	Could not copy the answers. They are still kept in this window.
+自动续写 Markdown 列表	Continue Markdown lists automatically
+关闭后，换行不会自动添加列表标记。	When off, a new line does not automatically add a list marker.
+自定义颜色	Custom color
+色相	Hue
+请输入六位十六进制颜色。	Enter a six-digit hex color.
+复制标题为 Markdown	Copy heading as Markdown
+复制链接为 Markdown	Copy link as Markdown
+复制所选文字	Copy selected text
+本机麦克风	Local microphone
+麦克风	Microphone
+刷新设备	Refresh devices
+应用	Apply
+系统默认	System default
+麦克风设置已变化，请重新选择。	Microphone settings changed. Select the device again.
+本机麦克风设置已保存。	Local microphone setting saved.
+录音仍使用已保存的偏好。请选择设备，或明确应用系统默认。	Recording still uses the saved preference. Choose a device, or explicitly apply System default.
+无法读取本机麦克风设置。	Could not read the local microphone setting.
+无法保存本机麦克风设置。	Could not save the local microphone setting.
+重新打开刚关闭的文件	Reopen last closed file
+更新保存的视图	Update saved view
+更新视图“{0}”	Update view “{0}”
+草稿的工作区选择已变化。未发送，请重新打开草稿确认。	The draft workspace selection changed. Nothing was sent. Reopen the draft and confirm the workspace.
+移除主题	Remove theme
+仅从应用中移除此主题，不会删除原始文件。	This only removes the theme from the app. It does not delete the original file.
+无法复制文件路径。	Could not copy the file path.
+跳转到标题	Jump to heading
+粘贴为纯文本	Paste as Plain Text
+加载此处省略的轮次	Load skipped turns here
+启用会话分组（实验）	Enable conversation groups (experimental)
+关闭会话分组（实验）	Disable conversation groups (experimental)
+加入会话分组…	Add to conversation group…
+移出会话分组	Remove from conversation group
+输入新名称，或输入现有分组的名称	Enter a new or existing group name
+会话分组名称	Conversation group name
+无法保存会话分组，请重新打开会话菜单后再试。	Could not save the conversation group. Reopen the conversation menu and try again.
+重命名会话分组…	Rename conversation group…
+输入新的会话分组名称	Enter the new group name
+解散会话分组…	Dissolve conversation group…
+解散会话分组？	Dissolve conversation group?
+解散分组	Dissolve group
+从分组「{0}」中移出 {1} 条会话，保留会话、项目归属和历史记录。	Remove {1} conversations from “{0}” without deleting them or changing their projects or history.
+会话分组已变化或不可用，请重新打开分组菜单后再试。	The group changed or is no longer available. Reopen the group menu and try again.
+可录制 Mod+Shift+O；自定义绑定仅在主输入框生效。	Record Mod+Shift+O. This alternative works only in the main composer.
+区块顺序	Section order
+工作区上移	Move Workspace up
+工作区下移	Move Workspace down
+诊断上移	Move Diagnostics up
+诊断下移	Move Diagnostics down
+Git上移	Move Git up
+Git下移	Move Git down
+会话关系上移	Move Relationships up
+会话关系下移	Move Relationships down
+未能保存详情区块顺序。	Could not save the details section order.
+{0} · 已返回 {1} 条结果	{0} · {1} returned results
+关闭终端？	Close terminal?
+关闭终端	Close terminal
+关闭会停止终端进程并清除其历史记录。	Closing stops the terminal process and clears its history.
+关闭底部单窗格终端前确认	Confirm before closing the single terminal in the bottom drawer
+分段阅读	Read in sections
+分段阅读 DOCX	Read DOCX in sections
+DOCX 分段纯文本	DOCX plain-text sections
+上一段	Previous section
+下一段	Next section
+最后一段	Last section
+无法按段读取此 DOCX 快照。	This DOCX snapshot could not be read in sections.
+快照没有可显示的正文段落。	This snapshot has no body paragraphs to display.
+纯文本快照（不含 Word 版式）：第 {0}–{1} 段，共 {2} 段	Plain-text snapshot (no Word layout): paragraphs {0}–{1} of {2}

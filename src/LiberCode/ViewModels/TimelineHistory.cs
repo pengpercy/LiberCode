@@ -10,8 +10,8 @@ public sealed partial class MainWindowViewModel
     private int _historyStart;
     private int _historyEnd;
 
-    internal bool HasEarlierHistory => _historyStart > 0;
-    internal bool HasNewerHistory => _historyEnd < (ActiveThread?.Turns.Count ?? 0);
+    internal bool HasEarlierHistory => !HasRetainedTimelineReplyHistory && _historyStart > 0;
+    internal bool HasNewerHistory => !HasRetainedTimelineReplyHistory && _historyEnd < (ActiveThread?.Turns.Count ?? 0);
 
     private void ResetTimelineHistory(ThreadRecord? thread)
     {
@@ -50,7 +50,7 @@ public sealed partial class MainWindowViewModel
 
     internal void RestoreLatestHistory()
     {
-        if (!HasNewerHistory || ActiveThread is not { } thread) return;
+        if ((!HasNewerHistory && !HasRetainedTimelineReplyHistory) || ActiveThread is not { } thread) return;
         var turns = thread.Turns;
         SetTimelineProjection(thread,
             TimelineHistoryPaging.PageStart(turns, turns.Count, TimelineHistoryPaging.InitialUserTurns), turns.Count);
@@ -58,6 +58,7 @@ public sealed partial class MainWindowViewModel
 
     private void AppendActiveTimelineModel(ChatTurnViewModel model)
     {
+        if (HasRetainedTimelineReplyHistory) RestoreLatestHistory();
         if (HasNewerHistory) return;
         // Preview publishes its record before constructing the live VM. Replace
         // that placeholder; never render the same durable ID twice.
@@ -86,7 +87,7 @@ public sealed partial class MainWindowViewModel
             var (start, end) = TimelineHistoryPaging.Around(records, target);
             // If it fits in one adjacent page, preserve the existing rows and
             // visible anchor. Distant references get a bounded detached window.
-            if (target < _historyStart && end >= _historyStart)
+            if (!HasRetainedTimelineReplyHistory && target < _historyStart && end >= _historyStart)
                 return PrependHistory(thread, start);
             SetTimelineProjection(thread, start, end);
             return end - start;
@@ -138,6 +139,7 @@ public sealed partial class MainWindowViewModel
 
     private void SetTimelineProjection(ThreadRecord? thread, int start, int end)
     {
+        ClearRetainedReplyHistory();
         var oldFirst = ActiveTurns.FirstOrDefault();
         RememberHistory(thread, start, end);
         var turns = thread?.Turns ?? [];

@@ -3,7 +3,9 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 using LiberCode.Contracts;
@@ -17,7 +19,7 @@ namespace LiberCode.ChatUi.Smoke;
 internal static partial class ChatControlChecks
 {
     // Frozen useComposerAttachmentIntake.browser.test.tsx:292–419, f7090f94c93d9da1.
-    internal static void NativeOversizedAttachmentLocalPath(string? denial = null)
+    internal static void NativeOversizedAttachmentLocalPath(string? denial = null, bool pasteFromClipboard = false)
     {
         const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
         const long mib = 1024L * 1024;
@@ -48,7 +50,9 @@ internal static partial class ChatControlChecks
                 [new(selection.ModelId, "Fixture model", selection.Driver, [], "")], configuration);
             store.WriteSetting("providers.configured", JsonSerializer.Serialize(new List<ProviderInstanceInfo> { provider },
                 LiberCodeJsonContext.Default.ListProviderInstanceInfo));
-            var thread = store.CreateThread(project, "Fixture", "Attachment path fallback", selection, RuntimeMode.FullAccess);
+            var approvalRequired = denial == "approval";
+            var thread = store.CreateThread(project, "Fixture", "Attachment path fallback", selection,
+                approvalRequired ? RuntimeMode.ApprovalRequired : RuntimeMode.FullAccess);
             var other = store.CreateThread(project, "Fixture", "Keep the other draft", selection, RuntimeMode.FullAccess);
 
             // Seed real, independently byte-verified durable data in all 100 slots.
@@ -89,10 +93,11 @@ internal static partial class ChatControlChecks
             var feedback = composer.FindControl<TextBlock>("AttachmentFeedbackLabel")!;
             var card = composer.FindControl<Border>("InputCard")!;
             var tray = vm.Attachments.ToArray();
-            Require(vm.IsFullAccessMode && vm.Projects.Any(item => item.Id == project && !item.IsRemote && !item.IsArchived) &&
+            var route = pasteFromClipboard ? "clipboard" : "drop";
+            Require(vm.IsFullAccessMode == !approvalRequired && vm.Projects.Any(item => item.Id == project && !item.IsRemote && !item.IsArchived) &&
                 vm.SelectedProvider?.InstanceId == selection.InstanceId &&
                 ComposerAttachment.MaxCount == 100 && tray.Length == 100 && card.IsEffectivelyVisible && editor.Text == initial,
-                "the real mounted local Full Access Composer has exactly 100 durable attachments");
+                $"the real local composer has exactly 100 durable attachments and the correct permission for {route}");
             var stagedDirectory = Path.GetDirectoryName(store.QueuedFiles.PathFor(original[0]))!;
             var stagedBefore = Directory.GetFiles(stagedDirectory).Order(StringComparer.Ordinal).ToArray();
             Require(stagedBefore.Length == 100 && editor.Focus(), "all original objects exist and the native editor owns focus");
@@ -159,13 +164,13 @@ internal static partial class ChatControlChecks
                 }
                 var before = store.ReadComposerDraftWriteGuard(thread.ThreadId);
                 var beforeSelection = (editor.CaretIndex, editor.SelectionStart, editor.SelectionEnd);
-                Drop(deniedPath);
+                Deliver(deniedPath);
                 Require(editor.Text == draft && vm.ComposerText == draft && beforeSelection ==
                     (editor.CaretIndex, editor.SelectionStart, editor.SelectionEnd) &&
                     vm.Attachments.SequenceEqual(tray) && feedback.IsEffectivelyVisible &&
                     feedback.Text == vm.AttachmentFeedback &&
                     feedback.Text is "每条消息最多添加 100 个附件。" or "Add up to 100 attachments per message.",
-                    $"{denial}: full-tray drop must report the quota, not turn a denied path into prompt text");
+                    $"{denial}: full-tray {route} must report the quota, not turn a denied path into prompt text");
                 using var unchanged = SqliteOrchestrationEngine.OpenCurrentSchema(database);
                 var state = unchanged.ReadFullComposerDraftState(thread.ThreadId)!.Value;
                 Require(unchanged.ReadComposerDraftWriteGuard(thread.ThreadId) == before &&
@@ -173,14 +178,14 @@ internal static partial class ChatControlChecks
                     Directory.GetFiles(stagedDirectory).Order(StringComparer.Ordinal).SequenceEqual(stagedBefore) &&
                     unchanged.ReadComposerQueue().Count == 0 && unchanged.ListThreads().All(item => item.Turns.Count == 0),
                     $"{denial}: no persisted prompt, attachment, send or queue mutation");
-                Console.WriteLine($"Native oversized path denial verified: {denial}.");
+                Console.WriteLine($"Native oversized {route} path denial verified: {denial}.");
                 return;
             }
             var panorama = SparseFile(panoramaName, 50 * mib + 1);
             var webp = SparseFile("photo.webp", 10 * mib + 1);
             var paths = $"[{archiveName}]({Destination(archive)}) [{panoramaName}]({Destination(panorama)}) ";
             var expected = prefix + paths + suffix;
-            Drop(archive, panorama);
+            Deliver(archive, panorama);
             Require(editor.Text == expected && vm.ComposerText == expected,
                 "W1017 red: a full local draft must insert both oversized native paths as escaped references at its selection.");
             Require(vm.Attachments.SequenceEqual(tray) && !feedback.IsEffectivelyVisible && editor.IsFocused &&
@@ -208,12 +213,12 @@ internal static partial class ChatControlChecks
             vm.SelectThreadCommand.Execute(vm.Threads.Single(item => item.ThreadId == thread.ThreadId));
             WaitFor(() => vm.ActiveThread?.ThreadId == thread.ThreadId && editor.Text == expected,
                 "returning to the original conversation restores the local path draft");
-            Require(editor.Focus(), "the native editor owns focus before the next drop");
+            Require(editor.Focus(), "the native editor owns focus before the next transfer");
             var revision = store.ReadComposerDraftWriteGuard(thread.ThreadId);
 
             Select(1, 5);
             var cursor = (editor.CaretIndex, editor.SelectionStart, editor.SelectionEnd);
-            Drop(webp);
+            Deliver(webp);
             Require(editor.Text == expected && vm.ComposerText == expected && vm.Attachments.SequenceEqual(tray) &&
                 cursor == (editor.CaretIndex, editor.SelectionStart, editor.SelectionEnd) &&
                 feedback.IsEffectivelyVisible && feedback.Text == vm.AttachmentFeedback &&
@@ -233,7 +238,7 @@ internal static partial class ChatControlChecks
                 peer.Body == peerBody && peer.Attachments.SequenceEqual([original[0]]) &&
                 reopened.ReadComposerQueue().Count == 0 && reopened.ListThreads().All(item => item.Turns.Count == 0),
                 "only the owned prompt changes; ordered attachments, the peer draft, turn history and send queue are untouched");
-            Console.WriteLine("Native oversized attachment drop: escaped local paths at full quota, compressible WebP refused.");
+            Console.WriteLine($"Native oversized attachment {route}: escaped local paths at full quota, compressible WebP refused.");
 
             void Select(int begin, int end)
             {
@@ -251,7 +256,33 @@ internal static partial class ChatControlChecks
                 return path;
             }
 
-            void Drop(params string[] paths)
+            void Drop(params string[] paths) => DispatchTransfer(CreateFiles(paths));
+
+            void Deliver(params string[] paths)
+            {
+                if (!pasteFromClipboard)
+                {
+                    Drop(paths);
+                    return;
+                }
+                var transfer = CreateFiles(paths);
+                var plain = new DataTransferItem();
+                var names = string.Join("\n", paths.Select(Path.GetFileName));
+                plain.SetText(names);
+                transfer.Add(plain);
+                var clipboard = window.Clipboard ?? throw new InvalidOperationException("Native clipboard unavailable.");
+                clipboard.SetDataAsync(transfer).GetAwaiter().GetResult();
+                Require(clipboard.TryGetTextAsync().GetAwaiter().GetResult() == names && editor.IsFocused,
+                    "the native clipboard advertises the selected filenames while the exact editor owns focus");
+                var before = editor.Text;
+                var modifier = ClipboardModifier(Key.V);
+                window.KeyPress(Key.V, modifier, PhysicalKey.V, null);
+                window.KeyRelease(Key.V, modifier, PhysicalKey.V, null);
+                WaitFor(() => !vm.IsAttachmentImporting && (editor.Text != before || feedback.IsEffectivelyVisible && !string.IsNullOrEmpty(feedback.Text)),
+                    "physical clipboard paste has settled with an exact editor edit or a visible refusal");
+            }
+
+            DataTransfer CreateFiles(string[] paths)
             {
                 var transfer = new DataTransfer();
                 foreach (var path in paths)
@@ -262,7 +293,7 @@ internal static partial class ChatControlChecks
                         "native storage transfers exactly the selected filename without dereferencing it");
                     transfer.Add(DataTransferItem.CreateFile(file));
                 }
-                DispatchTransfer(transfer);
+                return transfer;
             }
 
             void DispatchTransfer(DataTransfer transfer)

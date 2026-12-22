@@ -18,6 +18,8 @@ public sealed partial class DraftRepositoryChoice(string path, string name, bool
 public sealed partial class WorktreeDraftOptions : ObservableObject
 {
     private readonly ProjectOption _project;
+    internal bool OwnsDraftProject(ProjectOption project) => ReferenceEquals(_project, project);
+    internal string? PersistedCenteredDraftId { get; set; }
     private string? _projectFileWorkspace;
     private string? _repositoryRoot;
     private bool _resolvedRepositoryRoot;
@@ -318,10 +320,11 @@ public sealed partial class MainWindowViewModel
             ComposerWorktreeOptions = null;
             return;
         }
-        if (!_projectDraftWorktrees.TryGetValue(project.Id, out var options))
+        if (!_projectDraftWorktrees.TryGetValue(project.Id, out var options) || !options.OwnsDraftProject(project))
         {
             options = CreateWorktreeOptions(project);
-            if (options is not null) _projectDraftWorktrees.Add(project.Id, options);
+            if (options is not null) _projectDraftWorktrees[project.Id] = options;
+            else _projectDraftWorktrees.Remove(project.Id);
         }
         // Current checkout can hide an unsupported option without blocking send.
         // A newly initialized repository or detected child should restore it on revisit.

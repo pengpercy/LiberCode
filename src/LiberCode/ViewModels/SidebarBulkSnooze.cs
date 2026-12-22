@@ -41,16 +41,10 @@ public sealed partial class MainWindowViewModel
                     _batchSelection.Remove(claim.Applied.ThreadId);
                     ApplyBulkSnoozeTarget(claim.Applied);
                 }
+                RetireBulkUnpinRowsSnoozedBy(store, visit, changed);
                 ScheduleThreadSnoozeExpiry();
                 UpdateThreadRows();
-                _bulkSnoozeDismiss?.Dispose();
-                _bulkSnoozeClaims = changed;
-                BulkSnoozeIdentity = new object();
-                _bulkSnoozeDismiss = DispatcherTimer.RunOnce(() =>
-                {
-                    if (ReferenceEquals(_bulkSnoozeClaims, changed)) DismissBulkSnooze();
-                }, TimeSpan.FromSeconds(5));
-                RefreshBulkSnoozeNotice();
+                OfferSidebarSnoozeUndo(changed);
             }
             catch (DbException error)
             {
@@ -58,6 +52,18 @@ public sealed partial class MainWindowViewModel
                 AttachmentFeedback = UiText.T("无法更新暂缓时间，请重试。");
             }
         };
+    }
+
+    private void OfferSidebarSnoozeUndo(IReadOnlyList<SidebarSnoozeClaim> changed)
+    {
+        _bulkSnoozeDismiss?.Dispose();
+        _bulkSnoozeClaims = changed;
+        BulkSnoozeIdentity = new object();
+        _bulkSnoozeDismiss = DispatcherTimer.RunOnce(() =>
+        {
+            if (ReferenceEquals(_bulkSnoozeClaims, changed)) DismissBulkSnooze();
+        }, TimeSpan.FromSeconds(5));
+        RefreshBulkSnoozeNotice();
     }
 
     private bool CanBulkSnooze(ThreadRecord thread) =>

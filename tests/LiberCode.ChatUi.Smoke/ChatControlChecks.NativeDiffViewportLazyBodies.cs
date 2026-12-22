@@ -3,7 +3,10 @@ using System.Reflection;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Presenters;
+using Avalonia.Headless;
+using Avalonia.Input;
 using Avalonia.VisualTree;
+using LiberCode.Core.Git;
 using LiberCode.Core.Orchestration;
 using LiberCode.ViewModels;
 using LiberCode.Views;
@@ -33,6 +36,8 @@ internal static partial class ChatControlChecks
             Git("commit", "-qm", "fixture base");
             foreach (var name in names) File.WriteAllText(Path.Combine(fixture.FullName, name), "work " + name + "\n");
             var head = Git("rev-parse", "HEAD");
+            Git("branch", "reading-a", head);
+            Git("branch", "reading-b", head);
             var patch = Git("diff", "--no-ext-diff", "HEAD");
             var index = File.ReadAllBytes(Path.Combine(fixture.FullName, ".git", "index"));
             Require(AddLocalProjectFixture(vm, fixture.FullName) is null, "the real temporary checkout owns Changes");
@@ -154,7 +159,105 @@ internal static partial class ChatControlChecks
                     "retired view cannot accept queued old bodies or change Git refs, index, source or network");
                 trackPublications = false;
                 VerifyLazyReadingAnchor();
-                Console.WriteLine("Native Changes: real viewport laziness, same-compare redraw, retired compare publication fence, lazy reading anchor.");
+                VerifyComparisonReadingIsolation();
+                Console.WriteLine("Native Changes: real viewport laziness, retired publication fence, lazy anchor and per-comparison reading memory.");
+
+                void VerifyComparisonReadingIsolation()
+                {
+                    var unchangedPatch = Git("diff", "--no-ext-diff", "HEAD");
+                    var current = (RightPanelTabs)window.Content!;
+                    Pick(current, "reading-a");
+                    var first = current.FindControl<ScrollViewer>("InspectorDiffScroll")!;
+                    WaitFor(() => first.IsArrangeValid && first.ScrollBarMaximum.Y > 440,
+                        "range A mounts enough exact rows for a genuine nonzero saved reading position");
+                    first.Offset = new Vector(first.Offset.X, 210);
+                    WaitFor(() => first.Offset.Y is >= 200 and <= 220 && ReadSaved() is >= 200 and <= 220,
+                        "ordinary scrolling records range A's distinctive offset");
+                    var a = first.Offset.Y;
+
+                    Pick(current, "reading-b");
+                    current = Remount(current);
+                    var other = current.FindControl<ScrollViewer>("InspectorDiffScroll")!;
+                    WaitFor(() => other.IsArrangeValid && other.ScrollBarMaximum.Y > 440 &&
+                        other.GetVisualDescendants().OfType<StackPanel>().Any(row =>
+                            row.Name == "DiffChangeFileRow" && row.DataContext is DiffFileGroupViewModel file &&
+                            file.RelativePath == names[^1] && row.IsEffectivelyVisible), "range B genuinely mounts all comparison rows");
+                    Pump(180);
+                    Require(other.Offset.Y < 3,
+                        "native Changes comparison reading scope red: range B cannot inherit range A's position even with the same checkout and rows");
+                    other.Offset = new Vector(other.Offset.X, 390);
+                    WaitFor(() => other.Offset.Y is >= 380 and <= 400 && ReadSaved() is >= 380 and <= 400,
+                        "ordinary scrolling records range B's own different offset");
+                    var b = other.Offset.Y;
+
+                    Pick(current, "reading-a");
+                    current = Remount(current);
+                    WaitFor(() => Math.Abs(current.FindControl<ScrollViewer>("InspectorDiffScroll")!.Offset.Y - a) < 3,
+                        "native Changes comparison reading scope red: returning to range A restores its own earlier reading location");
+                    Pick(current, "reading-b");
+                    current = Remount(current);
+                    WaitFor(() => Math.Abs(current.FindControl<ScrollViewer>("InspectorDiffScroll")!.Offset.Y - b) < 3,
+                        "returning to range B restores its independent earlier reading location");
+                    Require(Git("rev-parse", "HEAD", "reading-a", "reading-b") == string.Join("\n", head, head, head) &&
+                        Git("diff", "--no-ext-diff", "HEAD") == unchangedPatch &&
+                        index.SequenceEqual(File.ReadAllBytes(Path.Combine(fixture.FullName, ".git", "index"))) &&
+                        !File.Exists(Path.Combine(fixture.FullName, ".git", "FETCH_HEAD")),
+                        "changing comparison and restoring reading position never modifies references, source, checkout, index or network state");
+
+                    double ReadSaved()
+                    {
+                        var type = typeof(MainWindowViewModel);
+                        var property = type.GetProperty("CurrentDiffReadingMemoryScope", hidden) ??
+                            type.GetProperty("CurrentDiffReadingScope", hidden);
+                        if (property?.GetValue(vm) is not { } scope) return 0;
+                        var value = type.GetMethod("GetDiffReadingPosition", hidden)!.Invoke(vm, [scope]);
+                        return value?.GetType().GetProperty("Offset")?.GetValue(value) is double offset ? offset : 0;
+                    }
+
+                    RightPanelTabs Remount(RightPanelTabs previous)
+                    {
+                        window.Content = null;
+                        WaitFor(() => !previous.IsAttachedToVisualTree(), "the earlier comparison viewport is physically unmounted");
+                        var replacement = new RightPanelTabs { DataContext = vm };
+                        window.Content = replacement;
+                        return replacement;
+                    }
+
+                    void Pick(RightPanelTabs view, string name)
+                    {
+                        var trigger = view.FindControl<Button>("DiffCompareTargetButton")!;
+                        var flyout = (Flyout)trigger.Flyout!;
+                        var content = (StackPanel)flyout.Content!;
+                        var entry = content.Children.OfType<TextBox>().Single();
+                        var list = (ItemsControl)content.Children.OfType<ScrollViewer>().Single().Content!;
+                        WaitFor(() => trigger.IsEffectivelyVisible && trigger.Bounds.Width > 0, "the current compare control is mounted");
+                        Click(window, trigger, 150);
+                        WaitFor(() => flyout.IsOpen && entry.IsFocused && list.Items.Count >= 3,
+                            "a physical click opens the reference picker and loads actual local Git refs");
+                        var host = TopLevel.GetTopLevel(entry)!;
+                        host.KeyTextInput(name);
+                        var expected = "refs/heads/" + name;
+                        Button? option = null;
+                        WaitFor(() => entry.Text == name && list.Items.OfType<GitDiffBaseReference>() is var choices &&
+                            choices.Take(2).ToArray() is [{ FullName: var fullName }] && fullName == expected &&
+                            (option = list.GetVisualDescendants().OfType<Button>().FirstOrDefault(choice =>
+                                choice.IsEffectivelyVisible && choice.Bounds.Width > 0 &&
+                                choice.DataContext is GitDiffBaseReference actual && actual.FullName == expected)) is not null,
+                            "physical text filters one unique mounted reference for the same checkout");
+                        host = TopLevel.GetTopLevel(option!)!;
+                        var center = option!.TranslatePoint(new Point(option.Bounds.Width / 2, option.Bounds.Height / 2), host)!.Value;
+                        Require(host.InputHitTest(center) is Visual hit &&
+                            (ReferenceEquals(hit, option) || option.IsVisualAncestorOf(hit)),
+                            "the actual pointer target is the selected local comparison reference");
+                        host.MouseMove(center);
+                        host.MouseDown(center, MouseButton.Left);
+                        host.MouseUp(center, MouseButton.Left);
+                        WaitFor(() => !flyout.IsOpen && vm.DiffCompareRef == name && !vm.IsDiffLoading &&
+                            vm.InspectorDiffFiles.Count == names.Length + preceding.Length &&
+                            typeof(MainWindowViewModel).GetProperty("HasCurrentDiffReadingRows", hidden)?.GetValue(vm) is true,
+                            "physical reference selection publishes the complete comparison");
+                    }
+                }
 
                 void VerifyLazyReadingAnchor()
                 {
@@ -247,7 +350,9 @@ internal static partial class ChatControlChecks
                             actual.RelativePath == name));
                     object? ReadSavedAnchor()
                     {
-                        var scope = typeof(MainWindowViewModel).GetProperty("CurrentDiffReadingScope", hidden)?.GetValue(vm);
+                        var type = typeof(MainWindowViewModel);
+                        var scope = (type.GetProperty("CurrentDiffReadingMemoryScope", hidden) ??
+                            type.GetProperty("CurrentDiffReadingScope", hidden))?.GetValue(vm);
                         if (scope is null) return null;
                         var position = typeof(MainWindowViewModel).GetMethod("GetDiffReadingPosition", hidden)!.Invoke(vm, [scope]);
                         return position?.GetType().GetProperty("Anchor")?.GetValue(position);

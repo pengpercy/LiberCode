@@ -38,4 +38,41 @@ public sealed class T3ProjectFileNameSearchTests
         Assert.Equal([1, 2, 4], Assert.IsType<int[]>(query.FindMatchIndices("a🐱-File.cs")));
         Assert.Null(query.FindMatchIndices("f🐱ile.cs"));
     }
+    [Theory]
+    [InlineData("*.ts", "src/file.TS", true)]
+    [InlineData("*.ts *.tsx", "src/file.tsx", true)]
+    [InlineData("*.ts !/src/", "src/file.ts", false)]
+    [InlineData("*.ts !/src/", "pkg/SRC/file.ts", false)]
+    [InlineData("*.ts !/src/", "src.ts", true)]
+    [InlineData("*.ts !/src/", "src-other/file.ts", true)]
+    [InlineData("*.ts !/src/", "pkg/file.txt", false)]
+    [InlineData("*.{ts,tsx}", "src/page.TSX", true)]
+    [InlineData("*.{ts}", "file.ts", true)]
+    [InlineData("*.{ts,tsx}", "file.md", false)]
+    [InlineData("*.{ts,tsx} !/src/", "src/file.tsx", false)]
+    public void FilterOnlyExpressionsMatchExtensionsAndWholeAncestorNames(string query, string file, bool expected)
+    {
+        var search = new ProjectFileNameSearch(query);
+        Assert.True(search.HasFilePathFilters);
+        Assert.Equal(expected, search.MatchesFilteredRelativeFile(file));
+        Assert.Null(search.FindMatchIndices(file));
+    }
+
+    [Theory]
+    [InlineData("*.{ts,}")]
+    [InlineData("*.{ts,{js}}")]
+    [InlineData("*.{ts,../html}")]
+    [InlineData("src/{main}.ts")]
+    [InlineData("foo{bar}.ts")]
+    [InlineData("game/[id]")]
+    [InlineData("*.ts !/../")]
+    [InlineData("*.ts !/nested/src/")]
+    [InlineData("look *.ts")]
+    public void UnsupportedFormsKeepLiteralMatching(string query)
+    {
+        var search = new ProjectFileNameSearch(query);
+        Assert.False(search.HasFilePathFilters);
+        Assert.True(search.Matches(query));
+    }
+
 }

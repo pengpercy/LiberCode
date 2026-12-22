@@ -2,6 +2,8 @@ using System.Reflection;
 using System.Security.Cryptography;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Input.Raw;
+using Avalonia.Headless;
 using Avalonia.VisualTree;
 using LiberCode.Controls;
 using LiberCode.Core.Persistence;
@@ -14,7 +16,7 @@ internal static partial class ChatControlChecks
 {
     // Frozen apps/mobile/src/state/queued-run-edit.test.ts:107, local snapshot
     // removal only; no uploaded attachment-to-context rebinding is exercised.
-    internal static void NativeQueuedAttachmentRemoval()
+    internal static void NativeQueuedAttachmentRemoval(bool stashEdited = false)
     {
         var root = Directory.CreateTempSubdirectory("libercode-queued-attachment-removal-");
         try
@@ -38,6 +40,7 @@ internal static partial class ChatControlChecks
             var original = new StoredComposerPrompt(Guid.NewGuid(), thread.ThreadId, "queued text", Selection,
                 null, null, 1, Attachments: [kept, removed]);
             Require(store.TryQueueComposerPrompt(original, promote: false), "persist two real immutable queue snapshots");
+            if (stashEdited) store.WriteComposerDraft(thread.ThreadId, "Unrelated main draft");
             var vm = new MainWindowViewModel(store, staticPreview: false)
             {
                 IsQueueExpanded = true,
@@ -65,16 +68,32 @@ internal static partial class ChatControlChecks
                 Require(RemoveButton("removed.txt") is null && RemoveButton("kept.txt") is not null &&
                         peer.ReadComposerQueue().Single().Attachments!.SequenceEqual([kept, removed]),
                     "staging one removal changes only the edit, not the durable queue");
-                input.RaiseEvent(new KeyEventArgs
+                if (stashEdited)
                 {
-                    RoutedEvent = InputElement.KeyDownEvent, Key = Key.S,
-                    KeyModifiers = OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control
-                });
-                Pump(100);
-                Require(input.IsEffectivelyVisible && RemoveButton("removed.txt") is null &&
-                        peer.ListThreadComposerStash(thread.ThreadId).Count == 0 &&
-                        peer.ReadComposerQueue().Single().Attachments!.SequenceEqual([kept, removed]),
-                    "stash cannot silently reintroduce a staged removal or alter the durable queue");
+                    const string editedBody = "edited queued draft with one remaining attachment";
+                    window.Activate();
+                    input.Text = editedBody;
+                    WaitFor(() => input.Focus() && input.IsFocused && vm.QueuedEditText == editedBody,
+                        "the owned queue edit has exact current text and still excludes the removed attachment");
+                    var mod = OperatingSystem.IsMacOS() ? RawInputModifiers.Meta : RawInputModifiers.Control;
+                    window.KeyPress(Key.S, mod, PhysicalKey.S, "s");
+                    window.KeyRelease(Key.S, mod, PhysicalKey.S, "s");
+                    Pump(160);
+                    Require(!input.IsEffectivelyVisible && peer.ReadComposerQueue().Count == 0 &&
+                        peer.ListThreadComposerStash(thread.ThreadId) is [{ Preview: editedBody, HasAttachments: true }],
+                        "native queued edit attachment stash red: Mod+S moves the edited row directly to the stash");
+                    Require(vm.ComposerText == "Unrelated main draft" && peer.GetThread(thread.ThreadId)!.Turns.Count == 0 &&
+                        FileBytes(peer, kept).SequenceEqual(keptBytes) && FileBytes(peer, removed).SequenceEqual(removedBytes),
+                        "the atomic queued stash neither sends nor rewrites draft or immutable bytes");
+                    Require(peer.ReadComposerDraft(thread.ThreadId) == "Unrelated main draft" &&
+                        peer.TryRestoreFullStashedComposerDraft(thread.ThreadId) is null,
+                        "a persisted main draft survives and still prevents stash restore");
+                    peer.WriteComposerDraft(thread.ThreadId, "");
+                    var restored = peer.TryRestoreFullStashedComposerDraft(thread.ThreadId);
+                    Require(restored is not null && restored.Body == editedBody && restored.Attachments.SequenceEqual([kept]),
+                        "reading back the stored stash includes only the retained exact attachment");
+                    return;
+                }
                 Click(window, Action(vm.CancelQueuedPromptEditCommand), 100);
                 OpenEditor();
                 Require(RemoveButton("kept.txt") is not null && RemoveButton("removed.txt") is not null,

@@ -469,6 +469,24 @@ public sealed partial class SettingsViewModel
         SyncProviders(next);
     }
 
+    internal (bool Authenticated, string Detail)? GetLocalClaudePublicDiagnostic(string instanceId)
+    {
+        var row = _allProviders.FirstOrDefault(item => item.Instance.InstanceId == instanceId);
+        if (row is not { Instance.Driver: ProviderDriverKind.Claude, Health: ProviderHealth.Unverified } ||
+            !string.IsNullOrEmpty(row.Instance.Configuration?.RemoteHost) || row.DetailValues is { Count: > 0 })
+            return null;
+        // Only public fixed probe outcomes are shown in conversation surfaces.
+        // Never render raw stderr, configured paths, values, or arguments.
+        var detail = row.Detail switch
+        {
+            "Claude Agent CLI 已安装，但运行失败。" => "Claude Agent CLI 已安装，但运行失败。",
+            "Claude Agent CLI 已安装，但运行失败。运行命令时超时。" => "Claude Agent CLI 已安装，但运行失败。运行命令时超时。",
+            "无法执行 Claude Agent CLI 状态检查。" => "无法执行 Claude Agent CLI 状态检查。",
+            _ => null
+        };
+        return detail is null ? null : (row.Instance.IsAuthenticated, detail);
+    }
+
     private void SyncProviders(IReadOnlyList<SettingsProvider> rows)
     {
         _allProviders.Clear();

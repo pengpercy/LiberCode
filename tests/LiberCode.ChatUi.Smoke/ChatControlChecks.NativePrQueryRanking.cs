@@ -37,8 +37,10 @@ internal static partial class ChatControlChecks
             var thread = store.CreateThread("ranking", "Fixture", "PR ranking", Selection);
             var vm = new MainWindowViewModel(store) { ActiveThread = thread };
             typeof(SettingsViewModel).GetMethod("StopProviderBackgroundRefresh", hidden)!.Invoke(vm.Settings, null);
-            typeof(MainWindowViewModel).GetField("_activeRightPanelTab", hidden)!.SetValue(vm, "PR");
+            // Mount the panel before selecting the test-only tab so the regular
+            // async GitHub refresh does not replace these inert preloaded rows.
             vm.IsRightPanelOpen = true;
+            typeof(MainWindowViewModel).GetField("_activeRightPanelTab", hidden)!.SetValue(vm, "PR");
             var loaded = PullRequestListProjection.Rank([titled, recent]).Select(row => new PullRequestItemViewModel(row)).ToArray();
             foreach (var row in loaded) vm.InspectorRecentPullRequests.Add(row);
             var panel = new RightPanelTabs { DataContext = vm };

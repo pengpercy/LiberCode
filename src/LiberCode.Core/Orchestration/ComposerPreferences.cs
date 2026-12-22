@@ -22,7 +22,8 @@ public sealed record ComposerPreferences(
     string VoiceLanguage = "auto",
     bool ShowSkillsInSlashMenu = true,
     bool HideSuccessfulTools = false,
-    bool HoldLocalDictation = false)
+    bool HoldLocalDictation = false,
+    bool ContinueMarkdownLists = true)
 {
     private const string SendKey = "client.composer.sendShortcut";
     private const string FollowUpKey = "client.composer.followUp";
@@ -31,6 +32,7 @@ public sealed record ComposerPreferences(
     private const string DetailsKey = "client.composer.expandToolDetails";
     private const string HideSuccessfulToolsKey = "client.composer.hideSuccessfulTools";
     private const string HoldLocalDictationKey = "client.composer.holdLocalDictation";
+    private const string ContinueMarkdownListsKey = "client.composer.continueMarkdownLists";
     private const string VoiceLanguageKey = "client.composer.voiceLanguage";
 
     public bool RequiresSendModifier(string? prompt) =>
@@ -56,7 +58,8 @@ public sealed record ComposerPreferences(
         Composer.LocalDictationLanguage.Normalize(read(VoiceLanguageKey)),
         !bool.TryParse(read(SlashSkillsKey), out var skills) || skills,
         bool.TryParse(read(HideSuccessfulToolsKey), out var hide) && hide,
-        bool.TryParse(read(HoldLocalDictationKey), out var hold) && hold);
+        bool.TryParse(read(HoldLocalDictationKey), out var hold) && hold,
+        !bool.TryParse(read(ContinueMarkdownListsKey), out var lists) || lists);
 
     public IReadOnlyList<(string Key, string Value)> StorageEntries() =>
     [
@@ -72,6 +75,7 @@ public sealed record ComposerPreferences(
         (DetailsKey, ExpandToolDetails ? "true" : "false"),
         (HideSuccessfulToolsKey, HideSuccessfulTools ? "true" : "false"),
         (VoiceLanguageKey, Composer.LocalDictationLanguage.Normalize(VoiceLanguage)),
-        (HoldLocalDictationKey, HoldLocalDictation ? "true" : "false")
+        (HoldLocalDictationKey, HoldLocalDictation ? "true" : "false"),
+        (ContinueMarkdownListsKey, ContinueMarkdownLists ? "true" : "false")
     ];
 }

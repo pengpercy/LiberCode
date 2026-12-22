@@ -4,6 +4,9 @@
              x:Class="LiberCode.Views.MessagesTimeline" x:DataType="vm:MainWindowViewModel"
              Classes="chatLinkSurface" local:MessageActionsPointerMode.Enable="True">
     <UserControl.Styles>
+        <Style Selector="local|FindTextBlock.assistantRtlProse">
+            <Setter Property="FlowDirection" Value="RightToLeft" />
+        </Style>
         <Style Selector="StackPanel.assistantActions, StackPanel.userMessageActions">
             <Setter Property="Opacity" Value="0" />
             <Setter Property="IsHitTestVisible" Value="False" />
@@ -201,6 +204,16 @@
                                         <Border Grid.Column="2" Height="1" Background="{DynamicResource DetailsBorderBrush}" />
                                     </Grid>
                                 </Button>
+                                <Button x:Name="LoadSkippedTurns" Classes="ghost"
+                                        IsVisible="{Binding !!SkippedHistoryBefore}" Tag="{Binding SkippedHistoryBefore}"
+                                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Margin="0,0,0,10"
+                                        Click="LoadSkippedTurnsClick" AutomationProperties.Name="{local:UiString '加载此处省略的轮次'}">
+                                    <Grid ColumnDefinitions="*,Auto,*" ColumnSpacing="12">
+                                        <Border Height="1" Background="{DynamicResource DetailsBorderBrush}" />
+                                        <TextBlock Grid.Column="1" Text="{local:UiString '加载此处省略的轮次'}" Classes="muted" FontSize="12" />
+                                        <Border Grid.Column="2" Height="1" Background="{DynamicResource DetailsBorderBrush}" />
+                                    </Grid>
+                                </Button>
                                 <StackPanel x:Name="TurnContent" Classes="turn" Background="Transparent" Spacing="10" Margin="0,0,0,14">
                                     <Panel IsVisible="{Binding !CommittedHandoff}">
                                         <TextBlock IsVisible="{Binding !!ExecutionChange}" Text="{Binding ExecutionChange}"
@@ -255,7 +268,7 @@
                                                     <TextBlock Grid.Column="1" Text="{local:UiString '正在准备附件，请稍候。'}" Classes="muted"
                                                                FontSize="11" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
                                                 </Grid>
-                                                <ItemsControl ItemsSource="{Binding MessageAttachments}" IsVisible="{Binding HasMessageAttachments}">
+                                                <ItemsControl x:Name="SentMessageAttachmentList" ItemsSource="{Binding MessageAttachments}" IsVisible="{Binding HasMessageAttachments}">
                                                     <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                                                     <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:SentAttachmentViewModel">
                                                         <Button Classes="soft sentAttachment" Loaded="InitializeSentAttachment" Click="OpenMessageAttachment" Margin="0,0,4,4" Padding="5"
@@ -287,7 +300,8 @@
                                                 </ItemsControl>
                                                 <local:UserMessageFold x:Name="UserMessageFold" IsVisible="{Binding ShowUserTextBody}"
                                                                        IsExpanded="{Binding IsUserMessageDisclosureOpen}">
-                                                    <local:FindTextBlock Classes="sentMessageProse" ChatPlainText="{Binding UserMessageDisplayText}"
+                                                    <local:FindTextBlock Classes="sentMessageProse" ChatPlainText="{Binding UserMessageDisplayText}" UseChatProseDirection="True"
+                                                                         RenderAuthoredStrikethrough="True"
                                                                          CanRefillPrompt="{Binding CanRefillPrompt}" RefillPromptRequested="RefillPastPrompt"
                                                                          FindQuery="{Binding $parent[views:MessagesTimeline].((vm:MainWindowViewModel)DataContext).ThreadFindHighlightQuery}"
                                                                          FontSize="13" LineHeight="19" TextWrapping="Wrap" />
@@ -353,12 +367,12 @@
                                     </ItemsControl>
                                     <ItemsControl ItemsSource="{Binding HistoricalAgents}" IsVisible="{Binding HasHistoricalAgents}">
                                         <ItemsControl.ItemTemplate>
-                                            <DataTemplate x:DataType="vm:AgentRunRow">
+                                            <DataTemplate x:DataType="vm:HistoricalAgentCard">
                                                 <Button Classes="ghost row" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
                                                         Padding="8,5" Click="OpenHistoricalAgent" ToolTip.Tip="{local:UiString '在侧聊中打开'}">
                                                     <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
                                                         <local:SymbolIcon Classes="icon" IconKey="BotIcon" Width="13" Height="13" />
-                                                        <TextBlock Grid.Column="1" Text="{Binding Task.Title}" FontSize="12" TextTrimming="CharacterEllipsis" />
+                                                        <TextBlock Grid.Column="1" Text="{Binding Title}" FontSize="12" TextTrimming="CharacterEllipsis" />
                                                         <TextBlock Grid.Column="2" Text="{Binding Status}" FontSize="11" Classes="muted" />
                                                     </Grid>
                                                 </Button>
@@ -405,7 +419,7 @@
                                             <local:CitationResponseTarget x:Name="SearchAssistantMessage" CornerRadius="5"
                                                                           IsTabStop="False" IsVisible="{Binding HasAssistantText}"
                                                     Classes.activeSearchMatch="{Binding IsAssistantSearchMatch}">
-                                                <local:MarkdownBody Classes="chatMessageBody" OpenChatLinksExternally="True" RouteConversationIssueLinks="True" OfferCodexArtifactTemplates="True" Turn="{Binding}" SourceText="{Binding AssistantDisplayMarkdown}" PreviewMarkdownFences="True" FontSize="{DynamicResource WorkspaceProseFontSize}"
+                                                <local:MarkdownBody x:Name="SettledAssistantMessage" Classes="chatMessageBody assistantMarkdownDirection mainTranscriptSelection" EnableWebReferenceLinks="True" OpenChatLinksExternally="True" RouteConversationIssueLinks="True" OfferCodexArtifactTemplates="True" Turn="{Binding}" SourceText="{Binding AssistantDisplayMarkdown}" PreviewMarkdownFences="True" FontSize="{DynamicResource WorkspaceProseFontSize}"
                                                                     ModelProviders="{Binding $parent[views:MessagesTimeline].((vm:MainWindowViewModel)DataContext).SessionProviders}"
                                                                     FindQuery="{Binding $parent[views:MessagesTimeline].((vm:MainWindowViewModel)DataContext).ThreadFindHighlightQuery}" />
                                             </local:CitationResponseTarget>

@@ -254,8 +254,8 @@
                                     ToolTip.Tip="{local:UiString '跳转到改动文件'}" AutomationProperties.Name="{local:UiString '跳转到改动文件'}">
                                 <local:SymbolIcon Classes="icon" IconKey="SearchIcon" Width="13" Height="13" />
                                 <Button.Flyout>
-                                    <Flyout Placement="BottomEdgeAlignedRight">
-                                        <StackPanel Width="270" x:DataType="vm:MainWindowViewModel">
+                                    <Flyout Placement="BottomEdgeAlignedRight" Opened="DiffJumpOpened" Closed="DiffJumpClosed">
+                                        <StackPanel Width="270" x:DataType="vm:MainWindowViewModel" KeyDown="HandleDiffJumpKeys">
                                         <CheckBox x:Name="DiffFolderCollapseMode" IsChecked="{Binding DiffFolderCollapseMode, Mode=TwoWay}"
                                                   Content="{local:UiString '允许折叠文件夹'}" />
                                         <ScrollViewer MaxHeight="260" VerticalScrollBarVisibility="Auto">
@@ -284,7 +284,7 @@
                                                                             HorizontalContentAlignment="Stretch">
                                                                 <ContentControl.ContentTemplate>
                                                                     <DataTemplate x:DataType="vm:DiffFileGroupViewModel">
-                                                                        <Button Classes="ghost row" IsVisible="{Binding IsShown}"
+                                                                        <Button x:Name="DiffJumpFile" Classes="ghost row" IsVisible="{Binding IsShown}"
                                                                                 HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
                                                                                 ToolTip.Tip="{Binding DisplayPath}" AutomationProperties.Name="{Binding DisplayPath}"
                                                                                 Click="JumpToDiffFileClick">
@@ -340,6 +340,38 @@
                     <StackPanel Spacing="0" Margin="0,4,0,16">
                         <TextBlock Text="{Binding InspectorWorkspaceStatus}" Classes="muted" FontSize="12.5" TextWrapping="Wrap"
                                    Margin="14,12" IsVisible="{Binding !!InspectorWorkspaceStatus}" />
+                        <Button x:Name="OpenCommittedBranchChangesButton" Classes="ghost" HorizontalAlignment="Left" Margin="12,4"
+                                IsVisible="{Binding CanOpenCommittedBranchChanges}" Command="{Binding ToggleCommittedBranchChangesCommand}"
+                                AutomationProperties.Name="{local:UiString '已提交的文件改动'}"
+                                Content="{local:UiString '已提交的文件改动'}" />
+                        <StackPanel x:Name="CommittedBranchChangesPanel" IsVisible="{Binding IsCommittedBranchChangesOpen}" Margin="12,3,12,10" Spacing="4">
+                            <ProgressBar Height="2" IsIndeterminate="True" IsVisible="{Binding IsCommittedBranchChangesBusy}" />
+                            <TextBlock x:Name="CommittedBranchChangesRange" Text="{Binding CommittedBranchChangesRange}"
+                                       IsVisible="{Binding !!CommittedBranchChangesRange}" Classes="muted mono" FontSize="11.5"
+                                       TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding CommittedBranchChangesFullRange}" />
+                            <TextBlock x:Name="CommittedBranchChangesStatus" Text="{Binding CommittedBranchChangesStatus}"
+                                       IsVisible="{Binding !!CommittedBranchChangesStatus}" Classes="muted"
+                                       TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+                            <ScrollViewer MaxHeight="280" VerticalScrollBarVisibility="Auto">
+                                <ItemsControl x:Name="CommittedBranchChangesFiles" ItemsSource="{Binding CommittedBranchChangesFiles}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="git:GitFileDiffEntry">
+                                            <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="6" Margin="4,2">
+                                                <TextBlock Text="{Binding Status}" Classes="muted mono" />
+                                                <TextBlock Grid.Column="1" Text="{Binding RelativePath}" ToolTip.Tip="{Binding RelativePath}"
+                                                           TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Grid.Column="2" Text="{Binding AddedLines, StringFormat='+{0}'}" Classes="mono" FontSize="11"
+                                                           IsVisible="{Binding !LineCountsUnavailable}"
+                                                           Foreground="{DynamicResource DiffAdditionTextBrush}" />
+                                                <TextBlock Grid.Column="3" Text="{Binding RemovedLines, StringFormat='-{0}'}" Classes="mono" FontSize="11"
+                                                           IsVisible="{Binding !LineCountsUnavailable}"
+                                                           Foreground="{DynamicResource DiffDeletionTextBrush}" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                        </StackPanel>
                         <Button x:Name="OpenBranchCommitsButton" Classes="ghost" HorizontalAlignment="Left" Margin="12,4"
                                 IsVisible="{Binding CanOpenBranchHistory}" Command="{Binding ToggleBranchHistoryCommand}"
                                 Content="{local:UiString '分支提交'}" />
@@ -606,6 +638,9 @@
                                           AutomationProperties.Name="{local:UiString '搜索整个工作区的文件内容'}"
                                           IsChecked="{Binding IsFileContentSearchMode, Mode=TwoWay}" />
                             <StackPanel Grid.Row="1" Grid.ColumnSpan="5" IsVisible="{Binding !IsFileContentSearchMode}">
+                                <Button x:Name="ReopenClosedOwnedFileTabButton" Classes="ghost" HorizontalAlignment="Left"
+                                        IsVisible="{Binding CanReopenClosedOwnedFileTab}" Command="{Binding ReopenClosedOwnedFileTabCommand}"
+                                        Content="{local:UiString '重新打开刚关闭的文件'}" />
                                 <TextBlock x:Name="FileTreeRefreshOverBudgetStatus" Classes="muted" Margin="1,4,1,1"
                                            TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"
                                            IsVisible="{Binding IsFileTreeRefreshOverBudget}"
@@ -616,6 +651,9 @@
                                 <TextBlock x:Name="FileTreeSearchLimitHint" Classes="muted" Margin="1,4,1,1" TextWrapping="Wrap"
                                            IsVisible="{Binding FileTreeSearchHasMoreMatches}" AutomationProperties.LiveSetting="Polite"
                                            Text="{local:UiString '还有更多匹配项，请缩小搜索范围。'}" />
+                                <TextBlock x:Name="FileTreeCopyPathFeedback" Classes="muted" Margin="1,4,1,1"
+                                           TextWrapping="Wrap" IsVisible="False" AutomationProperties.LiveSetting="Polite"
+                                           Text="{local:UiString '无法复制文件路径。'}" />
                                 <TextBlock x:Name="FileTreeSearchStatusLabel" Classes="muted" Margin="1,4,1,1" TextWrapping="Wrap"
                                            IsVisible="{Binding HasFileTreeSearchStatus}" AutomationProperties.LiveSetting="Polite"
                                            Text="{Binding FileTreeSearchStatus}" />
@@ -700,6 +738,9 @@
                                           ToolTip.Tip="{local:UiString '使用正则表达式'}"
                                           IsChecked="{Binding FileContentSearchUseRegex, Mode=TwoWay}" />
                         </StackPanel>
+                        <TextBlock x:Name="FilesContentSearchSummary" Classes="muted"
+                                   IsVisible="{Binding HasFileContentSearchSummary}" Text="{Binding FileContentSearchSummary}"
+                                   TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
                         <TextBlock x:Name="FilesContentSearchStatus" Classes="muted"
                                    IsVisible="{Binding !!FileContentSearchStatus}" Text="{Binding FileContentSearchStatus}"
                                    TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
@@ -708,6 +749,11 @@
                         <ItemsControl x:Name="FilesContentSearchRows" ItemsSource="{Binding FileContentSearchResults}" Margin="4,4,4,8">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate x:DataType="projects:ProjectContentMatch">
+                                    <StackPanel>
+                                    <local:ProjectContentGroupHeader x:Name="FilesContentSearchGroupHeader"
+                                        Match="{Binding}" Headers="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).ProjectContentReturnedHeaders}"
+                                        Margin="8,6,8,2" FontWeight="SemiBold" FontSize="12"
+                                        TextTrimming="CharacterEllipsis" IsHitTestVisible="False" />
                                     <Button x:Name="FilesContentSearchResult" Classes="ghost" Margin="0,1"
                                             HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
                                             AutomationProperties.Name="{Binding RelativePath}" ToolTip.Tip="{Binding RelativePath}"
@@ -718,9 +764,11 @@
                                                 <TextBlock Text="{Binding RelativePath}" TextTrimming="CharacterEllipsis" />
                                                 <TextBlock Grid.Column="1" Classes="muted" Text="{Binding LineNumber}" />
                                             </Grid>
-                                            <TextBlock Text="{Binding Line}" Classes="muted" TextTrimming="CharacterEllipsis" />
+                                            <local:ProjectContentSnippetText Match="{Binding}" Classes="muted"
+                                                                             TextTrimming="CharacterEllipsis" />
                                         </StackPanel>
                                     </Button>
+                                    </StackPanel>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
@@ -748,7 +796,8 @@
                                                 <MenuItem Header="Rider" Click="FileTreeOpenWithEditorClick" Tag="{Binding}" />
                                                 <MenuItem Header="Finder" Click="FileTreeOpenWithEditorClick" Tag="{Binding}" />
                                             </MenuItem>
-                                            <MenuItem Header="{local:UiString '复制路径'}" Click="FileTreeCopyFullPathClick" Tag="{Binding}" />
+                                            <MenuItem x:Name="CopyFileTreeFullPath" Header="{local:UiString '复制路径'}"
+                                                      Click="FileTreeCopyFullPathClick" Tag="{Binding}" />
                                             <MenuItem Header="{local:UiString '复制提及'}" Click="FileTreeCopyMentionClick" Tag="{Binding}" />
                                             <MenuItem Header="{local:UiString '添加到对话'}" Click="FileTreeMentionInChatClick" Tag="{Binding}" />
                                         </ContextMenu>
@@ -799,7 +848,7 @@
                 <!-- File viewer mode -->
                 <Grid RowDefinitions="Auto,*" IsVisible="{Binding IsFileViewerVisible}">
                     <StackPanel>
-                        <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                        <ScrollViewer x:Name="InspectorOpenFileTabsScroll" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
                             <ItemsControl x:Name="InspectorOpenFileTabs" ItemsSource="{Binding InspectorOpenFileTabs}">
                                 <ItemsControl.ItemsPanel>
                                     <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
@@ -824,7 +873,14 @@
                             </ItemsControl>
                         </ScrollViewer>
                     <Border BorderBrush="{DynamicResource ToolbarDividerBrush}" BorderThickness="0,0,0,1" Padding="8,6">
-                        <Grid ColumnDefinitions="Auto,*,Auto,Auto" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="6">
+                        <Grid ColumnDefinitions="Auto,*,Auto,Auto" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="6">
+                            <ComboBox x:Name="InspectorXlsxSheetChoice" Grid.Row="3" Grid.ColumnSpan="4"
+                                      Margin="0,6,0,0" MaxWidth="360" MaxDropDownHeight="240" HorizontalAlignment="Left"
+                                      IsVisible="{Binding HasInspectorWorkbookChoices}"
+                                      ItemsSource="{Binding InspectorWorkbookChoices}"
+                                      SelectedItem="{Binding SelectedInspectorWorkbookSheet, Mode=TwoWay}"
+                                      AutomationProperties.Name="{local:UiString '工作表'}"
+                                      ToolTip.Tip="{local:UiString '工作表'}" />
                             <TextBlock x:Name="InspectorDocxStaleNotice" Grid.Row="2" Grid.ColumnSpan="4"
                                        Classes="muted" Margin="0,6,0,0" TextWrapping="Wrap"
                                        IsHitTestVisible="False" IsVisible="{Binding IsInspectorDocxPreviewStale}"
@@ -844,12 +900,24 @@
                                            Classes="muted" AutomationProperties.LiveSetting="Polite" />
                             </Grid>
                             <Grid x:Name="InspectorMarkdownFindBar" Grid.Row="1" Grid.ColumnSpan="4" IsVisible="False"
-                                  ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="0,6,0,0">
-                                <TextBox x:Name="InspectorMarkdownFind" MaxLength="160"
+                                  ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="6" Margin="0,6,0,0">
+                                <TextBox x:Name="InspectorMarkdownFind" ClearSelectionOnLostFocus="False" MaxLength="160"
                                          AutomationProperties.Name="{local:UiString '在文件中查找'}"
                                          PlaceholderText="{local:UiString '在文件中查找'}" />
                                 <TextBlock x:Name="InspectorMarkdownFindCount" Grid.Column="1" VerticalAlignment="Center"
                                            Classes="muted" AutomationProperties.LiveSetting="Polite" />
+                                <Button x:Name="InspectorMarkdownFindPrevious" Grid.Column="2" Classes="ghost tool"
+                                        Width="24" Height="24" IsEnabled="False"
+                                        AutomationProperties.Name="{local:UiString '上一处匹配'}"
+                                        ToolTip.Tip="{local:UiString '上一处匹配'}">
+                                    <local:SymbolIcon Classes="icon xs" IconKey="UpIcon" />
+                                </Button>
+                                <Button x:Name="InspectorMarkdownFindNext" Grid.Column="3" Classes="ghost tool"
+                                        Width="24" Height="24" IsEnabled="False"
+                                        AutomationProperties.Name="{local:UiString '下一处匹配'}"
+                                        ToolTip.Tip="{local:UiString '下一处匹配'}">
+                                    <local:SymbolIcon Classes="icon xs" IconKey="DownIcon" />
+                                </Button>
                             </Grid>
                             <Button Classes="ghost tool" Height="26" Padding="6,0"
                                     ToolTip.Tip="{local:UiString '返回文件树'}" AutomationProperties.Name="{local:UiString '返回文件树'}"
@@ -870,8 +938,13 @@
                                     </TextBlock.ContextMenu>
                                 </TextBlock>
                                 <TextBlock Text="{Binding ActiveInspectorFile?.FileSizeLabel}" Classes="muted" FontSize="10.5" IsVisible="{Binding !!ActiveInspectorFile?.FileSizeLabel}" />
+                                <TextBlock x:Name="InspectorImageNaturalDimensions" Text="{Binding InspectorImageNaturalDimensions}"
+                                           Classes="muted" FontSize="10.5" IsVisible="{Binding HasInspectorImageNaturalDimensions}" />
                             </StackPanel>
                             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="3">
+                                <Button Name="InspectorDocxSectionsOpen" Classes="ghost" MinHeight="24" Padding="8,0"
+                                        Content="{local:UiString '分段阅读'}" AutomationProperties.Name="{local:UiString '分段阅读 DOCX'}"
+                                        IsVisible="{Binding CanOpenDocxSections}" Click="OpenDocxSections" />
                                 <Button Name="EditInspectorText" Classes="ghost tool" Height="24"
                                         Content="{local:UiString '编辑'}" Command="{Binding BeginInspectorTextEditCommand}"
                                         IsVisible="{Binding CanStartInspectorTextEdit}" />
@@ -880,6 +953,15 @@
                                               IsVisible="False" Click="ToggleInspectorMarkdownPreview">
                                     <local:SymbolIcon Classes="icon xs" IconKey="WorkEyeIcon" />
                                 </ToggleButton>
+                                <Button x:Name="InspectorMarkdownHeadingNavigation" Classes="ghost tool" Width="24" Height="24"
+                                        ToolTip.Tip="{local:UiString '跳转到标题'}" AutomationProperties.Name="{local:UiString '跳转到标题'}"
+                                        IsVisible="False">
+                                    <local:SymbolIcon Classes="icon xs" IconKey="ListIcon" />
+                                    <Button.Flyout>
+                                        <Flyout Placement="BottomEdgeAlignedRight" Opening="OpenMarkdownHeadingNavigation"
+                                                Closed="CloseMarkdownHeadingNavigation" />
+                                    </Button.Flyout>
+                                </Button>
                                 <Button Name="ReloadInspectorText" Classes="ghost tool" Width="24" Height="24"
                                         ToolTip.Tip="{local:UiString '从磁盘重新加载'}" AutomationProperties.Name="{local:UiString '从磁盘重新加载'}"
                                         Command="{Binding ReloadInspectorTextFromDiskCommand}" IsVisible="{Binding IsInspectorTextEditing}"
@@ -1427,6 +1509,11 @@
 
                         <!-- Activity sub-tab -->
                         <StackPanel IsVisible="{Binding IsPrActivitySubTab}" Margin="16,14" Spacing="10">
+                            <Button x:Name="PrActivitySortButton" Classes="ghost" Height="24" Padding="7,0"
+                                    HorizontalAlignment="Right" Command="{Binding TogglePrActivitySortCommand}"
+                                    AutomationProperties.Name="{Binding PrActivitySortAction}">
+                                <TextBlock Text="{Binding PrActivitySortLabel}" Classes="muted" FontSize="12" FontWeight="Medium" />
+                            </Button>
                             <TextBlock Text="{local:UiString '还没有动态记录。'}" Classes="muted" FontSize="12"
                                        IsVisible="{Binding !SelectedPullRequest?.HasComments}" />
                             <ItemsControl ItemsSource="{Binding VisiblePrActivityComments}">
@@ -1476,8 +1563,13 @@
                             <TextBlock Classes="muted" Text="{local:UiString '仅解析地址，尚未验证或关联此 PR。'}" TextWrapping="Wrap" />
                             <SelectableTextBlock x:Name="PrNumberLookupPreview" Text="{Binding PrNumberLookupPreview}" TextWrapping="Wrap" />
                         </StackPanel>
-                        <CheckBox x:Name="PassingPrChecksFilter" Margin="8,0" IsChecked="{Binding OnlyPassingOrUnknownChecks, Mode=TwoWay}"
-                                  Content="{local:UiString '仅显示检查通过或状态未知的 PR'}" />
+                        <WrapPanel Margin="8,0">
+                            <CheckBox x:Name="PassingPrChecksFilter" Margin="0,0,6,0" IsChecked="{Binding OnlyPassingOrUnknownChecks, Mode=TwoWay}"
+                                      Content="{local:UiString '仅显示检查通过或状态未知的 PR'}" />
+                            <Button x:Name="PrSavedViewsButton" Classes="ghost" IsVisible="False"
+                                    Content="{local:UiString '已保存的视图'}"
+                                    AutomationProperties.Name="{local:UiString '已保存的 PR 视图'}" />
+                        </WrapPanel>
                         <TextBlock x:Name="PrListNoMatches" Classes="muted" Margin="8,4" TextWrapping="Wrap" IsVisible="{Binding NoMatchingPullRequests}"
                                    Text="{local:UiString '没有符合当前筛选条件的 PR。'}" />
                         <ItemsControl ItemsSource="{Binding VisibleInspectorPullRequests}">
@@ -1766,7 +1858,7 @@
                         </ItemsControl>
 
                         <StackPanel Spacing="10" IsVisible="{Binding !IsImportedPreview}">
-                            <local:MarkdownBody OpenChatLinksExternally="True" SourceText="{Binding SideThreadPreview}" IsVisible="{Binding !!SideThreadPreview}" />
+                            <local:MarkdownBody Classes="sideTranscriptSelection" OpenChatLinksExternally="True" SourceText="{Binding SideThreadPreview}" IsVisible="{Binding !!SideThreadPreview}" />
                         </StackPanel>
                     </StackPanel>
                 </ScrollViewer>
@@ -1777,6 +1869,18 @@
                     <Panel IsVisible="{Binding HasSideApproval}">
                         <views:ApprovalCard DataContext="{Binding SideApproval}" />
                     </Panel>
+                    <Border x:Name="SideProviderStatusBanner" IsVisible="{Binding !!SideProviderStatusNotice}"
+                            Padding="10,5" CornerRadius="8" BorderThickness="1"
+                            Background="{DynamicResource SurfaceCardBrush}" BorderBrush="{DynamicResource BorderHairlineBrush}">
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                            <TextBlock Text="{Binding SideProviderStatusNotice.LocalizedMessage}"
+                                       Foreground="{DynamicResource WarningBrush}" FontSize="12" TextWrapping="Wrap"
+                                       VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+                            <Button Grid.Column="1" x:Name="DismissSideProviderStatus" Classes="ghost compact"
+                                    Content="{local:UiString '关闭提示'}" Command="{Binding DismissComposerProviderStatusCommand}"
+                                    CommandParameter="{Binding SideProviderStatusNotice}" />
+                        </Grid>
+                    </Border>
                     <TextBlock IsVisible="{Binding !!SideMessageFeedback}" Text="{Binding SideMessageFeedback}"
                                FontSize="11.5" TextWrapping="Wrap" Foreground="{DynamicResource WarningBrush}" />
                     <Border Background="{DynamicResource SurfaceCardBrush}"

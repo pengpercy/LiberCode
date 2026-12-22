@@ -5,9 +5,9 @@ namespace LiberCode.ViewModels;
 
 public sealed partial class MainWindowViewModel
 {
-    private enum ExtendedInspectorFormat { Notebook, Rtf, Ods, Odt, Docx, Odp, Epub, Archive }
+    private enum ExtendedInspectorFormat { Notebook, Rtf, Ods, Xlsx, Odt, Docx, Odp, Epub, Archive }
     private sealed record ExtendedInspectorContent(string Text, StyledTextDocument? Styled = null,
-        LocalArchivePreview? Archive = null, InspectorDocxMediaPreview? DocxMedia = null);
+        LocalArchivePreview? Archive = null, InspectorDocxMediaPreview? DocxMedia = null, XlsxPreviewReader.Workbook? Xlsx = null);
 
     public sealed record InspectorDocxMediaPreview(IReadOnlyList<DocxEmbeddedPngPreview> Images, bool HasOmissions)
     {
@@ -33,6 +33,7 @@ public sealed partial class MainWindowViewModel
             PreviewFileKind.Ipynb => ExtendedInspectorFormat.Notebook,
             PreviewFileKind.Rtf => ExtendedInspectorFormat.Rtf,
             PreviewFileKind.Ods => ExtendedInspectorFormat.Ods,
+            PreviewFileKind.Xlsx => ExtendedInspectorFormat.Xlsx,
             PreviewFileKind.Odt => ExtendedInspectorFormat.Odt,
             PreviewFileKind.Docx => ExtendedInspectorFormat.Docx,
             PreviewFileKind.Odp => ExtendedInspectorFormat.Odp,
@@ -51,6 +52,7 @@ public sealed partial class MainWindowViewModel
         {
             ExtendedInspectorFormat.Rtf => RtfTextPreview.MaximumBytes,
             ExtendedInspectorFormat.Ods => OdsPreviewReader.MaximumArchiveBytes,
+            ExtendedInspectorFormat.Xlsx => XlsxPreviewReader.MaximumArchiveBytes,
             ExtendedInspectorFormat.Odt => OdtPreviewReader.MaximumArchiveBytes,
             ExtendedInspectorFormat.Docx => DocxDocumentPreview.MaximumArchiveBytes,
             ExtendedInspectorFormat.Odp => OdpPreviewReader.MaximumArchiveBytes,
@@ -74,6 +76,13 @@ public sealed partial class MainWindowViewModel
             using var workbook = new MemoryStream(bytes, writable: false);
             return new(RenderOdsPreview(OdsPreviewReader.Read(workbook)));
         }
+        if (format == ExtendedInspectorFormat.Xlsx)
+            return await Task.Run(() =>
+            {
+                var workbook = XlsxPreviewReader.Open(bytes);
+                return new ExtendedInspectorContent(RenderXlsxSheet(workbook.ReadFirst()),
+                    Xlsx: workbook.Choices.Count > 1 ? workbook : null);
+            });
         if (format == ExtendedInspectorFormat.Odt)
         {
             using var archive = new MemoryStream(bytes, writable: false);
@@ -112,7 +121,8 @@ public sealed partial class MainWindowViewModel
                 runs.Add(new("\n", DocumentTextMarks.None));
             }
         }
-        var rich = BoundStyledDisplay(new StyledTextDocument(runs));
+        var rich = BoundStyledDisplay(new StyledTextDocument(runs), document.HasTruncatedBody
+            ? UiText.T("内容过长，预览已截断。") : null);
         var media = document.EmbeddedPngs.Count != 0 || document.HasOmittedEmbeddedImages
             ? new InspectorDocxMediaPreview(document.EmbeddedPngs, document.HasOmittedEmbeddedImages) : null;
         return new(string.Concat(rich.Runs.Select(item => item.Text)), rich, DocxMedia: media);
@@ -212,13 +222,16 @@ public sealed partial class MainWindowViewModel
         return result.ToString();
     }
 
-    private static StyledTextDocument BoundStyledDisplay(StyledTextDocument document)
+    private static StyledTextDocument BoundStyledDisplay(StyledTextDocument document, string? finalNotice = null)
     {
         var runs = new List<DocumentTextRun>();
-        var remaining = 128 * 1024;
+        // A native DOCX paragraph stop has its own user-facing notice. Reserve
+        // one run plus space for it, its newline and any generic ellipsis.
+        var remaining = 128 * 1024 - (finalNotice is null ? 0 : finalNotice.Length + 2);
+        var runBudget = finalNotice is null ? 2_000 : 1_998;
         foreach (var run in document.Runs)
         {
-            if (runs.Count >= 2_000 || remaining == 0)
+            if (runs.Count >= runBudget || remaining == 0)
             {
                 runs.Add(new("…", DocumentTextMarks.None));
                 break;
@@ -233,15 +246,22 @@ public sealed partial class MainWindowViewModel
             runs.Add(run);
             remaining -= run.Text.Length;
         }
+        if (finalNotice is not null) runs.Add(new("\n" + finalNotice, DocumentTextMarks.None));
         return new(runs);
     }
 
-    private static string RenderOdsPreview(OdsWorkbookPreview workbook)
+    private static string RenderOdsPreview(OdsWorkbookPreview workbook) =>
+        RenderWorkbookPreview(workbook.Sheets.Select(sheet => (sheet.Name, sheet.Rows, sheet.Truncated)),
+            workbook.Truncated, "OpenDocument Spreadsheet");
+
+    private static string RenderWorkbookPreview(
+        IEnumerable<(string Name, IReadOnlyList<IReadOnlyList<string>> Rows, bool Truncated)> sheets,
+        bool truncated, string heading)
     {
         var result = new StringBuilder();
         var number = 0;
-        Add("OpenDocument Spreadsheet");
-        foreach (var sheet in workbook.Sheets)
+        Add(heading);
+        foreach (var sheet in sheets)
         {
             if (!Add(sheet.Name)) break;
             foreach (var row in sheet.Rows)
@@ -251,7 +271,7 @@ public sealed partial class MainWindowViewModel
             }
             if (sheet.Truncated && !Add("…")) break;
         }
-        if (workbook.Truncated || result.Length >= 128 * 1024) result.AppendLine("…");
+        if (truncated || result.Length >= 128 * 1024) result.AppendLine("…");
         return result.ToString();
 
         bool Add(string value)

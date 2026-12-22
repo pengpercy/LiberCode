@@ -37,7 +37,9 @@ public readonly record struct PickerShortcut(string Key, PickerShortcutModifiers
         var key = tokens[^1].ToLowerInvariant();
         if (key is "arrowup" or "arrowdown" or "arrowleft" or "arrowright") key = key[5..];
         var isFunction = key is "f1" or "f2" or "f3" or "f4" or "f5" or "f6" or "f7" or "f8" or "f9" or "f10" or "f11" or "f12";
-        var known = isFunction || key is "up" or "down" or "left" or "right" or "enter" or "oemcomma"
+        var localMod = isMac ? PickerShortcutModifiers.Meta : PickerShortcutModifiers.Control;
+        var modifiedSpace = key == "space" && flags == (localMod | PickerShortcutModifiers.Alt);
+        var known = isFunction || modifiedSpace || key is "up" or "down" or "left" or "right" or "enter" or "oemcomma"
             || (key.Length == 1 && (char.IsAsciiLetter(key[0]) || char.IsAsciiDigit(key[0])));
         if (!known)
         {
@@ -208,7 +210,7 @@ public sealed class ModelPickerShortcuts(bool isMac)
         var key = binding.Key switch
         {
             "up" => "↑", "down" => "↓", "left" => "←", "right" => "→",
-            "oemcomma" => ",", _ => binding.Key.ToUpperInvariant()
+            "oemcomma" => ",", "space" => "Space", _ => binding.Key.ToUpperInvariant()
         };
         string Part(PickerShortcutModifiers modifier, string mac, string other) =>
             (binding.Modifiers & modifier) != 0 ? isMac ? mac : other : "";

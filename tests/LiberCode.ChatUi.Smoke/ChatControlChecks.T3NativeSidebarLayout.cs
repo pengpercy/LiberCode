@@ -5,6 +5,7 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.VisualTree;
+using LiberCode.Controls;
 using LiberCode.Core.Orchestration;
 using LiberCode.ViewModels;
 using LiberCode.Views;
@@ -116,6 +117,13 @@ internal static partial class ChatControlChecks
             Require(workspace.IsSidebarOpen && sidebar.IsEffectivelyVisible && grip.IsEffectivelyVisible &&
                 !restore.IsEffectivelyVisible && toggle.IsEffectivelyVisible && originalWidth >= 200,
                 "the actual native shell starts with the sidebar, grip and toolbar control visible");
+            // The native default-right chrome has an unoccupied leading
+            // slot; a configured left caption keeps its original arrangement.
+            var linuxRight = OperatingSystem.IsLinux() && string.Equals(
+                typeof(MainWindow).Assembly.GetType("LiberCode.Helpers.DesktopWindowChrome", throwOnError: true)!
+                    .GetProperty("LinuxButtonSide", BindingFlags.Public | BindingFlags.Static)!.GetValue(null)?.ToString(),
+                "Right", StringComparison.Ordinal);
+            var wideAxis = linuxRight ? MeasureSidebarIconAxis() : default;
 
             // Resize through the existing hit-tested border and pointer capture,
             // with no private layout state injected by the test.
@@ -145,12 +153,33 @@ internal static partial class ChatControlChecks
             Require(Width() < resizedWidth && Width() >= 200 && toggle.IsEffectivelyVisible &&
                 conversation.IsEffectivelyVisible && conversation.Bounds.Width >= 350,
                 "narrower native window clamps the sidebar without obscuring the chat lane or toggle");
+            var narrowAxis = linuxRight ? MeasureSidebarIconAxis() : default;
             window.Width = 1260;
             Pump(150);
             Near(Width(), resizedWidth, "widening restores intent without resetting the saved width");
 
             Require(workspace.ActiveThread?.ThreadId == thread.ThreadId && engine.GetThread(thread.ThreadId)!.Turns.Count == 0,
                 "native sidebar layout gestures neither switch nor send the test conversation");
+
+            if (linuxRight)
+                Require(Math.Abs(wideAxis.Toggle - wideAxis.Settings) <= .1 &&
+                    Math.Abs(narrowAxis.Toggle - narrowAxis.Settings) <= .1,
+                    $"native Linux sidebar icon axis red: actual toggle and Settings symbols share a center X at 1260 and 960 DIPs; " +
+                    $"wide {wideAxis.Toggle:F2}/{wideAxis.Settings:F2}, narrow {narrowAxis.Toggle:F2}/{narrowAxis.Settings:F2}");
+
+            (double Toggle, double Settings) MeasureSidebarIconAxis()
+            {
+                var settings = sidebar.GetVisualDescendants().OfType<Button>().Single(button =>
+                    button.IsEffectivelyVisible && ReferenceEquals(button.Command, workspace.ToggleSettingsCommand));
+                var toggleSymbol = toggle.GetVisualDescendants().OfType<SymbolIcon>()
+                    .Single(icon => icon.IconKey == "SidebarIcon");
+                var settingsSymbol = settings.GetVisualDescendants().OfType<SymbolIcon>()
+                    .Single(icon => icon.IconKey == "WorkspaceSettingsIcon");
+                Require(toggleSymbol.IsEffectivelyVisible && settingsSymbol.IsEffectivelyVisible &&
+                    toggleSymbol.Bounds is { Width: > 0, Height: > 0 } && settingsSymbol.Bounds is { Width: > 0, Height: > 0 },
+                    "both actual Linux toolbar and footer symbols are laid out and visible before measuring");
+                return (Center(toggleSymbol, window).X, Center(settingsSymbol, window).X);
+            }
         }
         finally { window.Close(); }
     }

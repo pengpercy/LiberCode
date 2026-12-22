@@ -5,6 +5,7 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Input.Raw;
+using Avalonia.Interactivity;
 using Avalonia.VisualTree;
 using LiberCode.Core.Orchestration;
 using LiberCode.ViewModels;
@@ -47,7 +48,12 @@ internal static partial class ChatControlChecks
 
             var vm = workspace = new MainWindowViewModel(new InMemoryOrchestrationEngine());
             Require(AddLocalProjectFixture(vm, fixture.FullName) is null, "temporary local checkout is mounted");
-            var panel = new RightPanelTabs { DataContext = vm };
+            var reviewCopies = new List<string>();
+            var panel = new RightPanelTabs
+            {
+                DataContext = vm,
+                InspectorClipboardWriter = text => { reviewCopies.Add(text); return Task.FromResult(true); }
+            };
             window = new Window { Width = 800, Height = 600, Content = panel };
             window.Show();
             vm.SelectInspectorTabCommand.Execute("Diff");
@@ -57,6 +63,13 @@ internal static partial class ChatControlChecks
             if (!file.IsExpanded) vm.ToggleDiffFileExpandedCommand.Execute(file);
             var original = file.Lines.ToArray();
             Wait(Partial, "line 57 but not line 30 is visible in the first partial diff");
+            const string reviewNote = "Check this one line.";
+            CopyReview("+", "1", "changed 1");
+            CopyReview(" ", "2", "line 2", keyboard: true);
+            Require(Git("rev-parse", "HEAD") == head &&
+                index.SequenceEqual(File.ReadAllBytes(Path.Combine(fixture.FullName, ".git", "index"))) &&
+                File.ReadAllText(path) == next,
+                "single-line review copies leave the real working file, index and HEAD untouched");
             var firstOffer = Gap()?.DataContext;
             var selected = Block(4);
             selected.BringIntoView();
@@ -125,7 +138,149 @@ internal static partial class ChatControlChecks
                 raw.Zip(multi.Lines).All(pair => ReferenceEquals(pair.First, pair.Second)) &&
                 Git("rev-parse", "HEAD") == head && index.SequenceEqual(File.ReadAllBytes(Path.Combine(fixture.FullName, ".git", "index"))) &&
                 File.ReadAllText(path) == oversized, "unreadable is not misreported as a confirmed edit and does not rewrite Git");
+            File.WriteAllText(path, next);
+            Refresh();
+            var oldReviewLine = Rows().Select(row => (DiffLine)row.DataContext!).Single(line =>
+                line.Marker == "+" && line.Number == "1");
+            var staleReview = OpenLineReview("+", "1");
+            var intervening = next.Replace("changed 1\n", "newer line text\n", StringComparison.Ordinal);
+            File.WriteAllText(path, intervening);
+            // A modal blocks clicking the parent toolbar. Invoke that actual
+            // refresh command, then verify the visible diff has replaced the line.
+            vm.RefreshDiffFilesCommand.Execute(null);
+            Wait(() => !vm.IsDiffLoading && Rows().Any(row => row.DataContext is DiffLine line &&
+                line.Marker == "+" && line.Number == "1" && line.Source == "newer line text" &&
+                !ReferenceEquals(line, oldReviewLine)) && Rows().All(row => !ReferenceEquals(row.DataContext, oldReviewLine)),
+                "the real Changes refresh replaces the reviewed row with a newer visible snapshot");
+            SubmitLineReview(staleReview);
+            Wait(() => staleReview.IsVisible && staleReview.GetVisualDescendants().OfType<TextBlock>().Any(text =>
+                text.Name == "FileReviewStatus" && text.IsEffectivelyVisible && !string.IsNullOrEmpty(text.Text)),
+                "refreshing the reviewed line before confirmation refuses the stale review");
+            Require(reviewCopies.Count == 2 && ReviewInput(staleReview).Text == reviewNote &&
+                File.ReadAllText(path) == intervening && Git("rev-parse", "HEAD") == head &&
+                index.SequenceEqual(File.ReadAllBytes(Path.Combine(fixture.FullName, ".git", "index"))),
+                "the stale confirmation copies nothing, retains the note, and leaves the newer edit untouched");
+            staleReview.Close();
             Console.WriteLine("Inline context: same-patch refresh, exact lines 5-56, native drag, stale and unavailable rejection passed.");
+
+            void CopyReview(string marker, string number, string expectedSource, bool keyboard = false)
+            {
+                var prior = reviewCopies.Count;
+                var dialog = OpenLineReview(marker, number, keyboard);
+                SubmitLineReview(dialog);
+                Wait(() => reviewCopies.Count == prior + 1 && !dialog.IsVisible,
+                    "confirming the actual single-line dialog copies exactly once");
+                Require(reviewCopies[^1] == "```text\nnotes.txt L" + number + "\n" + reviewNote +
+                    "\n```\n\n```txt\n" + expectedSource + "\n```",
+                    "clipboard contains one exact current source line and note, not adjacent or removed patch text");
+            }
+
+            Window OpenLineReview(string marker, string number, bool keyboard = false)
+            {
+                var row = Rows().Single(candidate => candidate.DataContext is DiffLine line &&
+                    line.Marker == marker && line.Number == number);
+                var before = reviewCopies.Count;
+                if (keyboard)
+                {
+                    var source = row.Children.OfType<SelectableTextBlock>().Single();
+                    window!.Activate();
+                    source.BringIntoView();
+                    Pump(100);
+                    Require(source.Focus() && window.IsActive && source.IsFocused && source.IsEffectivelyVisible &&
+                        ReferenceEquals(window.FocusManager?.GetFocusedElement(), source),
+                        "the existing selectable diff source, not the number gutter, owns actual keyboard focus");
+                    var chord = Application.Current!.PlatformSettings!.HotkeyConfiguration.OpenContextMenu
+                        .Where(gesture => gesture.Key is Key.Apps or Key.F10)
+                        .OrderByDescending(gesture => gesture.Key == Key.F10 && gesture.KeyModifiers == KeyModifiers.Shift)
+                        .FirstOrDefault();
+                    Require(chord is not null, "the headless platform must advertise a physical context-menu key");
+                    var modifiers = RawInputModifiers.None;
+                    if (chord!.KeyModifiers.HasFlag(KeyModifiers.Shift)) modifiers |= RawInputModifiers.Shift;
+                    if (chord.KeyModifiers.HasFlag(KeyModifiers.Control)) modifiers |= RawInputModifiers.Control;
+                    if (chord.KeyModifiers.HasFlag(KeyModifiers.Alt)) modifiers |= RawInputModifiers.Alt;
+                    if (chord.KeyModifiers.HasFlag(KeyModifiers.Meta)) modifiers |= RawInputModifiers.Meta;
+                    var physical = chord.Key == Key.Apps ? PhysicalKey.ContextMenu : PhysicalKey.F10;
+                    var keyOnSource = false;
+                    var contextOnSource = false;
+                    var contextCount = 0;
+                    void ObserveKey(object? sender, KeyEventArgs args) =>
+                        keyOnSource |= args.Key == chord.Key && ReferenceEquals(args.Source, source);
+                    void ObserveContext(object? sender, ContextRequestedEventArgs args)
+                    {
+                        contextCount++;
+                        contextOnSource |= ReferenceEquals(args.Source, source) && !args.TryGetPosition(source, out _);
+                    }
+                    window.AddHandler(InputElement.KeyDownEvent, ObserveKey, RoutingStrategies.Tunnel, handledEventsToo: true);
+                    window.AddHandler(InputElement.ContextRequestedEvent, ObserveContext, RoutingStrategies.Bubble, handledEventsToo: true);
+                    var trace = typeof(RightPanelTabs).GetProperty("DiffLineReviewKeyboardTrace",
+                        BindingFlags.Instance | BindingFlags.NonPublic);
+                    try
+                    {
+                        trace?.SetValue(panel, (Action<string>)(stage => Console.WriteLine($"Changes review keyboard stage: {stage}")));
+                        window.KeyPress(chord.Key, modifiers, physical, null);
+                        window.KeyRelease(chord.Key, modifiers, physical, null);
+                        Pump(80);
+                    }
+                    finally
+                    {
+                        trace?.SetValue(panel, null);
+                        window.RemoveHandler(InputElement.KeyDownEvent, ObserveKey);
+                        window.RemoveHandler(InputElement.ContextRequestedEvent, ObserveContext);
+                    }
+                    Console.WriteLine($"Changes context key {chord.KeyModifiers}+{chord.Key}: " +
+                        $"key routed to exact text={keyOnSource}, context events={contextCount}, exact keyboard context={contextOnSource}.");
+                }
+                else
+                {
+                    var gutter = row.Children.OfType<TextBlock>().Single(text => Grid.GetColumn(text) == 1);
+                    gutter.BringIntoView();
+                    Pump(100);
+                    var point = Center(gutter, window!);
+                    Require(window!.InputHitTest(point) is Visual gutterHit &&
+                        (ReferenceEquals(gutter, gutterHit) || gutter.IsVisualAncestorOf(gutterHit)),
+                        "the physical right-click point is the exact original line-number gutter");
+                    window.MouseMove(point);
+                    window.MouseDown(point, MouseButton.Right);
+                    window.MouseUp(point, MouseButton.Right);
+                }
+                MenuItem? action = null;
+                Wait(() => (action = window.OpenedPopups.Select(popup => popup.Child).OfType<ContextMenu>()
+                    .Where(menu => menu.IsOpen).SelectMany(menu => menu.Items.OfType<MenuItem>())
+                    .SingleOrDefault(item => item.Name == "CopyDiffLineReview")) is
+                        { IsEffectivelyEnabled: true, IsEffectivelyVisible: true, Bounds: { Width: > 0, Height: > 0 } },
+                    keyboard
+                        ? "the physical platform context-menu key on existing focused diff text offers review for that exact line"
+                        : "native Changes line review red: right-clicking an original line number offers review for that exact line");
+                var popup = TopLevel.GetTopLevel(action!)!;
+                var actionPoint = action!.TranslatePoint(new Point(action.Bounds.Width / 2, action.Bounds.Height / 2), popup)!.Value;
+                popup.MouseMove(actionPoint);
+                popup.MouseDown(actionPoint, MouseButton.Left);
+                popup.MouseUp(actionPoint, MouseButton.Left);
+                Wait(() => window.OwnedWindows.Any(owned => owned.IsVisible), "the real pointer menu action opens the review dialog");
+                var dialog = window.OwnedWindows.Single(owned => owned.IsVisible);
+                Require(dialog.GetVisualDescendants().OfType<TextBlock>().Any(text =>
+                        text.Name == "DiffReviewLineLabel" && text.IsEffectivelyVisible && text.Text == "L" + number),
+                    "the review note is locked to the exact clicked new-file line number");
+                var note = ReviewInput(dialog);
+                Require(note.Focus(), "the existing review dialog focuses the note");
+                dialog.KeyTextInput(reviewNote);
+                Pump(60);
+                Require(note.Text == reviewNote && reviewCopies.Count == before,
+                    "opening the menu, choosing the action and typing a literal note do not write the clipboard");
+                return dialog;
+            }
+
+            static TextBox ReviewInput(Window dialog) => dialog.GetVisualDescendants().OfType<TextBox>()
+                .Single(box => box.Name == "FileReviewNote");
+
+            static void SubmitLineReview(Window dialog)
+            {
+                var copy = dialog.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "ConfirmFileReviewCopy");
+                Wait(() => copy.IsEffectivelyVisible && copy.IsEffectivelyEnabled && copy.Bounds.Width > 0 &&
+                    dialog.InputHitTest(Center(copy, dialog)) is Visual hit &&
+                    (ReferenceEquals(copy, hit) || copy.IsVisualAncestorOf(hit)), "the review confirmation is a physical pointer target");
+                Click(dialog, copy);
+            }
 
             bool SelectionIntact() => ReferenceEquals(Block(4), selected) && selected.IsFocused && selected.SelectedText == "line";
             Point Caret(int index)

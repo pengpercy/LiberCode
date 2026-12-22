@@ -1,5 +1,6 @@
 using System.Globalization;
 using LiberCode.Contracts;
+using LiberCode.Core.Orchestration;
 using LiberCode.Core.Persistence;
 using Microsoft.Data.Sqlite;
 using Xunit;
@@ -177,7 +178,7 @@ public sealed class SidebarBulkSnoozeTests : IDisposable
                 DROP TABLE sidebar_snooze_claims;
                 """);
             var cookie = Convert.ToInt64(Scalar("PRAGMA schema_version;"), CultureInfo.InvariantCulture);
-            seed.WriteSetting("storage.desktop-initialization", FormattableString.Invariant($"11:{cookie}"));
+            seed.WriteSetting("storage.desktop-initialization", FormattableString.Invariant($"12:{cookie}"));
         }
 
         const string count = "SELECT count(*) FROM sqlite_schema WHERE name IN " +
@@ -202,6 +203,55 @@ public sealed class SidebarBulkSnoozeTests : IDisposable
         Assert.Equal(selected.State, reopened.ReadThreadUiStates()[selected.ThreadId]);
         Assert.Equal(Awake, reopened.ReadThreadUiStates()[archived.ThreadId]);
         Assert.Equal("ok", Scalar("PRAGMA integrity_check;"));
+    }
+
+    [Theory]
+    [InlineData(null, "0:30")]
+    [InlineData("0:60", "0:120")]
+    public void SinglePresetDeniesStalePreferenceWithoutWritingOrIssuingUndo(string? original, string edited)
+    {
+        using var store = new SqliteOrchestrationEngine(Db);
+        using var peer = SqliteOrchestrationEngine.OpenCurrentSchema(Db);
+        var target = Add(store, "ordinary awake row", Awake);
+        if (original is not null) store.WriteSetting(SidebarSnoozePresets.SettingKey, original);
+        var captured = store.ReadSetting(SidebarSnoozePresets.SettingKey);
+        Assert.Equal(original, captured);
+        peer.WriteSetting(SidebarSnoozePresets.SettingKey, edited);
+
+        Assert.Null(store.SnoozeSidebarPresetWithUndo(target, Next, captured));
+        Assert.Equal(Awake, peer.ReadThreadUiStates()[target.ThreadId]);
+        Assert.Equal(edited, peer.ReadSetting(SidebarSnoozePresets.SettingKey));
+        Assert.Equal(0L, Scalar("SELECT count(*) FROM sidebar_snooze_claims;"));
+    }
+
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData(SidebarSnoozePresets.Defaults, true)]
+    [InlineData("0:60", true)]
+    public void ExactCurrentSinglePresetSharesTheOwnedOneShotUndo(string? preference, bool hasUiState)
+    {
+        using var store = new SqliteOrchestrationEngine(Db);
+        using var peer = SqliteOrchestrationEngine.OpenCurrentSchema(Db);
+        var target = Add(store, "ordinary awake row", hasUiState ? Awake : null);
+        var neighbor = Add(store, "untouched", Awake with { SortIndex = 9 });
+        if (preference is not null) peer.WriteSetting(SidebarSnoozePresets.SettingKey, preference);
+        var captured = store.ReadSetting(SidebarSnoozePresets.SettingKey);
+        Assert.Equal(preference, captured);
+
+        var claim = Assert.IsType<SidebarSnoozeClaim>(store.SnoozeSidebarPresetWithUndo(target, Next, captured));
+        Assert.Equal(target, claim.Prior);
+        Assert.Equal(Next, claim.Applied.State?.SnoozedUntil);
+        Assert.Equal(claim.Applied.State, peer.ReadThreadUiStates()[target.ThreadId]);
+        Assert.Equal(1L, Scalar("SELECT count(*) FROM sidebar_snooze_claims;"));
+
+        Assert.Equal(target, Assert.Single(store.UndoSidebarSnooze([claim]).Restored));
+        Assert.Empty(store.UndoSidebarSnooze([claim]).Restored);
+        var restored = peer.ReadThreadUiStates();
+        if (hasUiState) Assert.Equal(Awake, restored[target.ThreadId]);
+        else Assert.DoesNotContain(target.ThreadId, restored.Keys);
+        Assert.Equal(neighbor.State, restored[neighbor.ThreadId]);
+        Assert.Equal(preference, peer.ReadSetting(SidebarSnoozePresets.SettingKey));
+        Assert.Equal(0L, Scalar("SELECT count(*) FROM sidebar_snooze_claims;"));
     }
 
     private static SidebarSnoozeTarget Add(SqliteOrchestrationEngine store, string title, ThreadUiState? prior)

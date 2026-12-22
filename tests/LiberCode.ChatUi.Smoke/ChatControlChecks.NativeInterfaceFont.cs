@@ -71,7 +71,53 @@ internal static partial class ChatControlChecks
                     """;
                 command.ExecuteNonQuery();
                 command.CommandText = "SELECT COUNT(*) FROM font_writes;";
-                long Writes() => (long)command.ExecuteScalar()!;
+                long priorScenarioWrites = 0;
+                long Writes() => (long)command.ExecuteScalar()! - priorScenarioWrites;
+
+                // Frozen T3 4ef70dd604658fcd: preserve its exact typed drafts and
+                // native Enter, debounce, Escape and Tab behavior. The alias
+                // persists as an alias but resolves to a real local fixed face.
+                Fill("   ");
+                KeyStroke(Key.Enter, PhysicalKey.Enter);
+                Require(input.Text == "" && Reset() is null && observer.ReadSetting(key) is null && Writes() == 0,
+                    "blank input clears without saving a default or applying an override");
+                Fill("  monospace  ");
+                KeyStroke(Key.Enter, PhysicalKey.Enter);
+                var actualMonospace = main.FontFamily;
+                Require(input.Text == "monospace" && AppliedMonospace(actualMonospace) && Writes() == 1 &&
+                    !HasError() && Reset() is not null,
+                    "native interface-font alias red: padded monospace Enter persists the canonical alias and renders a real fixed-pitch face");
+                input.SelectionStart = input.SelectionEnd = input.CaretIndex = "monospace".Length;
+                settings.KeyTextInput(" ");
+                Pump(40);
+                RunTimerLoop();
+                Require(input.IsFocused && input.Text == "monospace " && input.CaretIndex == "monospace ".Length &&
+                    AppliedMonospace(actualMonospace) && Writes() == 1,
+                    "the real save timer preserves trailing space and caret without rewriting the same alias");
+                settings.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+                Pump(80);
+                Require(settings.IsVisible, "native interface-font Escape red: focused font input does not close Settings");
+                settings.KeyRelease(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+                Require(settings.IsVisible && input.IsFocused && input.Text == "monospace " &&
+                    input.CaretIndex == "monospace ".Length && !HasError() && AppliedMonospace(actualMonospace) && Writes() == 1,
+                    "Escape from the focused font editor leaves the Settings window, draft and applied face intact");
+                KeyStroke(Key.Tab, PhysicalKey.Tab);
+                Require(!input.IsFocused && input.Text == "monospace" && AppliedMonospace(actualMonospace) && Writes() == 1,
+                    "Tab normalizes the alias without writing again");
+                const string unknownFont = "  NoSuchFont  ";
+                Fill(unknownFont);
+                KeyStroke(Key.Tab, PhysicalKey.Tab);
+                Require(!input.IsFocused && input.Text == unknownFont && HasError() &&
+                    AppliedMonospace(actualMonospace) && Writes() == 1,
+                    "the exact unavailable name stays untrimmed, reports an error and never replaces the saved alias");
+                var clearAlias = Reset()!;
+                clearAlias.BringIntoView();
+                Pump(120);
+                Click(settings, clearAlias);
+                Require(Writes() == 2 && Reset() is null && input.Text == "" && !HasError() && observer.ReadSetting(key) == "" &&
+                    main.FontFamily.Equals(originalMain) && settings.FontFamily.Equals(originalSettings),
+                    "reset returns both windows to their independent original faces before the installed-name scenario");
+                priorScenarioWrites += Writes();
 
                 Fill("   ");
                 KeyStroke(Key.Enter, PhysicalKey.Enter);
@@ -175,6 +221,12 @@ internal static partial class ChatControlChecks
                     .SingleOrDefault(x => x.IsEffectivelyVisible && x.Name == "ResetInterfaceFontButton");
                 bool HasError() => settings.GetVisualDescendants().OfType<TextBlock>().Any(b =>
                     b.IsEffectivelyVisible && b.Name == "InterfaceFontError" && !string.IsNullOrWhiteSpace(b.Text));
+                bool AppliedMonospace(FontFamily actual) => observer.ReadSetting(key) == "monospace" &&
+                    !actual.Equals(originalMain) && main.FontFamily.Equals(actual) && settings.FontFamily.Equals(actual) &&
+                    FontManager.Current.SystemFonts.TryGetGlyphTypeface(actual.Name, FontStyle.Normal,
+                        FontWeight.Normal, FontStretch.Normal, out var glyph) && glyph.Metrics.IsFixedPitch &&
+                    code.FontFamily.Equals(originalCode) && TerminalFont().Equals(originalTerminal) &&
+                    main.GetVisualDescendants().OfType<TextBlock>().Any(t => t.IsEffectivelyVisible && t.FontFamily.Equals(actual));
                 bool Applied(string name) => observer.ReadSetting(key) == name && main.FontFamily.Name == name &&
                     settings.FontFamily.Name == name && code.FontFamily.Equals(originalCode) && TerminalFont().Equals(originalTerminal) &&
                     main.GetVisualDescendants().OfType<TextBlock>().Any(t => t.IsEffectivelyVisible && t.FontFamily.Name == name);

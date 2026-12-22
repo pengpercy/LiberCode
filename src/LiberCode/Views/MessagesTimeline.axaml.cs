@@ -59,6 +59,10 @@ public partial class MessagesTimeline : UserControl
     private ChatTurnViewModel? _anchoredTurn;
     private Border? _anchorSpacer;
     private TimelineViewportPosition? _lastStablePosition;
+    private sealed record WidthReadingAnchor(long Visit, long Navigation, int ScrollRevision, string RowKey,
+        ChatTurnViewModel Turn, double Width, double Height, double Fraction);
+    private WidthReadingAnchor? _widthReadingSample;
+    private WidthReadingAnchor? _pendingWidthReading;
     private bool _repairingFreePosition;
     private long _lastUserNavigation;
     private double? _passiveOffset;
@@ -115,6 +119,7 @@ public partial class MessagesTimeline : UserControl
         {
             if (_rebuildMinimapVisit == visit) _rebuildMinimapVisit = -1;
             if (!OwnsViewport(visit)) return;
+            RefreshInterruptedWorkFolds();
             RebuildMinimap();
             ObserveNewLiveTurn();
             UpdateScrollButton();
@@ -125,16 +130,36 @@ public partial class MessagesTimeline : UserControl
     private void ObserveNewLiveTurn()
     {
         var tail = _workspace?.ActiveTurns.LastOrDefault();
+        if (_queuedTimelineAnchor is { } pending && !ReferenceEquals(tail, pending.Turn))
+            ClearQueuedTimelineAnchor();
         if (tail is not { IsLive: true, HasMinimapPrompt: true }) return;
         var key = RowKey(tail);
         if (key == _observedLiveTail) return;
         _observedLiveTail = key;
-        if (_jumpIndex is not null || tail.VisibleActivities.Count > 0 || !_follow.TryAnchor(key)) return;
+        if (tail.LocalQueuedTimelineRunStarted is { } started && OwnsLocalQueuedTimeline())
+        {
+            if (!started)
+            {
+                ObservePendingQueuedTimelineTail(tail);
+                return;
+            }
+            // Preparation can finish before the collection's first frame.
+            // The newly appended live row may take the normal anchor then.
+            if (_workspace?.IsThreadFindOpen == true) return;
+        }
+        TryAnchorLiveTail(tail, key);
+    }
+
+    private void TryAnchorLiveTail(ChatTurnViewModel tail, string key)
+    {
+        if (_jumpIndex is not null || tail.VisibleActivities.Count > 0) return;
+        var index = FindRowKey(key);
+        if (index < 0 || !_follow.TryAnchor(key)) return;
 
         _anchoredTurn = tail;
         tail.PropertyChanged += AnchoredTurnChanged;
         SetAnchorSpacer(Math.Max(0, MessageScroll.Viewport.Height));
-        JumpToIndex(FindRowKey(key), "SearchUserMessage", preserveFollowMode: true, animatedAnchor: true);
+        JumpToIndex(index, "SearchUserMessage", preserveFollowMode: true, animatedAnchor: true);
     }
 
     private void AnchoredTurnChanged(object? sender, PropertyChangedEventArgs args)
@@ -151,6 +176,7 @@ public partial class MessagesTimeline : UserControl
 
     private void ResetAnchor()
     {
+        ClearQueuedTimelineAnchor();
         if (_anchoredTurn is not null) _anchoredTurn.PropertyChanged -= AnchoredTurnChanged;
         _anchoredTurn = null;
         SetAnchorSpacer(0);
@@ -163,6 +189,13 @@ public partial class MessagesTimeline : UserControl
 
     private bool OwnsViewport(long visit) => _attachedView && _openingThreadId is null && _workspace is not null &&
         _follow.Owns(visit, _workspace.ActiveThread?.ThreadId);
+
+    internal long? LiveMarkdownDisclosureVisit(ChatTurnViewModel turn)
+    {
+        var visit = _follow.Visit;
+        return OwnsViewport(visit) && _workspace!.ActiveTurns.Any(candidate => ReferenceEquals(candidate, turn))
+            ? visit : null;
+    }
 
     private static string RowKey(ChatTurnViewModel turn) =>
         turn.Record.Execution?.ApplicationRunId ?? turn.Record.TurnId;
@@ -196,8 +229,8 @@ public partial class MessagesTimeline : UserControl
 
     private void OpenHistoricalAgent(object? sender, RoutedEventArgs args)
     {
-        if (sender is Button { DataContext: AgentRunRow row })
-            _workspace?.OpenAgentRun(row, inMainPane: false);
+        if (sender is Button { DataContext: HistoricalAgentCard card })
+            _workspace?.OpenAgentRun(card.Row, inMainPane: false);
     }
 
     public MessagesTimeline()
@@ -235,6 +268,7 @@ public partial class MessagesTimeline : UserControl
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
         _attachedView = false;
+        ClearInterruptedWorkFolds();
         ObserveCitationFocusWindow(null);
         ObserveAssistantProgressTail();
         CancelOwnedAttachmentPreview();
@@ -263,6 +297,7 @@ public partial class MessagesTimeline : UserControl
         if (!ReferenceEquals(_workspace, workspace))
         {
             ResetAssistantProgressAnnouncements();
+            ClearInterruptedWorkFolds();
             CancelOwnedAttachmentPreview();
             CancelConversationOpening();
             ClearFindPlanReveal();
@@ -295,7 +330,10 @@ public partial class MessagesTimeline : UserControl
     {
         if (sender is not MainWindowViewModel workspace || !ReferenceEquals(workspace, _workspace)) return;
         if (args.PropertyName is nameof(MainWindowViewModel.ActiveThread) or nameof(MainWindowViewModel.ComposerDraftVisit))
+        {
             ObserveAssistantProgressTail();
+            RefreshInterruptedWorkFolds();
+        }
         if (args.PropertyName == nameof(MainWindowViewModel.ActiveThread) &&
             (_openingThreadId is not null || _threadId != workspace.ActiveThread?.ThreadId))
         {
@@ -346,6 +384,7 @@ public partial class MessagesTimeline : UserControl
         if (!_attachedView || !IsEffectivelyVisible || TopLevel.GetTopLevel(this) is not { } root) return;
 
         CancelOwnedAttachmentPreview();
+        ClearQueuedTimelineAnchor();
         _openingThreadId = threadId;
         _workspace?.DeferTimelineHistoryForOpening(threadId);
         var presentation = ++_conversationPresentation;
@@ -510,13 +549,18 @@ public partial class MessagesTimeline : UserControl
         if (_threadId != nextThreadId) _manuallyExpandedPlans.Clear();
         _threadId = nextThreadId;
         var position = _follow.Open(_threadId);
+        RefreshInterruptedWorkFolds();
         ResetAnchor();
         _viewportIndex = 0;
         _hasMeasuredTimeline = false;
         _lastStablePosition = null;
+        ClearWidthReading();
         _lastUserNavigation = 0;
         Minimap.ResetInteraction();
-        _observedLiveTail = workspace.ActiveTurns.LastOrDefault() is { IsLive: true } live ? RowKey(live) : null;
+        var tail = workspace.ActiveTurns.LastOrDefault();
+        _observedLiveTail = tail is { IsLive: true } ? RowKey(tail) : null;
+        if (tail is { IsLive: true, HasMinimapPrompt: true, LocalQueuedTimelineRunStarted: false })
+            ObservePendingQueuedTimelineTail(tail);
         RebuildMinimap();
         UpdateScrollButton();
         if (!_attachedView || workspace.ActiveTurns.Count == 0)
@@ -581,8 +625,9 @@ public partial class MessagesTimeline : UserControl
         var visit = _follow.Visit;
         if (MessageScroll is null || ScrollLatest is null || args.Source != MessageScroll || !OwnsViewport(visit)) return;
 
-        var layoutChanged = args.ExtentDelta.Y != 0 || args.ViewportDelta.Y != 0;
+        var layoutChanged = args.ExtentDelta.Y != 0 || args.ViewportDelta.Y != 0 || args.ViewportDelta.X != 0;
         var offsetChanged = args.OffsetDelta.Y != 0;
+        if (offsetChanged) Minimap.DismissPointerTooltipOnScroll();
         var passive = _passiveOffset is { } expected && Math.Abs(expected - MessageScroll.Offset.Y) <= 1;
         if (offsetChanged) _passiveOffset = null;
         var hadMeasuredTimeline = _hasMeasuredTimeline;
@@ -598,7 +643,12 @@ public partial class MessagesTimeline : UserControl
             // A virtualization pass can acknowledge our last offset and change
             // the measured end in the same notification. Follow the new layout
             // before treating the notification as a passive offset echo.
-            if (hadMeasuredTimeline && !passive && args.OffsetDelta.Y < 0 &&
+            if (hadMeasuredTimeline && !passive && layoutChanged && TryQueueWidthReadingRepair())
+            {
+                // Width-induced reflow may publish a fresh offset with a fresh extent.
+                // The owned reading row, not history prefetch, owns this passive change.
+            }
+            else if (hadMeasuredTimeline && !passive && args.OffsetDelta.Y < 0 &&
                 _lastStablePosition is not null && _follow.Mode != TimelineFollowMode.AnchoringNewTurn &&
                 _workspace is { HasEarlierHistory: true, HasNewerHistory: false } && NearEarlierHistoryBoundary())
             {
@@ -617,7 +667,8 @@ public partial class MessagesTimeline : UserControl
                 ApplyUserOffset();
                 QueueNewerHistoryPrefetch();
             }
-            else if (_follow.Mode == TimelineFollowMode.FollowingEnd && layoutChanged && _workspace?.HasNewerHistory != true)
+            else if (_follow.Mode == TimelineFollowMode.FollowingEnd && layoutChanged &&
+                _workspace?.HasRetainedTimelineReplyHistory != true && _workspace?.HasNewerHistory != true)
                 ApplyPassiveOffset(MessageScroll.ScrollBarMaximum.Y);
             else if (hadMeasuredTimeline && !passive && offsetChanged && !layoutChanged && _follow.Mode != TimelineFollowMode.AnchoringNewTurn)
             {
@@ -639,10 +690,12 @@ public partial class MessagesTimeline : UserControl
         }, DispatcherPriority.Render);
     }
 
-    private bool IsAtLogicalEnd() => _workspace?.HasNewerHistory != true && DistanceToBottom() <= BottomTolerance;
+    private bool IsAtLogicalEnd() => _workspace?.HasRetainedTimelineReplyHistory != true &&
+        _workspace?.HasNewerHistory != true && DistanceToBottom() <= BottomTolerance;
 
     private void ApplyUserOffset()
     {
+        ClearWidthReading();
         _follow.UserOffsetChanged(IsAtLogicalEnd());
         ResetAnchor();
         _lastUserNavigation = Stopwatch.GetTimestamp();
@@ -694,6 +747,86 @@ public partial class MessagesTimeline : UserControl
         finally { _repairingFreePosition = false; }
     }
 
+    private void ClearWidthReading()
+    {
+        _widthReadingSample = null;
+        _pendingWidthReading = null;
+    }
+
+    private bool OwnsWidthReading(WidthReadingAnchor anchor) =>
+        OwnsViewport(anchor.Visit) && _follow.Mode == TimelineFollowMode.FreeScrolling &&
+        _lastUserNavigation == anchor.Navigation && _scrollRevision == anchor.ScrollRevision &&
+        !_scrollAnimating && _jumpIndex is null && _workDisclosureAnchor is null && !anchor.Turn.IsLive;
+
+    private bool TryQueueWidthReadingRepair()
+    {
+        if (_widthReadingSample is not { } sample || !OwnsWidthReading(sample) ||
+            _lastUserNavigation != 0 && Stopwatch.GetElapsedTime(_lastUserNavigation) < TimeSpan.FromMilliseconds(240) ||
+            !TurnList.IsArrangeValid || !double.IsFinite(TurnList.Bounds.Width) ||
+            TurnList.Bounds.Width <= 0 || Math.Abs(TurnList.Bounds.Width - sample.Width) <= 1)
+            return false;
+        if (ReferenceEquals(_pendingWidthReading, sample)) return true;
+        _pendingWidthReading = sample;
+
+        // The container bounds and Offset must be from the same settled layout.
+        // One additional pass covers viewport and row measurements arriving separately.
+        Dispatcher.UIThread.Post(() => Repair(remaining: 1), DispatcherPriority.Background);
+        return true;
+
+        void Repair(int remaining)
+        {
+            if (!ReferenceEquals(_pendingWidthReading, sample)) return;
+            if (OwnsWidthReading(sample) && TurnList.IsArrangeValid && Math.Abs(TurnList.Bounds.Width - sample.Width) > 1 &&
+                _workspace is { } workspace)
+            {
+                var index = FindRowKey(sample.RowKey);
+                if (index >= 0 && index < workspace.ActiveTurns.Count &&
+                    ReferenceEquals(workspace.ActiveTurns[index], sample.Turn) &&
+                    TurnList.ContainerFromIndex(index) is { IsArrangeValid: true } row &&
+                    ReferenceEquals(row.DataContext, sample.Turn) && row.TranslatePoint(default, MessageScroll) is { } point &&
+                    double.IsFinite(point.Y) && double.IsFinite(row.Bounds.Height) && row.Bounds.Height > 0 &&
+                    Math.Abs(row.Bounds.Height - sample.Height) > 1)
+                {
+                    ClearWidthReading();
+                    var offset = MessageScroll.Offset.Y;
+                    ApplyPassiveOffset(offset + point.Y + sample.Fraction * row.Bounds.Height -
+                        TimelineFollowPolicy.NewTurnInset);
+                    if (Math.Abs(MessageScroll.Offset.Y - offset) <= 0.5 && OwnsWidthReading(sample))
+                        SyncMinimap();
+                    return;
+                }
+                if (remaining > 0)
+                {
+                    Dispatcher.UIThread.Post(() => Repair(remaining - 1), DispatcherPriority.Background);
+                    return;
+                }
+            }
+            var restorePixels = OwnsWidthReading(sample);
+            ClearWidthReading();
+            if (restorePixels)
+            {
+                var offset = MessageScroll.Offset.Y;
+                RestoreFreeViewportAnchor();
+                if (Math.Abs(MessageScroll.Offset.Y - offset) <= 0.5 && OwnsWidthReading(sample))
+                    SyncMinimap();
+            }
+        }
+    }
+
+    private void RememberWidthReading(ChatTurnViewModel turn, Control row, double y)
+    {
+        if (_pendingWidthReading is not null) return;
+        var width = TurnList.Bounds.Width;
+        var height = row.Bounds.Height;
+        var depth = TimelineFollowPolicy.NewTurnInset - y;
+        _widthReadingSample = _follow.Mode == TimelineFollowMode.FreeScrolling && !IsAtLogicalEnd() &&
+            !turn.IsLive && _workDisclosureAnchor is null && row.IsArrangeValid && TurnList.IsArrangeValid &&
+            ReferenceEquals(row.DataContext, turn) && y < 0 && depth > 0 && depth < height &&
+            double.IsFinite(height) && double.IsFinite(width) && width > 0
+            ? new(_follow.Visit, _lastUserNavigation, _scrollRevision, RowKey(turn), turn, width, height, depth / height)
+            : null;
+    }
+
     private void SyncMinimap()
     {
         var first = int.MaxValue;
@@ -711,6 +844,7 @@ public partial class MessagesTimeline : UserControl
         }
         if (last < 0)
         {
+            if (_pendingWidthReading is null) _widthReadingSample = null;
             SetMinimapViewport(-1, -1, -1);
             return;
         }
@@ -723,9 +857,13 @@ public partial class MessagesTimeline : UserControl
             cursor.TranslatePoint(default, MessageScroll) is { } cursorLocation)
         {
             var active = workspace.ActiveTurns[_viewportIndex];
-            _lastStablePosition = new(RowKey(active), active.Record.TurnId, cursorLocation.Y, MessageScroll.Offset.Y,
-                _follow.Mode == TimelineFollowMode.FollowingEnd || IsAtLogicalEnd());
-            _follow.Remember(_follow.Visit, _lastStablePosition);
+            if (_pendingWidthReading is null)
+            {
+                _lastStablePosition = new(RowKey(active), active.Record.TurnId, cursorLocation.Y, MessageScroll.Offset.Y,
+                    _follow.Mode == TimelineFollowMode.FollowingEnd || IsAtLogicalEnd());
+                _follow.Remember(_follow.Visit, _lastStablePosition);
+            }
+            RememberWidthReading(active, cursor, cursorLocation.Y);
         }
         var current = MarkerAtOrBefore(_viewportIndex);
         if ((current < 0 || _minimapRows[current] < _viewportIndex) && current + 1 <= lastMarker)
@@ -755,7 +893,7 @@ public partial class MessagesTimeline : UserControl
     {
         if (_workspace is { } workspace)
         {
-            if (workspace.HasNewerHistory) workspace.RestoreLatestHistory();
+            if (workspace.HasNewerHistory || workspace.HasRetainedTimelineReplyHistory) workspace.RestoreLatestHistory();
             if (workspace.ActiveTurns.Count > 0) JumpToIndex(workspace.ActiveTurns.Count - 1, toEnd: true);
         }
     }
@@ -814,9 +952,11 @@ public partial class MessagesTimeline : UserControl
 
     private void OpenSentReplySource(object? sender, RoutedEventArgs args)
     {
-        if (sender is not Button { DataContext: ChatTurnViewModel turn }) return;
+        if (sender is not Button { IsEffectivelyVisible: true, IsEffectivelyEnabled: true,
+                DataContext: ChatTurnViewModel turn } button || !TurnList.IsVisualAncestorOf(button) ||
+            _workspace is not { } workspace || !OwnsViewport(_follow.Visit)) return;
         args.Handled = true;
-        _workspace?.OpenReplySourceCommand.Execute(turn.ReplyTo);
+        workspace.OpenSentTimelineReplySource(turn, ReleaseForNavigation);
     }
 
     private Window? _citationFocusWindow;
@@ -873,6 +1013,120 @@ public partial class MessagesTimeline : UserControl
             () => attachment.TryOpenPreview(out var stream) ? stream : null,
             () => attachment.ValidatedLocalPath,
             () => attachment.Name);
+        if (button.ContextMenu is { } menu) AddSentMessageGalleryAction(button, menu);
+    }
+
+    private sealed record SentMessageGalleryOffer(MainWindowViewModel Workspace, Window Owner, ChatTurnViewModel Turn,
+        int Selected, ImagePreviewWindow.ViewedFrame[] Frames, Func<bool> Current);
+
+    private void AddSentMessageGalleryAction(Button button, ContextMenu menu)
+    {
+        var browse = new MenuItem { Name = "BrowseSentMessageImages" };
+        menu.Items.Add(browse);
+        SentMessageGalleryOffer? offered = null;
+        menu.Opening += (_, _) =>
+        {
+            browse.Header = UiText.IsEnglish ? "Browse images in this message…" : "浏览此消息中的图片…";
+            offered = CaptureSentMessageGallery(button);
+            browse.IsVisible = browse.IsEnabled = offered is not null;
+        };
+        menu.Closed += (_, _) => Dispatcher.UIThread.Post(() =>
+        {
+            if (!menu.IsOpen) offered = null;
+        });
+        browse.Click += async (_, args) =>
+        {
+            if (offered is not { } receipt || _sentMessageGalleryLifetime is not null || !receipt.Current()) return;
+            offered = null;
+            args.Handled = true;
+            using var lifetime = new CancellationTokenSource();
+            _sentMessageGalleryLifetime = lifetime;
+            receipt.Turn.PropertyChanged += TurnChanged;
+            receipt.Workspace.PropertyChanged += WorkspaceChanged;
+            button.DetachedFromVisualTree += ButtonDetached;
+            button.DataContextChanged += ButtonRebound;
+            try
+            {
+                if (receipt.Current())
+                    await ImagePreviewWindow.ShowViewedGalleryAsync(receipt.Owner, receipt.Frames, receipt.Selected, lifetime.Token);
+            }
+            finally
+            {
+                button.DataContextChanged -= ButtonRebound;
+                button.DetachedFromVisualTree -= ButtonDetached;
+                receipt.Workspace.PropertyChanged -= WorkspaceChanged;
+                receipt.Turn.PropertyChanged -= TurnChanged;
+                _sentMessageGalleryLifetime = null;
+            }
+
+            void TurnChanged(object? sender, PropertyChangedEventArgs changed)
+            {
+                if ((changed.PropertyName is nameof(ChatTurnViewModel.MessageAttachments) or nameof(ChatTurnViewModel.Record) or
+                     nameof(ChatTurnViewModel.HasPendingUserAttachments) or null) && !receipt.Current())
+                    lifetime.Cancel();
+            }
+
+            void WorkspaceChanged(object? sender, PropertyChangedEventArgs changed)
+            {
+                if ((changed.PropertyName is nameof(MainWindowViewModel.ActiveThread) or
+                     nameof(MainWindowViewModel.ComposerDraftVisit) or null) && !receipt.Current())
+                    lifetime.Cancel();
+            }
+
+            void ButtonDetached(object? sender, VisualTreeAttachmentEventArgs detached) => lifetime.Cancel();
+            void ButtonRebound(object? sender, EventArgs changed)
+            {
+                if (!receipt.Current()) lifetime.Cancel();
+            }
+        };
+    }
+
+    private SentMessageGalleryOffer? CaptureSentMessageGallery(Button button)
+    {
+        if (_sentMessageGalleryLifetime is not null || _workspace is not { ActiveThread: { } thread } workspace ||
+            button.DataContext is not SentAttachmentViewModel selected || !button.Classes.Contains("sentAttachment") ||
+            TopLevel.GetTopLevel(this) is not Window owner ||
+            button.GetVisualAncestors().OfType<ItemsControl>().FirstOrDefault(list => list.Name == "SentMessageAttachmentList")
+                is not { DataContext: ChatTurnViewModel turn } attachmentList ||
+            turn.MessageAttachments is not { Count: >= 2 and <= 32 } cards ||
+            !turn.HasUserBubble || turn.HasPendingUserAttachments || turn.Record.IsInherited ||
+            !ReferenceEquals(attachmentList.ItemsSource, cards))
+            return null;
+
+        var visit = _follow.Visit;
+        var draftVisit = workspace.ComposerDraftVisit;
+        var members = new List<(Button Button, SentAttachmentViewModel Card, Bitmap Preview)>();
+        var frames = new List<ImagePreviewWindow.ViewedFrame>();
+        var index = -1;
+        var mounted = new Dictionary<SentAttachmentViewModel, Button>(ReferenceEqualityComparer.Instance);
+        foreach (var cardButton in attachmentList.GetVisualDescendants().OfType<Button>())
+        {
+            if (cardButton.Classes.Contains("sentAttachment") && cardButton.IsEffectivelyVisible &&
+                cardButton.DataContext is SentAttachmentViewModel card && !mounted.TryAdd(card, cardButton))
+                return null;
+        }
+        foreach (var card in cards)
+        {
+            if (!mounted.TryGetValue(card, out var cardButton) || !card.IsImage || card.IsGenerated ||
+                card.BlocksOriginalVectorOpen || card.CachedPreview is not { } preview) continue;
+            if (ReferenceEquals(card, selected) && ReferenceEquals(cardButton, button)) index = frames.Count;
+            members.Add((cardButton, card, preview));
+            frames.Add(new(card.Name, preview));
+        }
+
+        bool Current() => OwnsViewport(visit) && ReferenceEquals(_workspace, workspace) &&
+            ReferenceEquals(workspace.ActiveThread, thread) && workspace.ComposerDraftVisit == draftVisit &&
+            workspace.ActiveTurns.Any(candidate => ReferenceEquals(candidate, turn)) &&
+            ReferenceEquals(turn.MessageAttachments, cards) && turn.HasUserBubble && !turn.HasPendingUserAttachments &&
+            !turn.Record.IsInherited &&
+            ReferenceEquals(attachmentList.DataContext, turn) && ReferenceEquals(attachmentList.ItemsSource, cards) &&
+            owner.IsVisible && ReferenceEquals(TopLevel.GetTopLevel(this), owner) &&
+            this.IsVisualAncestorOf(attachmentList) &&
+            members.All(member => attachmentList.IsVisualAncestorOf(member.Button) && member.Button.IsEffectivelyVisible &&
+                ReferenceEquals(member.Button.DataContext, member.Card) &&
+                ReferenceEquals(member.Card.CachedPreview, member.Preview));
+
+        return index >= 0 && frames.Count >= 2 && Current() ? new(workspace, owner, turn, index, frames.ToArray(), Current) : null;
     }
 
     private void InitializeGeneratedImage(object? sender, RoutedEventArgs args)
@@ -885,6 +1139,7 @@ public partial class MessagesTimeline : UserControl
             () => attachment.Name);
     }
 
+    private CancellationTokenSource? _sentMessageGalleryLifetime;
     private int _ownedAttachmentPreviewRequest;
     private CancellationTokenSource? _sqliteAttachmentRead;
     private SqliteAttachmentPreviewWindow? _sqliteAttachmentWindow;
@@ -892,6 +1147,7 @@ public partial class MessagesTimeline : UserControl
 
     private void CancelOwnedAttachmentPreview()
     {
+        _sentMessageGalleryLifetime?.Cancel();
         _sqliteAttachmentRead?.Cancel();
         if (_mermaidAttachmentWindow is { } diagram)
         {
@@ -1153,6 +1409,26 @@ public partial class MessagesTimeline : UserControl
             MessageScroll.Offset.Y <= Math.Min(Math.Max(700, 1.25 * viewport), 0.65 * maximum);
     }
 
+    private void LoadSkippedTurnsClick(object? sender, RoutedEventArgs args)
+    {
+        var visit = _follow.Visit;
+        if (sender is not Button { IsEffectivelyVisible: true, IsEffectivelyEnabled: true,
+                DataContext: ChatTurnViewModel next, Tag: { } receipt } button || !TurnList.IsVisualAncestorOf(button) ||
+            _workspace is not { } workspace || !OwnsViewport(visit) ||
+            !ReferenceEquals(receipt, next.SkippedHistoryBefore) ||
+            button.GetVisualParent()?.GetVisualDescendants().OfType<StackPanel>()
+                .FirstOrDefault(panel => panel.Name == "TurnContent" && ReferenceEquals(panel.DataContext, next)) is not { } content ||
+            content.TranslatePoint(default, MessageScroll) is not { } at)
+            return;
+
+        var anchor = RowKey(next);
+        args.Handled = true;
+        ReleaseForNavigation();
+        if (workspace.TryLoadSkippedTurns(next, receipt) && OwnsViewport(visit) &&
+            ReferenceEquals(workspace, _workspace) && FindRowKey(anchor) is >= 0 and var index)
+            JumpToIndex(index, "TurnContent", offset: at.Y, animate: false, preserveFollowMode: true);
+    }
+
     private void LoadEarlierTurns(object? sender, RoutedEventArgs args)
     {
         if (sender is not Button { DataContext: ChatTurnViewModel oldest } button || _workspace is not { } workspace)
@@ -1262,8 +1538,23 @@ public partial class MessagesTimeline : UserControl
         return true;
     }
 
-    internal void OnUserWorkDisclosureToggle(ChatTurnViewModel turn, Button header) =>
-        AnchorTranscriptDisclosure(turn, header, header.Name, planItemId: null, group: header.DataContext as TurnActivityGroupViewModel);
+    internal void OnUserWorkDisclosureToggle(ChatTurnViewModel turn, Button header, bool liveAggregate = false)
+    {
+        var group = header.DataContext as TurnActivityGroupViewModel;
+        // Toggling the aggregate or expanding a nested group in the live tail
+        // is not navigation when the user is already following the end.
+        if ((liveAggregate || group is { IsExpanded: false }) && turn.IsLive &&
+            _workspace is { ActiveThread: not null } workspace &&
+            ReferenceEquals(workspace.ActiveTurns.LastOrDefault(), turn) &&
+            (liveAggregate || turn.PresentedWorkRows.Any(row => ReferenceEquals(row, group))) &&
+            OwnsViewport(_follow.Visit) && header.IsEffectivelyVisible &&
+            header.TranslatePoint(default, TurnList) is not null &&
+            _follow.Mode == TimelineFollowMode.FollowingEnd && IsAtLogicalEnd() &&
+            !_scrollAnimating && _jumpIndex is null && _workDisclosureAnchor is null)
+            return;
+
+        AnchorTranscriptDisclosure(turn, header, header.Name, planItemId: null, group: group);
+    }
 
     private (string RowKey, string PlanItemId)? PlanDisclosureKey(ProviderTurnPlanView card)
     {
@@ -1418,6 +1709,7 @@ public partial class MessagesTimeline : UserControl
 
     private void CancelScroll()
     {
+        ClearWidthReading();
         _newerPrefetchRequest = null;
         ClearWorkDisclosureAnchor();
         _scrollRevision++;

@@ -9,9 +9,12 @@ public sealed partial class SettingsViewModel
 {
     private const string DrawerShortcutKey = "client.shortcuts.localTerminalDrawer";
     private const string ThreadPanelShortcutKey = "client.shortcuts.threadPanelAlternate";
+    private const string SidebarToggleShortcutKey = "client.shortcuts.sidebarToggle";
+    private const string SidebarToggleShortcutLabel = "侧边栏切换快捷键";
     private const string ThreadPanelShortcutLabel = "会话详情使用备用快捷键";
     private readonly Dictionary<string, PropertyChangedEventHandler> _shortcutSwitchBindings = [];
     internal bool DrawerShortcutsEnabled { get; private set; }
+    internal bool SidebarToggleShortcutEnabled { get; private set; } = true;
     private bool _alternateThreadPanelShortcut;
 
     // Local shortcut switches are independent of picker profile import and undo.
@@ -21,13 +24,16 @@ public sealed partial class SettingsViewModel
             enabled => DrawerShortcutsEnabled = enabled, read, write);
         BindShortcutSwitch(ThreadPanelShortcutKey, ThreadPanelShortcutLabel, "无法保存快捷键；上次有效绑定仍然生效。",
             enabled => _alternateThreadPanelShortcut = enabled, read, write);
+        BindShortcutSwitch(SidebarToggleShortcutKey, SidebarToggleShortcutLabel, "无法保存快捷键；上次有效绑定仍然生效。",
+            enabled => SidebarToggleShortcutEnabled = enabled, read, write, enabledByDefault: true);
     }
 
     private void BindShortcutSwitch(string key, string label, string error, Action<bool> apply,
-        Func<string, string?> read, Action<string, string> write)
+        Func<string, string?> read, Action<string, string> write, bool enabledByDefault = false)
     {
         var row = FindDeviceRow("Keybindings", label);
-        var committed = read(key) == "true";
+        var saved = read(key);
+        var committed = enabledByDefault ? saved != "false" : saved == "true";
         if (_shortcutSwitchBindings.Remove(key, out var old)) row.PropertyChanged -= old;
         row.IsEnabled = committed;
         apply(committed);

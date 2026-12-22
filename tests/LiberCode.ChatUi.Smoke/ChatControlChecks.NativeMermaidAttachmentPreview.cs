@@ -14,7 +14,7 @@ namespace LiberCode.ChatUi.Smoke;
 
 internal static partial class ChatControlChecks
 {
-    internal static void NativeMermaidAttachmentPreview()
+    internal static void NativeMermaidAttachmentPreview(bool checkSourceDisclosure = false)
     {
         const string source = "flowchart LR\nA --> B";
         const string unsafeSource = "flowchart LR\nA --> B\nclick A \"https://fixture.invalid/\"";
@@ -24,8 +24,17 @@ internal static partial class ChatControlChecks
             using var db = new SqliteOrchestrationEngine(Path.Combine(temp.FullName, "fixture.db"));
             var root = temp.CreateSubdirectory("attachments").FullName;
             var thread = db.CreateThread("mermaid-fixture", "Fixture", "Diagram", Selection);
+            // Neutral inert label/metadata syntax; this witness contains no destination or resource payload.
+            const string marked = "flowchart LR\nA[\"<img alt=fixture>\"] --> B";
+            const string metadata = "flowchart LR\nA@{ shape: rect } --> B";
+            var fixtures = new List<MessageAttachment> { Saved("diagram.mmd", source), Saved("unsupported.mmd", unsafeSource) };
+            if (checkSourceDisclosure)
+            {
+                fixtures.Add(Saved("markup.mmd", marked));
+                fixtures.Add(Saved("metadata.mmd", metadata));
+            }
             db.AppendTurn(thread.ThreadId, "Read the diagram", "Here it is.", Selection,
-                attachments: [Saved("diagram.mmd", source), Saved("unsupported.mmd", unsafeSource)]);
+                attachments: fixtures);
             var saved = db.GetThread(thread.ThreadId)!;
             var workspace = new MainWindowViewModel(db, staticPreview: true) { ActiveThread = saved };
             workspace.ActiveTurns[0] = new ChatTurnViewModel(saved.Turns.Single(), root);
@@ -69,6 +78,33 @@ internal static partial class ChatControlChecks
                     fallback.Text == unsafeSource && !Find<Button>(unsupported, "ExpandMermaidDiagram").IsEffectivelyVisible &&
                     !unsupported.GetVisualDescendants().OfType<Canvas>().Any(d => d.Name == "MermaidAttachmentDrawing"),
                     "unsupported navigation syntax stays literal without a diagram or external request");
+                unsupported.Close();
+                Pump(80);
+                if (checkSourceDisclosure)
+                {
+                    Console.WriteLine("Native Mermaid disclosure preflight: benign owned drawing and adjacent inert fallback are confirmed.");
+                    foreach (var (file, exact) in new[] { ("markup.mmd", marked), ("metadata.mmd", metadata) })
+                    {
+                        Click(owner, Card(file), settleMs: 150);
+                        var restricted = AwaitWindow(owner, "MermaidAttachmentPreview");
+                        var reveal = Find<Button>(restricted, "MermaidSourceToggle");
+                        var text = Find<TextBox>(restricted, "MermaidAttachmentSource");
+                        Require(!restricted.GetVisualDescendants().OfType<Canvas>().Any(d => d.Name == "MermaidAttachmentDrawing") &&
+                            !Find<Button>(restricted, "ExpandMermaidDiagram").IsEffectivelyVisible && reveal.IsEffectivelyVisible &&
+                            !text.IsEffectivelyVisible,
+                            "W1177 red: neutral markup or metadata must offer source without rendering a diagram");
+                        Require(Find<TextBlock>(restricted, "MermaidSourceOnlyNotice").IsEffectivelyVisible &&
+                            AutomationProperties.GetName(reveal) is "Show Mermaid source" or "显示 Mermaid 源码",
+                            "standalone source-only mode has a readable notice and an accessible reveal action");
+                        Click(restricted, reveal);
+                        Require(text.IsEffectivelyVisible && text.IsReadOnly && text.Text == exact &&
+                            !restricted.GetVisualDescendants().OfType<Canvas>().Any(d => d.Name == "MermaidAttachmentDrawing"),
+                            "the real reveal action shows the exact owned bytes as read-only text, never as a graph");
+                        restricted.Close();
+                        Pump(80);
+                    }
+                    Console.WriteLine("Native Mermaid disclosure accepted: both neutral variants offer exact owned read-only source, no drawing.");
+                }
                 Require(db.GetThread(thread.ThreadId)!.Turns.Count == 1, "preview never changes or sends a conversation turn");
                 Console.WriteLine("Native attached Mermaid: owned snapshot, rendered edges, expansion, exact source and inert fallback.");
             }

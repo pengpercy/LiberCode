@@ -1,4 +1,5 @@
 using System.Reflection;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
@@ -71,6 +72,26 @@ internal static partial class ChatControlChecks
             Step(false);
             Match("2/3", 1, 0);
 
+            var previous = panel.FindControl<Button>("InspectorMarkdownFindPrevious");
+            var next = panel.FindControl<Button>("InspectorMarkdownFindNext");
+            Require(previous is { IsEffectivelyVisible: true, IsEffectivelyEnabled: true } &&
+                next is { IsEffectivelyVisible: true, IsEffectivelyEnabled: true },
+                "native rendered Markdown Find pointer red: a query with multiple matches has visible previous and next controls");
+            query!.SelectionStart = 0;
+            query.SelectionEnd = 2;
+            PointerStep(previous!, "1/3", 0);
+            PointerStep(previous!, "3/3", 2);
+            PointerStep(next!, "1/3", 0);
+            PointerStep(next!, "2/3", 1);
+
+            Press(Key.Tab, PhysicalKey.Tab, "\t", RawInputModifiers.None);
+            Await(() => previous!.IsFocused || next!.IsFocused,
+                "real Tab moves from the search field to a rendered Find navigation arrow");
+            Press(Key.F, PhysicalKey.F, "f", primary);
+            Await(() => query.IsFocused && query.Text == "cue" && !workspace.IsThreadFindOpen,
+                "Mod+F from the focused arrow returns to the file-local query, not conversation Find");
+            Match("2/3", 1, 0);
+
             Reload("**cu**e\n\nno match here\n\ncue\n");
             Match("2/2", 2, 0);
             Reload(initial);
@@ -80,10 +101,15 @@ internal static partial class ChatControlChecks
             Match("2/3", 1, 0);
             Reload("cue\n");
             Match("1/1", 0, 0);
+            FocusFind();
+            PointerStep(previous!, "1/1", 0);
+            PointerStep(next!, "1/1", 0);
 
             var sparse = "cue cue\n\nno match here\n\n" + string.Join(" ", Enumerable.Repeat("cue", 3000)) + "\n";
             Reload(sparse);
             Match("1/3002", 0, 0);
+            Require(previous!.IsEffectivelyEnabled && next!.IsEffectivelyEnabled,
+                "the pointer controls remain enabled when an actual reload brings back multiple matches");
             FocusFind();
             Step(true);
             Match("3002/3002", 2, 2999 * 4);
@@ -105,6 +131,8 @@ internal static partial class ChatControlChecks
             window.KeyTextInput("absent");
             Await(() => indicator.Text == "0/0" && Rows().All(row => active.GetValue(row) is null),
                 "a replaced query clears the old active mark");
+            AssertNavigationDisabled("no matches disable both rendered Find pointer controls");
+            Require(query.IsFocused && query.Text == "absent", "the actual query remains focused and unmodified with no matches");
             Press(Key.Escape, PhysicalKey.Escape, "\u001b", RawInputModifiers.None);
             Require(!query.IsEffectivelyVisible && Rows().All(row => string.IsNullOrEmpty(row.FindQuery)) && host.IsEffectivelyVisible,
                 "Escape only closes rendered Find and clears its highlights");
@@ -125,6 +153,23 @@ internal static partial class ChatControlChecks
 
             void Step(bool back) =>
                 Press(Key.Enter, PhysicalKey.Enter, "\r", back ? RawInputModifiers.Shift : RawInputModifiers.None);
+
+            void PointerStep(Button action, string label, int row)
+            {
+                Await(() => action.IsEffectivelyEnabled && action.Bounds is { Width: > 0, Height: > 0 } &&
+                    window.InputHitTest(Center(action, window)) is Visual hit && (ReferenceEquals(hit, action) || action.IsVisualAncestorOf(hit)),
+                    "the measured native Find control is the actual target of the pointer click");
+                Require(query!.IsFocused, "the rendered query owns focus before clicking a navigation arrow");
+                var selection = (query.SelectionStart, query.SelectionEnd);
+                Click(window, action);
+                Match(label, row, 0);
+                Require(query.IsFocused && query.Text == "cue" && (query.SelectionStart, query.SelectionEnd) == selection,
+                    "the native pointer step keeps the same query text, focus and selection");
+            }
+
+            void AssertNavigationDisabled(string reason) => Await(() =>
+                previous is { IsEffectivelyVisible: true, IsEffectivelyEnabled: false } &&
+                next is { IsEffectivelyVisible: true, IsEffectivelyEnabled: false }, reason);
 
             void Reload(string text)
             {

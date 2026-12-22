@@ -27,6 +27,7 @@ internal sealed class MermaidAttachmentPreviewWindow : Window
         MinWidth = 360;
         MinHeight = 260;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        var discloseLiteral = graph is null && ManagedMermaidFlowchart.RequiresLiteralDisclosure(source);
         var root = new DockPanel { Margin = new Thickness(12) };
         var toggle = NamedButton("MermaidSourceToggle", "显示 Mermaid 源码");
         var expand = NamedButton("ExpandMermaidDiagram", "展开图表");
@@ -37,7 +38,9 @@ internal sealed class MermaidAttachmentPreviewWindow : Window
         root.Children.Add(commands);
         if (graph is null)
         {
-            var note = new TextBlock { Text = UiText.T("此图表语法暂不支持，仅显示源码。"), Classes = { "muted" },
+            var note = new TextBlock { Name = "MermaidSourceOnlyNotice",
+                Text = UiText.T(discloseLiteral ? "此图表包含不支持的标记。可以查看源码。" : "此图表语法暂不支持，仅显示源码。"),
+                Classes = { "muted" },
                 TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) };
             DockPanel.SetDock(note, Dock.Top);
             root.Children.Add(note);
@@ -50,8 +53,12 @@ internal sealed class MermaidAttachmentPreviewWindow : Window
         if (rendered is not null) panel.Children.Insert(0, rendered);
         root.Children.Add(panel);
         Content = root;
-        ShowSource(graph is null);
-        toggle.Click += (_, _) => ShowSource(!literal.IsVisible);
+        ShowSource(graph is null && !discloseLiteral);
+        toggle.Click += (_, _) =>
+        {
+            ShowSource(!literal.IsVisible);
+            if (discloseLiteral) literal.Focus();
+        };
         expand.Click += async (_, _) =>
         {
             if (graph is null || literal.IsVisible || !IsVisible || _expanded is not null) return;
@@ -83,7 +90,7 @@ internal sealed class MermaidAttachmentPreviewWindow : Window
         void ShowSource(bool show)
         {
             literal.IsVisible = show;
-            toggle.IsVisible = graph is not null;
+            toggle.IsVisible = graph is not null || discloseLiteral && !show;
             expand.IsVisible = graph is not null && !show;
             if (rendered is not null) rendered.IsVisible = !show;
             SetLabel(toggle, show ? "显示渲染后的图表" : "显示 Mermaid 源码");

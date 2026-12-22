@@ -30,6 +30,17 @@ public sealed partial class MainWindowViewModel
         return new(project.Id, project.Location, provider.InstanceId, _composerDraftVisit);
     }
 
+    internal bool CanPasteOwnedNamedLinks(ComposerImport import) =>
+        ReferenceEquals(_composerImport, import) && !import.Token.IsCancellationRequested &&
+        !IsStaticPreview && !IsScheduledWorker && !IsOrchestrationClosing && CanWriteMainConversation &&
+        !IsViewingNativeAgent && !HasProviderQuestion && !HasPendingPreviewAction &&
+        !IsEditingQueuedPrompt && !IsBrowsingComposerHistory &&
+        CurrentProject is { IsRemote: false, IsArchived: false } project &&
+        ActiveThread is { LocalSideChatParentId: null, IsBorrowedWorktree: false, ImportedConversation: null } thread &&
+        thread.ThreadId == import.Context && thread.ThreadId == ComposerContextId && thread.ProjectId == project.Id &&
+        !_archivedThreads.Contains(thread.ThreadId) && _delegations.FindByChild(thread.ThreadId) is null &&
+        ComposerText.Length == 0 && ReplyDraft is null && Attachments.Count == 0;
+
     private ComposerImport? _composerImport;
     // History, stash, and prompt-share commands use the same reserved import slot.
     private int _composerImports => _composerImport is null ? 0 : 1;

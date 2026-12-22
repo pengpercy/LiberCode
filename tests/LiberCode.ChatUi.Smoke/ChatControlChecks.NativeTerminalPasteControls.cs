@@ -14,8 +14,9 @@ namespace LiberCode.ChatUi.Smoke;
 
 internal static partial class ChatControlChecks
 {
-    internal static void NativeTerminalPasteControls()
+    internal static void NativeTerminalPasteControls(bool shiftInsert = false)
     {
+        if (shiftInsert && !OperatingSystem.IsLinux()) return;
         const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
         const string open = "\u001b[200~", close = "\u001b[201~";
         using var tab = new TerminalTab("clipboard", "In-memory paste", "");
@@ -37,6 +38,37 @@ internal static partial class ChatControlChecks
             var clipboard = window.Clipboard ?? throw new InvalidOperationException("Missing headless clipboard.");
             var attachment = typeof(TerminalCanvas).GetField("_inputAttachment", hidden)!.GetValue(canvas)!;
             var tail = attachment.GetType().GetField("_tail", hidden)!;
+            if (shiftInsert)
+            {
+                const string text = "offline clipboard label";
+                Require(Exact(Paste(text, 1), text), "the existing physical paste reaches only the inert recorder");
+                clipboard.SetTextAsync(text).GetAwaiter().GetResult();
+                Require(clipboard.TryGetTextAsync().GetAwaiter().GetResult() == text && canvas.IsFocused,
+                    "the owned focused terminal has the exact synthetic clipboard input");
+
+                Insert(RawInputModifiers.Shift);
+                WaitFor(() => sink.Frames.Count > 0,
+                    "native terminal Shift+Insert paste red: exact physical Shift+Insert reaches the inert recorder");
+                Require(Exact(sink.Frames.ToArray(), text), "exact Shift+Insert sends one plain paste frame");
+                sink.Frames.Clear();
+
+                Insert(RawInputModifiers.None);
+                Insert(RawInputModifiers.Control);
+                Insert(RawInputModifiers.Shift | RawInputModifiers.Alt);
+                Pump(120);
+                Require(sink.Frames.IsEmpty, "ordinary Insert, empty-selection Ctrl+Insert and extra-modified Shift+Insert never paste");
+
+                Insert(RawInputModifiers.Control | RawInputModifiers.Alt);
+                WaitFor(() => sink.Frames.Count > 0, "Ctrl+Alt+Insert still reaches the existing terminal input route");
+                Require(Exact(sink.Frames.ToArray(), "\u001b[2;7~"), "Ctrl+Alt+Insert preserves its exact modified CSI");
+                return;
+
+                void Insert(RawInputModifiers modifiers)
+                {
+                    window.KeyPress(Key.Insert, modifiers, PhysicalKey.Insert, null);
+                    window.KeyRelease(Key.Insert, modifiers, PhysicalKey.Insert, null);
+                }
+            }
             // terminalInput.test.ts:54-56, with only inert labels surrounding the delimiter.
             var plain = Paste("alpha" + close + "beta\n", 1);
             Console.WriteLine($"Terminal paste plain: frames={plain.Length}, escapes={plain.Single().Count(b => b == 27)}");

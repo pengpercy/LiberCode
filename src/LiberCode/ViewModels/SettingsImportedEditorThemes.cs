@@ -16,9 +16,44 @@ public sealed partial class SettingsViewModel
     private static readonly ConditionalWeakTable<SqliteOrchestrationEngine, ImportedThemeListeners> ThemeListeners = new();
     private SqliteOrchestrationEngine? _importedEditorThemeStore;
     private ImportedEditorThemeRegistry _importedEditorThemesState = new([], null);
+    private long _importedThemeChoiceVisit;
+
+    internal sealed record ImportedThemeRemoval(SqliteOrchestrationEngine Store, ImportedEditorThemeRegistry Registry,
+        ImportedEditorTheme Entry, long ChoiceVisit);
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanRemoveImportedEditorTheme))]
     private ImportedEditorTheme? _chosenImportedEditorTheme;
+
+    partial void OnChosenImportedEditorThemeChanged(ImportedEditorTheme? value) => ++_importedThemeChoiceVisit;
+
+    public bool CanRemoveImportedEditorTheme =>
+        CanImportEditorThemes && ChosenImportedEditorTheme is { } entry &&
+        _importedEditorThemesState.SelectedName != entry.Name && _importedEditorThemesState.Themes.Contains(entry);
+
+    internal ImportedThemeRemoval? CaptureImportedThemeRemoval() =>
+        _importedEditorThemeStore is { } store && CanRemoveImportedEditorTheme && ChosenImportedEditorTheme is { } entry
+            ? new(store, _importedEditorThemesState, entry, _importedThemeChoiceVisit)
+            : null;
+
+    internal bool OwnsImportedThemeRemoval(ImportedThemeRemoval removal) =>
+        ReferenceEquals(_importedEditorThemeStore, removal.Store) &&
+        ReferenceEquals(_importedEditorThemesState, removal.Registry) &&
+        ReferenceEquals(ChosenImportedEditorTheme, removal.Entry) && _importedThemeChoiceVisit == removal.ChoiceVisit &&
+        CanRemoveImportedEditorTheme;
+
+    internal bool TryRemoveImportedEditorTheme(ImportedThemeRemoval removal)
+    {
+        if (!OwnsImportedThemeRemoval(removal)) return false;
+        return ChangeImportedEditorThemes(current =>
+        {
+            if (current.Revision != removal.Registry.Revision ||
+                current.SelectedName != removal.Registry.SelectedName || current.SelectedName == removal.Entry.Name ||
+                !current.Themes.SequenceEqual(removal.Registry.Themes) || !current.Themes.Contains(removal.Entry))
+                return null;
+            return current with { Themes = current.Themes.Where(entry => entry != removal.Entry).ToArray() };
+        });
+    }
 
     public bool CanImportEditorThemes => _importedEditorThemeStore is not null;
     public IReadOnlyList<ImportedEditorTheme> ImportedEditorThemes => _importedEditorThemesState.Themes;
@@ -55,7 +90,7 @@ public sealed partial class SettingsViewModel
     private void ApplyImportedEditorTheme()
     {
         if (ChosenImportedEditorTheme is not { } selected) return;
-        ChangeImportedEditorThemes(current => current.Themes.Contains(selected)
+        ChangeImportedEditorThemes(current => current.SelectedName != selected.Name && current.Themes.Contains(selected)
             ? current with { SelectedName = selected.Name } : null);
     }
 
@@ -73,8 +108,11 @@ public sealed partial class SettingsViewModel
                 {
                     if (ReadImportedEditorThemes(value) is not { } current ||
                         transform(current) is not { } next) return null;
-                    committed = next;
-                    return JsonSerializer.Serialize(next, ImportedEditorThemeJsonContext.Default.ImportedEditorThemeRegistry);
+                    // Every actual mutation retires older confirmations, even
+                    // when later operations recreate identical visible values.
+                    var revised = next with { Revision = Guid.NewGuid() };
+                    committed = revised;
+                    return JsonSerializer.Serialize(revised, ImportedEditorThemeJsonContext.Default.ImportedEditorThemeRegistry);
                 }, timeoutSeconds: 1) ||
                 committed is not { } accepted || !ReferenceEquals(_importedEditorThemeStore, store)) return false;
 
@@ -98,6 +136,7 @@ public sealed partial class SettingsViewModel
         OnPropertyChanged(nameof(ImportedEditorThemes));
         OnPropertyChanged(nameof(ActiveImportedEditorTheme));
         ChosenImportedEditorTheme = state.Themes.FirstOrDefault(theme => theme.Name == selection) ?? ActiveImportedEditorTheme;
+        OnPropertyChanged(nameof(CanRemoveImportedEditorTheme));
     }
 
     private static ImportedEditorThemeRegistry? ReadImportedEditorThemes(string? value)
@@ -108,7 +147,7 @@ public sealed partial class SettingsViewModel
         {
             var result = JsonSerializer.Deserialize(value, ImportedEditorThemeJsonContext.Default.ImportedEditorThemeRegistry);
             if (result?.Themes is not { Length: <= MaximumImportedThemes } themes ||
-                themes.Any(theme => !IsValidImportedTheme(theme)) ||
+                result.Revision == Guid.Empty || themes.Any(theme => !IsValidImportedTheme(theme)) ||
                 themes.Select(theme => theme.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count() != themes.Length ||
                 (result.SelectedName is not null && !themes.Any(theme => theme.Name == result.SelectedName)))
                 return null;
@@ -130,7 +169,10 @@ public sealed partial class SettingsViewModel
     }
 }
 
-internal sealed record ImportedEditorThemeRegistry(ImportedEditorTheme[] Themes, string? SelectedName);
+internal sealed record ImportedEditorThemeRegistry(ImportedEditorTheme[] Themes, string? SelectedName)
+{
+    public Guid? Revision { get; init; }
+}
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, GenerationMode = JsonSourceGenerationMode.Metadata)]
 [JsonSerializable(typeof(ImportedEditorThemeRegistry))]

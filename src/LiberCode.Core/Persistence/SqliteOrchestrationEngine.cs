@@ -371,6 +371,11 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
             cmd.CommandText = "ALTER TABLE project_composer_drafts ADD COLUMN model_json TEXT;";
             cmd.ExecuteNonQuery();
         }
+        if (!HasProjectComposerWorkspaceChoiceColumn(cmd))
+        {
+            cmd.CommandText = "ALTER TABLE project_composer_drafts ADD COLUMN workspace_choice_json TEXT;";
+            cmd.ExecuteNonQuery();
+        }
         cmd.CommandText = "SELECT COUNT(*) FROM pragma_table_info('new_thread_drafts') WHERE name = 'preferences_json';";
         if (Convert.ToInt64(cmd.ExecuteScalar(), CultureInfo.InvariantCulture) == 0)
         {

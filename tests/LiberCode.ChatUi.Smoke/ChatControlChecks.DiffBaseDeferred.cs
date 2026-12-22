@@ -1,3 +1,4 @@
+using LiberCode.Core.Git;
 using System.Diagnostics;
 using System.Reflection;
 using Avalonia.Controls;
@@ -75,9 +76,12 @@ internal static partial class ChatControlChecks
 
             File.WriteAllText(release, "ready");
             flyout.ShowAt(button);
-            Wait(() => choices.Items.Count == 3 && choices.Items.Cast<object>().Any(choice =>
-                choice.ToString()!.Contains("origin/sample", StringComparison.Ordinal)),
-                "after reopening, the fresh local and remote ref results are shown");
+            Wait(() => choices.Items.Count == 4 && choices.Items.Cast<object>().Any(choice =>
+                choice.ToString()!.Contains("origin/sample", StringComparison.Ordinal)) &&
+                choices.Items.Cast<GitDiffBaseReference>().Any(choice => choice.FullName is null &&
+                    choice.Label is "自动（仓库默认）" or "Automatic (repository default)") &&
+                choices.Items.Cast<GitDiffBaseReference>().Any(choice => choice is { FullName: null, Label: "HEAD" }),
+                "after reopening, fresh refs, explicit HEAD and separate Automatic are shown");
             Require(status?.IsVisible == false, "finishing the active read clears the progress hint");
             search.Text = "not-a-branch";
             Wait(() => choices.Items.Count == 0 &&
@@ -101,7 +105,7 @@ internal static partial class ChatControlChecks
             Require(!flyout.IsOpen, "the stale comparison popup is no longer open in the new conversation");
             File.WriteAllText(release, "allow fresh ref scan");
             flyout.ShowAt(button);
-            Wait(() => choices.Items.Count == 3, "the next thread opens a freshly scoped comparison picker");
+            Wait(() => choices.Items.Count == 4, "the next thread opens a freshly scoped comparison picker");
             flyout.Hide();
         }
         finally

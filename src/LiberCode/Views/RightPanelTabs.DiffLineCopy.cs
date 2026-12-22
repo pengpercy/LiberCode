@@ -1,21 +1,159 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
+using Avalonia.Controls.Primitives;
 using Avalonia.VisualTree;
 using LiberCode.Core.Git;
+using LiberCode.Core.Preview;
 using LiberCode.ViewModels;
 
 namespace LiberCode.Views;
 
 public partial class RightPanelTabs
 {
+    private bool _diffLineReviewMenuWired;
+    private Control? _pendingKeyboardDiffReviewMenu;
+    // Set by the mounted smoke only when diagnosing physical keyboard delivery.
+    internal Action<string>? DiffLineReviewKeyboardTrace { get; set; }
+
     private void InitializeDiffLine(object? sender, RoutedEventArgs args)
     {
         if (sender is not Grid row) return;
         row.DataContextChanged -= RefreshDiffLineCutNote;
         row.DataContextChanged += RefreshDiffLineCutNote;
         RefreshDiffLineCutNote(row, EventArgs.Empty);
+        WireDiffLineReviewCopy(row);
+    }
+
+    private void WireDiffLineReviewCopy(Grid row)
+    {
+        if (row.Children.OfType<TextBlock>().FirstOrDefault(child => Grid.GetColumn(child) == 1) is { } gutter)
+            gutter.Classes.Set("diffReviewLineGutter", true);
+        if (_diffLineReviewMenuWired) return;
+        _diffLineReviewMenuWired = true;
+        AddHandler(ContextRequestedEvent, RequestDiffLineReview, RoutingStrategies.Bubble);
+        AddHandler(KeyUpEvent, RequestDiffLineReviewFromKey, RoutingStrategies.Tunnel);
+    }
+
+    private void RequestDiffLineReview(object? sender, ContextRequestedEventArgs args)
+    {
+        if (args.Handled || args.Source is not Control source) return;
+        var pointer = args.TryGetPosition(source, out _);
+        if ((!pointer && ReferenceEquals(_pendingKeyboardDiffReviewMenu, source)) ||
+            TryOpenDiffLineReviewMenu(source, pointer))
+            args.Handled = true;
+    }
+
+    private void RequestDiffLineReviewFromKey(object? sender, KeyEventArgs args)
+    {
+        if (args.Source is not SelectableTextBlock source) return;
+        var platformChords = Application.Current?.PlatformSettings?.HotkeyConfiguration.OpenContextMenu;
+        if (!(args.Key == Key.F10 && args.KeyModifiers == KeyModifiers.Shift) &&
+            platformChords?.Any(chord => chord.Key == args.Key && chord.KeyModifiers == args.KeyModifiers) != true)
+        {
+            DiffLineReviewKeyboardTrace?.Invoke("key-not-matched");
+            return;
+        }
+        if (args.Handled || !source.IsFocused)
+        {
+            DiffLineReviewKeyboardTrace?.Invoke(args.Handled ? "key-handled-before-view" : "text-not-focused");
+            return;
+        }
+        DiffLineReviewKeyboardTrace?.Invoke("key-matched");
+        if (TryOpenDiffLineReviewMenu(source, pointer: false, afterKeyRelease: true)) args.Handled = true;
+    }
+
+    private bool TryOpenDiffLineReviewMenu(Control source, bool pointer, bool afterKeyRelease = false)
+    {
+        if (source.GetVisualAncestors().OfType<Grid>().FirstOrDefault(parent => parent.Name == "DiffChangeLineRow")
+                is not { DataContext: DiffLine line } row ||
+            row.GetVisualAncestors().OfType<StackPanel>().FirstOrDefault(parent => parent.Name == "DiffChangeFileRow")
+                is not { DataContext: DiffFileGroupViewModel file } fileView ||
+            _workspace is not { } vm || TopLevel.GetTopLevel(source) is not Window owner)
+            return Refuse("row-owner");
+
+        // Mouse requests target just the line number; keep the source text's
+        // own mouse gestures. Keyboard uses its existing focus, adding no stop.
+        if (pointer)
+        {
+            if (source is not TextBlock gutter || !gutter.Classes.Contains("diffReviewLineGutter") ||
+                !row.Children.Contains(gutter)) return false;
+        }
+        else if (source is not SelectableTextBlock { IsFocused: true } body ||
+                 !row.Children.Contains(body) || Grid.GetColumn(body) != 2 ||
+                 !ReferenceEquals(owner.FocusManager?.GetFocusedElement(), body))
+            return Refuse("focus-owner");
+
+        if (vm.CaptureDiffLineReview(file, line) is not { } review) return Refuse("source-receipt");
+        var visit = _reviewViewGeneration;
+        bool Current() => ReferenceEquals(_workspace, vm) && ReferenceEquals(DataContext, vm) &&
+            ReferenceEquals(row.DataContext, line) && ReferenceEquals(fileView.DataContext, file) &&
+            fileView.IsVisualAncestorOf(row) && row.IsVisualAncestorOf(source) &&
+            this.IsVisualAncestorOf(fileView) && ReferenceEquals(TopLevel.GetTopLevel(source), owner) &&
+            source.IsEffectivelyVisible && review.Current();
+        if (!Current()) return Refuse("mounted-receipt");
+
+        var action = new MenuItem
+        {
+            Name = "CopyDiffLineReview",
+            Header = UiText.IsEnglish ? "Copy review note for this line…" : "复制此行评审备注…"
+        };
+        var menu = new ContextMenu { Placement = pointer ? PlacementMode.Pointer : PlacementMode.Bottom };
+        menu.Items.Add(action);
+        action.Click += CopyReview;
+        if (!pointer)
+        {
+            menu.Closed += (_, _) => DiffLineReviewKeyboardTrace?.Invoke("menu-closed");
+            menu.Opened += (_, _) => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+            {
+                if (menu.IsOpen && Current() && action.IsEffectivelyVisible)
+                {
+                    DiffLineReviewKeyboardTrace?.Invoke("menu-loaded");
+                    var focused = action.Focus();
+                    DiffLineReviewKeyboardTrace?.Invoke(focused ? "menu-focus-ok" : "menu-focus-refused");
+                }
+                else DiffLineReviewKeyboardTrace?.Invoke("menu-not-mounted");
+            }, Avalonia.Threading.DispatcherPriority.Loaded);
+        }
+        if (afterKeyRelease)
+        {
+            // Let this event finish on the focused source. Opening on key-down
+            // transfers focus while the corresponding key release is still pending.
+            _pendingKeyboardDiffReviewMenu = source;
+            Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+            {
+                if (!ReferenceEquals(_pendingKeyboardDiffReviewMenu, source)) return;
+                _pendingKeyboardDiffReviewMenu = null;
+                if (visit == _reviewViewGeneration && Current() && source.IsFocused &&
+                    ReferenceEquals(owner.FocusManager?.GetFocusedElement(), source))
+                    Open();
+                else DiffLineReviewKeyboardTrace?.Invoke("keyboard-owner-lost-before-open");
+            }, Avalonia.Threading.DispatcherPriority.Input);
+        }
+        else Open();
+        return true;
+
+        void Open()
+        {
+            menu.Open(source);
+            if (!pointer) DiffLineReviewKeyboardTrace?.Invoke(menu.IsOpen ? "menu-open" : "menu-open-rejected");
+        }
+
+        bool Refuse(string stage)
+        {
+            if (!pointer) DiffLineReviewKeyboardTrace?.Invoke(stage);
+            return false;
+        }
+
+        async void CopyReview(object? item, RoutedEventArgs clicked)
+        {
+            action.Click -= CopyReview;
+            await ShowReviewCopyDialogAsync(owner, new(vm, review.Path, 0, review.Number, Current, token =>
+                Task.FromResult(!token.IsCancellationRequested && Current()), (first, _, note) =>
+                    FileReviewComment.CreateSingleReviewedLine(review.Path, first, review.Source, note)), visit);
+        }
     }
 
     private void RefreshDiffLineCutNote(object? sender, EventArgs args)

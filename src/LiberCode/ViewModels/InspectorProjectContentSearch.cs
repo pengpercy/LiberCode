@@ -21,7 +21,37 @@ public sealed partial class MainWindowViewModel
     [ObservableProperty] private bool _fileContentSearchWholeWord;
     [ObservableProperty] private bool _fileContentSearchUseRegex;
     [ObservableProperty] private string _fileContentSearchStatus = "";
-    [ObservableProperty] private IReadOnlyList<ProjectContentMatch> _fileContentSearchResults = [];
+    private sealed record ProjectContentPresentation(IReadOnlyList<ProjectContentMatch> Results,
+        IReadOnlyDictionary<ProjectContentMatch, string> Headers, string Summary);
+
+    private ProjectContentPresentation _projectContentPresentation = new([], new Dictionary<ProjectContentMatch, string>(), "");
+    public IReadOnlyList<ProjectContentMatch> FileContentSearchResults => _projectContentPresentation.Results;
+    public IReadOnlyDictionary<ProjectContentMatch, string> ProjectContentReturnedHeaders => _projectContentPresentation.Headers;
+
+    public string FileContentSearchSummary => _projectContentPresentation.Summary;
+    public bool HasFileContentSearchSummary => _projectContentPresentation.Summary.Length != 0;
+
+    private void PublishProjectContentResults(IReadOnlyList<ProjectContentMatch> results, bool isIncomplete = false)
+    {
+        var groups = new Dictionary<string, (ProjectContentMatch First, int Count)>(StringComparer.Ordinal);
+        foreach (var hit in results)
+            groups[hit.RelativePath] = groups.TryGetValue(hit.RelativePath, out var previous)
+                ? (previous.First, previous.Count + 1) : (hit, 1);
+        var headers = new Dictionary<ProjectContentMatch, string>(groups.Count, ReferenceEqualityComparer.Instance);
+        foreach (var (path, (first, count)) in groups)
+            headers.Add(first, string.Format(UiText.T("{0} · 已返回 {1} 条结果"), path, count));
+
+        // All presentation views belong to the same immutable published list.
+        // If an old control sees the new index first, exact-reference lookup is empty.
+        var formattedCount = results.Count.ToString(CultureInfo.CurrentCulture);
+        var summary = results.Count == 0 ? "" : string.Format(UiText.T("结果：{0} 条 · 已显示文件：{1} 个"),
+            isIncomplete ? formattedCount + "+" : formattedCount, groups.Count);
+        _projectContentPresentation = new(results, headers, summary);
+        OnPropertyChanged(nameof(ProjectContentReturnedHeaders));
+        OnPropertyChanged(nameof(FileContentSearchResults));
+        OnPropertyChanged(nameof(FileContentSearchSummary));
+        OnPropertyChanged(nameof(HasFileContentSearchSummary));
+    }
 
     public bool CanSearchProjectContent => CaptureProjectSearchScope() is not null;
 
@@ -54,7 +84,7 @@ public sealed partial class MainWindowViewModel
         _projectSearchScope = null;
         old?.Cancel();
         _projectSearchTargets.Clear();
-        FileContentSearchResults = [];
+        PublishProjectContentResults([]);
         FileContentSearchStatus = "";
     }
 
@@ -90,10 +120,17 @@ public sealed partial class MainWindowViewModel
                 ProjectContentSearch.SearchAsync(scope.Checkout.Root, query, matchCase, wholeWord, work.Token, useRegex), work.Token);
             if (!OwnsProjectSearch(scope, work) || work.IsCancellationRequested) return;
             foreach (var hit in result.Matches) _projectSearchTargets.Add(hit);
-            FileContentSearchResults = result.Matches;
+            PublishProjectContentResults(result.Matches, result.IsIncomplete);
+            if (!OwnsProjectSearch(scope, work) || work.IsCancellationRequested ||
+                !ReferenceEquals(FileContentSearchResults, result.Matches)) return;
             var status = result.RootUnavailable ? UiText.T("无法读取当前项目文件") :
                 result.IsIncomplete ? UiText.T("仅显示部分搜索结果") :
                 result.Matches.Count == 0 ? UiText.T("没有匹配结果") : "";
+            if (result.IgnoreRulesUnavailable)
+            {
+                var ignore = UiText.T("未能应用 Git 忽略规则。");
+                status = status.Length == 0 ? ignore : status + " " + ignore;
+            }
             var fallback = UiText.T("正则表达式无效，已按字面文本搜索。");
             FileContentSearchStatus = !result.IsLiteralFallback ? status :
                 status.Length == 0 ? fallback : fallback + " " + status;
@@ -119,6 +156,10 @@ public sealed partial class MainWindowViewModel
         finally { if (ReferenceEquals(_projectSearchWork, work)) _projectSearchWork = null; }
     }
 
+    internal bool OwnsProjectContentKeyboardResult(IReadOnlyList<ProjectContentMatch> results, ProjectContentMatch hit) =>
+        IsFileContentSearchMode && ReferenceEquals(results, FileContentSearchResults) && _projectSearchTargets.Contains(hit) &&
+        _projectSearchScope is { } scope && scope == CaptureProjectSearchScope();
+
     [RelayCommand]
     private async Task OpenFileContentSearchResultAsync(ProjectContentMatch? hit)
     {
@@ -143,6 +184,8 @@ public sealed partial class MainWindowViewModel
                 return;
             }
             var preview = new ContentPreview(file.Text, FormatInspectorText(new(file.Text, false)), IsUtf8: false);
+            // The list shows a bounded snippet, but navigation always uses
+            // the verified full source and the original line's UTF-16 range.
             await OpenFileInRightPanelCoreAsync(new InlineFileReference(Path.GetFileName(file.FullPath),
                 file.FullPath, hit.LineNumber.ToString(CultureInfo.InvariantCulture), "", "", hit.Ranges[0].Start + 1),
                 Current, searchPreview: preview);

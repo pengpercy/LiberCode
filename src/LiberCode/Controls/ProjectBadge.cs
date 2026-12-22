@@ -33,6 +33,9 @@ public sealed class ProjectBadge : Decorator
 
     private SolidColorBrush IconBrush()
     {
+        if (Appearance is { Kind: ProjectIconKind.Symbol or ProjectIconKind.Monogram } icon &&
+            ProjectIconCustomColor.TryRead(icon.Color, out var custom))
+            return new SolidColorBrush(custom);
         var palette = ProjectIconPalette.Colors;
         var color = palette.FirstOrDefault(color => color.Name == Appearance?.Color);
         if (color.Name is null)

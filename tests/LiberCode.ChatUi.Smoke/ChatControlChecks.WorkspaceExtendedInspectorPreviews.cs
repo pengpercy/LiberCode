@@ -1,8 +1,12 @@
 using System.IO.Compression;
 using System.Reflection;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
+using Avalonia.Headless;
+using Avalonia.Input;
 using Avalonia.Media;
+using Avalonia.VisualTree;
 using LiberCode.Contracts;
 using LiberCode.Controls;
 using LiberCode.Core.Persistence;
@@ -101,6 +105,58 @@ internal static partial class ChatControlChecks
                       <p>The first spine entry</p><script>Never-visible script body</script>
                     </body></html>
                     """));
+            var xlsx = Path.Combine(root, "workbook.xlsx");
+            const string secondSheetRow = "Second XLSX sheet saved value\t17";
+            WriteArchive(xlsx,
+                ("[Content_Types].xml", """
+                    <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+                      <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+                      <Default Extension="xml" ContentType="application/xml"/>
+                      <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
+                      <Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>
+                      <Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
+                      <Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
+                    </Types>
+                    """),
+                ("_rels/.rels", """
+                    <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+                      <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
+                    </Relationships>
+                    """),
+                ("xl/workbook.xml", """
+                    <workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+                              xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+                      <sheets><sheet name="Budget 2027" sheetId="2" r:id="rId2"/>
+                              <sheet name="Not selected" sheetId="1" r:id="rId1"/></sheets>
+                    </workbook>
+                    """),
+                ("xl/_rels/workbook.xml.rels", """
+                    <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+                      <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
+                      <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/>
+                      <Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
+                    </Relationships>
+                    """),
+                ("xl/styles.xml", """
+                    <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+                      <cellXfs count="2"><xf numFmtId="0"/><xf numFmtId="14" applyNumberFormat="1"/></cellXfs>
+                    </styleSheet>
+                    """),
+                ("xl/worksheets/sheet1.xml", """
+                    <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1">
+                      <c r="A1" t="inlineStr"><is><t>Second XLSX sheet saved value</t></is></c><c r="B1"><v>17</v></c>
+                    </row></sheetData></worksheet>
+                    """),
+                ("xl/worksheets/sheet2.xml", """
+                    <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1">
+                      <c r="A1" t="inlineStr"><is><t>Research &amp; design XLSX</t></is></c>
+                      <c r="B1"><v>42</v></c><c r="C1"><f>1+1</f><v>99</v></c>
+                    </row><row r="2">
+                      <c r="A2" s="1"><v>46023</v></c><c r="B2"><v>46023</v></c>
+                    </row></sheetData></worksheet>
+                    """));
+            var xlsxBytes = File.ReadAllBytes(xlsx);
+
             var csv = Path.Combine(root, "two.csv");
             File.WriteAllText(csv, "name,count\nAda,1\nGrace,2\n");
             var mixedTar = Path.Combine(root, "mixed.tar");
@@ -115,6 +171,7 @@ internal static partial class ChatControlChecks
             var inspector = new RightPanelTabs();
             var rtfChip = Chip(rtf);
             var odsChip = Chip(ods);
+            var xlsxChip = Chip(xlsx);
             var odtChip = Chip(odt);
             var odpChip = Chip(odp);
             var epubChip = Chip(epub);
@@ -122,7 +179,7 @@ internal static partial class ChatControlChecks
             var tarChip = Chip(mixedTar);
             var gzipTarChip = Chip(gzipTar);
             var gzipPlainChip = Chip(gzipPlain);
-            var links = new StackPanel { Children = { rtfChip, odsChip, odtChip, odpChip, epubChip, csvChip, tarChip, gzipTarChip, gzipPlainChip } };
+            var links = new StackPanel { Children = { rtfChip, odsChip, xlsxChip, odtChip, odpChip, epubChip, csvChip, tarChip, gzipTarChip, gzipPlainChip } };
             var host = new Grid { ColumnDefinitions = new("250,*"), Children = { links, inspector } };
             Grid.SetColumn(inspector, 1);
             window = new Window { Width = 950, Height = 550, Content = host, DataContext = vm };
@@ -144,6 +201,45 @@ internal static partial class ChatControlChecks
                 vm.InspectorFileText.Contains("Budget", StringComparison.Ordinal) &&
                 vm.InspectorFileText.Contains("Research & design", StringComparison.Ordinal),
                 "native ODS preview changes from rich text to the scoped workbook and shows its saved sheet name and value");
+            Click(window, (Button)xlsxChip.Content!);
+            var fileLines = inspector.FindControl<ItemsControl>("FileLines")!;
+            var workbookRow = "Research & design XLSX\t42\t99";
+            WaitFor(() => vm.ActiveInspectorFile?.FullPath == xlsx &&
+                fileLines.IsEffectivelyVisible &&
+                fileLines.GetVisualDescendants().OfType<FindTextBlock>()
+                    .Any(line => line.IsEffectivelyVisible && line.Text?.EndsWith(workbookRow, StringComparison.Ordinal) == true),
+                "native XLSX worksheet red: the mounted read-only file preview renders the first declared sheet's saved values");
+            Require(fileLines.GetVisualDescendants().OfType<FindTextBlock>()
+                    .Any(line => line.IsEffectivelyVisible && line.Text?.EndsWith("Budget 2027", StringComparison.Ordinal) == true) &&
+                !vm.InspectorFileText.Contains(secondSheetRow, StringComparison.Ordinal) &&
+                !vm.InspectorFileText.Contains("1+1", StringComparison.Ordinal) &&
+                !vm.CanStartInspectorTextEdit && !vm.IsInspectorTextEditing &&
+                File.ReadAllBytes(xlsx).SequenceEqual(xlsxBytes),
+                "XLSX respects the workbook's first declared sheet, shows cached values only, and never edits the file");
+            Require(fileLines.GetVisualDescendants().OfType<FindTextBlock>()
+                    .Any(line => line.IsEffectivelyVisible && line.Text?.EndsWith("1/1/2026\t46023", StringComparison.Ordinal) == true),
+                "native XLSX cached date red: built-in short-date serial 46023 displays January 1 beside the same ordinary number");
+
+            var sheetPicker = inspector.FindControl<ComboBox>("InspectorXlsxSheetChoice");
+            Require(sheetPicker is { IsEffectivelyVisible: true, IsEffectivelyEnabled: true },
+                "native XLSX worksheet switch red: a real mounted read-only workbook offers a worksheet chooser");
+            var picker = sheetPicker!;
+            WaitFor(() => picker.Items.Cast<object>().Select(SheetLabel).SequenceEqual(["Budget 2027", "Not selected"]) &&
+                ShowsSelectedSheet("Budget 2027"),
+                "the actual chooser initially shows the first named sheet and offers both options in exact workbook order");
+            PickSheet("Not selected");
+            WaitFor(() => vm.ActiveInspectorFile?.FullPath == xlsx && ShowsSelectedSheet("Not selected") &&
+                HasWorkbookLine("Not selected") && HasWorkbookLine(secondSheetRow) && !HasWorkbookLine(workbookRow),
+                "physically selecting the second option replaces the first sheet with its own named saved values");
+            Require(!vm.CanStartInspectorTextEdit && !vm.IsInspectorTextEditing && File.ReadAllBytes(xlsx).SequenceEqual(xlsxBytes),
+                "switching to the other worksheet stays read-only and preserves workbook bytes");
+            PickSheet("Budget 2027");
+            WaitFor(() => vm.ActiveInspectorFile?.FullPath == xlsx && ShowsSelectedSheet("Budget 2027") &&
+                HasWorkbookLine("Budget 2027") && HasWorkbookLine(workbookRow) && !HasWorkbookLine(secondSheetRow),
+                "physically selecting the first option again restores its exact named saved values only");
+            Require(!vm.InspectorFileText.Contains("1+1", StringComparison.Ordinal) && !vm.CanStartInspectorTextEdit &&
+                File.ReadAllBytes(xlsx).SequenceEqual(xlsxBytes), "returning to the first worksheet uses cached 99 without evaluating its formula");
+
             Click(window, (Button)odtChip.Content!);
             for (var i = 0; i < 100 && vm.InspectorStyledDocument is null; i++) Pump(25);
             Require(vm.ActiveInspectorFile?.FullPath == odt && surface?.IsEffectivelyVisible == true &&
@@ -154,6 +250,72 @@ internal static partial class ChatControlChecks
                 odtRuns.OfType<Run>().Any(run => run.Text == "1" && run.BaselineAlignment == BaselineAlignment.Superscript) &&
                 vm.InspectorFileText.Contains("Saved note", StringComparison.Ordinal),
                 "native ODT preview uses the document style, an explicit override, and a superscript note citation");
+            Require(!picker.IsEffectivelyVisible && !picker.IsDropDownOpen && picker.ItemCount == 0 &&
+                !vm.InspectorFileText.Contains(workbookRow, StringComparison.Ordinal) &&
+                !vm.InspectorFileText.Contains(secondSheetRow, StringComparison.Ordinal) &&
+                File.ReadAllBytes(xlsx).SequenceEqual(xlsxBytes),
+                "leaving XLSX for real ODT clears the hidden worksheet choices and stale workbook contents without altering the file");
+
+            bool HasWorkbookLine(string text) => fileLines.GetVisualDescendants().OfType<FindTextBlock>().Any(line =>
+                line.IsEffectivelyVisible && line.Text?.EndsWith(text, StringComparison.Ordinal) == true);
+            bool ShowsSelectedSheet(string name) => !picker.IsDropDownOpen && SheetLabel(picker.SelectedItem) == name &&
+                picker.GetVisualDescendants().OfType<TextBlock>().Any(text => text.IsEffectivelyVisible && text.Text == name);
+            static string? SheetLabel(object? item) => item as string ?? item?.GetType().GetProperty("Name")?.GetValue(item) as string;
+
+            void PickSheet(string name)
+            {
+                // Files shares this viewport across document previews. A mounted
+                // selector can be clipped while the old document's offset settles.
+                picker.BringIntoView();
+                var at = PhysicalHit(picker, window!, "the actual worksheet chooser owns the physical pointer hit");
+                window!.MouseMove(at); window.MouseDown(at, MouseButton.Left); window.MouseUp(at, MouseButton.Left);
+                ComboBoxItem? item = null;
+                WaitFor(() => picker.IsDropDownOpen && (item = window.OpenedPopups.Select(popup => popup.Child).OfType<Visual>()
+                    .SelectMany(popupRoot => popupRoot.GetVisualDescendants()).Concat(picker.GetVisualDescendants()).OfType<ComboBoxItem>()
+                    .Distinct().SingleOrDefault(choice => choice.IsEffectivelyVisible && SheetLabel(choice.Content) == name)) is
+                        { Bounds: { Width: > 0, Height: > 0 } }, "the exact worksheet choice mounts as a real native popup target");
+                var itemHost = TopLevel.GetTopLevel(item!) ?? throw new InvalidOperationException("Worksheet choice has no popup host.");
+                var click = PhysicalHit(item!, itemHost, "the actual popup pointer hits the requested worksheet row");
+                itemHost.MouseMove(click); itemHost.MouseDown(click, MouseButton.Left); itemHost.MouseUp(click, MouseButton.Left);
+            }
+
+            static Point PhysicalHit(Control surface, TopLevel top, string reason)
+            {
+                Point? located = null;
+                string? observed = null;
+                try
+                {
+                    WaitFor(() =>
+                    {
+                        if (surface is not { IsEffectivelyVisible: true, IsEffectivelyEnabled: true, Bounds: { Width: > 0, Height: > 0 } })
+                            return false;
+                        double[] fractions = [.5, .85, .15];
+                        var samples = new List<string>();
+                        foreach (var y in fractions)
+                            foreach (var x in fractions)
+                            {
+                                if (surface.TranslatePoint(new Point(surface.Bounds.Width * x, surface.Bounds.Height * y), top) is not { } point)
+                                    continue;
+                                var hit = top.InputHitTest(point) as Visual;
+                                if (hit is not null && (ReferenceEquals(hit, surface) || surface.IsVisualAncestorOf(hit)))
+                                {
+                                    located = point;
+                                    return true;
+                                }
+                                samples.Add(hit is Control control ? $"{control.GetType().Name}/{control.Name}" : hit?.GetType().Name ?? "none");
+                            }
+                        observed = string.Join(", ", samples);
+                        return false;
+                    }, reason);
+                }
+                catch (InvalidOperationException)
+                {
+                    Console.WriteLine($"Native worksheet pointer geometry: expected {surface.Name}, bounds {surface.Bounds}; " +
+                        $"top client {top.ClientSize}, observed hits {observed ?? "unrealized"}.");
+                    throw;
+                }
+                return located!.Value;
+            }
 
             Click(window, (Button)odpChip.Content!);
             for (var i = 0; i < 100 && !vm.InspectorFileText.Contains("Visible slide text", StringComparison.Ordinal); i++) Pump(25);

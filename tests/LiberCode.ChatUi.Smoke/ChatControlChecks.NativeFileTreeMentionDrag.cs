@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Avalonia.Input.Raw;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
@@ -66,6 +67,39 @@ internal static partial class ChatControlChecks
             Click(window, Row("docs")!);
             Await(() => Row("docs/index.md") is not null, "the real expanded directory has an index file row");
             var source = Row(inspectSource ? "README.md" : "docs/index.md")!;
+            if (!inspectSource)
+            {
+                var actualFile = Path.Combine(docs.FullName, "index.md");
+                var clipboard = window.Clipboard!;
+                const string priorClipboard = "Unrelated clipboard content before Files copy";
+                clipboard.SetTextAsync(priorClipboard).GetAwaiter().GetResult();
+                var attempted = new List<string>();
+                files.InspectorClipboardWriter = text =>
+                {
+                    attempted.Add(text);
+                    return Task.FromResult(false);
+                };
+                try
+                {
+                    ActivateCopyPath();
+                    Await(() => files.FindControl<TextBlock>("FileTreeCopyPathFeedback") is
+                        { IsEffectivelyVisible: true, Text: "无法复制文件路径。" or "Could not copy the file path." },
+                        "native Files copy path clipboard failure red: the actual Files tree reports the unsuccessful clipboard write");
+                    Require(attempted.SequenceEqual([actualFile]) && clipboard.TryGetTextAsync().GetAwaiter().GetResult() == priorClipboard,
+                        "the platform refusal receives the single exact literal path without overwriting existing clipboard text");
+                }
+                finally { files.InspectorClipboardWriter = null; }
+                ActivateCopyPath();
+                Await(() => clipboard.TryGetTextAsync().GetAwaiter().GetResult() == actualFile &&
+                    files.FindControl<TextBlock>("FileTreeCopyPathFeedback") is { IsEffectivelyVisible: false },
+                    "copying the same real file again writes its full literal to the native clipboard and clears the failed feedback");
+                Require(workspace.IsFileTreeVisible && workspace.ActiveInspectorFile is null && workspace.OpenFiles.Count == 0 &&
+                    workspace.ComposerText == draft && store.ReadComposerDraft(a.ThreadId) == draft &&
+                    store.GetThread(a.ThreadId)!.Turns.Count == 0 && store.ReadComposerQueue().Count == 0 &&
+                    File.ReadAllText(actualFile) == "# Fixture",
+                    "copying a path opens no file, does not edit the checkout, and does not write the conversation or queue");
+                source = Row("docs/index.md")!;
+            }
             BeginDrag(source);
             Await(() => sent is not null, "dragging a visible native Files row emits the typed Composer mention payload");
             var current = sent!;
@@ -136,6 +170,52 @@ internal static partial class ChatControlChecks
             Require(string.IsNullOrEmpty(workspace.ComposerText) && workspace.Attachments.Count == 0 && !Active() &&
                 store.GetThread(a.ThreadId)!.Turns.Count == 0 && store.ReadComposerQueue().Count == 0,
                 "a stale source visit may not add text or files in another conversation, send, or queue a turn");
+
+            void ActivateCopyPath()
+            {
+                var currentWindow = window!;
+                var target = Row("docs/index.md")!;
+                var at = PointerTarget(target, currentWindow);
+                currentWindow.MouseMove(at);
+                currentWindow.MouseDown(at, MouseButton.Right);
+                currentWindow.MouseUp(at, MouseButton.Right);
+                Await(() => target.ContextMenu is { IsOpen: true },
+                    "physical right-click on the mounted Files row opens its actual context menu");
+                var menu = target.ContextMenu!;
+                // The baseline menu has this localized action but not its new name.
+                var copy = menu.Items.OfType<MenuItem>().Single(item =>
+                    item.Header is "复制路径" or "Copy Path");
+                Require(copy.Tag is FileTreeNode { RelativePath: "docs/index.md" },
+                    "the actual Copy Path menu action belongs to the exact visible source file");
+                var popup = TopLevel.GetTopLevel(copy) ?? throw new InvalidOperationException("Copy Path has no actual popup host.");
+                var position = PointerTarget(copy, popup);
+                popup.MouseMove(position);
+                popup.MouseDown(position, MouseButton.Left);
+                popup.MouseUp(position, MouseButton.Left);
+                Await(() => !menu.IsOpen, "the real popup pointer activates Copy Path and dismisses the menu");
+            }
+
+            static Point PointerTarget(Control control, TopLevel host)
+            {
+                Point? owned = null;
+                Await(() =>
+                {
+                    if (!control.IsEffectivelyVisible || !control.IsEffectivelyEnabled ||
+                        control.Bounds is not { Width: > 0, Height: > 0 }) return false;
+                    foreach (var x in new[] { .5, .25, .75 })
+                    foreach (var y in new[] { .5, .25, .75 })
+                    {
+                        if (control.TranslatePoint(new Point(control.Bounds.Width * x, control.Bounds.Height * y), host) is { } at &&
+                            host.InputHitTest(at) is Visual hit && (ReferenceEquals(control, hit) || control.IsVisualAncestorOf(hit)))
+                        {
+                            owned = at;
+                            return true;
+                        }
+                    }
+                    return false;
+                }, "the genuine mounted " + control.GetType().Name + " owns a physical pointer target");
+                return owned!.Value;
+            }
 
             bool Active() => typeof(MainWindowViewModel).GetProperty("IsFileMentionDragActive")?.GetValue(workspace) is true;
             Button? Row(string path) => files.GetVisualDescendants().OfType<Button>().SingleOrDefault(node =>

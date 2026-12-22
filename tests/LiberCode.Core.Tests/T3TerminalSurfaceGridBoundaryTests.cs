@@ -25,7 +25,7 @@ public sealed class T3TerminalSurfaceGridBoundaryTests
     [Fact]
     public void AlternateGridScrollChangesVisibleRowCoordinatesAndNeverCreatesScrollback()
     {
-        var buffer = new VtScreenBuffer(cols: 20, rows: 4);
+        var buffer = new VtScreenBuffer(cols: 20, rows: 5);
         var lines = string.Join("\r\n", Enumerable.Range(0, 10).Select(index => $"row {index}"));
         buffer.FeedText("\u001b[?1049h\u001b[H" + lines);
         var before = buffer.GetSnapshot(0);
@@ -39,5 +39,19 @@ public sealed class T3TerminalSurfaceGridBoundaryTests
         Assert.Equal("row 7", buffer.ExtractText(0, 0, 0, 4, 0));
         Assert.Equal("row 11", buffer.ExtractText(4, 0, 4, 5, 0));
         Assert.Equal('5', before.Lines[0][4].Char);
+    }
+
+    [Fact]
+    public void AlternateScreenHasNoLocalPageScrollHistory()
+    {
+        var buffer = new VtScreenBuffer(cols: 20, rows: 5);
+        buffer.FeedText("row 0\r\nrow 1\r\nrow 2\r\nrow 3\r\nrow 4\r\nrow 5");
+        Assert.True(buffer.ScrollbackCount > 0);
+
+        buffer.FeedText("\u001b[?1049h");
+        Assert.Equal(0, buffer.ScrollbackCount);
+
+        buffer.FeedText("\u001b[?1049l");
+        Assert.True(buffer.ScrollbackCount > 0);
     }
 }

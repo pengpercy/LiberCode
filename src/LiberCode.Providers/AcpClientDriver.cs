@@ -388,7 +388,9 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
                 var searchInput = new AcpToolSearchInput();
                 var openTools = new Dictionary<string, ProviderStreamEvent>(StringComparer.Ordinal);
                 var commandProgress = new AcpCommandProgress();
-                var terminalTools = new HashSet<string>(StringComparer.Ordinal);
+                // Status-only admission reserves a slot while open, so its
+                // tombstone cannot be lost to other completions at the cap.
+                var terminalTools = new Dictionary<string, bool>(StringComparer.Ordinal);
                 const int MaximumTerminalToolIds = 4096;
                 while (await output.ReadAsync(cancellationToken) is { } line)
                 {
@@ -403,13 +405,20 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
                         {
                             if (!openCodeForms.Claim(rpcId)) continue;
                             var input = root.Field("params");
-                            var question = root.Text("jsonrpc") == "2.0" && input.Text("sessionId") == sessionId
-                                ? ProviderUserQuestion.ParseOpenCodeElicitation(rpcId, input, ownedQuestionAttachmentRoot!)
+                            var ownForm = root.Text("jsonrpc") == "2.0" && input.Text("sessionId") == sessionId;
+                            var unsupportedUploadForm = false;
+                            var question = ownForm
+                                ? ProviderUserQuestion.ParseOpenCodeElicitation(rpcId, input, ownedQuestionAttachmentRoot!,
+                                    out unsupportedUploadForm)
                                 : null;
                             if (question is null)
                             {
                                 if (openCodeForms.CanReply(rpcId))
-                                    await SendAsync(writer, RpcResult(rpcId, "{\"action\":\"cancel\"}"), cancellationToken);
+                                {
+                                    var action = unsupportedUploadForm
+                                        ? "{\"action\":\"decline\"}" : "{\"action\":\"cancel\"}";
+                                    await SendAsync(writer, RpcResult(rpcId, action), cancellationToken);
+                                }
                                 yield return new(ProviderStreamEventKind.UserQuestionUnavailable, "unsupported");
                                 continue;
                             }
@@ -519,18 +528,63 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
                             continue;
                         }
 
-                        if (ParseAcpNotificationLine(line, searchInput, Kind) is not { } evt) continue;
+                        if (ParseAcpNotificationLine(line, searchInput, Kind, includeOwnedProgress: true) is not { } evt) continue;
                         if (evt.ActivityId is { Length: > 0 and <= 512 } toolId && !toolId.Any(char.IsControl))
                         {
+                            if (evt.Kind is ProviderStreamEventKind.ToolCallStarted or ProviderStreamEventKind.ToolCallCompleted &&
+                                terminalTools.TryGetValue(toolId, out var completedStatusOnly) && completedStatusOnly)
+                                continue;
+                            if (evt is { Kind: ProviderStreamEventKind.ToolCallStarted, AcpToolStatus: null } &&
+                                openTools.TryGetValue(toolId, out var tracked) && tracked.AcpToolStatus is not null)
+                                continue;
+                            // A status-only update may amend a tracked call, but must never
+                            // create a new activity from an unknown or already retired ID.
+                            if (evt.AcpToolStatus == AcpToolCallStatus.Pending)
+                            {
+                                if (openTools.Count >= 128 || terminalTools.Count >= MaximumTerminalToolIds ||
+                                    terminalTools.ContainsKey(toolId) || !openTools.TryAdd(toolId, evt)) continue;
+                                terminalTools.Add(toolId, false);
+                                yield return evt;
+                                continue;
+                            }
+                            if (evt.AcpToolStatus == AcpToolCallStatus.InProgress)
+                            {
+                                if (!openTools.TryGetValue(toolId, out var prior) ||
+                                    prior.AcpToolStatus != AcpToolCallStatus.Pending) continue;
+                                openTools[toolId] = prior = prior with { AcpToolStatus = AcpToolCallStatus.InProgress };
+                                yield return prior;
+                                continue;
+                            }
                             if (evt.Kind == ProviderStreamEventKind.ToolCallCompleted)
                             {
-                                openTools.Remove(toolId);
+                                openTools.Remove(toolId, out var prior);
+                                var statusOnly = prior?.AcpToolStatus is not null;
+                                if (statusOnly && prior is not null)
+                                {
+                                    terminalTools[toolId] = true;
+                                    // Preserve terminal output, failure and other supplied
+                                    // metadata. Carry the trusted display fields over only
+                                    // when the exact terminal update omits them.
+                                    evt = evt with
+                                    {
+                                        Text = string.IsNullOrEmpty(evt.Text) ? prior.Text : evt.Text,
+                                        ToolName = evt.ToolName ?? (evt.Text.Length == 0 ? prior.ToolName : null),
+                                        Activity = evt.Activity == ActivityKind.Tool && update.Text("kind") is null
+                                            ? prior.Activity : evt.Activity,
+                                        AcpToolStatus = update.Text("status") switch
+                                        {
+                                            "failed" => AcpToolCallStatus.Failed,
+                                            "cancelled" => AcpToolCallStatus.Cancelled,
+                                            _ => AcpToolCallStatus.Completed,
+                                        },
+                                    };
+                                }
                                 commandProgress.Complete(toolId);
-                                if (terminalTools.Count < MaximumTerminalToolIds)
-                                    terminalTools.Add(toolId);
+                                if (!statusOnly && terminalTools.Count < MaximumTerminalToolIds)
+                                    terminalTools.TryAdd(toolId, false);
                             }
                             else if (evt.Kind == ProviderStreamEventKind.ToolCallStarted && openTools.Count < 128 &&
-                                terminalTools.Count < MaximumTerminalToolIds && !terminalTools.Contains(toolId))
+                                terminalTools.Count < MaximumTerminalToolIds && !terminalTools.ContainsKey(toolId))
                             {
                                 // Retain known terminal IDs until the stream ends. Once the
                                 // bound is reached, don't guess about earlier untracked IDs.
@@ -566,7 +620,11 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
         foreach (var tool in openTools.Values)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            yield return tool with { Kind = ProviderStreamEventKind.ToolCallCompleted, ToolFailed = true };
+            yield return tool with
+            {
+                Kind = ProviderStreamEventKind.ToolCallCompleted, ToolFailed = true,
+                AcpToolStatus = tool.AcpToolStatus is null ? null : AcpToolCallStatus.Failed,
+            };
         }
     }
 
@@ -990,7 +1048,7 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
         ParseAcpNotificationLine(jsonLine, searchInput: null);
 
     internal static ProviderStreamEvent? ParseAcpNotificationLine(string jsonLine, AcpToolSearchInput? searchInput,
-        ProviderDriverKind? driver = null)
+        ProviderDriverKind? driver = null, bool includeOwnedProgress = false)
     {
         try
         {
@@ -1039,6 +1097,28 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
                 if (kind == "tool_call_update" && WorkField("kind") == "search" &&
                     WorkField("status") is ("pending" or "in_progress"))
                     searchInput?.Observe(update.Field("rawInput"), WorkField("toolCallId"), completed: false);
+
+                if (includeOwnedProgress && kind == "tool_call_update" && WorkField("kind") != "execute" &&
+                    WorkField("toolCallId") is { Length: > 0 and <= 512 } progressId && !progressId.Any(char.IsControl))
+                {
+                    if (WorkField("status") == "pending" && WorkField("title") is { Length: > 0 and <= 512 } pendingTitle &&
+                        !string.IsNullOrWhiteSpace(pendingTitle) && !pendingTitle.Any(char.IsControl))
+                    {
+                        var rawInput = update.Field("rawInput");
+                        var locations = update.Field("locations");
+                        if (WorkField("kind") == "read" && pendingTitle == "Read File" &&
+                            (rawInput.ValueKind == JsonValueKind.Undefined ||
+                             rawInput.ValueKind == JsonValueKind.Object && !rawInput.EnumerateObject().MoveNext()) &&
+                            (locations.ValueKind == JsonValueKind.Undefined ||
+                             locations.ValueKind == JsonValueKind.Array && locations.GetArrayLength() == 0))
+                            pendingTitle = "Read file"; // ACP's generic, pathless read placeholder.
+                        return new ProviderStreamEvent(ProviderStreamEventKind.ToolCallStarted, pendingTitle, pendingTitle,
+                            ActivityId: progressId, Activity: WorkKind()) { AcpToolStatus = AcpToolCallStatus.Pending };
+                    }
+                    if (WorkField("status") == "in_progress")
+                        return new ProviderStreamEvent(ProviderStreamEventKind.ToolCallStarted, "", ActivityId: progressId)
+                        { AcpToolStatus = AcpToolCallStatus.InProgress };
+                }
 
                 if (kind == "tool_call_update" && update.TryGetProperty("status", out var status) &&
                     status.ValueKind == JsonValueKind.String && status.GetString() is "completed" or "failed" or "cancelled")

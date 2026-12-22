@@ -1,3 +1,4 @@
+using Avalonia;
 using System.Reflection;
 using Avalonia.Controls;
 using Avalonia.Headless;
@@ -6,6 +7,7 @@ using Avalonia.Input.Raw;
 using Avalonia.VisualTree;
 using LiberCode.Controls;
 using LiberCode.Core.Orchestration;
+using LiberCode.Core.Persistence;
 using LiberCode.ViewModels;
 using LiberCode.Views;
 
@@ -79,10 +81,142 @@ internal static partial class ChatControlChecks
         }
         finally { window.Close(); }
 
-        if (!OperatingSystem.IsLinux()) return;
-        CheckTerminalSidebarShortcut(mac: true);
-        CheckTerminalSidebarShortcut(mac: false);
-        Console.WriteLine("Terminal sidebar chord: injected Mac and Linux, F6 local, redirected bytes 2 and 1.");
+        if (OperatingSystem.IsLinux())
+        {
+            CheckTerminalSidebarShortcut(mac: true);
+            CheckTerminalSidebarShortcut(mac: false);
+            Console.WriteLine("Terminal sidebar chord: injected Mac and Linux, F6 local, redirected bytes 2 and 1.");
+        }
+        CheckSidebarShortcutAssignment();
+    }
+
+    private static void CheckSidebarShortcutAssignment()
+    {
+        const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
+        const string project = "native-sidebar-shortcut-assignment";
+        const string key = "client.shortcuts.sidebarToggle";
+        const string draft = "Leave this unsent while changing the keybinding.";
+        using var fixture = new TempInspectorFindDirectory();
+        var path = Path.Combine(fixture.Root.FullName, "shortcut.sqlite");
+        string id;
+        using (var seed = new SqliteOrchestrationEngine(path))
+        {
+            seed.WriteSetting("project.location:" + project, fixture.Root.FullName);
+            seed.WriteSetting("providers.enableUpdateChecks", "false");
+            seed.WriteSetting("providers.configured", "[]");
+            id = seed.CreateThread(project, "Fixture", "Shortcut assignment", Selection).ThreadId;
+            seed.WriteComposerDraft(id, draft);
+        }
+
+        Mount((window, vm, toggle, openSettings, closeSettings, press, value) =>
+        {
+            press();
+            Require(!vm.IsSidebarOpen && value() is null, "clean workspace has the real default Mod+B assignment without storing it");
+            press();
+            Require(vm.IsSidebarOpen, "default Mod+B reopens the sidebar before editing the assignment");
+            var settings = openSettings();
+            var assignment = AssignmentSwitch(settings);
+            Require(assignment is { IsEffectivelyVisible: true, IsEffectivelyEnabled: true, IsChecked: true },
+                "native sidebar shortcut unassign red: the real Keybindings page exposes an Unassign action for Sidebar Toggle");
+            SettingClick(settings, assignment!);
+            WaitFor(() => assignment!.IsChecked == false && value() == "false",
+                "physically unassigning the chord immediately commits the disabled preference");
+            closeSettings(settings);
+            press();
+            Require(vm.IsSidebarOpen, "unassigned physical Mod+B no longer toggles the mounted sidebar");
+            Click(window, toggle);
+            Require(!vm.IsSidebarOpen, "ordinary sidebar toolbar click remains active without a keybinding");
+            Click(window, toggle);
+            Require(vm.IsSidebarOpen, "toolbar can also reopen the sidebar while Mod+B is unassigned");
+        });
+
+        Mount((_, vm, _, openSettings, closeSettings, press, value) =>
+        {
+            press();
+            Require(vm.IsSidebarOpen && value() == "false", "a fresh desktop owner reads the unassigned shortcut from the same store");
+            var settings = openSettings();
+            var assignment = AssignmentSwitch(settings);
+            Require(assignment is { IsEffectivelyVisible: true, IsEffectivelyEnabled: true, IsChecked: false },
+                "reopened actual Settings shows the available Restore default action for the unassigned chord");
+            SettingClick(settings, assignment!);
+            WaitFor(() => assignment!.IsChecked == true && value() == "true",
+                "physically restoring the default commits the enabled preference");
+            closeSettings(settings);
+            press();
+            Require(!vm.IsSidebarOpen, "restoring the default makes the original physical Mod+B work again");
+            press();
+            Require(vm.IsSidebarOpen, "the restored shortcut reopens the same sidebar without touching the conversation");
+        });
+
+        void Mount(Action<MainWindow, MainWindowViewModel, Button, Func<SettingsWindow>, Action<SettingsWindow>, Action, Func<string?>> check)
+        {
+            using var owner = SqliteOrchestrationEngine.OpenCurrentSchema(path);
+            using var observer = SqliteOrchestrationEngine.OpenCurrentSchema(path);
+            var vm = new MainWindowViewModel(owner) { IsSidebarOpen = true, ActiveThread = owner.GetThread(id) };
+            typeof(SettingsViewModel).GetMethod("StopProviderBackgroundRefresh", hidden)!.Invoke(vm.Settings, null);
+            var window = new MainWindow { Width = 1200, Height = 760, DataContext = vm };
+            try
+            {
+                window.Show(); window.Activate();
+                var sidebar = window.FindControl<WorkspaceSidebar>("Sidebar")!;
+                var toggle = window.FindControl<Grid>("LeadingToolbar")!.GetVisualDescendants().OfType<Button>()
+                    .Single(button => ReferenceEquals(button.Command, vm.ToggleSidebarCommand));
+                WaitFor(() => window.IsActive && toggle.IsEffectivelyVisible && vm.ComposerText == draft,
+                    "the local desktop owner mounts its actual toolbar and unsent persisted draft");
+                check(window, vm, toggle, OpenSettings, CloseSettings, Press, () => observer.ReadSetting(key));
+                Require(vm.ActiveThread?.ThreadId == id && vm.ComposerText == draft && observer.ReadComposerDraft(id) == draft &&
+                    observer.GetThread(id)!.Turns.Count == 0 && observer.ReadComposerQueue().Count == 0,
+                    "shortcut assignment and visibility preserve exact active draft, transcript and queue");
+
+                SettingsWindow OpenSettings()
+                {
+                    vm.Settings.OpenPage("Keybindings");
+                    var actual = sidebar.GetVisualDescendants().OfType<Button>().Single(button =>
+                        button.IsEffectivelyVisible && ReferenceEquals(button.Command, vm.ToggleSettingsCommand));
+                    Click(window, actual);
+                    SettingsWindow? settings = null;
+                    WaitFor(() => vm.IsSettingsOpen && (settings = window.OwnedWindows.OfType<SettingsWindow>()
+                        .SingleOrDefault(candidate => candidate.IsVisible)) is { IsActive: true },
+                        "the real footer button opens the owned Keybindings Settings window");
+                    return settings!;
+                }
+
+                void CloseSettings(SettingsWindow settings)
+                {
+                    settings.Close(); window.Activate();
+                    WaitFor(() => !vm.IsSettingsOpen && window.IsActive, "closing actual Settings returns to the main shell");
+                }
+
+                void Press()
+                {
+                    Require(toggle.IsFocused || toggle.Focus(), "the real toolbar receives keyboard focus outside the composer");
+                    var modifier = OperatingSystem.IsMacOS() ? RawInputModifiers.Meta : RawInputModifiers.Control;
+                    window.KeyPress(Key.B, modifier, PhysicalKey.B, "b");
+                    window.KeyRelease(Key.B, modifier, PhysicalKey.B, "b");
+                    Pump(160);
+                }
+            }
+            finally
+            {
+                foreach (var owned in window.OwnedWindows.ToArray()) owned.Close();
+                window.Close();
+                typeof(MainWindowViewModel).GetMethod("CloseOrchestration", hidden)!.Invoke(vm, null);
+            }
+        }
+
+        static ToggleSwitch? AssignmentSwitch(SettingsWindow window) => window.GetVisualDescendants().OfType<ToggleSwitch>()
+            .SingleOrDefault(control => control.IsEffectivelyVisible && control.DataContext is SettingRowViewModel
+                { Name: "侧边栏切换快捷键" or "Sidebar toggle shortcut" });
+
+        static void SettingClick(SettingsWindow settings, Button button)
+        {
+            button.BringIntoView();
+            Pump(130);
+            var hit = settings.InputHitTest(Center(button, settings)) as Visual;
+            Require(hit is not null && (ReferenceEquals(hit, button) || button.IsVisualAncestorOf(hit)),
+                "the visible shortcut action receives the actual Settings pointer hit");
+            Click(settings, button);
+        }
     }
 
     private static void CheckTerminalSidebarShortcut(bool mac)

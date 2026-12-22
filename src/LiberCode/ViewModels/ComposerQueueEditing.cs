@@ -189,13 +189,8 @@ public sealed partial class MainWindowViewModel
             !queue.Contains(edit.Prompt))
             return false;
 
-        // This transition still moves the original attachment snapshot.
-        // Require explicit Save rather than silently reintroducing removed files.
-        if (_queuedEditRemovedAttachments.Count != 0)
-        {
-            AttachmentFeedback = UiText.T("请先保存排队消息的附件更改，再暂存。");
-            return false;
-        }
+        var removed = _queuedEditRemovedAttachments.Order().ToArray();
+        if (removed.Length != 0 && !CanRemoveQueuedEditAttachments(edit.Prompt)) return false;
 
         // Stash is not a send: preserve the edited text exactly, including indent.
         var body = QueuedEditText;
@@ -203,14 +198,15 @@ public sealed partial class MainWindowViewModel
         if (expected.ReplyTurnId is null && edit.Prompt.SavedQueueReplyKey is { } savedReply)
             expected = expected with { ReplyTurnId = savedReply };
         if (expected.Attachments?.Length != edit.Prompt.Submission.Attachments.Count ||
-            (string.IsNullOrWhiteSpace(body) && expected.ReplyTurnId is null && expected.Attachments is not { Length: > 0 }) ||
+            (string.IsNullOrWhiteSpace(body) && expected.ReplyTurnId is null &&
+                (expected.Attachments?.Length ?? 0) == removed.Length) ||
             !ComposerSubmissionValidator.ValidateProviderTurn(body, edit.Prompt.Submission.ReplyTo).CanDispatch)
         {
             AttachmentFeedback = UiText.T("请检查排队消息内容或长度，编辑尚未保存。");
             return false;
         }
 
-        if (!SaveComposerQueueChange(() => store.TryMoveEditedComposerPromptToStash(expected, body))) return false;
+        if (!SaveComposerQueueChange(() => store.TryMoveEditedComposerPromptToStash(expected, body, removed))) return false;
         // End editing before removing the item so the ordinary queue refresh
         // cannot treat this intentional move as an expired edit to recover.
         CancelQueuedPromptEdit();

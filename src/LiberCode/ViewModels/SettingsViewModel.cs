@@ -334,6 +334,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
     private const string DefaultPermissionKey = "client.threads.defaultPermission";
     private const string SendSetting = "发送消息";
     private const string FollowUpSetting = "跟进消息";
+    private const string ContinueMarkdownListsSetting = "自动续写 Markdown 列表";
     private const string SlashSkillsSetting = "在斜杠菜单中显示技能";
     private const string EffortSetting = "显示推理强度";
     private const string HideToolsSetting = "隐藏成功的工具调用";
@@ -406,7 +407,8 @@ public sealed partial class SettingsViewModel : ViewModelBase
         ShowEffort,
         ExpandToolDetails,
         FindDeviceRow(ChatPage, VoiceLanguageSetting).Value, ShowSkillsInSlashMenu, HideSuccessfulTools,
-        OperatingSystem.IsLinux() ? HoldLocalDictation : _retainedHoldLocalDictation);
+        OperatingSystem.IsLinux() ? HoldLocalDictation : _retainedHoldLocalDictation,
+        ContinueMarkdownLists);
 
     internal void BindComposerPreferences(ComposerPreferences saved, Action<ComposerPreferences> save)
     {
@@ -414,6 +416,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
         var followUp = FindDeviceRow(ChatPage, FollowUpSetting);
         var effort = FindDeviceRow(ChatPage, EffortSetting);
         var skills = FindDeviceRow(ChatPage, SlashSkillsSetting);
+        var lists = FindDeviceRow(ChatPage, ContinueMarkdownListsSetting);
         var details = FindDeviceRow(ChatPage, DetailsSetting);
         var hideTools = FindDeviceRow(ChatPage, HideToolsSetting);
         var voiceLanguage = FindDeviceRow(ChatPage, VoiceLanguageSetting);
@@ -426,6 +429,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
         followUp.Value = saved.FollowUp == ComposerFollowUp.Steer ? "中途引导" : "排队";
         effort.IsEnabled = saved.ShowEffort;
         skills.IsEnabled = saved.ShowSkillsInSlashMenu;
+        lists.IsEnabled = saved.ContinueMarkdownLists;
         hideTools.IsEnabled = saved.HideSuccessfulTools;
         details.Value = saved.ExpandToolDetails ? "展开" : "折叠";
         voiceLanguage.Value = LiberCode.Core.Composer.LocalDictationLanguage.Normalize(saved.VoiceLanguage);
@@ -446,7 +450,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
 
         // Initialize every row before subscribing so restoring a saved value
         // cannot replace the remaining settings with their defaults on startup.
-        foreach (var row in new[] { send, followUp, effort, skills, details, hideTools, voiceLanguage })
+        foreach (var row in new[] { send, followUp, effort, skills, details, hideTools, voiceLanguage, lists })
             row.PropertyChanged += (_, args) =>
             {
                 if (args.PropertyName == (row.IsToggle ? nameof(SettingRowViewModel.IsEnabled) : nameof(SettingRowViewModel.Value)))
@@ -455,6 +459,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
     }
 
     internal bool RequiresComposerSendModifier(string? prompt) => ReadComposerPreferences().RequiresSendModifier(prompt);
+    internal bool ContinueMarkdownLists => FindDeviceRow(ChatPage, ContinueMarkdownListsSetting).IsEnabled;
     internal bool ShowSkillsInSlashMenu => FindDeviceRow(ChatPage, SlashSkillsSetting).IsEnabled;
     public bool ShowEffort => FindDeviceRow(ChatPage, EffortSetting).IsEnabled;
     internal bool HideSuccessfulTools => FindDeviceRow(ChatPage, HideToolsSetting).IsEnabled;
@@ -869,6 +874,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
                     new(SendSetting, "选择发送草稿的按键。", "Enter", "Enter", SendWithModifier, SendMultilineWithModifier),
                     new(FollowUpSetting, "选择运行期间新消息的处理方式。", "中途引导", "中途引导", "排队"),
                     new(SlashSkillsSetting, "关闭后仍可用 $ 搜索技能。", true),
+                    new(ContinueMarkdownListsSetting, "关闭后，换行不会自动添加列表标记。", true),
                     new(EffortSetting, "在模型按钮上显示推理强度。", true),
                     new(DetailsSetting, "选择工作记录的显示方式。", "折叠", "折叠", "展开"),
                     new(HideToolsSetting, "仅隐藏工作记录中已成功完成的工具调用，不删除历史。", false),
@@ -886,6 +892,9 @@ public sealed partial class SettingsViewModel : ViewModelBase
                     SettingRowViewModel.Informational("命令面板", OperatingSystem.IsMacOS() ? "⌘⇧P" : "Ctrl+Shift+P"),
                     SettingRowViewModel.Informational("搜索会话", OperatingSystem.IsMacOS() ? "⌘K" : "Ctrl+K"),
                     SettingRowViewModel.Informational("新建会话", OperatingSystem.IsMacOS() ? "⌘N" : "Ctrl+N"),
+                    new(SidebarToggleShortcutLabel, OperatingSystem.IsMacOS()
+                        ? "使用 ⌘B 展开或收起侧边栏。关闭后仍可使用工具栏按钮。"
+                        : "使用 Ctrl+B 展开或收起侧边栏。关闭后仍可使用工具栏按钮。", true),
                     new(ThreadPanelShortcutLabel, OperatingSystem.IsMacOS()
                         ? "将 ⌘⇧B 改为 ⌘⌥⇧B。已有快捷键优先。"
                         : "将 Ctrl+Shift+B 改为 Ctrl+Alt+Shift+B。已有快捷键优先。", false),

@@ -2,12 +2,20 @@ namespace LiberCode.Core.Persistence;
 
 public sealed partial class SqliteOrchestrationEngine
 {
-    /// <summary>Moves one intact, unclaimed queue item directly to its thread's stash without writing the main draft.</summary>
-    public bool TryMoveEditedComposerPromptToStash(StoredComposerPrompt expected, string editedBody)
+    public bool TryMoveEditedComposerPromptToStash(StoredComposerPrompt expected, string editedBody) =>
+        TryMoveEditedComposerPromptToStash(expected, editedBody, null);
+
+    /// <summary>Moves an exact unclaimed queue item, retaining only its chosen attachment slots.</summary>
+    public bool TryMoveEditedComposerPromptToStash(StoredComposerPrompt expected, string editedBody,
+        IReadOnlyList<int>? removedAttachmentIndices)
     {
-        if (expected.Claimed || expected.Id == Guid.Empty ||
-            (string.IsNullOrWhiteSpace(editedBody) && expected.ReplyTurnId is null &&
-             expected.Attachments is not { Length: > 0 })) return false;
+        if (expected.Claimed || expected.Id == Guid.Empty) return false;
+        var originalCount = expected.Attachments?.Length ?? 0;
+        var removed = removedAttachmentIndices?.ToArray() ?? [];
+        for (var i = 0; i < removed.Length; i++)
+            if ((uint)removed[i] >= (uint)originalCount || i > 0 && removed[i] <= removed[i - 1]) return false;
+        if (string.IsNullOrWhiteSpace(editedBody) && expected.ReplyTurnId is null &&
+            originalCount == removed.Length) return false;
         using var connection = OpenConnection();
         connection.DefaultTimeout = 1;
         using var transaction = connection.BeginTransaction(deferred: false);
@@ -35,7 +43,12 @@ public sealed partial class SqliteOrchestrationEngine
         command.Parameters.AddWithValue("$body", editedBody);
         command.Parameters.AddWithValue("$token", Guid.NewGuid().ToString("N"));
         command.Parameters.AddWithValue("$reply", (object?)stored.ReplyTurnId ?? DBNull.Value);
-        command.Parameters.AddWithValue("$files", SerializeComposerFiles(stored.Attachments ?? []));
+        // The editor never supplies new snapshots; keep only selected
+        // descriptors from the exact same durable queue row just verified.
+        var original = stored.Attachments ?? [];
+        var kept = removed.Length == 0 ? original :
+            original.Where((_, index) => Array.BinarySearch(removed, index) < 0).ToArray();
+        command.Parameters.AddWithValue("$files", SerializeComposerFiles(kept));
         command.Parameters.AddWithValue("$limit", ComposerStashLimit);
         if (command.ExecuteNonQuery() != 1) return false;
 

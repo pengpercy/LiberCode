@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 using LiberCode.Core.Projects;
@@ -260,6 +261,24 @@ public sealed partial record ProjectIconAppearance(ProjectIconKind Kind, string 
 
 [JsonSerializable(typeof(ProjectIconAppearance))]
 internal sealed partial class ProjectIconJsonContext : JsonSerializerContext;
+
+internal static class ProjectIconCustomColor
+{
+    internal static bool TryRead(string? text, out Color color)
+    {
+        color = default;
+        if (text is not { Length: 7 } || text[0] != '#') return false;
+        foreach (var ch in text.AsSpan(1))
+            if (!char.IsAsciiHexDigit(ch)) return false;
+        if (!uint.TryParse(text.AsSpan(1), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var rgb))
+            return false;
+        color = Color.FromUInt32(0xff000000u | rgb);
+        return true;
+    }
+
+    internal static string Format(Color color) =>
+        string.Create(CultureInfo.InvariantCulture, $"#{color.R:x2}{color.G:x2}{color.B:x2}");
+}
 
 internal static class ProjectIconPalette
 {

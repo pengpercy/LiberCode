@@ -16,10 +16,15 @@ public partial class ThreadDetails : UserControl
     private long _remoteEditorPathFlyoutVisit;
     private MainWindowViewModel.RemoteEditorAuthority? _remoteEditorPathOwner;
     private long _branchCreationFlyoutVisit;
+    private sealed record DraftBranchFlyoutOwner(MainWindowViewModel Workspace, ProjectOption Project,
+        WorktreeDraftOptions Options, ProjectSettingChoice? Mode, long DraftVisit, long FlyoutVisit,
+        TopLevel? Window, Flyout Flyout);
+    private DraftBranchFlyoutOwner? _draftBranchFlyoutOwner;
 
     public ThreadDetails()
     {
         InitializeComponent();
+        InitializeSectionOrdering();
         if (RemoteEditorPathButton.Flyout is Flyout remotePathFlyout)
             remotePathFlyout.Opened += (_, _) =>
             {
@@ -58,6 +63,12 @@ public partial class ThreadDetails : UserControl
                 var visit = ++_branchCreationFlyoutVisit;
                 totals?.Cancel();
                 if (DataContext is not MainWindowViewModel workspace) return;
+                _draftBranchFlyoutOwner = workspace is { IsNamedProjectDraft: true, ActiveThread: null,
+                    DraftProject: { } project, ComposerWorktreeOptions: { UsesWorktree: true } options } &&
+                    branchFlyout is Flyout flyout
+                    ? new(workspace, project, options, options.WorkspaceMode, workspace.ComposerDraftVisit,
+                        visit, TopLevel.GetTopLevel(this), flyout)
+                    : null;
                 workspace.DetailsBranchSearch = "";
                 using var load = new CancellationTokenSource();
                 totals = load;
@@ -188,8 +199,22 @@ public partial class ThreadDetails : UserControl
 
     private void SelectBranchClick(object? sender, RoutedEventArgs args)
     {
-        if (sender is not Button { Content: string branch, IsEffectivelyEnabled: true } ||
+        if (sender is not Button { Content: string branch, IsEffectivelyEnabled: true } button ||
             DataContext is not MainWindowViewModel workspace || !workspace.DetailsLocalBranchCanSwitch(branch)) return;
+        // Keep the captured draft even after Closed: a retired popup must never
+        // let an old local choice fall back to checking out the next owner's branch.
+        if (_draftBranchFlyoutOwner is { } owner &&
+            (owner.FlyoutVisit != _branchCreationFlyoutVisit || !IsEffectivelyVisible ||
+             owner.Window is null || !ReferenceEquals(owner.Window, TopLevel.GetTopLevel(this)) ||
+             !ReferenceEquals(owner.Flyout, BranchDropdownButton.Flyout) ||
+             owner.Flyout is not { IsOpen: true, Content: Control panel } ||
+             !button.IsEffectivelyVisible || !button.IsAttachedToVisualTree() || !panel.IsVisualAncestorOf(button) ||
+             !ReferenceEquals(TopLevel.GetTopLevel(panel), TopLevel.GetTopLevel(button)) ||
+             !ReferenceEquals(owner.Workspace, workspace) || workspace.ComposerDraftVisit != owner.DraftVisit ||
+             workspace.ActiveThread is not null || !workspace.IsNamedProjectDraft ||
+             !ReferenceEquals(owner.Project, workspace.DraftProject) ||
+             !ReferenceEquals(owner.Options, workspace.ComposerWorktreeOptions) || !owner.Options.UsesWorktree ||
+             !ReferenceEquals(owner.Mode, owner.Options.WorkspaceMode))) return;
         workspace.SwitchDetailsBranchCommand.Execute(branch);
         BranchDropdownButton.Flyout?.Hide();
     }
@@ -318,10 +343,19 @@ public partial class ThreadDetails : UserControl
         GitActionsDropdownButton.Flyout?.Hide();
     }
 
-    private void OpenAgentRun(object? sender, RoutedEventArgs args)
+    private async void OpenAgentRun(object? sender, RoutedEventArgs args)
     {
-        if (sender is Button { DataContext: AgentRunRow row } && DataContext is MainWindowViewModel workspace)
-            workspace.OpenAgentRun(row, inMainPane: false);
+        if (sender is not AgentRunButton { DataContext: AgentRunRow row } button ||
+            DataContext is not MainWindowViewModel workspace) return;
+
+        if (button.CurrentClickIntent == AgentRunButton.ClickIntent.Cancelled) return;
+        if (button.CurrentClickIntent == AgentRunButton.ClickIntent.MainPane &&
+            row.Task is { IsNative: false, IsActive: false })
+        {
+            await workspace.OpenHistoricalChildInMainAsync(row);
+            return;
+        }
+        workspace.OpenAgentRun(row, inMainPane: false);
     }
 
     private void AgentRunMenu(object? sender, ContextRequestedEventArgs args)

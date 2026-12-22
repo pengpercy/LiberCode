@@ -796,6 +796,9 @@ public sealed partial class CodexCliDriver
                 var assistantItemId = ownsAssistantNotification ? AssistantReplyItemId(method, body) : null;
                 if (ProjectNotification(method, body, streamedItems) is { } item)
                 {
+                    // nativeCompact takes the separate, acknowledged thread/compact/start route.
+                    // An automatic compaction item in an ordinary turn never gets this marker.
+                    item = BindOwnedExplicitCompaction(item, nativeCompact && ownsAssistantNotification, turnId);
                     // The legacy path-only projection tolerates a missing turn ID;
                     // file contents require a currently owned local notification.
                     if (item.NativeFileChange is not null && (eventTurn != turnId || !HasCurrentAuth() ||
@@ -1518,6 +1521,16 @@ public sealed partial class CodexCliDriver
                 item.Text("delivery") != "async" && item.Text("phase") != "final_answer" ? item.Text("id") : null;
         return id is { Length: > 0 and <= 512 } && !string.IsNullOrWhiteSpace(id) && !id.Any(char.IsControl) ? id : null;
     }
+
+    internal static ProviderStreamEvent BindOwnedExplicitCompaction(
+        ProviderStreamEvent item, bool acceptedOwnedCompact, string turnId) =>
+        acceptedOwnedCompact && item is
+        {
+            ToolName: "context_compaction", Activity: ActivityKind.Tool,
+            Kind: ProviderStreamEventKind.ToolCallStarted or ProviderStreamEventKind.ToolCallCompleted
+        } && item.ActivityId?.StartsWith("codex-compaction:", StringComparison.Ordinal) == true
+            ? item with { IsOwnedExplicitCodexCompaction = true, NativeTurnId = turnId }
+            : item;
 
     internal static ProviderStreamEvent? ProjectNotification(string method, JsonElement body, HashSet<string> streamed)
     {

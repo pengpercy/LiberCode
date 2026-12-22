@@ -1,5 +1,6 @@
 using LiberCode.Core.Terminal;
 using LiberCode.Core.Projects;
+using LiberCode.Core.Preview;
 using System.Collections.ObjectModel;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -51,7 +52,7 @@ public sealed partial class MainWindowViewModel
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(SideThreadTitle), nameof(SideThreadPreview), nameof(SideThreadProvider), nameof(SideThreadMeta), nameof(SideModelTriggerLabel),
         nameof(PreviewSideTurns), nameof(CanOpenPreviewSideThread), nameof(HasSideApproval), nameof(SideApproval), nameof(HasSideAgentParent),
-        nameof(SideConversationStatus), nameof(SideConversationStatusDriver), nameof(IsSideReplyAvailable))]
+        nameof(SideConversationStatus), nameof(SideConversationStatusDriver), nameof(IsSideReplyAvailable), nameof(SideProviderStatusNotice))]
     private ThreadRecord? _sideThread;
 
     [ObservableProperty]
@@ -106,6 +107,12 @@ public sealed partial class MainWindowViewModel
             ActiveInspectorFile = null;
             _liveFiles = [];
             _liveDiffLines = [];
+            if (_diffTotalsAreProvisional)
+            {
+                _diffTotalsAreProvisional = false;
+                DiffTotalAddedLabel = "";
+                DiffTotalRemovedLabel = "";
+            }
             InspectorDiffFiles.Clear();
             UpdateDiffTestFileVisibility();
             InspectorPullRequests = [];
@@ -209,7 +216,11 @@ public sealed partial class MainWindowViewModel
 
     partial void OnIsRightPanelOpenChanged(bool value)
     {
+        RefreshInspectorWorkbookScope();
+        ObserveRetainedInspectorSplit();
+        ClearClosedOwnedFileTab();
         UpdateHiddenDiffHunkVisibility(value);
+        OnPropertyChanged(nameof(SideProviderStatusNotice));
         InvalidatePullRequestNumberLookup();
         if (!value) RetireFileTreeDirectoryLoads();
         ++_fileTreeRevealViewEpoch;
@@ -251,6 +262,10 @@ public sealed partial class MainWindowViewModel
 
     partial void OnActiveRightPanelTabChanged(string value)
     {
+        RefreshInspectorWorkbookScope();
+        ObserveRetainedInspectorSplit();
+        if (value != "Files") ClearClosedOwnedFileTab();
+        OnPropertyChanged(nameof(SideProviderStatusNotice));
         InvalidatePullRequestNumberLookup();
         if (value != "Files") RetireFileTreeDirectoryLoads();
         ++_fileTreeRevealViewEpoch;
@@ -358,6 +373,67 @@ public sealed partial class MainWindowViewModel
 
     public ObservableCollection<InspectorOpenFileTab> InspectorOpenFileTabs { get; } = [];
 
+    private sealed record ClosedOwnedFileTab(InlineFileReference File, ProjectOption Project,
+        (string? Project, string? Context, long Visit, string Checkout) Scope, long Epoch, int Request);
+    private ClosedOwnedFileTab? _closedOwnedFileTab;
+
+    public bool CanReopenClosedOwnedFileTab => _closedOwnedFileTab is { } closed && OwnsClosedOwnedFileTab(closed);
+
+    private bool OwnsClosedOwnedFileTab(ClosedOwnedFileTab closed, int? reopening = null) =>
+        ReferenceEquals(_closedOwnedFileTab, closed) && ReferenceEquals(CurrentProject, closed.Project) &&
+        ActiveThread is not null && closed.Scope == CaptureOpenFileScope() && closed.Epoch == _fileTreeRevealViewEpoch &&
+        (reopening ?? closed.Request) == _inspectorOpenFileRequest && !IsStaticPreview && !IsImportedPreview &&
+        !IsOrchestrationClosing && !_hostLifetime.IsCancellationRequested &&
+        IsRightPanelOpen && IsFilesTab && IsFileTreeVisible && !IsInspectorTextEditing &&
+        ActiveInspectorFile is null && OpenFiles.Count == 0;
+
+    private void ClearClosedOwnedFileTab()
+    {
+        if (_closedOwnedFileTab is null) return;
+        _closedOwnedFileTab = null;
+        OnPropertyChanged(nameof(CanReopenClosedOwnedFileTab));
+    }
+
+    [RelayCommand]
+    private async Task ReopenClosedOwnedFileTabAsync()
+    {
+        if (_closedOwnedFileTab is not { } closed || !OwnsClosedOwnedFileTab(closed)) return;
+        var root = closed.Scope.Checkout;
+        var roots = InspectorLocalPreviewRoots(root);
+        if (roots.Length == 0 || WorkspaceFilePreviewRoute.Resolve(closed.File.FullPath, root, roots) is not
+            { Kind: WorkspaceFilePreviewKind.File, Path: { } full } ||
+            !string.Equals(full, closed.File.FullPath, StringComparison.Ordinal))
+        {
+            ClearClosedOwnedFileTab();
+            return;
+        }
+
+        try
+        {
+            using var read = CancellationTokenSource.CreateLinkedTokenSource(_hostLifetime.Token);
+            read.CancelAfter(TimeSpan.FromSeconds(2));
+            var identity = await WorkspaceFilePreviewRoute.VerifyRegularFileAsync(full, root, roots, read.Token);
+            if (!OwnsClosedOwnedFileTab(closed)) return;
+            if (identity is null || read.IsCancellationRequested)
+            {
+                ClearClosedOwnedFileTab();
+                return;
+            }
+
+            // The normal open route increments its generation before
+            // confirming the owner a second time.
+            var nextRequest = unchecked(closed.Request + 1);
+            await OpenFileInRightPanelCoreAsync(closed.File,
+                () => OwnsClosedOwnedFileTab(closed) || OwnsClosedOwnedFileTab(closed, nextRequest),
+                requireFile: true);
+            if (ReferenceEquals(_closedOwnedFileTab, closed)) ClearClosedOwnedFileTab();
+        }
+        catch (OperationCanceledException)
+        {
+            if (ReferenceEquals(_closedOwnedFileTab, closed)) ClearClosedOwnedFileTab();
+        }
+    }
+
     private void SynchronizeInspectorFileTabs()
     {
         var currentFiles = new HashSet<InlineFileReference>(OpenFiles, ReferenceEqualityComparer.Instance);
@@ -376,6 +452,8 @@ public sealed partial class MainWindowViewModel
 
     private void ResetStaleInspectorFileTabs()
     {
+        if (_closedOwnedFileTab is { } closed && (closed.Scope != CaptureOpenFileScope() ||
+            !ReferenceEquals(closed.Project, CurrentProject))) ClearClosedOwnedFileTab();
         if (_openFileScope is not { } scope || scope == CaptureOpenFileScope()) return;
         var retireViewer = ActiveInspectorFile is { } active && IndexOfOwnedFileTab(active) >= 0;
         _openFileScope = null;
@@ -453,7 +531,16 @@ public sealed partial class MainWindowViewModel
             ActiveInspectorFile = OpenFiles.Count == 0 ? null : OpenFiles[Math.Max(0, index - 1)];
         SynchronizeInspectorFileTabs();
         if (ActiveInspectorFile is null)
+        {
             IsViewingInspectorFile = false;
+            if (OpenFiles.Count == 0 && project is { IsRemote: false, IsArchived: false } &&
+                ActiveThread is not null && !IsStaticPreview && !IsImportedPreview &&
+                CaptureOpenFileScope() is { Context.Length: > 0, Checkout.Length: > 0 } scope)
+            {
+                _closedOwnedFileTab = new(file, project, scope, _fileTreeRevealViewEpoch, _inspectorOpenFileRequest);
+                OnPropertyChanged(nameof(CanReopenClosedOwnedFileTab));
+            }
+        }
     }
 
     [RelayCommand]

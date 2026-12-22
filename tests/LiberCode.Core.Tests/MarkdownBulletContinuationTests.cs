@@ -37,6 +37,15 @@ public sealed class MarkdownBulletContinuationTests
     }
 
     [Theory]
+    [InlineData("- foo", "\n- ")]
+    [InlineData("prior\r\n\t+ item", "\r\n\t+ ")]
+    [InlineData("- [x] done", null)]
+    [InlineData("- ", null)]
+    [InlineData("```md\n- literal", null)]
+    public void PlainListContinuationDoesNotChangeTasksOrLiteralLines(string before, string? added) =>
+        Assert.Equal(added, MarkdownBulletContinuation.NewLine(before, before.Length, "\n", continueTasks: false));
+
+    [Theory]
     [InlineData("ordinary prose")]
     [InlineData("- ")]
     [InlineData("- [ ] ")]

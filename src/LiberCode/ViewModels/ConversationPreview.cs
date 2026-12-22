@@ -17,6 +17,12 @@ namespace LiberCode.ViewModels;
 
 public sealed partial class MainWindowViewModel
 {
+    internal bool OwnsLocalQueuedTimeline =>
+        !IsStaticPreview && !IsImportedPreview && !IsOrchestrationClosing &&
+        CurrentProject is { IsRemote: false, IsArchived: false } project &&
+        ActiveThread is { LocalSideChatParentId: null, ImportedConversation: null } thread &&
+        thread.ProjectId == project.Id;
+
     private bool IsProjectProviderDisabled(string projectId, string instanceId)
     {
         var configured = PersistentEngine?.ReadSetting(ProjectConfiguration.SettingKey(projectId));
@@ -397,7 +403,7 @@ public sealed partial class MainWindowViewModel
             selection.ModelId, "", DateTime.Now.ToString("HH:mm"), [], [],
             Execution: new(selection, null, null, IsAgentWake: submission.IsAgentWake, Started: false, DeliveryRunId: inbound?.RunId,
                 SenderThreadId: inbound?.SenderThreadId, SenderTitle: inbound?.SenderTitle, UserMessageAt: workStartedAt,
-                UsageLimitRecoveryOf: submission.UsageLimitRecovery?.SourceTurnId)
+                UsageLimitRecoveryOf: submission.UsageLimitRecovery?.SourceTurnId, ComposerQueueId: submission.ComposerQueueId)
             { ScheduledPrompt = submission.ScheduledPrompt }, ReplyTo: submission.ReplyTo);
         var model = new ChatTurnViewModel(turn, ComposerAttachmentRoot)
         {
@@ -1190,7 +1196,17 @@ public sealed partial class MainWindowViewModel
                             nativeFollowUpOwner?.PendingReceipt is { } steerReceipt)
                             await steerReceipt.Task;
                         if (!string.IsNullOrWhiteSpace(evt.Text))
+                        {
                             model.ObserveLiveProviderOutput("正在回复…");
+                            if (selection.Driver == ProviderDriverKind.OpenCode &&
+                                _activeProviderExecutions.GetValueOrDefault(id) is
+                                    { IsLocal: true, IsDirectComposerTurn: true, OpenCodeReplyObserved: false } observedExecution &&
+                                OwnsProviderRun(id, run) && !token.IsCancellationRequested)
+                            {
+                                _activeProviderExecutions[id] = observedExecution with { OpenCodeReplyObserved = true };
+                                NotifyQueueOnlyFollowUp();
+                            }
+                        }
                         if (evt.MessageId is { } messageId)
                             model.ApplyKeyedReply(messageId, evt.Text, evt.ReplacesMessage);
                         else if (evt.OwnedAssistantItemId is { } assistantItem && evt.NativeTurnId is { } assistantTurn &&
@@ -1337,10 +1353,14 @@ public sealed partial class MainWindowViewModel
                 providerClock.BeginLocalSettlement();
                 model.SetExecution(model.Record.Execution! with { LocalSettlementStartedAt = providerClock.LocalSettlementStartedAt });
                 if (_pendingActions.Remove(id)) _delegations.ReportRunState(id, DelegatedTaskState.Running);
-                ClearProviderQuestion(id);
+                var stoppingQuestion = _providerQuestions.GetValueOrDefault(id);
+                var clearedQuestion = ClearProviderQuestion(id);
+                FinishQuestionStopDraft(id, run, status, clearedQuestion ? stoppingQuestion : null);
                 _delegations.InterruptNative(id, turn.TurnId);
                 RefreshPendingAction();
             }
+            else
+                FinishQuestionStopDraft(id, run, status, clearedQuestion: null);
         }
         if (!OwnsProviderRun(id, run)) return ThreadStatus.Interrupted;
         if (explicitlyRequestedAcpCompact && resumeRefusal == ProviderResumeRefusal.AcpCompactUnsupported)
@@ -1594,11 +1614,15 @@ public sealed partial class MainWindowViewModel
             };
             var previousCount = activities.Count;
             if (!toolActivities.Apply(activities, incoming, evt.ActivityId, evt.ToolName, completed)) return;
-            // The projection keeps the first local row ID across duplicate starts and
-            // completion. Remember that ID for display only, not in persisted history.
-            if (compaction && activities.Count > previousCount) model.RegisterLiveCompaction(incoming.Id);
+            // The first local row ID survives duplicate starts and completion.
+            // Explicit compact admission is live only; don't persist it in history.
+            var explicitCompact = compaction && evt.IsOwnedExplicitCodexCompaction &&
+                reportedNativeTurn is not null && evt.NativeTurnId == reportedNativeTurn &&
+                requestedNativeSessionId is not null && reportedSessionId == requestedNativeSessionId;
+            if (compaction && activities.Count > previousCount) model.RegisterLiveCompaction(incoming.Id, explicitCompact);
             model.SetLiveActivitiesWithOwnedContinuation(activities, ownedAssistantContinuationTurn);
             if (compaction) model.ResumeAfterCompactionEvent();
+            if (explicitCompact && ActiveThread?.ThreadId == id) NotifyQueueOnlyFollowUp();
         }
     }
 
@@ -1741,6 +1765,7 @@ public sealed partial class MainWindowViewModel
     {
         if (target is null || !TryLatchComposerStop(target, out var run)) return;
         var threadId = target.ThreadId;
+        CaptureQuestionStopDraft(threadId, run);
         if (_nativeFollowUps.GetValueOrDefault(threadId) is { } followUp && ReferenceEquals(followUp.Run, run))
             followUp.UnreadClaudeGuideAtStop = followUp.Registration?.TakeClaudeUnreadGuideOnExplicitStop?.Invoke();
         if (_directStartupOwners.TryGetValue(threadId, out var startup) && ReferenceEquals(startup.Run, run))

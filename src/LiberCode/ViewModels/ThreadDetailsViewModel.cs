@@ -2,6 +2,7 @@ using LiberCode.Core.Orchestration;
 using LiberCode.Contracts;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
+using System.Data.Common;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -72,9 +73,71 @@ public sealed partial class MainWindowViewModel
     [NotifyPropertyChangedFor(nameof(VisibleDetailsBranches), nameof(VisibleDetailsRemoteBranches), nameof(HasVisibleDetailsRemoteBranches))]
     private string _detailsBranchSearch = "";
     partial void OnDetailsBranchSearchChanged(string value) => NotifyDetailsBranchCreation();
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasCurrentDetailsBranchPullRequest), nameof(DetailsPrimaryPublicationLabel))]
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(DisplayedDetailsBranchPullRequest),
+        nameof(HasDisplayedDetailsBranchPullRequest), nameof(DetailsPrimaryPublicationLabel))]
     private PullRequestItemViewModel? _currentDetailsBranchPullRequest;
-    public bool HasCurrentDetailsBranchPullRequest => CurrentDetailsBranchPullRequest is not null;
+
+    // The raw result still feeds publication and merged-tip evidence. This
+    // automatic navigation card only represents an open PR on the current branch;
+    // explicit thread associations and repository history have their own views.
+    public PullRequestItemViewModel? DisplayedDetailsBranchPullRequest =>
+        CurrentDetailsBranchPullRequest is { } pr && string.Equals(pr.HeadRefName, DetailsBranchName, StringComparison.Ordinal)
+            && string.Equals(pr.State, "OPEN", StringComparison.OrdinalIgnoreCase) &&
+            !IsDisplayedBranchPullRequestDismissed(pr) ? pr : null;
+    public bool HasDisplayedDetailsBranchPullRequest => DisplayedDetailsBranchPullRequest is not null;
+    private sealed record BranchPullRequestHint(PullRequestItemViewModel Row, DetailsRefreshOwner Owner, string Url);
+    private BranchPullRequestHint? _branchPullRequestHint;
+    private bool _branchPullRequestDismissed;
+
+    private DetailsRefreshOwner? CurrentBranchPullRequestHintOwner() =>
+        !IsStaticPreview && !IsImportedPreview && !IsOrchestrationClosing &&
+        CurrentProject is { IsRemote: false, IsArchived: false } project &&
+        ActiveThread is { } thread && thread.ProjectId == project.Id && !_archivedThreads.Contains(thread.ThreadId)
+            ? new(project.Id, thread.ThreadId, ComposerDraftVisit, InspectorWorkingDirectory)
+            : null;
+
+    private bool IsDisplayedBranchPullRequestDismissed(PullRequestItemViewModel row) =>
+        _branchPullRequestDismissed && _branchPullRequestHint is { } hint &&
+        ReferenceEquals(hint.Row, row) && hint.Owner == CurrentBranchPullRequestHintOwner();
+
+    internal void PublishDetailsBranchPullRequest(PullRequestItemViewModel? row, string? repository)
+    {
+        _branchPullRequestHint = row is { } candidate && repository is not null &&
+            string.Equals(candidate.HeadRefName, DetailsBranchName, StringComparison.Ordinal) &&
+            CurrentBranchPullRequestHintOwner() is { } owner &&
+            PullRequestDraftContext.CanonicalOpenPullRequestUrl(candidate.Model, repository) is { } url
+                ? new(candidate, owner, url) : null;
+        _branchPullRequestDismissed = _branchPullRequestHint is { } hint && ReadBranchPullRequestDismissal(hint);
+        if (ReferenceEquals(CurrentDetailsBranchPullRequest, row)) NotifyBranchPullRequestDismissal();
+        else CurrentDetailsBranchPullRequest = row;
+    }
+
+    private bool ReadBranchPullRequestDismissal(BranchPullRequestHint hint)
+    {
+        try
+        {
+            return hint.Owner is { ProjectId: { } projectId, ThreadId: { } threadId } &&
+                PersistentEngine?.IsLocalPullRequestDismissed(projectId, threadId, hint.Url) == true;
+        }
+        catch (DbException) { return false; }
+    }
+
+    private void RefreshBranchPullRequestDismissal(string projectId, string threadId, string url)
+    {
+        if (_branchPullRequestHint is not { } hint || hint.Owner != CurrentBranchPullRequestHintOwner() ||
+            !ReferenceEquals(hint.Row, CurrentDetailsBranchPullRequest) ||
+            hint.Owner.ProjectId != projectId || hint.Owner.ThreadId != threadId ||
+            !string.Equals(hint.Url, url, StringComparison.OrdinalIgnoreCase)) return;
+        _branchPullRequestDismissed = ReadBranchPullRequestDismissal(hint);
+        NotifyBranchPullRequestDismissal();
+    }
+
+    private void NotifyBranchPullRequestDismissal()
+    {
+        OnPropertyChanged(nameof(DisplayedDetailsBranchPullRequest));
+        OnPropertyChanged(nameof(HasDisplayedDetailsBranchPullRequest));
+    }
+
     public ObservableCollection<PullRequestItemViewModel> VisibleDetailsPullRequests { get; } = [];
     private List<PullRequestItemViewModel> _allDetailsPullRequests = [];
     private DetailsChecksDraftScope? _detailsChecksDraftScope;
@@ -87,7 +150,7 @@ public sealed partial class MainWindowViewModel
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(DetailsBranchDisplay), nameof(DetailsLocalBranchMismatch), nameof(HasDetailsLocalBranchMismatch),
-        nameof(DetailsPrimaryPublicationLabel))]
+        nameof(DetailsPrimaryPublicationLabel), nameof(DisplayedDetailsBranchPullRequest), nameof(HasDisplayedDetailsBranchPullRequest))]
     private string _detailsBranchName = "main";
     partial void OnDetailsBranchNameChanged(string value) => NotifyDetailsBranchCreation();
 
@@ -144,6 +207,11 @@ public sealed partial class MainWindowViewModel
     partial void OnCurrentDetailsBranchPullRequestChanged(PullRequestItemViewModel? value)
     {
         if (value is not null) SetSyncedDraft(null);
+        if (_branchPullRequestHint is { } hint && !ReferenceEquals(hint.Row, value))
+        {
+            _branchPullRequestHint = null;
+            _branchPullRequestDismissed = false;
+        }
     }
 
     internal bool DetailsOfferDraftPreview => _syncedDraft is { Clean: true } draft &&
@@ -493,7 +561,7 @@ public sealed partial class MainWindowViewModel
                     if (isExactMergedTip || !HasDetailsRepositoryDefaultStatus) DetailsTrackingStatusLabel = shippingLabel;
                     if (isExactMergedTip) DetailsRepositoryDefaultStatusLabel = "";
                 }
-                CurrentDetailsBranchPullRequest = prs.FirstOrDefault() is { } item ? new PullRequestItemViewModel(item) : null;
+                PublishDetailsBranchPullRequest(prs.FirstOrDefault() is { } item ? new PullRequestItemViewModel(item) : null, repository);
                 if (ProjectWorkspace.PathComparer.Equals(root, InspectorWorkingDirectory)) SetSyncedDraft(offer);
             });
         }
@@ -874,8 +942,55 @@ public sealed partial class MainWindowViewModel
         ProjectWorkspace.PathComparer.Equals(InspectorWorkingDirectory, _detailsRemoteBranchesCheckout)
             ? SwitchDetailsBranchCoreAsync(choice.Branch, choice) : Task.CompletedTask;
 
+    private async Task SelectDetailsDraftWorktreeBaseAsync(WorktreeDraftOptions options, string? branch)
+    {
+        if (branch is null || IsStaticPreview || IsOrchestrationClosing || IsOverlayOpen ||
+            DraftProject is not { IsRemote: false, IsArchived: false } project ||
+            !options.CanBrowseBaseReferences || options.WorktreeBlocked ||
+            !VisibleDetailsBranches.Contains(branch) || !DetailsLocalBranchCanSwitch(branch))
+            return;
+        var root = InspectorWorkingDirectory;
+        if (!ProjectMachine.Local.SamePath(root, project.Location)) return;
+
+        var visit = ComposerDraftVisit;
+        var mode = options.WorkspaceMode;
+        var previous = options.BaseBranch;
+        var priorReference = options.SelectedBaseReference;
+        var fullRef = "refs/heads/" + branch;
+        if (!NewThreadDraftPreferences.IsSafeBaseBranch(fullRef)) return;
+        bool Current() => !IsOrchestrationClosing && !IsOverlayOpen &&
+            ActiveThread is null && IsNamedProjectDraft && ComposerDraftVisit == visit &&
+            ReferenceEquals(DraftProject, project) && ReferenceEquals(CurrentProject, project) &&
+            ReferenceEquals(ComposerWorktreeOptions, options) && options.UsesWorktree && !options.WorktreeBlocked &&
+            ReferenceEquals(options.WorkspaceMode, mode) && options.BaseBranch == previous &&
+            options.SelectedBaseReference == priorReference && DetailsLocalBranchCanSwitch(branch) &&
+            ProjectMachine.Local.SamePath(InspectorWorkingDirectory, root);
+        if (!Current()) return;
+
+        using var budget = CancellationTokenSource.CreateLinkedTokenSource(_hostLifetime.Token);
+        budget.CancelAfter(TimeSpan.FromSeconds(2));
+        try
+        {
+            var choices = await options.ReadBaseReferencesAsync(budget.Token);
+            if (budget.IsCancellationRequested || !Current() || project.IsArchived || project.IsRemote ||
+                !choices.Any(choice => choice.FullName == fullRef && choice.Label == branch))
+                return;
+            options.RestoreBaseBranch(branch, fullRef);
+        }
+        catch (OperationCanceledException) when (budget.IsCancellationRequested) { }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
+
     private async Task SwitchDetailsBranchCoreAsync(string? branch, GitRemoteBranchChoice? remote)
     {
+        if (remote is null && IsNamedProjectDraft && ActiveThread is null &&
+            ComposerWorktreeOptions is { UsesWorktree: true } worktreeDraft)
+        {
+            // A local branch in the side card selects a base for this independent
+            // draft, not a checkout. Stale or ineligible choices never fall through.
+            await SelectDetailsDraftWorktreeBaseAsync(worktreeDraft, branch);
+            return;
+        }
         if (string.IsNullOrWhiteSpace(branch) || remote is null && branch == DetailsBranchName || IsStaticPreview ||
             CurrentProject is not { IsRemote: false } project) return;
         var root = InspectorWorkingDirectory;

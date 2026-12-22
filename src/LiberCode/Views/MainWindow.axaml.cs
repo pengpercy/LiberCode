@@ -5,6 +5,7 @@ using Avalonia;
 using Avalonia.Animation;
 using Avalonia.Animation.Easings;
 using Avalonia.Controls;
+using Avalonia.Controls.Chrome;
 using Avalonia.Controls.Presenters;
 using Avalonia.Data;
 using LiberCode.Controls;
@@ -57,6 +58,9 @@ public partial class MainWindow : Window
     private readonly NativeMenuItem? _searchNativeMenuItem;
     private readonly KeyGesture? _paletteNativeGesture;
     private readonly KeyGesture? _searchNativeGesture;
+    private readonly NativeMenuItem? _newConversationNativeMenuItem;
+    private readonly KeyGesture? _newConversationNativeGesture;
+    private bool _newConversationShortcutHeld;
     private MainWindowViewModel? _workspace;
     private object? _pendingInspectorClose;
     private TaskCompletionSource<bool>? _conversationDeletion;
@@ -123,15 +127,35 @@ public partial class MainWindow : Window
         _searchNativeMenuItem = menuItems.FirstOrDefault(item => item.Gesture is { Key: Key.K, KeyModifiers: KeyModifiers.Meta });
         _paletteNativeGesture = _paletteNativeMenuItem?.Gesture;
         _searchNativeGesture = _searchNativeMenuItem?.Gesture;
+        _newConversationNativeMenuItem = menuItems.FirstOrDefault(item => item.Gesture is
+            { Key: Key.N, KeyModifiers: KeyModifiers.Meta });
+        _newConversationNativeGesture = _newConversationNativeMenuItem?.Gesture;
         WireConversationTitleRename();
         WireSidebarWindowReturn();
         WireInspectorAddMenuKeys();
         WireSidebarPullRequestsFocus();
         WireOwnedSideReplyFocus();
+        WireTranscriptSelectionAction();
         ChatComposer.NavigateTimelinePage = Timeline.NavigatePageFromComposer;
         ApplyDesktopChrome(this, titleBarHeight: 44);
         SmallAppIcon.IsVisible = !DesktopWindowChrome.ButtonsOnLeft;
         DesktopWindowChrome.AttachCaptionSpace(this, LeftCaptionSpace, RightCaptionSpace);
+        if (DesktopWindowChrome.LinuxButtonSide == CaptionButtonSide.Right)
+        {
+            // Use the footer's leading tool slot when no native caption
+            // buttons reserve the left edge. Keep branding in the drag area.
+            var (left, width, glyphSize) = Sidebar.FooterSettingsSlot;
+            LeadingToolbarControls.Children.Remove(SidebarToggleButton);
+            Grid.SetColumn(SmallAppIcon, 1);
+            SidebarToggleButton.Margin = new Thickness(left, 0, 0, 0);
+            SidebarToggleButton.Width = width;
+            SidebarToggleButton.HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left;
+            SidebarToggleButton.VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center;
+            WindowDecorationProperties.SetElementRole(SidebarToggleButton, WindowDecorationsElementRole.User);
+            if (SidebarToggleButton.Content is SymbolIcon glyph)
+                glyph.Width = glyph.Height = glyphSize;
+            LeadingToolbar.Children.Insert(LeadingToolbar.Children.IndexOf(SmallAppIcon), SidebarToggleButton);
+        }
         if (DesktopWindowChrome.LinuxButtonSide == CaptionButtonSide.Left)
         {
             // Keep the sidebar's body divider below the toolbar when its controls need more room.
@@ -160,6 +184,10 @@ public partial class MainWindow : Window
         AddHandler(KeyUpEvent, (_, args) =>
         {
             if (args.Key == _heldArchiveUndo) _heldArchiveUndo = null;
+            if (args.Key == Key.O || args.PhysicalKey == PhysicalKey.O) _newConversationShortcutHeld = false;
+            _heldInspectorSplitKeys.Remove(args.PhysicalKey);
+            if (args.Key is Key.LeftCtrl or Key.RightCtrl or Key.LeftAlt or Key.RightAlt)
+                _heldInspectorSplitKeys.Clear();
             ReleaseInspectorReopenKey(args);
             _heldDrawerKeys.Remove(args.Key);
             if (args.Key == _heldThreadPanel || IsSidebarPrimaryKey(args.Key)) _heldThreadPanel = null;
@@ -169,6 +197,8 @@ public partial class MainWindow : Window
         }, RoutingStrategies.Tunnel, handledEventsToo: true);
         Deactivated += (_, _) =>
         {
+            _heldInspectorSplitKeys.Clear();
+            _newConversationShortcutHeld = false;
             _workspace?.DismissDrawerEntry();
             CancelManualDrawerFocus();
             _heldSidebarToggle = null;
@@ -184,16 +214,28 @@ public partial class MainWindow : Window
         WireInspectorComposerFocus();
         WireRemovedWorkspaceActionFocus();
         AddHandler(GotFocusEvent, RememberDrawerFocus, RoutingStrategies.Bubble, handledEventsToo: true);
+        AddHandler(GotFocusEvent, DelayBackgroundAnnouncementsForFocus, RoutingStrategies.Bubble, handledEventsToo: true);
         AddHandler(GotFocusEvent, CancelTerminalFocusForComposerFocus, RoutingStrategies.Bubble, handledEventsToo: true);
         AddHandler(KeyDownEvent, CancelPendingTerminalFocusForInput, RoutingStrategies.Tunnel, handledEventsToo: true);
         AddHandler(PointerPressedEvent, CancelPendingTerminalFocusForInput, RoutingStrategies.Tunnel, handledEventsToo: true);
         DataContextChanged += (_, _) => AttachWorkspace(DataContext as MainWindowViewModel);
-        Activated += (_, _) => RefreshConversationVisit();
-        Deactivated += (_, _) => _workspace?.SetConversationWindowActive(false);
+        Activated += (_, _) =>
+        {
+            RefreshNewConversationMenuGesture();
+            RefreshConversationVisit();
+        };
+        Deactivated += (_, _) =>
+        {
+            CancelPendingBackgroundAnnouncements();
+            _workspace?.SetConversationWindowActive(false);
+        };
         PropertyChanged += (_, change) =>
         {
             if (change.Property == WindowStateProperty || change.Property == IsVisibleProperty)
+            {
+                if (!IsVisible || WindowState == WindowState.Minimized) CancelPendingBackgroundAnnouncements();
                 RefreshConversationVisit();
+            }
         };
         SizeChanged += (_, _) =>
         {
@@ -209,6 +251,7 @@ public partial class MainWindow : Window
             CancelManualDrawerFocus();
             if (_workspace is { } closedWorkspace)
                 closedWorkspace.BackgroundAnnouncementRequested -= AnnounceBackgroundThread;
+            CancelPendingBackgroundAnnouncements();
             BackgroundThreadAnnouncementRegion.Clear();
             _workspace?.SetConversationWindowActive(null);
             ++_drawerFocusRevision;
@@ -271,13 +314,6 @@ public partial class MainWindow : Window
         }
     }
 
-    private void AnnounceBackgroundThread(MainWindowViewModel owner, string message)
-    {
-        if (ReferenceEquals(_workspace, owner) && IsActive && IsVisible &&
-            !owner.IsOverlayOpen && !owner.IsSettingsOpen)
-            BackgroundThreadAnnouncementRegion.Announce(message);
-    }
-
     private void AttachWorkspace(MainWindowViewModel? workspace)
     {
         var retiredPalette = !ReferenceEquals(_workspace, workspace) ? _commandPalette : null;
@@ -288,6 +324,7 @@ public partial class MainWindow : Window
             _workspace.DrawerVisitLeaving -= RememberOpenDrawer;
             _workspace.PropertyChanged -= WorkspaceChanged;
             _workspace.Settings.PropertyChanged -= SettingsChanged;
+            _workspace.Settings.PickerShortcutsChanged -= RefreshNewConversationMenuGesture;
             CancelManualDrawerFocus();
             _workspace.DrawerFocusRequested -= RequestManualDrawerFocus;
             _workspace.CommandPaletteRequested -= OpenWorkspaceCommandPalette;
@@ -298,6 +335,7 @@ public partial class MainWindow : Window
         if (!ReferenceEquals(_workspace, workspace))
         {
             _pendingInspectorClose = null;
+            _newConversationShortcutHeld = false;
             _archiveUndoOwnsEditor = false;
             _heldArchiveUndo = null;
             _sidebarReturn = null;
@@ -310,6 +348,7 @@ public partial class MainWindow : Window
             _inspectorWidth = savedInspectorWidth ?? DefaultInspectorWidth;
             _inspectorWidthIsCustom = savedInspectorWidth is not null;
         }
+        CancelPendingBackgroundAnnouncements();
         BackgroundThreadAnnouncementRegion.Clear();
         _workspace = workspace;
         retiredPalette?.Close();
@@ -324,6 +363,7 @@ public partial class MainWindow : Window
         workspace.DrawerVisitLeaving += RememberOpenDrawer;
         workspace.PropertyChanged += WorkspaceChanged;
         workspace.Settings.PropertyChanged += SettingsChanged;
+        workspace.Settings.PickerShortcutsChanged += RefreshNewConversationMenuGesture;
         workspace.DrawerFocusRequested += RequestManualDrawerFocus;
         workspace.CommandPaletteRequested += OpenWorkspaceCommandPalette;
         workspace.BackgroundAnnouncementRequested += AnnounceBackgroundThread;
@@ -391,6 +431,18 @@ public partial class MainWindow : Window
         }, DispatcherPriority.Loaded);
     }
 
+    private async Task OpenScratchConversationAsync(MainWindowViewModel workspace)
+    {
+        if (!await workspace.OpenScratchConversationAsync()) return;
+        var visit = workspace.ComposerDraftVisit;
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (IsVisible && ReferenceEquals(_workspace, workspace) && visit == workspace.ComposerDraftVisit &&
+                workspace.IsScratchDraft && !workspace.IsOverlayOpen && !workspace.IsModelPickerOpen)
+                ChatComposer.TryFocusEditorPreservingSelection();
+        }, DispatcherPriority.Loaded);
+    }
+
     private async void OpenWorkspaceCommandPalette() => await ShowWorkspaceCommandPaletteAsync();
 
     private async Task ShowWorkspaceCommandPaletteAsync(Action<ProjectOption>? startChosenProject = null,
@@ -409,7 +461,8 @@ public partial class MainWindow : Window
         workspace.InvalidatePaletteFiles();
         var palette = startChosenProject is not null
             ? WorkspaceCommandPalette.ForSidebarNewConversation(workspace, startChosenProject)
-            : new WorkspaceCommandPalette(workspace, workspace.LocalWorkflowDatabase is null ? null : OpenLocalWorkflow);
+            : new WorkspaceCommandPalette(workspace, workspace.LocalWorkflowDatabase is null ? null : OpenLocalWorkflow,
+                () => _ = OpenScratchConversationAsync(workspace));
         if (openingShortcut is not null) palette.TrackOpeningShortcut(openingShortcut);
         _commandPalette = palette;
         WorkspacePaletteItem? selected;
@@ -435,6 +488,10 @@ public partial class MainWindow : Window
     {
         if (sender is not MainWindowViewModel workspace)
             return;
+
+        if (args.PropertyName is nameof(MainWindowViewModel.ActiveThread) or nameof(MainWindowViewModel.ComposerDraftVisit) or
+            nameof(MainWindowViewModel.CurrentProjectActions) or nameof(MainWindowViewModel.IsProjectDraftOpen))
+            RefreshNewConversationMenuGesture();
 
         if (args.PropertyName is nameof(MainWindowViewModel.ComposerDraftVisit) or nameof(MainWindowViewModel.ComposerText)
             or nameof(MainWindowViewModel.IsOverlayOpen) or nameof(MainWindowViewModel.IsModelPickerOpen)
@@ -468,9 +525,11 @@ public partial class MainWindow : Window
                 RestoreDrawerFocus(workspace);
                 break;
             case nameof(MainWindowViewModel.IsOverlayOpen):
+                if (workspace.IsOverlayOpen) CancelPendingBackgroundAnnouncements();
                 RefreshConversationVisit();
                 break;
             case nameof(MainWindowViewModel.IsSettingsOpen):
+                if (workspace.IsSettingsOpen) CancelPendingBackgroundAnnouncements();
                 ShowSettings(workspace);
                 RefreshConversationVisit();
                 break;
@@ -583,7 +642,7 @@ public partial class MainWindow : Window
 
     private void SettingsChanged(object? sender, PropertyChangedEventArgs args)
     {
-        if (args.PropertyName == nameof(SettingsViewModel.PaletteShortcutText))
+        if (args.PropertyName is nameof(SettingsViewModel.PaletteShortcutText) or nameof(SettingsViewModel.NewConversationShortcutText))
             RefreshPaletteMenuGestures(_workspace?.Settings);
         if (args.PropertyName == nameof(SettingsViewModel.ActiveImportedEditorTheme))
             ApplyImportedCanvas(_workspace?.Settings);
@@ -602,6 +661,18 @@ public partial class MainWindow : Window
             palette.Gesture = settings?.HasCustomPaletteShortcut == true ? null : _paletteNativeGesture;
         if (_searchNativeMenuItem is { } search)
             search.Gesture = settings?.PaletteUsesSearchShortcut == true ? null : _searchNativeGesture;
+        RefreshNewConversationMenuGesture();
+    }
+
+    private static bool UsesAlternateNewConversationShortcut(MainWindowViewModel workspace) =>
+        workspace.Settings.HasAlternateNewConversationShortcut && !workspace.Settings.AlternateIsClaimed() &&
+        !workspace.HasConfiguredProjectShortcut(SettingsViewModel.NewConversationAlternateChord());
+
+    private void RefreshNewConversationMenuGesture()
+    {
+        if (_newConversationNativeMenuItem is { } conversation)
+            conversation.Gesture = _workspace is { } owner && UsesAlternateNewConversationShortcut(owner)
+                ? null : _newConversationNativeGesture;
     }
 
     private void ShowSettings(MainWindowViewModel workspace)
@@ -1142,6 +1213,36 @@ public partial class MainWindow : Window
         return true;
     }
 
+    private bool TryCancelMainDictationOnEscape(MainWindowViewModel workspace, KeyEventArgs args)
+    {
+        if (args.Handled || args.Key != Key.Escape || args.KeyModifiers != KeyModifiers.None ||
+            !IsActive || !IsVisible || workspace.IsStaticPreview || workspace.IsImportedPreview ||
+            workspace.IsOverlayOpen || workspace.IsSettingsOpen ||
+            workspace.IsAddProjectOpen || workspace.IsModelPickerOpen || workspace.IsComposerMenuOpen ||
+            workspace.IsCitationCommentOpen || DetailsPopup.IsOpen || DeleteConversationOverlay.IsVisible ||
+            _commandPalette is { IsVisible: true } || OpenedPopups.Any(popup => popup.IsLightDismissEnabled) ||
+            args.Source is not Visual source || IsSidebarShortcutOwnedByTerminal(source))
+            return false;
+
+        // Ordinary main conversation controls and sidebar search are not
+        // another recording editor. Do not take Escape from a side pane.
+        var main = ConversationPane.IsEffectivelyVisible &&
+            (ReferenceEquals(ConversationPane, source) || ConversationPane.IsVisualAncestorOf(source));
+        var sidebar = Sidebar.IsEffectivelyVisible &&
+            (ReferenceEquals(Sidebar, source) || Sidebar.IsVisualAncestorOf(source));
+        if (!main && !sidebar) return false;
+
+        var input = source as TextBox ?? source.GetVisualAncestors().OfType<TextBox>().FirstOrDefault();
+        if (input?.GetVisualDescendants().OfType<TextPresenter>().Any(p => p.PreeditText is { Length: > 0 }) == true ||
+            !workspace.TryCancelOwnedVoiceRecordingFromShortcut())
+            return false;
+
+        args.Handled = true;
+        return true;
+    }
+
+    private readonly HashSet<PhysicalKey> _heldInspectorSplitKeys = [];
+
     private void HandleWorkspaceKeys(object? sender, KeyEventArgs args)
     {
         if (args.Handled)
@@ -1164,6 +1265,12 @@ public partial class MainWindow : Window
 
         if (_workspace is not { } workspace)
             return;
+
+        if (_newConversationShortcutHeld && workspace.Settings.MatchesAlternateNewConversationShortcut(args))
+        {
+            args.Handled = true;
+            return;
+        }
 
         var previewAddress = workspace.IsRightPanelOpen && workspace.IsPreviewTab && IsActive &&
             ReferenceEquals(Inspector.DataContext, workspace) && args.Source is InputElement { IsFocused: true }
@@ -1201,6 +1308,8 @@ public partial class MainWindow : Window
             Sidebar.SetSidebarShortcutBadges(true);
 
         if (!workspace.IsOverlayOpen && ChatComposer.DeferWorkspaceKeyToEditor(args)) return;
+        if (TryDismissTranscriptSelectionOnEscape(args)) return;
+        if (TryCancelMainDictationOnEscape(workspace, args)) return;
         if (TryHandleInspectorReopenShortcut(workspace, args)) return;
         if (TryHandleInspectorAddShortcut(workspace, args)) return;
 
@@ -1290,6 +1399,7 @@ public partial class MainWindow : Window
             {
                 case Key.K when workspace.Settings.PaletteUsesSearchShortcut: return;
                 case Key.K: workspace.OpenSearchCommand.Execute(null); break;
+                case Key.N when UsesAlternateNewConversationShortcut(workspace): return;
                 case Key.N: workspace.OpenConversationStartCommand.Execute(null); break;
                 case Key.Enter when Inspector.FocusedSideReply is { } reply:
                     // This chord belongs to neither send action here. Let an ongoing IME
@@ -1331,13 +1441,48 @@ public partial class MainWindow : Window
             if (!composingText && !terminalFocused && IsActive && IsVisible && !DetailsPopup.IsOpen &&
                 _commandPalette is not { IsVisible: true } && !OpenedPopups.Any(p => p.IsLightDismissEnabled) &&
                 ChatComposer.TryHandleComposerActionRemap(workspace, args)) return;
+            if (workspace.Settings.MatchesAlternateNewConversationShortcut(args) &&
+                UsesAlternateNewConversationShortcut(workspace) && IsActive && IsVisible &&
+                !workspace.IsOverlayOpen && !workspace.IsSettingsOpen && !workspace.IsModelPickerOpen &&
+                !workspace.IsThreadFindOpen && !workspace.IsSearchingThreads && workspace.CanRouteNewConversationShortcut &&
+                !DetailsPopup.IsOpen && _commandPalette is not { IsVisible: true } &&
+                !OpenedPopups.Any(popup => popup.IsLightDismissEnabled) &&
+                ChatComposer.OwnsNewConversationShortcutFocus(workspace, args) &&
+                workspace.OpenConversationStartCommand.CanExecute(null))
+            {
+                _newConversationShortcutHeld = true;
+                args.Handled = true;
+                workspace.OpenConversationStartCommand.Execute(null);
+                return;
+            }
             args.Handled = workspace.TryRunProjectShortcut(args, terminalFocused, composingText);
             if (args.Handled || composingText) return;
+            var scratchModifiers = OperatingSystem.IsMacOS() ? KeyModifiers.Meta | KeyModifiers.Alt :
+                KeyModifiers.Control | KeyModifiers.Alt;
+            if (args.Key == Key.N && args.KeyModifiers == scratchModifiers && !terminalFocused &&
+                !IsSidebarShortcutOwnedByTerminal(FocusManager?.GetFocusedElement() as Visual) &&
+                !workspace.IsOverlayOpen && !workspace.IsSettingsOpen && !workspace.IsModelPickerOpen &&
+                !DetailsPopup.IsOpen && _commandPalette is not { IsVisible: true } &&
+                !OpenedPopups.Any(popup => popup.IsLightDismissEnabled) && workspace.CanOpenScratchConversation)
+            {
+                _ = OpenScratchConversationAsync(workspace);
+                args.Handled = true;
+                return;
+            }
             if (terminalFocused)
             {
+                if (IsActive && IsVisible && !DetailsPopup.IsOpen &&
+                    _commandPalette is not { IsVisible: true } &&
+                    !OpenedPopups.Any(popup => popup.IsLightDismissEnabled) && AddPanelButton.Flyout?.IsOpen != true &&
+                    Inspector.TryCycleInspectorSplitFocus(workspace, args, _heldInspectorSplitKeys))
+                {
+                    args.Handled = true;
+                    return;
+                }
                 // Only an owned, focused canvas can route Cmd+B through the terminal guard.
                 // Ctrl+B, F6 and all other terminal input keep their original routing.
-                if (_macSidebarShortcuts && IsActive && args.KeyModifiers == KeyModifiers.Meta &&
+                if (workspace.Settings.SidebarToggleShortcutEnabled && _macSidebarShortcuts && IsActive &&
+                    args.KeyModifiers == KeyModifiers.Meta &&
                     !Sidebar.IsSearchFocused && !workspace.IsSettingsOpen && !workspace.IsThreadFindOpen &&
                     origin is TerminalCanvas { IsFocused: true, IsEffectivelyVisible: true, IsEffectivelyEnabled: true, Session: { } tab } &&
                     (ReferenceEquals(tab, workspace.ActiveTerminal) || ReferenceEquals(tab, workspace.SecondaryTerminal)) &&
@@ -1392,7 +1537,8 @@ public partial class MainWindow : Window
             // Configured picker and project chords already had first refusal.
             // A text selection belongs to the editor; do not hide its host.
             // Check before visibility so the same chord can reopen the sidebar.
-            if (WorkspaceShortcutKeys.MatchesPrimary(args, "b", macPrimary: _macSidebarShortcuts))
+            if (workspace.Settings.SidebarToggleShortcutEnabled &&
+                WorkspaceShortcutKeys.MatchesPrimary(args, "b", macPrimary: _macSidebarShortcuts))
             {
                 ToggleSidebar();
                 return;

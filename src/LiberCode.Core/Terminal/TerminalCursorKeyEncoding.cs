@@ -15,4 +15,9 @@ public static class TerminalCursorKeyEncoding
         if (altOnly && direction is 'C' or 'D') return direction == 'D' ? "\u001bb" : "\u001bf";
         return $"\u001b{(applicationCursorKeys ? 'O' : '[')}{direction}";
     }
+
+    // Explicit Linux terminal Alt is an xterm cursor modifier, not DECCKM.
+    public static string? EncodeLinuxAltVertical(char direction) => direction is 'A' or 'B'
+        ? $"\u001b[1;3{direction}"
+        : null;
 }

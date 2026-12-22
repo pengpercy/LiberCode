@@ -11,6 +11,7 @@ public sealed partial class SqliteOrchestrationEngine
     // Use the existing link table and its thread-deletion trigger. This discriminator
     // cannot be entered through the generic Issue form (LocalIssueKey rejects controls).
     private const string PullRequestTracker = "github\u001fpull-request";
+    private const string PullRequestDismissal = "github\u001fpull-request-dismissed";
     private const string LocalPullRequestOwner = """
         COALESCE(u.is_archived, 0) = 0
         AND CASE WHEN json_valid(t.payload_json)
@@ -20,6 +21,13 @@ public sealed partial class SqliteOrchestrationEngine
              AND COALESCE(json_extract(p.value, '$.remoteHost'), '') = ''
             ELSE 0 END
         """;
+
+    private const string LocalPullRequestOwnerQuery = """
+            SELECT t.thread_id FROM threads t
+            LEFT JOIN thread_ui_state u ON u.thread_id = t.thread_id
+            LEFT JOIN app_settings p ON p.key = 'project.settings:' || t.project_id
+            WHERE t.thread_id = $thread AND t.project_id = $project AND
+            """ + " " + LocalPullRequestOwner;
 
     private static LocalIssueKey? LocalPullRequestKey(string url)
     {
@@ -39,24 +47,53 @@ public sealed partial class SqliteOrchestrationEngine
         using var connection = OpenConnection();
         using var command = connection.CreateCommand();
         command.CommandTimeout = 1;
-        const string owner = """
-            SELECT t.thread_id FROM threads t
-            LEFT JOIN thread_ui_state u ON u.thread_id = t.thread_id
-            LEFT JOIN app_settings p ON p.key = 'project.settings:' || t.project_id
-            WHERE t.thread_id = $thread AND t.project_id = $project AND
-            """ + " " + LocalPullRequestOwner;
+        connection.DefaultTimeout = 1;
+        using var transaction = connection.BeginTransaction(deferred: false);
+        command.Transaction = transaction;
         command.CommandText = linked ? $"""
             INSERT INTO local_issue_thread_links (tracker, host_key, scope_key, issue_key, thread_id)
-            SELECT $tracker, $host, $scope, $key, $thread WHERE EXISTS ({owner})
+            SELECT $tracker, $host, $scope, $key, $thread WHERE EXISTS ({LocalPullRequestOwnerQuery})
             ON CONFLICT DO NOTHING;
             """ : $"""
             DELETE FROM local_issue_thread_links WHERE tracker = $tracker AND host_key = $host
-              AND scope_key = $scope AND issue_key = $key AND thread_id = $thread AND EXISTS ({owner});
+              AND scope_key = $scope AND issue_key = $key AND thread_id = $thread AND EXISTS ({LocalPullRequestOwnerQuery});
             """;
         key.Bind(command);
         command.Parameters.AddWithValue("$project", projectId);
         command.Parameters.AddWithValue("$thread", threadId);
-        return command.ExecuteNonQuery() == 1;
+        if (command.ExecuteNonQuery() != 1) return false;
+
+        // Only an actual linked-to-unlinked transition may create a dismissal.
+        // Both identities change atomically, and relinking restores the hint.
+        command.Parameters["$tracker"].Value = PullRequestDismissal;
+        command.CommandText = linked ? """
+            DELETE FROM local_issue_thread_links WHERE tracker = $tracker AND host_key = $host
+              AND scope_key = $scope AND issue_key = $key AND thread_id = $thread;
+            """ : """
+            INSERT INTO local_issue_thread_links (tracker, host_key, scope_key, issue_key, thread_id)
+            VALUES ($tracker, $host, $scope, $key, $thread)
+            ON CONFLICT DO NOTHING;
+            """;
+        command.ExecuteNonQuery();
+        transaction.Commit();
+        return true;
+    }
+
+    public bool IsLocalPullRequestDismissed(string projectId, string threadId, string url)
+    {
+        if (LocalPullRequestKey(url) is not { } key) return false;
+        using var connection = OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandTimeout = 1;
+        command.CommandText = $"""
+            SELECT 1 FROM local_issue_thread_links WHERE tracker = $tracker AND host_key = $host
+              AND scope_key = $scope AND issue_key = $key AND thread_id = $thread
+              AND EXISTS ({LocalPullRequestOwnerQuery});
+            """;
+        (key with { Tracker = PullRequestDismissal }).Bind(command);
+        command.Parameters.AddWithValue("$project", projectId);
+        command.Parameters.AddWithValue("$thread", threadId);
+        return command.ExecuteScalar() is not null;
     }
 
     public IReadOnlySet<string> FindLocalPullRequestThreadIds(string query, string? currentProject)

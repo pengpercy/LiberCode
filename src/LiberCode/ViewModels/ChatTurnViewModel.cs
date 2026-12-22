@@ -209,6 +209,9 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
     private bool _showEarlierHistory;
 
     [ObservableProperty]
+    private object? _skippedHistoryBefore;
+
+    [ObservableProperty]
     private bool _isUserSearchMatch;
 
     [ObservableProperty]
@@ -216,8 +219,8 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
 
     public ChatTurnRecord Record { get; private set; }
     private readonly string? _attachmentSnapshotRoot;
-    private IReadOnlyList<AgentRunRow> _historicalAgents = [];
-    public IReadOnlyList<AgentRunRow> HistoricalAgents
+    private IReadOnlyList<HistoricalAgentCard> _historicalAgents = [];
+    public IReadOnlyList<HistoricalAgentCard> HistoricalAgents
     {
         get => _historicalAgents;
         internal set
@@ -410,10 +413,20 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
             : [];
     public bool HasCodexAsyncQuestionCards => CodexAsyncQuestionCards.Count > 0;
 
+    internal bool? LocalQueuedTimelineRunStarted =>
+        !Record.IsInherited && Record.Execution is
+            { ComposerQueueId: not null, IsAgentWake: false, DeliveryRunId: null,
+              ScheduledPrompt: null, UsageLimitRecoveryOf: null } queued ? queued.Started : null;
+
     internal void SetExecution(TurnExecutionInfo execution)
     {
         var wasProviderTurnEnded = ProviderTurnEnded;
+        var previousQueueStart = LocalQueuedTimelineRunStarted;
+        var previousSuccessor = StartedSuccessorRunId;
         Record = Record with { Execution = execution };
+        if (previousSuccessor != StartedSuccessorRunId) OnPropertyChanged(nameof(StartedSuccessorRunId));
+        if (previousQueueStart != LocalQueuedTimelineRunStarted)
+            OnPropertyChanged(nameof(LocalQueuedTimelineRunStarted));
         RefreshScheduledPrompt();
         OnPropertyChanged(nameof(CodexAsyncQuestionCards));
         OnPropertyChanged(nameof(HasCodexAsyncQuestionCards));
@@ -464,13 +477,13 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
     }
     public ProviderDriverKind? Driver => Enum.TryParse<ProviderDriverKind>(Record.ProviderLabel, out var kind) ? kind : null;
     public bool ShowWorkHeader => HasWorkRows && !IsLive &&
-        (_hasFailedCommandTail || IsUsageLimitFailure || Record.Execution?.Status is not (ThreadStatus.Interrupted or ThreadStatus.Cancelled or ThreadStatus.Failed));
-    public bool ShowWorkDetails => HasWorkRows && (!ShowWorkHeader || IsWorkDisclosureOpen);
+        (HasInterruptedWorkFold || _hasFailedCommandTail || IsUsageLimitFailure || Record.Execution?.Status is not (ThreadStatus.Interrupted or ThreadStatus.Cancelled or ThreadStatus.Failed));
+    public bool ShowWorkDetails => HasWorkRows && (HasInterruptedWorkFold || !ShowWorkHeader || IsWorkDisclosureOpen);
     public bool HasFailedCommandTail => _hasFailedCommandTail;
     public bool ShowWorkRowsDisclosure => ShowWorkDetails || (_hasFailedCommandTail && _collapsedFailedCommandTail.Count != 0);
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowWorkHeader), nameof(ShowWorkDetails), nameof(ShowWorkRowsDisclosure), nameof(PresentedWorkRows), nameof(ShowCollapsedSteers), nameof(HasFinalReply), nameof(CanForkResponse))]
+    [NotifyPropertyChangedFor(nameof(ShowWorkHeader), nameof(ShowWorkDetails), nameof(ShowWorkRowsDisclosure), nameof(PresentedWorkRows), nameof(ShowWorkImages), nameof(ShowCollapsedSteers), nameof(HasFinalReply), nameof(CanForkResponse))]
     [NotifyPropertyChangedFor(nameof(CanRefillPrompt), nameof(CanEditPrompt), nameof(ShowTerminalStatus), nameof(RunInterruption), nameof(ShowUsageLimitWarning), nameof(ShowProviderRetry),
         nameof(ProviderRetryLabel), nameof(ProviderRetryFailed), nameof(ProviderRetryDetail),
         nameof(HasProviderRetryDetail))]
@@ -494,13 +507,15 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
     private IReadOnlyList<object> _collapsedFailedCommandTail = [];
     private bool HasWorkRows => _workRows.Count > 0;
     public IReadOnlyList<object> PresentedWorkRows => IsPreparingWorkRows ? []
+        : IsLive && !IsLiveWorkDisclosureOpen ? _unfoldedLiveRows
+        : IsInterruptedWorkFoldClosed ? _workRowsOutsideInterruptedFold
         : _hasFailedCommandTail && !ShowWorkDetails ? _collapsedFailedCommandTail
         : _hasPresentedWork || ShowWorkDetails ? _workRows : [];
     public IReadOnlyList<TurnActivityViewModel> VisibleActivities => _visibleActivities;
     public void ShowLiveStage(int count) => SetLiveActivities(Activities.Take(count).Select(activity => activity.Item).ToArray());
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowWorkDetails), nameof(ShowWorkRowsDisclosure), nameof(PresentedWorkRows), nameof(ShowCollapsedSteers))]
+    [NotifyPropertyChangedFor(nameof(ShowWorkDetails), nameof(ShowWorkRowsDisclosure), nameof(PresentedWorkRows), nameof(ShowWorkImages), nameof(ShowCollapsedSteers))]
     private bool _isWorkExpanded;
 
     partial void OnIsWorkExpandedChanged(bool value)
@@ -524,12 +539,18 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
             _hasPresentedWork = true;
             CancelWorkPreparation();
         }
+        if (!value)
+        {
+            _liveWorkCollapsed = false;
+            _unfoldedLiveRows.Clear();
+        }
         RefreshUserDelivery();
         RefreshLiveWorkTail();
     }
 
     private TurnActivityGroupViewModel? _liveTail;
-    public bool ShowLiveStatusRow => HasLiveActivity && !_compactionOwnsSlot && _liveTail?.HasLiveHeader != true;
+    public bool ShowLiveStatusRow => HasLiveActivity && !_compactionOwnsSlot &&
+        (!IsLiveWorkDisclosureOpen || _liveTail?.HasLiveHeader != true);
 
     private void RefreshLiveWorkTail()
     {
@@ -654,7 +675,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
             VisibleActivities.Skip(tailStart).All(entry =>
                 entry.IsCommand && entry.Item.Lifecycle is
                     TurnActivityLifecycle.Running or TurnActivityLifecycle.Completed or TurnActivityLifecycle.Failed &&
-                !(_compactionIds?.Contains(entry.Item.Id) ?? false));
+                !(_compactionIds?.ContainsKey(entry.Item.Id) ?? false));
         List<object> collapsedTail = [];
         for (var noteIndex = 0; noteIndex < progress.Count; noteIndex++)
         {
@@ -676,10 +697,14 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
             _workGroups.Remove(stale);
         _collapsedFailedCommandTail = collapsedTail;
         TimelineWorkCollections.Reconcile(_workRows, rows);
+        RefreshUnfoldedLiveRows();
+        RefreshInterruptedWorkRows();
+        OnPropertyChanged(nameof(WorkDisclosureLabel));
         RefreshViewedImages();
         RefreshLiveWorkTail();
         OnPropertyChanged(nameof(ShowWorkHeader));
         OnPropertyChanged(nameof(ShowWorkDetails));
+        OnPropertyChanged(nameof(ShowWorkImages));
         OnPropertyChanged(nameof(HasFailedCommandTail));
         OnPropertyChanged(nameof(ShowWorkRowsDisclosure));
         OnPropertyChanged(nameof(PresentedWorkRows));
@@ -701,7 +726,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
                 var activity = VisibleActivities[activityIndex];
                 // A compaction is a timeline boundary, not part of the adjacent
                 // collapsible tool group. Its own activity row carries the live label.
-                if (_compactionIds?.Contains(activity.Item.Id) == true)
+                if (_compactionIds?.ContainsKey(activity.Item.Id) == true)
                 {
                     CommitWorkGroup();
                     activity.IsStandalone = true;
@@ -907,6 +932,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
         OnPropertyChanged(nameof(ReplyTo));
         OnPropertyChanged(nameof(WorkTimestamp));
         OnPropertyChanged(nameof(WorkedDuration));
+        OnPropertyChanged(nameof(WorkDisclosureLabel));
         NotifyTerminalStatus();
         NotifyUsageLimitPresentation();
         NotifyLiveElapsed();
@@ -949,6 +975,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
         OnPropertyChanged(nameof(AssistantDisplayMarkdown));
         OnPropertyChanged(nameof(HasAssistantText));
         OnPropertyChanged(nameof(WorkedDuration));
+        OnPropertyChanged(nameof(WorkDisclosureLabel));
         NotifyTerminalStatus();
         NotifyUsageLimitPresentation();
         NotifyLiveElapsed();

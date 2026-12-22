@@ -7,11 +7,56 @@ public sealed record MermaidFlowEdge(string From, string To, string? Label);
 public sealed record ManagedMermaidFlowchart(MermaidFlowDirection Direction,
     IReadOnlyList<MermaidFlowNode> Nodes, IReadOnlyList<MermaidFlowEdge> Edges)
 {
+    private const int MaximumSourceLength = 32_768;
+
+    private static readonly HashSet<string> MarkupTagNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "a", "audio", "base", "br", "canvas", "div", "embed", "foreignObject", "form", "iframe",
+        "image", "img", "input", "link", "math", "meta", "object", "picture", "script", "source", "span",
+        "style", "svg", "track", "video",
+    };
+
+    // Standalone preview has no HTML or Mermaid metadata renderer. Recognize
+    // explicit syntax without interpreting attributes or resolving any resource.
+    public static bool RequiresLiteralDisclosure(string text)
+    {
+        if (text.Length > MaximumSourceLength) return false;
+        for (var i = 0; i < text.Length; i++)
+        {
+            if (text[i] == '@')
+            {
+                var next = i + 1;
+                while (next < text.Length && char.IsWhiteSpace(text[next])) next++;
+                if (next < text.Length && text[next] == '{') return true;
+                i = next - 1;
+                continue;
+            }
+
+            if (text[i] != '<' || i + 1 == text.Length) continue;
+            var start = i + 1;
+            if (text[start] is '!' or '?') return true;
+            if (text[start] == '/') start++;
+            if (start == text.Length || !char.IsAsciiLetter(text[start])) continue;
+
+            var end = start + 1;
+            while (end < text.Length && (char.IsAsciiLetterOrDigit(text[end]) || text[end] is '-' or '_')) end++;
+            // A bounded tag-name token with a tag delimiter is not the ordinary
+            // standalone less-than sign or an unrecognized literal such as <now>.
+            if (end - start <= 16 && end < text.Length &&
+                (text[end] is '>' or '/' || char.IsWhiteSpace(text[end])) &&
+                MarkupTagNames.Contains(text[start..end]))
+                return true;
+            i = end - 1;
+        }
+
+        return false;
+    }
+
     // A bounded native flowchart subset, not Mermaid JS. Anything outside it
     // is shown as literal source by the caller, never interpreted.
     public static ManagedMermaidFlowchart? Parse(string text)
     {
-        if (text.Length is 0 or > 32_768) return null;
+        if (text.Length is 0 or > MaximumSourceLength || RequiresLiteralDisclosure(text)) return null;
         using var reader = new StringReader(text);
         MermaidFlowDirection? direction = null;
         var nodes = new List<(string Id, string? Label, MermaidNodeShape Shape)>();

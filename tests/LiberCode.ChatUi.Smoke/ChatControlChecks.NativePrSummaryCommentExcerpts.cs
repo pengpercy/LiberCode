@@ -13,11 +13,15 @@ namespace LiberCode.ChatUi.Smoke;
 
 internal static partial class ChatControlChecks
 {
-    internal static void NativePrSummaryCommentExcerpts(bool dark)
+    internal static void NativePrSummaryCommentExcerpts(bool dark, bool literalComments = false)
     {
-        const string firstBody = "<!-- hidden -->\n> [!WARNING]\n**Guard** [this](https://example.com).";
-        const string secondBody = "<a href=\"https://example.com\"><img src=\"badge.svg\" /></a>\n" +
-            "<strong>Tasks keep the wrong computer</strong>";
+        var firstBody = literalComments
+            ? "<!-- hidden bot bookkeeping -->\nUseful example.\n\n```html\n<!-- kept -->\n```"
+            : "<!-- hidden -->\n> [!WARNING]\n**Guard** [this](https://example.com).";
+        var secondBody = literalComments
+            ? "Avoid `foo.\n\n<!-- another bot state -->\nSee `bar` and `` a ` <!-- b --> ``.\n\n```html\n" +
+                "<!-- unfinished inside closed code\n```\nRemark survives.\n<!-- discarded later -->\n\n```html\n<!-- hidden unfinished -->"
+            : "<a href=\"https://example.com\"><img src=\"badge.svg\" /></a>\n<strong>Tasks keep the wrong computer</strong>";
         const string firstCaption = "Guard this.";
         const string secondCaption = "Tasks keep the wrong computer";
         var first = new PullRequestCommentItem("First fixture", firstBody, DateTimeOffset.UnixEpoch.AddDays(2));
@@ -49,21 +53,50 @@ internal static partial class ChatControlChecks
             OpenTab("Activity");
             WaitFor(() => workspace.IsPrActivitySubTab && VisibleBody(first) && VisibleBody(second),
                 "the actual Activity tab retains both complete recorded bodies");
+            WaitFor(() => BodyOrder(first, second), "Activity initially shows the newest saved comment first");
+            var sort = SortButton();
+            Require(sort is not null, "native PR Activity sort red: the active tab has its own visible sort button");
+            WaitFor(() => HitReady(sort!), "the Activity sort button is physically hittable");
+            Click(window, sort!);
+            WaitFor(() => BodyOrder(second, first), "Activity shows the oldest saved comment first after a real click");
             OpenTab("Summary");
-            WaitFor(() => workspace.IsPrSummarySubTab && VisibleBody(first) && VisibleBody(second),
+            WaitFor(() => workspace.IsPrSummarySubTab && BodyOrder(first, second) && SortButton() is null,
+                "Activity sorting never changes Summary's default comment order");
+            OpenTab("Activity");
+            WaitFor(() => workspace.IsPrActivitySubTab && BodyOrder(second, first) && SortButton() is { } button && HitReady(button),
+                "Activity retains its local order when revisited");
+            Click(window, SortButton()!);
+            WaitFor(() => BodyOrder(first, second), "the same Activity control restores newest first");
+            OpenTab("Summary");
+            WaitFor(() => workspace.IsPrSummarySubTab && BodyOrder(first, second),
                 "returning to the native Summary keeps the original comments visible");
+            ClickSummarySort();
+            WaitFor(() => BodyOrder(second, first), "Summary can independently display the oldest comment first");
+            OpenTab("Activity");
+            WaitFor(() => workspace.IsPrActivitySubTab && BodyOrder(first, second),
+                "a real Summary sort leaves the Activity order unchanged");
+            OpenTab("Summary");
+            WaitFor(() => workspace.IsPrSummarySubTab && BodyOrder(second, first), "Summary retains its own order");
+            ClickSummarySort();
+            WaitFor(() => BodyOrder(first, second), "restored Summary order before testing comment disclosures");
 
             Console.WriteLine("W1092 native preflight: the same offline PR mounts both exact original comments in Summary and Activity.");
             Require(Disclosures().Length == 2,
                 "W1092 red: each mounted Summary comment needs its own excerpt disclosure button.");
 
             ClickDisclosure(0);
+            WaitFor(() => !MountedBody(first) && VisibleBody(second),
+                "the actual first disclosure is closed before checking text in the compact excerpt");
             WaitFor(() => HasButtonLabel(0, firstCaption) && !MountedBody(first) && VisibleBody(second),
-                "first collapse displays the exact inert alert excerpt, unmounts its rich body, and preserves the second row");
+                literalComments
+                    ? "native PR excerpt literal comment red: collapsed code keeps its literal comment and hides prose bookkeeping"
+                    : "first collapse displays the exact inert alert excerpt, unmounts its rich body, and preserves the second row");
             ClickDisclosure(1);
             WaitFor(() => HasButtonLabel(0, firstCaption) && HasButtonLabel(1, secondCaption) &&
                 !MountedBody(first) && !MountedBody(second),
-                "second collapse displays the exact inert image-free HTML excerpt without either rich comment body");
+                literalComments
+                    ? "closed inline code keeps its literal comment; stray backticks and unfinished fences do not protect bot metadata"
+                    : "second collapse displays the exact inert image-free HTML excerpt without either rich comment body");
             OpenTab("Activity");
             WaitFor(() => workspace.IsPrActivitySubTab && VisibleBody(first) && VisibleBody(second) &&
                 Disclosures().Length == 0, "actual Activity is unaffected by two Summary collapse toggles");
@@ -78,9 +111,17 @@ internal static partial class ChatControlChecks
             WaitFor(() => VisibleBody(first) && VisibleBody(second),
                 "clicking the second compact excerpt restores both exact originals");
             Require(ReferenceEquals(workspace.SelectedPullRequest, pr) &&
-                detail.Comments is [{ Body: firstBody }, { Body: secondBody }],
+                detail.Comments is { } recorded && recorded.Select(comment => comment.Body).SequenceEqual([firstBody, secondBody]),
                 "disclosure and tab changes preserve selected PR and stored comment source");
             Console.WriteLine("W1092 native PR Summary: both exact plain excerpts, independently restored originals, Activity unchanged.");
+
+            Button? SortButton() => inspector.GetVisualDescendants().OfType<Button>().SingleOrDefault(button =>
+                button.IsEffectivelyVisible && button.Name == "PrActivitySortButton");
+            bool BodyOrder(PullRequestCommentItem earlier, PullRequestCommentItem later) =>
+                CommentBodies(earlier).SingleOrDefault(body => body.IsEffectivelyVisible) is { } before &&
+                CommentBodies(later).SingleOrDefault(body => body.IsEffectivelyVisible) is { } after &&
+                before.TranslatePoint(default, window) is { } firstPosition &&
+                after.TranslatePoint(default, window) is { } secondPosition && firstPosition.Y < secondPosition.Y;
 
             bool VisibleBody(PullRequestCommentItem comment) => CommentBodies(comment).Any(body => body.IsEffectivelyVisible);
             bool MountedBody(PullRequestCommentItem comment) => CommentBodies(comment).Any();
@@ -92,14 +133,37 @@ internal static partial class ChatControlChecks
             Button[] Disclosures() => inspector.GetVisualDescendants().OfType<Button>().Where(b =>
                 b.IsEffectivelyVisible && b.Name == "PrSummaryCommentDisclosure").ToArray();
 
-            bool HasButtonLabel(int index, string label) => Disclosures().ElementAtOrDefault(index) is { } button &&
-                (button.Content is string text && text == label ||
-                 button.GetVisualDescendants().OfType<TextBlock>().Any(block => block.IsEffectivelyVisible && block.Text == label));
+            bool HasButtonLabel(int index, string label)
+            {
+                if (Disclosures().ElementAtOrDefault(index) is not { } button) return false;
+                bool Accept(string? text)
+                {
+                    if (!literalComments) return text == label;
+                    if (text is null || text.Contains("bot", StringComparison.Ordinal) ||
+                        text.Contains("hidden unfinished", StringComparison.Ordinal) ||
+                        text.Contains("unfinished inside closed code", StringComparison.Ordinal) ||
+                        text.Contains("discarded later", StringComparison.Ordinal)) return false;
+                    return index == 0 ? text.Contains("Useful example.", StringComparison.Ordinal) &&
+                        text.Contains("<!-- kept -->", StringComparison.Ordinal) :
+                        text.Contains("Avoid", StringComparison.Ordinal) && text.Contains("<!-- b -->", StringComparison.Ordinal) &&
+                        text.Contains("Remark survives.", StringComparison.Ordinal);
+                }
+                return Accept(button.Content as string) ||
+                    button.GetVisualDescendants().OfType<TextBlock>().Any(block => block.IsEffectivelyVisible && Accept(block.Text));
+            }
 
             bool HitReady(Button button) => window.IsActive && button.IsEffectivelyVisible &&
                 button.Bounds.Width > 0 && button.Bounds.Height > 0 &&
                 window.InputHitTest(Center(button, window)) is Visual hit &&
                 (ReferenceEquals(hit, button) || button.IsVisualAncestorOf(hit));
+
+            void ClickSummarySort()
+            {
+                var button = inspector.GetVisualDescendants().OfType<Button>().Single(b =>
+                    b.IsEffectivelyVisible && ReferenceEquals(b.Command, workspace.TogglePrCommentsSortCommand));
+                WaitFor(() => HitReady(button), "the existing Summary sort is physically hittable");
+                Click(window, button);
+            }
 
             void ClickDisclosure(int index)
             {

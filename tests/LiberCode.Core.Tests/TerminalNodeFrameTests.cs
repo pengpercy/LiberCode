@@ -58,7 +58,6 @@ public sealed class TerminalNodeFrameTests
     [InlineData("file:///tmp/a.mjs:2:0")]
     [InlineData("file:///tmp/a.mjs:1234567890:9")]
     [InlineData("file:///tmp/a.mjs:2:1234567890")]
-    [InlineData("file:///c%3A/my%20app/boom.mjs:10:15")]
     [InlineData(@"file:///tmp\foo.mjs:2:9")]
     public void ForeignOrMalformedUrisHaveNoFallback(string location) =>
         AssertInert($"    at main ({location})");
@@ -75,6 +74,14 @@ public sealed class TerminalNodeFrameTests
     [InlineData("at main (FILE:///some folder/a.mjs:2:9)")]
     [InlineData("at main (https://example.invalid/a.mjs:2:9)")]
     public void OnlyCompleteUnixEsmFramesAreRecognized(string text) => AssertInert(text);
+
+    [Fact]
+    public void EncodedWindowsLocalDriveFrameNeverBecomesAUnixSourceLocation()
+    {
+        const string text = "    at main (file:///c%3A/my%20app/boom.mjs:10:15)";
+        Assert.All(Enumerable.Range(0, text.Length), index =>
+            Assert.Null(TerminalCompilerLink.At(text, index, windows: false)));
+    }
 
     private static void AssertInert(string text)
     {

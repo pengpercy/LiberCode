@@ -25,6 +25,7 @@ public sealed class TimelineMinimapRail : Control
     private int _lastVisible = -1;
     private int? _pointerIndex;
     private int? _keyboardIndex;
+    private bool _keyboardOwnsTooltip;
     private ChatTurnViewModel? _previewTurn;
     private IPointer? _pressedPointer;
     private ChatTurnViewModel? _pressedTurn;
@@ -42,8 +43,15 @@ public sealed class TimelineMinimapRail : Control
     private int? ActiveIndex => _pointerIndex ?? _keyboardIndex;
     internal event Action<int>? TurnSelected;
 
+    internal void DismissPointerTooltipOnScroll()
+    {
+        if (!_keyboardOwnsTooltip && ToolTip.GetIsOpen(this))
+            ToolTip.SetIsOpen(this, false);
+    }
+
     internal void ResetInteraction()
     {
+        _keyboardOwnsTooltip = false;
         _pointerIndex = null;
         _keyboardIndex = null;
         _pressedPointer = null;
@@ -125,6 +133,7 @@ public sealed class TimelineMinimapRail : Control
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
         base.OnPointerPressed(e);
+        if (e.Pointer.Type == PointerType.Mouse) _keyboardOwnsTooltip = false;
         if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
         {
             _pressedPointer = e.Pointer;
@@ -158,12 +167,14 @@ public sealed class TimelineMinimapRail : Control
         base.OnGotFocus(e);
         _keyboardIndex = Math.Max(0, _current);
         UpdatePreview();
-        if (e.NavigationMethod == NavigationMethod.Tab) ToolTip.SetIsOpen(this, true);
+        _keyboardOwnsTooltip = e.NavigationMethod == NavigationMethod.Tab;
+        if (_keyboardOwnsTooltip) ToolTip.SetIsOpen(this, true);
     }
 
     protected override void OnLostFocus(FocusChangedEventArgs e)
     {
         base.OnLostFocus(e);
+        _keyboardOwnsTooltip = false;
         _keyboardIndex = null;
         UpdatePreview();
         if (!IsPointerOver) ToolTip.SetIsOpen(this, false);

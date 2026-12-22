@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Reflection;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.VisualTree;
 using LiberCode.Core.Orchestration;
 using LiberCode.Core.Projects;
@@ -49,6 +50,7 @@ internal static partial class ChatControlChecks
                 if [ "$#" -eq 4 ] && [ "$1" = ls-files ] && [ "$2" = --others ] && [ "$3" = --exclude-standard ] && [ "$4" = -z ]; then
                     printf '%s\n' "$$" >> "$LIBERCODE_FIXTURE_DIFF_UNTRACKED_ENTERED"
                     while [ ! -f "$LIBERCODE_FIXTURE_DIFF_UNTRACKED_RELEASE" ]; do /bin/sleep 0.02; done
+                    if [ "$(/bin/cat "$LIBERCODE_FIXTURE_DIFF_UNTRACKED_RELEASE")" = "fail" ]; then exit 1; fi
                 fi
                 export GIT_ALLOW_PROTOCOL=file GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
                 exec /usr/bin/git "$@"
@@ -79,11 +81,22 @@ internal static partial class ChatControlChecks
             Require(Alive(pid) && !File.Exists(release) && VisibleRow("new.txt") is null && Scanning() &&
                 File.ReadAllLines(entered).Length == 1,
                 "an explicit incomplete scan is shown and there has been exactly one real untracked query");
+            Require(UnknownTotals(),
+                "native provisional Changes totals red: a held real untracked scan cannot present tracked-only counts as final");
+            var whitespace = view.FindControl<ToggleButton>("IgnoreDiffWhitespaceToggle")!;
+            Click(window, whitespace);
+            Require(whitespace.IsChecked == true && Scanning() && UnknownTotals() && Alive(pid),
+                "changing the actual whitespace presentation does not turn an incomplete scan into known totals");
+            Click(window, whitespace);
+            Require(whitespace.IsChecked == false && Scanning() && UnknownTotals(),
+                "the exact scan stays provisional in both whitespace modes");
             File.WriteAllText(release, "complete owned scan");
             Wait(() => VisibleRow("new.txt") is not null && !Scanning(),
                 "the same discovery completes with the untracked row and clears its status");
             Require(VisiblePatch("README.md", "changed") && File.ReadAllBytes(index).SequenceEqual(staged) &&
                 File.ReadAllLines(entered).Length == 1, "finishing preserves the expanded README and the actual Git index");
+            Wait(() => workspace.DiffTotalAddedLabel == "+2" && workspace.DiffTotalRemovedLabel == "-1",
+                "the completed real scan publishes exact totals from tracked and untracked changes");
 
             var original = (DiffFileGroupViewModel)VisibleRow("new.txt")!.DataContext!;
             var expandUntracked = VisibleRow("new.txt")!.GetVisualDescendants().OfType<Button>()
@@ -138,6 +151,40 @@ internal static partial class ChatControlChecks
                 Console.WriteLine("Workspace diff completion: exact unstaged rename replaced its own provisional deletion.");
             }
 
+            if (!exerciseRename)
+            {
+                // The fixture scoping variables and shim affect only this private checkout.
+                var stagedEntries = Git("ls-files", "--stage");
+                File.WriteAllText(readme, "original\n");
+                File.Delete(release);
+                File.Delete(entered);
+                workspace.RefreshDiffFilesCommand.Execute(null);
+                Wait(() => File.Exists(entered) && int.TryParse(File.ReadLines(entered).FirstOrDefault(), out pid) &&
+                    Alive(pid) && Scanning() && VisibleRow("README.md") is null && VisibleRow("new.txt") is null,
+                    "the held untracked-only scan has no visible tracked subtotal");
+                Require(UnknownTotals(), "no tracked rows does not mean the untracked-only workspace is clean");
+                var failedRelease = release + ".next";
+                File.WriteAllText(failedRelease, "fail");
+                File.Move(failedRelease, release, overwrite: true);
+                Wait(() => !workspace.IsDiffLoading && view.GetVisualDescendants().OfType<TextBlock>().Any(status =>
+                    status.IsEffectivelyVisible && status.Text is "未能完成未跟踪文件扫描。" or "Untracked file discovery did not finish."),
+                    "the private Git process fails after an authoritative tracked-only frame");
+                Require(UnknownTotals(),
+                    $"a failed untracked scan never presents a false +0/-0: {workspace.DiffTotalAddedLabel}/{workspace.DiffTotalRemovedLabel}");
+                Require(Git("ls-files", "--stage") == stagedEntries,
+                    "the failed scan preserves the authoritative staged index entries; Git may refresh stat cache bytes");
+                File.WriteAllText(release, "recover");
+                workspace.RefreshDiffFilesCommand.Execute(null);
+                Wait(() => !workspace.IsDiffLoading && !Scanning() && VisibleRow("new.txt") is not null &&
+                    workspace.DiffTotalAddedLabel == "+1" && workspace.DiffTotalRemovedLabel == "-0",
+                    "a real later successful scan resolves the previously unknown totals");
+            }
+
+            bool UnknownTotals() => workspace.DiffTotalAddedLabel == "—" &&
+                workspace.DiffTotalRemovedLabel.Length == 0 &&
+                view.GetVisualDescendants().OfType<TextBlock>().Any(label =>
+                    label.IsEffectivelyVisible && label.Text == "—" && label.Classes.Contains("mono"));
+
             void StartHeldRefresh()
             {
                 File.Delete(release);
@@ -168,12 +215,13 @@ internal static partial class ChatControlChecks
             fixture.Delete(recursive: true);
         }
 
-        void Git(params string[] args)
+        string Git(params string[] args)
         {
             var result = Task.Run(() => ProjectMachine.Local.RunAsync(repo.FullName, "/usr/bin/git", args, timeout.Token, environment:
                 new Dictionary<string, string> { ["GIT_ALLOW_PROTOCOL"] = "file", ["GIT_CONFIG_GLOBAL"] = "/dev/null",
                     ["GIT_CONFIG_NOSYSTEM"] = "1" })).GetAwaiter().GetResult();
             Require(result.ExitCode == 0, "the file-only Git fixture was prepared");
+            return result.StdOut;
         }
 
         static bool Alive(int pid)

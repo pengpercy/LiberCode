@@ -24,6 +24,7 @@ public sealed record DocxDocumentPreview(IReadOnlyList<DocxPreviewLine> Lines)
     private const int MaximumXmlNodes = 48_000;
     private const int MaximumLines = 4000;
     private const int MaximumTextCharacters = 180_000;
+    private const int MaximumBodyParagraphCharacters = 128 * 1024;
     private const string RelationshipsPart = "word/_rels/document.xml.rels";
     private const string RelationshipType = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/";
     private static readonly XNamespace Word = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
@@ -32,6 +33,7 @@ public sealed record DocxDocumentPreview(IReadOnlyList<DocxPreviewLine> Lines)
 
     public IReadOnlyList<DocxEmbeddedPngPreview> EmbeddedPngs { get; private init; } = [];
     public bool HasOmittedEmbeddedImages { get; private init; }
+    public bool HasTruncatedBody { get; private init; }
 
     public IReadOnlyList<string> RetainedParts { get; private init; } = [];
 
@@ -58,9 +60,15 @@ public sealed record DocxDocumentPreview(IReadOnlyList<DocxPreviewLine> Lines)
         {
             var doc = Xml("word/document.xml", Word + "document", required: true)!;
             var body = doc.Element(Word + "body") ?? throw Invalid();
+            // Xml has already validated the entire bounded part. Only trim its
+            // private display projection, before collecting images or notes.
+            var truncatedBody = KeepCompleteBodyPrefix(body, token);
             var relationships = Xml(RelationshipsPart, Package + "Relationships");
             var links = ReadRelationships(relationships);
             var images = DocxEmbeddedPngs.Read(body, relationships, archive, files, token);
+            var numbering = DocxDecimalNumbering.Read(
+                links.Values.Any(link => link is ("numbering", "word/numbering.xml"))
+                    ? Xml("word/numbering.xml", Word + "numbering") : null, token);
             var styles = new Dictionary<string, XElement>(StringComparer.Ordinal);
             if (Xml("word/styles.xml", Word + "styles") is { } styleRoot)
                 foreach (var style in styleRoot.Elements(Word + "style"))
@@ -100,6 +108,7 @@ public sealed record DocxDocumentPreview(IReadOnlyList<DocxPreviewLine> Lines)
             {
                 RetainedParts = Array.AsReadOnly(retained.Order(StringComparer.Ordinal).ToArray()),
                 EmbeddedPngs = images.Pngs,
+                HasTruncatedBody = truncatedBody,
                 HasOmittedEmbeddedImages = images.Omitted
             };
 
@@ -123,11 +132,11 @@ public sealed record DocxDocumentPreview(IReadOnlyList<DocxPreviewLine> Lines)
             void Paragraph(XElement paragraph, Marks inherited, bool captureNotes)
             {
                 var property = paragraph.Element(Word + "pPr");
+                var marker = captureNotes && !paragraph.Elements(Word + "pPr").Skip(1).Any()
+                    ? numbering.TakeMarker(property) : null;
                 var paragraphMarks = inherited.Overlay(ResolveStyle(Value(property?.Element(Word + "pStyle")), "paragraph", 0))
                     .Overlay(ReadMarks(property?.Element(Word + "rPr")));
-                foreach (var run in paragraph.Elements(Word + "r").Concat(
-                             paragraph.Elements(Word + "hyperlink").Elements(Word + "r"))
-                         .OrderBy(run => run, XNode.DocumentOrderComparer))
+                foreach (var run in DisplayRuns(paragraph).OrderBy(run => run, XNode.DocumentOrderComparer))
                 {
                     if (captureNotes)
                     foreach (var child in run.Elements())
@@ -144,6 +153,11 @@ public sealed record DocxDocumentPreview(IReadOnlyList<DocxPreviewLine> Lines)
                     var text = string.Concat(run.Elements().Select(element => element.Name == Word + "t" ? element.Value :
                         element.Name == Word + "tab" ? "\t" : element.Name == Word + "br" ? "\n" : ""));
                     if (text.Length == 0) continue;
+                    if (marker is not null)
+                    {
+                        text = marker + text;
+                        marker = null;
+                    }
                     if (text.Length > MaximumTextCharacters - totalCharacters || lines.Count == MaximumLines) throw Invalid();
                     totalCharacters += text.Length;
                     lines.Add(new(text, marks.Bold ?? false, marks.HalfPoints, marks.Color));
@@ -192,6 +206,59 @@ public sealed record DocxDocumentPreview(IReadOnlyList<DocxPreviewLine> Lines)
         }
     }
 
+    private static IEnumerable<XElement> DisplayRuns(XElement paragraph) => paragraph.Elements(Word + "r")
+        .Concat(paragraph.Elements(Word + "hyperlink").Elements(Word + "r"));
+
+    private static bool KeepCompleteBodyPrefix(XElement body, CancellationToken token)
+    {
+        var blocks = body.Elements().ToArray();
+        var remainingRuns = MaximumLines;
+        for (var i = 0; i < blocks.Length; i++)
+        {
+            token.ThrowIfCancellationRequested();
+            if (!blocks[i].DescendantsAndSelf(Word + "p").Any(ExceedsBudget) && FitsDisplayRuns(blocks[i])) continue;
+            // Never cut through a paragraph or table: all following body
+            // blocks and their image/note references are outside the preview.
+            for (var j = i; j < blocks.Length; j++)
+            {
+                token.ThrowIfCancellationRequested();
+                blocks[j].Remove();
+            }
+            return true;
+        }
+        return false;
+
+        bool FitsDisplayRuns(XElement block)
+        {
+            // Match the text projection, not all XML nodes: an empty style
+            // run emits no line. A block that crosses the existing display
+            // budget is omitted whole, before its note/image collection.
+            var paragraphs = block.Name == Word + "p" ? Enumerable.Repeat(block, 1) :
+                block.Name == Word + "tbl" ? block.Elements(Word + "tr").Elements(Word + "tc").Elements(Word + "p") : [];
+            foreach (var run in paragraphs.SelectMany(DisplayRuns))
+            {
+                token.ThrowIfCancellationRequested();
+                if (run.Elements().Any(element => element.Name == Word + "tab" || element.Name == Word + "br" ||
+                    element.Name == Word + "t" && element.Value.Length != 0) && --remainingRuns < 0)
+                    return false;
+            }
+            return true;
+        }
+
+        bool ExceedsBudget(XElement paragraph)
+        {
+            var remaining = MaximumBodyParagraphCharacters;
+            foreach (var text in paragraph.Descendants(Word + "t"))
+            {
+                token.ThrowIfCancellationRequested();
+                var length = text.Value.Length;
+                if (length > remaining) return true;
+                remaining -= length;
+            }
+            return false;
+        }
+    }
+
     private static Dictionary<string, (string Role, string Path)> ReadRelationships(XElement? root)
     {
         var known = new Dictionary<string, (string Role, string Path)>(StringComparer.Ordinal);
@@ -203,19 +270,32 @@ public sealed record DocxDocumentPreview(IReadOnlyList<DocxPreviewLine> Lines)
                 (string?)relationship.Attribute("TargetMode") is not (null or "Internal") ||
                 (string?)relationship.Attribute("Target") is not { Length: > 0 and <= 64 } target) continue;
             var role = type[RelationshipType.Length..];
-            var admissible = role is "header" or "footer" ? NumberedPart(target, role) :
-                (role is "footnotes" or "endnotes" or "comments") && target == role + ".xml";
-            if (admissible && !known.TryAdd(id, (role, "word/" + target))) throw Invalid();
+            var part = role is "header" or "footer" ? SectionPart(target, role) :
+                (role is "footnotes" or "endnotes" or "comments" or "numbering") && target == role + ".xml" ? "word/" + target : null;
+            if (part is not null && !known.TryAdd(id, (role, part))) throw Invalid();
             if (known.Count > 64) throw Invalid();
         }
         return known;
 
-        static bool NumberedPart(string target, string role)
+        static string? SectionPart(string target, string role)
         {
-            if (!target.StartsWith(role, StringComparison.Ordinal) || !target.EndsWith(".xml", StringComparison.Ordinal))
-                return false;
-            var digits = target.AsSpan(role.Length, target.Length - role.Length - 4);
-            return digits.Length <= 4 && digits.IndexOfAnyExceptInRange('0', '9') < 0;
+            // These are aliases in an immutable ZIP catalog, not host paths.
+            // Match only the two known prefixes and a role-specific literal
+            // leaf. Do not URI-decode, normalize generically, or traverse.
+            var leaf = target.AsSpan();
+            if (leaf.StartsWith("/word/", StringComparison.Ordinal)) leaf = leaf[6..];
+            else if (leaf.StartsWith("%2e%2e", StringComparison.OrdinalIgnoreCase) &&
+                leaf[6..].StartsWith("/word/", StringComparison.Ordinal)) leaf = leaf[12..];
+            if (!leaf.StartsWith(role, StringComparison.Ordinal) || !leaf.EndsWith(".xml", StringComparison.Ordinal))
+                return null;
+            var digits = leaf[role.Length..^4];
+            if (digits.StartsWith(" ", StringComparison.Ordinal))
+            {
+                digits = digits[1..];
+                if (digits.IsEmpty) return null;
+            }
+            if (digits.Length > 4 || digits.IndexOfAnyExceptInRange('0', '9') >= 0) return null;
+            return "word/" + leaf.ToString();
         }
     }
 

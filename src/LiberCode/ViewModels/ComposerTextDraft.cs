@@ -31,6 +31,7 @@ public sealed partial class MainWindowViewModel
         _composerVoiceTextRevision++;
         if (!_restoringComposerTextDraft) _pendingSidebarPark = null;
         PruneComposerDraftPullRequests(value);
+        NotifyQueueOnlyFollowUp();
         if (ActiveThread is { } thread && _nativeFollowUps.GetValueOrDefault(thread.ThreadId)?.Registration?.PiCompactScope is not null)
             OnPropertyChanged(nameof(CanSteer));
         if (_applyingComposerHistory) return;
@@ -43,6 +44,7 @@ public sealed partial class MainWindowViewModel
         if (!_restoringComposerTextDraft && ComposerContextId is { } context)
             _missingRestoredComposerReplies.Remove(context);
         AdoptComposerDraftMetadataChange();
+        NotifyQueueOnlyFollowUp();
     }
 
     private void AdoptComposerDraftMetadataChange()
@@ -294,6 +296,8 @@ public sealed partial class MainWindowViewModel
         InvalidateComposerVoice();
         CancelCitationComment();
         _composerDraftVisit++;
+        ResetInspectorWorkbook();
+        if (_sidebarBulkUnpin is not null) SetSidebarBulkUnpin(null);
         RefreshProjectContentSearchScope();
         ResetVisibleContents(clearQuery: true);
         OnPropertyChanged(nameof(ComposerDraftVisit));
@@ -396,7 +400,11 @@ public sealed partial class MainWindowViewModel
 
     private void RememberProjectComposerRevision(string projectId, string? revision)
     {
-        if (revision is null) _projectComposerDraftRevisions.Remove(projectId);
+        if (revision is null)
+        {
+            _projectComposerDraftRevisions.Remove(projectId);
+            ForgetCenteredDraftWorkspace(projectId);
+        }
         else _projectComposerDraftRevisions[projectId] = revision;
     }
 

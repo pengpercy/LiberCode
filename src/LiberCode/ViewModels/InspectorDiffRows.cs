@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Globalization;
 using CommunityToolkit.Mvvm.Input;
 using LiberCode.Contracts;
 using LiberCode.Core.Git;
@@ -16,6 +17,27 @@ public sealed partial class MainWindowViewModel
 
     internal bool OwnsDiffLineCopy(DiffFileGroupViewModel file, DiffLine line) =>
         OwnsDiffContent(file) && file.DisplayRows.Any(item => ReferenceEquals(item, line));
+
+    internal sealed record DiffLineReview(string Path, int Number, string Source, Func<bool> Current);
+
+    internal DiffLineReview? CaptureDiffLineReview(DiffFileGroupViewModel file, DiffLine line)
+    {
+        if (file is not { Status: "M", IsBinary: false } || file.ReviewEntry is
+                { PathIsWorkingDirectoryRelative: true } or { IsGitLink: true } or
+                { LineCountsUnavailable: true } or { OmitsDisplayedLines: true } ||
+            line.Marker is not ("+" or " ") || line.CutNote is not null ||
+            !int.TryParse(line.Number, NumberStyles.None, CultureInfo.InvariantCulture, out var number) || number <= 0 ||
+            !file.Lines.Any(candidate => ReferenceEquals(candidate, line)) ||
+            _diffProjectionScope is not { } scope || CurrentProject is not { IsRemote: false } project)
+            return null;
+
+        var request = _diffRowsRequest;
+        var visit = ComposerDraftVisit;
+        bool Current() => _diffRowsRequest == request && ComposerDraftVisit == visit &&
+            _diffProjectionScope == scope && ReferenceEquals(CurrentProject, project) &&
+            OwnsDiffLineCopy(file, line);
+        return Current() ? new(file.RelativePath, number, line.Source, Current) : null;
+    }
 
     private bool OwnsDiffContent(DiffFileGroupViewModel file) =>
         DiffEntryStillCurrent() && !IsDiffLoading && !IsImportedPreview && !IsOrchestrationClosing &&
@@ -158,6 +180,12 @@ public sealed partial class MainWindowViewModel
 
         // Window-only, just explicit choices; cache the exact path even while it is absent.
         var key = new DiffDisclosureKey(scope, row.RelativePath, row.PathIsWorkingDirectoryRelative);
+        if (InspectorDiffFiles.Count(candidate => candidate.RelativePath == row.RelativePath &&
+                candidate.PathIsWorkingDirectoryRelative == row.PathIsWorkingDirectoryRelative) > 1)
+        {
+            _diffDisclosures.Remove(key);
+            return;
+        }
         const int capacity = 512;
         if (_diffDisclosures.Count == capacity && !_diffDisclosures.ContainsKey(key))
             _diffDisclosures.Remove(_diffDisclosures.Keys.First());
@@ -184,6 +212,21 @@ public sealed partial class MainWindowViewModel
         var existing = InspectorDiffFiles
             .GroupBy(row => (row.RelativePath, row.PathIsWorkingDirectoryRelative))
             .ToDictionary(group => group.Key, group => new Queue<DiffFileGroupViewModel>(group));
+        var repeated = existing.Where(pair => pair.Value.Count > 1).Select(pair => pair.Key).ToHashSet();
+        repeated.UnionWith(entries.GroupBy(entry => (entry.RelativePath, entry.PathIsWorkingDirectoryRelative))
+            .Where(group => group.Skip(1).Any()).Select(group => group.Key));
+        var exact = DiffSnapshotVariant.Instance;
+        var repeatedOld = InspectorDiffFiles.Where(row => repeated.Contains((row.RelativePath, row.PathIsWorkingDirectoryRelative)))
+            .GroupBy(row => row.ReviewEntry, exact)
+            .ToDictionary(group => group.Key, group => new Queue<DiffFileGroupViewModel>(group), exact);
+        var oldCounts = repeatedOld.ToDictionary(pair => pair.Key, pair => pair.Value.Count, exact);
+        var newCounts = entries.Where(entry => repeated.Contains((entry.RelativePath, entry.PathIsWorkingDirectoryRelative)))
+            .GroupBy(entry => entry, exact).ToDictionary(group => group.Key, group => group.Count(), exact);
+        foreach (var (path, projectRelative) in repeated)
+        {
+            _diffDisclosures.Remove(new(scope, path, projectRelative));
+            _dormantDiffRows.Remove((path, projectRelative));
+        }
         var firstSnapshot = InspectorDiffFiles.Count == 0;
         var desired = new DiffFileGroupViewModel[entries.Count];
         for (var i = 0; i < entries.Count; i++)
@@ -205,9 +248,20 @@ public sealed partial class MainWindowViewModel
                 WorkspaceFilePreviewRoute.Resolve(oldPath, checkoutRoot, [directory]).Kind == WorkspaceFilePreviewKind.File
                     ? oldPath : null;
             var key = (entry.RelativePath, entry.PathIsWorkingDirectoryRelative);
-            var previous = existing.TryGetValue(key, out var matching) && matching.TryDequeue(out var row)
-                ? row
-                : !incomplete && _dormantDiffRows.Remove(key, out var dormant) ? dormant : null;
+            DiffFileGroupViewModel? previous;
+            if (repeated.Contains(key))
+            {
+                // Equivalent duplicates have only an occurrence order. If the
+                // multiplicity changes, don't assign a departed row's disclosure
+                // to an indistinguishable survivor.
+                previous = oldCounts.TryGetValue(entry, out var oldCount) &&
+                    newCounts[entry] == oldCount && repeatedOld[entry].TryDequeue(out var exactRow)
+                    ? exactRow : null;
+            }
+            else
+                previous = existing.TryGetValue(key, out var matching) && matching.TryDequeue(out var row)
+                    ? row
+                    : !incomplete && _dormantDiffRows.Remove(key, out var dormant) ? dormant : null;
             if (previous is not null)
             {
                 previous.ResetDiffContext();
@@ -232,7 +286,7 @@ public sealed partial class MainWindowViewModel
             foreach (var row in InspectorDiffFiles)
             {
                 if (_dormantDiffRows.Count >= maximumDormantRows) break;
-                if (row.PathIsWorkingDirectoryRelative && !keep.Contains(row))
+                if (row.PathIsWorkingDirectoryRelative && !keep.Contains(row) && !repeated.Contains((row.RelativePath, true)))
                 {
                     row.FullVersions = null;
                     _dormantDiffRows.TryAdd((row.RelativePath, true), row);
@@ -245,6 +299,7 @@ public sealed partial class MainWindowViewModel
             _dormantDiffRows.Clear();
         }
 
+        _diffTotalsAreProvisional = incomplete;
         _publishingDiffRows = true;
         try { MoveDiffRows(InspectorDiffFiles, desired, keep); }
         finally { _publishingDiffRows = false; }
@@ -311,6 +366,28 @@ public sealed partial class MainWindowViewModel
             var index = i == target.Count ? -1 : target.IndexOf(desired[i]);
             if (index < 0) target.Insert(i, desired[i]);
             else target.Move(index, i);
+        }
+    }
+
+    // Use immutable source metadata and lines rather than projected colors,
+    // whitespace visibility, coordinates or Git path alone.
+    private sealed class DiffSnapshotVariant : IEqualityComparer<GitFileDiffEntry>
+    {
+        internal static readonly DiffSnapshotVariant Instance = new();
+        private static readonly IReadOnlyList<GitFileDiffLine> NoLines = Array.Empty<GitFileDiffLine>();
+        private static GitFileDiffEntry Metadata(GitFileDiffEntry entry) => entry with { Lines = NoLines };
+
+        public bool Equals(GitFileDiffEntry? left, GitFileDiffEntry? right) =>
+            ReferenceEquals(left, right) || left is not null && right is not null &&
+            Metadata(left) == Metadata(right) && left.Lines.SequenceEqual(right.Lines);
+
+        public int GetHashCode(GitFileDiffEntry entry)
+        {
+            var hash = new HashCode();
+            hash.Add(Metadata(entry));
+            foreach (var line in entry.Lines)
+                hash.Add(line);
+            return hash.ToHashCode();
         }
     }
 

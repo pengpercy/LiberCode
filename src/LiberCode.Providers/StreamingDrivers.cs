@@ -39,6 +39,8 @@ public enum ProviderStreamEventKind
 public sealed record ClaudeTitleSyncIntent(string TitleAtSend, string? PreviousTitle, string? ExpectedNativeSession,
     Func<bool> StillOwns);
 
+public enum AcpToolCallStatus { Pending, InProgress, Completed, Failed, Cancelled }
+
 public sealed record ProviderStreamEvent(
     ProviderStreamEventKind Kind,
     string Text,
@@ -57,6 +59,8 @@ public sealed record ProviderStreamEvent(
     string? PromptReceiptId = null)
 {
     public string? ToolDisplayName { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public AcpToolCallStatus? AcpToolStatus { get; internal init; }
     public int? CommandExitCode { get; init; }
     [System.Text.Json.Serialization.JsonIgnore]
     public ToolSearchDisplay? SearchDisplay { get; internal init; }
@@ -70,6 +74,8 @@ public sealed record ProviderStreamEvent(
     public bool IsOwnedAssistantContinuationWork { get; internal init; }
     public ProviderResumeRefusal? ResumeRefusal { get; init; }
     public bool ExplicitCodexStopConfirmed { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool IsOwnedExplicitCodexCompaction { get; internal init; }
     public ClaudeContextSnapshot? ClaudeContext { get; init; }
     public ClaudeCompactionReceipt? ClaudeCompaction { get; init; }
     public ClaudeNativeTitleSyncReceipt? ClaudeTitleSync { get; init; }

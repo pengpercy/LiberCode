@@ -44,7 +44,7 @@
         </DataTemplate>
         <DataTemplate x:Key="AgentRunTemplate" x:DataType="vm:AgentRunRow">
             <Grid ColumnDefinitions="*,Auto" Margin="0,1">
-                <Button Classes="ghost row" Padding="6,4" HorizontalAlignment="Stretch"
+                <local:AgentRunButton Classes="ghost row agentRunRow" Padding="6,4" HorizontalAlignment="Stretch"
                         HorizontalContentAlignment="Stretch" Click="OpenAgentRun" ContextRequested="AgentRunMenu"
                         Loaded="AttachAgentHoverCard">
                     <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="7">
@@ -53,7 +53,7 @@
                         <local:AgentElapsedTextBlock Grid.Column="2" AgentTask="{Binding Task}" Classes="muted mono" FontSize="10" />
                         <TextBlock Grid.Column="3" Text="{Binding Status}" Classes="muted" FontSize="10" />
                     </Grid>
-                </Button>
+                </local:AgentRunButton>
                 <Button Grid.Column="1" Classes="ghost" IsVisible="{Binding CanStop}" Padding="5,2"
                         Content="{local:UiString '停止'}"
                         Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).StopAgentRunCommand}"
@@ -65,10 +65,59 @@
             BorderBrush="{DynamicResource DetailsBorderBrush}" BorderThickness="1"
             Background="{DynamicResource SurfaceCardBrush}"
             BoxShadow="0 6 20 0 #1A000000, 0 1 4 0 #0F000000" ClipToBounds="True">
-      <ScrollViewer VerticalScrollBarVisibility="Auto">
-        <StackPanel Spacing="0">
+      <Grid RowDefinitions="Auto,*">
+        <Button x:Name="ThreadDetailsReorder" Classes="ghost compact" HorizontalAlignment="Right" Margin="8,0"
+                IsVisible="{Binding CanConfigureRecordedThreadDetails}"
+                Content="{local:UiString '区块顺序'}" AutomationProperties.Name="{local:UiString '区块顺序'}">
+            <Button.Flyout>
+                <Flyout Placement="BottomEdgeAlignedRight">
+                    <StackPanel Width="220" Spacing="4">
+                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="4">
+                            <TextBlock Text="{local:UiString '工作区'}" VerticalAlignment="Center" />
+                            <Button x:Name="ThreadDetailsMoveWorkspaceUp" Grid.Column="1" Classes="ghost compact"
+                                    Tag="workspace:up" Click="ChangeSectionOrder" Content="↑"
+                                    AutomationProperties.Name="{local:UiString '工作区上移'}" />
+                            <Button x:Name="ThreadDetailsMoveWorkspaceDown" Grid.Column="2" Classes="ghost compact"
+                                    Tag="workspace:down" Click="ChangeSectionOrder" Content="↓"
+                                    AutomationProperties.Name="{local:UiString '工作区下移'}" />
+                        </Grid>
+                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="4">
+                            <TextBlock Text="{local:UiString '诊断'}" VerticalAlignment="Center" />
+                            <Button x:Name="ThreadDetailsMoveDiagnosticsUp" Grid.Column="1" Classes="ghost compact"
+                                    Tag="diagnostics:up" Click="ChangeSectionOrder" Content="↑"
+                                    AutomationProperties.Name="{local:UiString '诊断上移'}" />
+                            <Button x:Name="ThreadDetailsMoveDiagnosticsDown" Grid.Column="2" Classes="ghost compact"
+                                    Tag="diagnostics:down" Click="ChangeSectionOrder" Content="↓"
+                                    AutomationProperties.Name="{local:UiString '诊断下移'}" />
+                        </Grid>
+                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="4">
+                            <TextBlock Text="{local:UiString 'Git'}" VerticalAlignment="Center" />
+                            <Button x:Name="ThreadDetailsMoveGitUp" Grid.Column="1" Classes="ghost compact"
+                                    Tag="git:up" Click="ChangeSectionOrder" Content="↑"
+                                    AutomationProperties.Name="{local:UiString 'Git上移'}" />
+                            <Button x:Name="ThreadDetailsMoveGitDown" Grid.Column="2" Classes="ghost compact"
+                                    Tag="git:down" Click="ChangeSectionOrder" Content="↓"
+                                    AutomationProperties.Name="{local:UiString 'Git下移'}" />
+                        </Grid>
+                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="4">
+                            <TextBlock Text="{local:UiString '会话关系'}" VerticalAlignment="Center" />
+                            <Button x:Name="ThreadDetailsMoveRelationshipsUp" Grid.Column="1" Classes="ghost compact"
+                                    Tag="relationships:up" Click="ChangeSectionOrder" Content="↑"
+                                    AutomationProperties.Name="{local:UiString '会话关系上移'}" />
+                            <Button x:Name="ThreadDetailsMoveRelationshipsDown" Grid.Column="2" Classes="ghost compact"
+                                    Tag="relationships:down" Click="ChangeSectionOrder" Content="↓"
+                                    AutomationProperties.Name="{local:UiString '会话关系下移'}" />
+                        </Grid>
+                        <Button x:Name="ThreadDetailsResetSectionOrder" Classes="ghost compact"
+                                Tag="reset" Click="ChangeSectionOrder" Content="{local:UiString '恢复默认设置'}" />
+                    </StackPanel>
+                </Flyout>
+            </Button.Flyout>
+        </Button>
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+        <StackPanel x:Name="ThreadDetailsBlockHost" Spacing="0">
             <!-- Section 1: Workspace (matches T3 32px rows, 13px medium, 10px horizontal padding) -->
-            <StackPanel Margin="6,0" Spacing="0">
+            <StackPanel x:Name="ThreadDetailsWorkspaceSection" Margin="6,0" Spacing="0">
                 <Grid Height="32" Margin="10,0,4,0" ColumnDefinitions="16,*,Auto" ColumnSpacing="8">
                     <local:SymbolIcon Classes="icon" IconKey="MonitorIcon" Width="14" Height="14" VerticalAlignment="Center" />
                     <TextBlock Grid.Column="1" Text="{Binding DetailsHostName}" FontSize="13" FontWeight="Medium"
@@ -167,8 +216,52 @@
                 </ItemsControl>
             </StackPanel>
 
+            <StackPanel x:Name="ThreadDetailsDiagnosticsSection" Margin="16,4" Spacing="3" IsVisible="{Binding CanConfigureRecordedThreadDetails}">
+                <Button x:Name="ThreadDetailsDiagnosticsSettings" Classes="ghost compact"
+                        Content="{local:UiString '详情显示选项'}">
+                    <Button.Flyout>
+                        <Flyout Placement="BottomEdgeAlignedLeft">
+                            <StackPanel Spacing="4" Width="225">
+                                <Button x:Name="ThreadDetailsToggleShared" Classes="ghost compact"
+                                        Classes.selected="{Binding DefaultRecordedThreadDetailsVisible}"
+                                        Content="{local:UiString '默认显示本机记录'}"
+                                        Command="{Binding SetRecordedThreadDetailsVisibilityCommand}" CommandParameter="shared" />
+                                <TextBlock Classes="muted" Text="{local:UiString '用量限制'}" />
+                                <StackPanel Orientation="Horizontal" Spacing="2">
+                                    <Button x:Name="ThreadDetailsUseSharedUsage" Classes="ghost compact" Classes.selected="{Binding ThreadDetailsUsageIsDefault}"
+                                            Content="{local:UiString '默认'}" Command="{Binding SetRecordedThreadDetailsVisibilityCommand}" CommandParameter="usage:default" />
+                                    <Button x:Name="ThreadDetailsShowUsage" Classes="ghost compact" Classes.selected="{Binding ThreadDetailsUsageIsShown}"
+                                            Content="{local:UiString '显示此项'}" Command="{Binding SetRecordedThreadDetailsVisibilityCommand}" CommandParameter="usage:show" />
+                                    <Button x:Name="ThreadDetailsHideUsage" Classes="ghost compact" Classes.selected="{Binding ThreadDetailsUsageIsHidden}"
+                                            Content="{local:UiString '隐藏此项'}" Command="{Binding SetRecordedThreadDetailsVisibilityCommand}" CommandParameter="usage:hide" />
+                                </StackPanel>
+                                <TextBlock Classes="muted" Text="{local:UiString '上下文窗口'}" />
+                                <StackPanel Orientation="Horizontal" Spacing="2">
+                                    <Button x:Name="ThreadDetailsUseSharedContext" Classes="ghost compact" Classes.selected="{Binding ThreadDetailsContextIsDefault}"
+                                            Content="{local:UiString '默认'}" Command="{Binding SetRecordedThreadDetailsVisibilityCommand}" CommandParameter="context:default" />
+                                    <Button x:Name="ThreadDetailsShowContext" Classes="ghost compact" Classes.selected="{Binding ThreadDetailsContextIsShown}"
+                                            Content="{local:UiString '显示此项'}" Command="{Binding SetRecordedThreadDetailsVisibilityCommand}" CommandParameter="context:show" />
+                                    <Button x:Name="ThreadDetailsHideContext" Classes="ghost compact" Classes.selected="{Binding ThreadDetailsContextIsHidden}"
+                                            Content="{local:UiString '隐藏此项'}" Command="{Binding SetRecordedThreadDetailsVisibilityCommand}" CommandParameter="context:hide" />
+                                </StackPanel>
+                                <Button x:Name="ThreadDetailsResetRecordedDiagnostics" Classes="ghost compact"
+                                        AutomationProperties.Name="{local:UiString '恢复默认设置'}"
+                                        Content="{local:UiString '恢复默认设置'}"
+                                        Command="{Binding SetRecordedThreadDetailsVisibilityCommand}" CommandParameter="reset" />
+                            </StackPanel>
+                        </Flyout>
+                    </Button.Flyout>
+                </Button>
+                <TextBlock IsVisible="{Binding !!RecordedThreadDetailsError}" Classes="muted"
+                           TextWrapping="Wrap" Text="{Binding RecordedThreadDetailsError}" />
+                <TextBlock x:Name="ThreadDetailsUsageSnapshot" IsVisible="{Binding HasRecordedThreadUsage}"
+                           Classes="muted" TextWrapping="Wrap" Text="{Binding RecordedThreadUsage}" />
+                <TextBlock x:Name="ThreadDetailsContextSnapshot" IsVisible="{Binding HasRecordedThreadContext}"
+                           Classes="muted" TextWrapping="Wrap" Text="{Binding RecordedThreadContext}" />
+            </StackPanel>
+
             <!-- Section 2: Version Control (live Git branch, recent PRs, Commit & Push, Diff stats) -->
-            <StackPanel IsVisible="{Binding IsDetailsGitAvailable}" Spacing="0">
+            <StackPanel x:Name="ThreadDetailsGitSection" IsVisible="{Binding IsDetailsGitAvailable}" Spacing="0">
                 <Border Height="1" Margin="0,6" Background="{DynamicResource DetailsDividerBrush}" />
                 <StackPanel Margin="6,0" Spacing="0">
                     <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" Margin="10,3,10,3"
@@ -291,9 +384,9 @@
                                Classes="muted" FontSize="11.5" Margin="10,0,10,3" />
 
                     <Button x:Name="ThreadDetailsCurrentBranchPullRequest" x:DataType="vm:PullRequestItemViewModel"
-                            DataContext="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).CurrentDetailsBranchPullRequest}"
+                            DataContext="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).DisplayedDetailsBranchPullRequest}"
                             Classes="ghost row" Height="32" Padding="10,0" HorizontalAlignment="Stretch"
-                            IsVisible="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).HasCurrentDetailsBranchPullRequest}"
+                            IsVisible="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).HasDisplayedDetailsBranchPullRequest}"
                             Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).SelectPullRequestCommand}"
                             CommandParameter="{Binding}" ToolTip.Tip="{Binding Title}">
                         <TextBlock TextTrimming="CharacterEllipsis"><Run Text="{Binding NumberLabel}"/><Run Text=": "/><Run Text="{Binding Title}"/></TextBlock>
@@ -406,7 +499,7 @@
                 </StackPanel>
             </StackPanel>
 
-            <StackPanel IsVisible="{Binding HasAgentLineage}">
+            <StackPanel x:Name="ThreadDetailsRelationshipsSection" IsVisible="{Binding HasAgentLineage}">
                 <Border Height="1" Margin="0,4,0,0" Background="{DynamicResource DetailsDividerBrush}" />
                 <Grid Height="24" Margin="9,3,14,0" ColumnDefinitions="*,Auto">
                     <TextBlock Text="{local:UiString '会话关系'}" FontSize="11" FontWeight="Medium"
@@ -468,6 +561,7 @@
                 </local:AnimatedDisclosure>
             </StackPanel>
         </StackPanel>
-      </ScrollViewer>
+        </ScrollViewer>
+      </Grid>
     </Border>
 </UserControl>

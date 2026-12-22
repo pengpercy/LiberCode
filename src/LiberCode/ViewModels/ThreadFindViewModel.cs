@@ -182,7 +182,8 @@ public sealed partial class MainWindowViewModel
                     var hits = await Task.Run(() => turns.SelectMany(turn =>
                         ThreadFind.TranscriptHits(turn.TurnId, turn.User, turn.Assistant, turn.Progress,
                             turn.Activities, turn.Files, turn.Attachments, turn.NativeSteerInputs,
-                            DemoConversation.TranslateMarkdown, query, token)).Take(MaxThreadFindHits + 1).ToArray(), token);
+                            DemoConversation.TranslateMarkdown, query, token, webReferenceLinks: turn.WebReferenceLinks))
+                        .Take(MaxThreadFindHits + 1).ToArray(), token);
                     if (_threadFindSearch != source || !IsThreadFindOpen || ActiveThread?.ThreadId != owner) return;
                     if (hits.Length == 0)
                     {
@@ -237,7 +238,7 @@ public sealed partial class MainWindowViewModel
     private sealed record FindTurnSnapshot(string TurnId, string User, string Assistant,
         IReadOnlyList<TurnProgressMessage> Progress, IReadOnlyList<TurnActivityItem> Activities,
         IReadOnlyList<InlineFileReference> Files, IReadOnlyList<MessageAttachment> Attachments,
-        IReadOnlyList<string> NativeSteerInputs);
+        IReadOnlyList<string> NativeSteerInputs, bool WebReferenceLinks);
 
     private static FindTurnSnapshot Snapshot(ChatTurnRecord record, ChatTurnViewModel? model)
     {
@@ -251,7 +252,8 @@ public sealed partial class MainWindowViewModel
             live ? model!.VisibleActivities.Select(activity => activity.Item).ToArray() : record.Activities,
             record.ReferencedFiles,
             wake ? [] : model?.SentAttachmentRecords ?? SentAttachmentPresentation.DisplayedRecords(record.Attachments),
-            model?.NativeSteerInputs ?? record.Execution?.SteerTexts() ?? []);
+            model?.NativeSteerInputs ?? record.Execution?.SteerTexts() ?? [],
+            !live && ChatTurnViewModel.HasReferenceLinkSource(record));
     }
 
     private void ObserveFindLiveTurn()

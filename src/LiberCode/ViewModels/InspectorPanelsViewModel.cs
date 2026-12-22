@@ -440,8 +440,12 @@ public sealed partial class MainWindowViewModel
     private bool _isPrCommentsExpanded = true;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(PrCommentsSortLabel), nameof(VisiblePrComments), nameof(VisiblePrActivityComments))]
+    [NotifyPropertyChangedFor(nameof(PrCommentsSortLabel), nameof(VisiblePrComments))]
     private bool _isPrCommentsNewestFirst = true;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PrActivitySortLabel), nameof(PrActivitySortAction), nameof(VisiblePrActivityComments))]
+    private bool _isPrActivityNewestFirst = true;
 
     public bool IsPullRequestDetailVisible => SelectedPullRequest is not null;
     public bool IsPullRequestListVisible => SelectedPullRequest is null;
@@ -453,9 +457,14 @@ public sealed partial class MainWindowViewModel
         ? []
         : IsPrCommentsNewestFirst ? SelectedPullRequest.CommentsNewestFirst : SelectedPullRequest.CommentsOldestFirst;
 
-    // Do not mount a hidden copy of a collapsed Summary comment in Activity.
+    public string PrActivitySortLabel => IsPrActivityNewestFirst ? UiText.T("最新在前") : UiText.T("最早在前");
+    public string PrActivitySortAction => IsPrActivityNewestFirst
+        ? UiText.T("先显示最早的动态") : UiText.T("先显示最新的动态");
+
+    // Only the visible Activity owns these rows and its own display order.
     public IReadOnlyList<PullRequestCommentItem> VisiblePrActivityComments =>
-        IsPrActivitySubTab ? VisiblePrComments : [];
+        IsPrActivitySubTab && SelectedPullRequest is { } pr
+            ? IsPrActivityNewestFirst ? pr.CommentsNewestFirst : pr.CommentsOldestFirst : [];
 
     partial void OnActivePullRequestSubTabChanged(string value)
     {
@@ -487,6 +496,13 @@ public sealed partial class MainWindowViewModel
     [RelayCommand]
     private void TogglePrCommentsSort() => IsPrCommentsNewestFirst = !IsPrCommentsNewestFirst;
 
+    [RelayCommand]
+    private void TogglePrActivitySort()
+    {
+        if (IsPrActivitySubTab && SelectedPullRequest is not null)
+            IsPrActivityNewestFirst = !IsPrActivityNewestFirst;
+    }
+
     public string SideChatContextTitle => ActiveThread?.Title is { Length: > 0 } title ? title : UiText.T("当前会话");
 
     [RelayCommand]
@@ -499,8 +515,9 @@ public sealed partial class MainWindowViewModel
     [RelayCommand]
     private void CollapseAllDiffFiles()
     {
-        var anyExpanded = InspectorDiffFiles.Any(f => f.IsExpanded);
-        foreach (var file in InspectorDiffFiles)
+        var shown = InspectorDiffFiles.Where(file => file.IsShown).ToArray();
+        var anyExpanded = shown.Any(file => file.IsExpanded);
+        foreach (var file in shown)
             SetDiffFileExpanded(file, !anyExpanded);
     }
 
@@ -617,6 +634,11 @@ public sealed partial class MainWindowViewModel
             basis = await readBasis(timeout.Token);
             var branch = await _gitWorkspace.GetCurrentBranchAsync(root, timeout.Token);
             var checkoutRoot = await _gitWorkspace.GetRepositoryRootAsync(root, timeout.Token);
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (!cancelled.IsCancellationRequested)
+                    SetCommittedBranchChangesScope(root, checkoutRoot, request, basis?.FullName);
+            });
             GitWorkspaceFileDiffSnapshot? trackedFrame = null;
             try
             {
@@ -656,7 +678,7 @@ public sealed partial class MainWindowViewModel
                 DiffCompareRef = frame.UsesEmptyTree ? UiText.T("空树") : basis?.Label ?? "HEAD";
                 // Non-empty totals are projected from the reconciled rows, including
                 // their known/unknown state and the current whitespace setting.
-                if (frame.Entries.Count == 0)
+                if (!frame.IsIncomplete && frame.Entries.Count == 0)
                 {
                     DiffTotalAddedLabel = "+0";
                     DiffTotalRemovedLabel = "-0";
@@ -673,6 +695,10 @@ public sealed partial class MainWindowViewModel
                 // enabling actions that require the final workspace snapshot.
                 _diffBodyFrameRequest = request;
                 ReconcileInspectorDiffRows(root, rowIdentity, frame.Entries, checkoutRoot, frame.BaselineObject, frame.IsIncomplete);
+                // Reading memory describes the attached complete rows, not the provisional
+                // tracked frame or the new request while its rows are being reconciled.
+                if (!frame.IsIncomplete && request == _workspaceRequest && !cancelled.IsCancellationRequested)
+                    _diffReadingPublishedRequest = request;
                 var status = new List<string>(4);
                 if (frame.IsIncomplete)
                     status.Add(UiText.T(scanPending ? "未跟踪文件仍在扫描。" : "未能完成未跟踪文件扫描。"));

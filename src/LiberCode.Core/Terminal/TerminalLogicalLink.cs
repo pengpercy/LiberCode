@@ -22,6 +22,19 @@ public sealed record TerminalLogicalLink(string Text, Uri Uri, TerminalLinkCell 
         screen.RowWraps.Count == screen.Lines.Length && (uint)row < (uint)screen.RowWraps.Count &&
         (screen.RowWraps[row].IsContinuation || screen.RowWraps[row].WrapsToNextAfterColumn.HasValue);
 
+    internal static bool HasCombiningInVisibleLogicalRows(TerminalRenderSnapshot screen, int row)
+    {
+        static bool Decorated(TerminalCell[] cells) => Array.Exists(cells, cell => cell.CombiningSuffix is not null);
+        if (Decorated(screen.Lines[row])) return true;
+        if (!IsSoftWrapped(screen, row)) return false;
+        for (var at = row; at > 0 && row - at < MaxRows && screen.RowWraps[at].IsContinuation; at--)
+            if (Decorated(screen.Lines[at - 1])) return true;
+        for (var at = row; at + 1 < screen.Lines.Length && at - row < MaxRows &&
+            screen.RowWraps[at].WrapsToNextAfterColumn.HasValue; at++)
+            if (Decorated(screen.Lines[at + 1])) return true;
+        return false;
+    }
+
     /// <summary>Returns the same complete line from either physical row; cropped chains are rejected.</summary>
     public static TerminalLogicalLine? Collect(TerminalRenderSnapshot screen, int row)
     {
@@ -50,6 +63,10 @@ public sealed record TerminalLogicalLink(string Text, Uri Uri, TerminalLinkCell 
             var line = screen.Lines[index];
             var length = index == last ? line.Length : screen.RowWraps[index].WrapsToNextAfterColumn!.Value;
             if (length <= 0 || length > line.Length || rawLength + length > MaxColumns) return null;
+            // A one-code-unit-per-column address projection cannot carry
+            // decorated glyphs without disagreeing with painted text.
+            for (var col = 0; col < length; col++)
+                if (line[col].CombiningSuffix is not null) return null;
             rawLength += length;
             var text = string.Create(length, line, static (chars, cells) =>
             {

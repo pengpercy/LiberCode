@@ -12,8 +12,11 @@ internal sealed class OpenCodeAcpForms
     internal sealed record Field(ProviderUserQuestionItem Question, IReadOnlyDictionary<string, string> Values,
         int Minimum, int Maximum, bool CanAttach, NumericKind Numeric = NumericKind.None, bool Boolean = false);
 
-    internal static Field[]? Read(JsonElement parameters)
+    internal static Field[]? Read(JsonElement parameters) => Read(parameters, out _);
+
+    internal static Field[]? Read(JsonElement parameters, out bool unsupportedUploadForm)
     {
+        unsupportedUploadForm = false;
         if (parameters.Text("mode") != "form" || !SafeText(parameters.Text("message"), 256) ||
             parameters.Field("requestedSchema") is not { ValueKind: JsonValueKind.Object } schema ||
             schema.Text("type") != "object" || schema.Field("properties") is not { ValueKind: JsonValueKind.Object } properties ||
@@ -29,10 +32,11 @@ internal sealed class OpenCodeAcpForms
                 if (key.ValueKind != JsonValueKind.String || !required.Add(key.GetString()!)) return null;
         }
         var result = new List<Field>();
+        var hasUnsupportedUploadField = false;
         var known = new HashSet<string>(StringComparer.Ordinal);
         foreach (var property in properties.EnumerateObject())
         {
-            if (result.Count >= 8 || !SafeText(property.Name, 128) || !known.Add(property.Name)) return null;
+            if (known.Count >= 8 || !SafeText(property.Name, 128) || !known.Add(property.Name)) return null;
             var field = property.Value;
             if (field.ValueKind != JsonValueKind.Object ||
                 field.EnumerateObject().Any(item => item.Name is not
@@ -43,6 +47,17 @@ internal sealed class OpenCodeAcpForms
             var description = field.Text("description") is { Length: > 0 } detail ? detail : title;
             if (!SafeText(title, 256) || !SafeText(description, 4096)) return null;
             var kind = field.Text("type");
+            if (kind == "array" && field.Field("items") is { ValueKind: JsonValueKind.Object } items &&
+                items.Text("type") == "_upload")
+            {
+                if (items.EnumerateObject().Count() != 1 ||
+                    field.EnumerateObject().Any(item => item.Name is not ("type" or "title" or "description" or "items" or "_meta")))
+                    return null;
+                // Only the schema discriminator is read. No field, question or
+                // attachment authority is created for this unsupported form.
+                hasUnsupportedUploadField = true;
+                continue;
+            }
             if (kind is "number" or "integer")
             {
                 // Do not accept schema keywords that this native input cannot enforce.
@@ -136,7 +151,9 @@ internal sealed class OpenCodeAcpForms
             result.Add(new(new(property.Name, title, description, freeText, display.AsReadOnly(), multiple, isRequired),
                 native, minimum, maximum, freeText && field.Field("maxLength").ValueKind == JsonValueKind.Undefined));
         }
-        return result.Count > 0 && required.IsSubsetOf(known) ? result.ToArray() : null;
+        if (!required.IsSubsetOf(known)) return null;
+        unsupportedUploadForm = hasUnsupportedUploadField;
+        return !unsupportedUploadForm && result.Count > 0 ? result.ToArray() : null;
     }
 
     // Keep the exact decimal value instead of serializing a rounded double.

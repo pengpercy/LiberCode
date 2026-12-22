@@ -21,7 +21,13 @@ public sealed partial class MainWindowViewModel
 
     partial void OnIsInspectorTextEditingChanged(bool value)
     {
-        if (value) ClearSourceRangeReview();
+        if (value)
+        {
+            // A later return to the preview must not replay an explicit
+            // viewport request captured before this editor took ownership.
+            _inspectorSourceReveal = null;
+            ClearSourceRangeReview();
+        }
         else NotifySourceRangeReview();
         RefreshInspectorExternalTextWatch();
         RefreshObservedInspectorSource();

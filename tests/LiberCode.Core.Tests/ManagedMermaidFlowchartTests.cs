@@ -31,4 +31,31 @@ public sealed class ManagedMermaidFlowchartTests
     [InlineData("flowchart LR\nA --> B\nsubgraph secret")]
     public void UnsupportedOrActiveMarkupDoesNotRender(string literal) =>
         Assert.Null(ManagedMermaidFlowchart.Parse(literal));
+
+    [Theory]
+    [InlineData("A@{ shape: rect }")]
+    [InlineData("A@  { shape: rect }")]
+    [InlineData("A[\"<img>\"]")]
+    [InlineData("A[\"<IMG alt='label' />\"]")]
+    [InlineData("A[\"</svg>\"]")]
+    public void StandaloneResourceMarkupAndNodeMetadataUseLiteralDisclosure(string expression)
+    {
+        var literal = $"flowchart LR\n{expression}";
+        Assert.True(ManagedMermaidFlowchart.RequiresLiteralDisclosure(literal));
+        Assert.Null(ManagedMermaidFlowchart.Parse(literal));
+    }
+
+    [Theory]
+    [InlineData("n < 10")]
+    [InlineData("n<=10")]
+    [InlineData("Start <now>")]
+    [InlineData("Ask @ label")]
+    public void PlainComparisonsAndTextRemainLiteralDiagramLabels(string label)
+    {
+        var literal = $"flowchart LR\nA[\"{label}\"]";
+        Assert.False(ManagedMermaidFlowchart.RequiresLiteralDisclosure(literal));
+        var graph = Assert.IsType<ManagedMermaidFlowchart>(ManagedMermaidFlowchart.Parse(literal));
+        Assert.Equal(label, Assert.Single(graph.Nodes).Label);
+    }
+
 }

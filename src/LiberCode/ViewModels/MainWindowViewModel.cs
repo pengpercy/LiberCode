@@ -27,6 +27,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     private readonly Dictionary<string, ChatTurnViewModel> _turnModels = [];
 
     public string ShortcutModifier => OperatingSystem.IsMacOS() ? "⌘" : "Ctrl+";
+    internal bool CanRouteNewConversationShortcut => !IsOrchestrationClosing && !_hostLifetime.IsCancellationRequested;
     public string SearchShortcut => Settings.PaletteUsesSearchShortcut ? "" : ShortcutModifier + "K";
     public string CommandPaletteShortcutHint => UiText.T("命令面板") +
         (Settings.PaletteShortcutText == "off" ? "" : " · " +
@@ -141,6 +142,9 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             return;
         }
         var projectOrderStore = PersistentEngine;
+        if (!IsImportedPreview)
+            Settings.InitializeTerminalDrawerClose(projectOrderStore?.ReadSetting(SettingsViewModel.ConfirmTerminalDrawerCloseKey),
+                projectOrderStore is null ? null : value => projectOrderStore.WriteSetting(SettingsViewModel.ConfirmTerminalDrawerCloseKey, value));
         Settings.InitializeAssistantProgressAnnouncements(projectOrderStore?.ReadSetting(SettingsViewModel.AssistantProgressAnnouncementsKey),
             projectOrderStore is null ? null : value => projectOrderStore.WriteSetting(SettingsViewModel.AssistantProgressAnnouncementsKey, value));
         Settings.InitializeSidebarNavigation(projectOrderStore?.ReadSetting(SettingsViewModel.SidebarNavigationKey),
@@ -206,19 +210,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
                 SaveConfiguredProviders(sqliteStore, updated);
         };
         Settings.ProviderInstanceRetired += RetireOwnedProviderInstanceRuns;
-        Settings.ProvidersChanged += updated =>
-        {
-            Providers = updated;
-            foreach (var model in _turnModels.Values) model.ConversationProviders = updated;
-            OnPropertyChanged(nameof(Providers));
-            OnPropertyChanged(nameof(SessionProviders));
-            OnPropertyChanged(nameof(NewThreadProviders));
-            if (IsNewThreadOpen) SelectNewThreadProvider();
-            Settings.RefreshProjectModels();
-            ApplyConfiguredProviders();
-            RefreshPendingHandoffPresentation();
-            ResumeQueuedThreadMessages();
-        };
+        Settings.ProvidersChanged += OnComposerProvidersChanged;
         if (PersistentEngine is { } sqlite)
         {
             Settings.BindLocalUsageReader(sqlite.ReadLocalUsage);
@@ -237,6 +229,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             Settings.BindPickerShortcuts(sqlite.ReadSetting, sqlite.WriteSetting, sqlite);
             Settings.PickerShortcutsChanged += RefreshPicker;
             Settings.BindPaletteShortcut(sqlite.ReadSetting, sqlite.WriteSetting);
+            Settings.BindNewConversationShortcut(sqlite.ReadSetting, sqlite.WriteSetting);
             Settings.BindUsageOpenShortcut(sqlite.ReadSetting, sqlite.WriteSetting);
             Settings.BindThreadNavigationShortcuts(sqlite.ReadSetting, sqlite.WriteSetting);
             Settings.BindComposerActionShortcuts(sqlite.ReadSetting, sqlite.WriteSetting);
@@ -249,6 +242,8 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             Settings.BindVoiceVocabulary(
                 () => sqlite.ReadSetting(LiberCode.Core.Composer.LocalDictationVocabulary.SettingKey),
                 sqlite.TryWriteVoiceVocabulary);
+            Settings.BindLinuxMicrophonePreference(sqlite.ReadLinuxMicrophonePreference,
+                sqlite.TryWriteLinuxMicrophonePreference);
             Settings.BindComposerPreferences(ComposerPreferences.Read(sqlite.ReadSetting),
                 preferences => sqlite.WriteSettings(preferences.StorageEntries()));
             var preferences = Settings.CurrentPages
@@ -279,9 +274,11 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         {
             AdoptComposerDraftMetadataChange();
             NotifyQueueShortcut();
+            NotifyQueueOnlyFollowUp();
         };
         InitializePicker();
         LoadWorkspace();
+        InitializeRecordedDetailsPreferences();
         ObserveClaudeResumeContext();
         RestoreThreadMailbox();
         Threads.CollectionChanged += OnUsageLimitThreadProjectionChanged;
@@ -352,10 +349,27 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             SidebarConversationOpening?.Invoke(newValue.ThreadId);
     }
 
+    private void OnComposerProvidersChanged(IReadOnlyList<ProviderInstanceInfo> updated)
+    {
+        RetireChangedProviderStatusDismissals(updated);
+        Providers = updated;
+        foreach (var model in _turnModels.Values) model.ConversationProviders = updated;
+        OnPropertyChanged(nameof(Providers));
+        OnPropertyChanged(nameof(SessionProviders));
+        OnPropertyChanged(nameof(NewThreadProviders));
+        if (IsNewThreadOpen) SelectNewThreadProvider();
+        Settings.RefreshProjectModels();
+        ApplyConfiguredProviders();
+        RefreshPendingHandoffPresentation();
+        RefreshComposerProviderStatus();
+        ResumeQueuedThreadMessages();
+    }
+
     partial void OnActiveThreadChanged(ThreadRecord? oldValue, ThreadRecord? newValue)
     {
         RefreshConversationStart();
         OnPropertyChanged(nameof(HasNativeThreadStash));
+        OnPropertyChanged(nameof(HasCanceledQuestionDraftRecovery));
         if (oldValue?.ThreadId != newValue?.ThreadId)
         {
             InvalidatePullRequestNumberLookup();
@@ -414,6 +428,8 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         RefreshQueuedPromptEditor();
         NotifyComposerStopPresentation();
         RefreshUsageLimitBanner();
+        RefreshComposerProviderStatus();
+        NotifyRecordedDetails();
     }
 
     private void RestoreComposerDraft(string? previous, string? next)
@@ -434,6 +450,8 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             else _replyDrafts.Remove(previous);
         }
         RestoreComposerDraftFields(next);
+        if (next is not null && next == ProjectDraftId) BindCenteredDraftWorkspace(restore: true);
+        else _centeredDraftWorkspaceOwner = null;
     }
 
     private void AddTurnModel(ChatTurnRecord record) => AppendActiveTimelineModel(GetTurnModel(record));
@@ -465,12 +483,12 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         return model;
     }
 
-    private IReadOnlyList<AgentRunRow> HistoricalTurnAgents(string threadId, ChatTurnRecord record)
+    private IReadOnlyList<HistoricalAgentCard> HistoricalTurnAgents(string threadId, ChatTurnRecord record)
     {
         var owner = record.Execution?.ApplicationRunId ?? (IsImportedPreview ? record.TurnId : null);
         return owner is null ? [] : _delegations.ListByParent(threadId)
             .Where(task => string.Equals(task.ParentRunId, owner, StringComparison.Ordinal))
-            .Select(task => new AgentRunRow(task, null)).ToArray();
+            .Select(task => new HistoricalAgentCard(new AgentRunRow(task, null))).ToArray();
     }
 
     private static IReadOnlyList<ProviderInstanceInfo> LoadConfiguredProviders(

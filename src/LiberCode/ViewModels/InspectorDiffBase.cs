@@ -12,8 +12,10 @@ public sealed partial class MainWindowViewModel
     private CancellationTokenSource? _structuredDiffLoad;
     private CancellationTokenSource? _diffPickerLoad;
     private IReadOnlyList<GitDiffBaseReference> _diffBaseReferences = [];
+    private GitDiffBaseReference? _automaticDiffBaseChoice;
 
     internal IReadOnlyList<GitDiffBaseReference> DiffBaseReferences => _diffBaseReferences;
+    internal bool IsAutomaticDiffBaseChoice(GitDiffBaseReference choice) => ReferenceEquals(_automaticDiffBaseChoice, choice);
     internal bool IsDiffBasePickerScopeCurrent => _diffPickerOwner is { } owner && OwnsDiffBasePicker(owner);
 
     internal async Task<bool> OpenDiffBasePickerAsync()
@@ -31,7 +33,9 @@ public sealed partial class MainWindowViewModel
         {
             var choices = await _gitWorkspace.ListDiffBaseReferencesAsync(owner.Directory, timeout.Token);
             if (request != _diffPickerRequest || !OwnsDiffBasePicker(owner)) return false;
-            _diffBaseReferences = [new(null, "HEAD"), .. choices];
+            var automatic = new GitDiffBaseReference(null, UiText.T("自动（仓库默认）"));
+            _automaticDiffBaseChoice = automatic;
+            _diffBaseReferences = [new(null, "HEAD"), automatic, .. choices];
             return true;
         }
         catch (Exception error) when (error is IOException or OperationCanceledException or System.ComponentModel.Win32Exception)
@@ -51,13 +55,22 @@ public sealed partial class MainWindowViewModel
         _diffPickerLoad = null;
         load?.Cancel();
         _diffPickerOwner = null;
+        _automaticDiffBaseChoice = null;
         _diffBaseReferences = [];
     }
 
     internal bool SelectDiffBase(GitDiffBaseReference choice)
     {
-        if (_diffPickerOwner is not { } owner || !OwnsDiffBasePicker(owner) || !_diffBaseReferences.Contains(choice))
+        if (_diffPickerOwner is not { } owner || !OwnsDiffBasePicker(owner) ||
+            !_diffBaseReferences.Any(item => ReferenceEquals(item, choice)))
             return false;
+        // Automatic is a UI receipt, never a Git revision. Removing the
+        // exact owner override restores the managed/repository fallback.
+        if (ReferenceEquals(_automaticDiffBaseChoice, choice))
+        {
+            if (_diffBases.Remove(owner)) RefreshDiffFiles();
+            return true;
+        }
         // A choice of HEAD is explicit even when the workspace has a
         // different default comparison base.
         if (_diffBases.Count >= 128 && !_diffBases.ContainsKey(owner)) _diffBases.Remove(_diffBases.Keys.First());
@@ -129,6 +142,7 @@ public sealed partial class MainWindowViewModel
     {
         ResetBranchHistory();
         ResetCommitReview();
+        ResetCommittedBranchChanges();
         var old = _structuredDiffLoad;
         _structuredDiffLoad = null;
         old?.Cancel();

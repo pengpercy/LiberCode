@@ -1,5 +1,6 @@
 using System.Reflection;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.VisualTree;
 using LiberCode.Core.Persistence;
 using LiberCode.ViewModels;
@@ -24,6 +25,10 @@ internal static partial class ChatControlChecks
                 ?? throw new InvalidOperationException("Cannot encode bounded fixture PNG.");
             File.WriteAllBytes(path, png.ToArray());
         }
+        var originalPng = File.ReadAllBytes(path);
+        const string textName = "ordinary.txt";
+        var textPath = Path.Combine(checkout.FullName, textName);
+        File.WriteAllText(textPath, "other source witness\n");
         using var store = new SqliteOrchestrationEngine(Path.Combine(fixture.Root.FullName, "fixture.db"));
         store.WriteSetting("providers.enableUpdateChecks", "false");
         store.WriteSetting("providers.configured", "[]");
@@ -38,9 +43,9 @@ internal static partial class ChatControlChecks
         try
         {
             vm.SelectInspectorTabCommand.Execute("Files");
-            Button? Row() => panel.GetVisualDescendants().OfType<Button>().SingleOrDefault(button =>
+            Button? Row(string filename = name) => panel.GetVisualDescendants().OfType<Button>().SingleOrDefault(button =>
                 button.IsEffectivelyVisible && button.Classes.Contains("file-tree-row") &&
-                button.CommandParameter is FileTreeNode node && !node.IsDirectory && node.Name == name);
+                button.CommandParameter is FileTreeNode node && !node.IsDirectory && node.Name == filename);
             WaitFor(() => Row() is not null, "the real project Files row is mounted");
             Click(window, Row()!);
             var viewport = panel.FindControl<ScrollViewer>("InspectorFileViewport")!;
@@ -64,13 +69,45 @@ internal static partial class ChatControlChecks
             Require(exactWidth is > 499.5 and <= 500.5,
                 "W1083 red: the wide PNG must fill the Files pane minus the native 32 DIP gutters.");
             Verify("the exact-width PNG preserves aspect and does not overflow horizontally");
+            var dimensions = $"{1600:N0} × {900:N0}";
+            Require(VisibleDimensions() is { Bounds.Width: > 0 } size && size.Text == dimensions,
+                "native Files PNG natural dimensions red: the exact mounted image displays its original pixel size rather than preview bitmap size");
             panel.Width = 341;
             WaitFor(() => viewport.Viewport.Width is >= 339 and <= 340.5, "the native pane actually resized");
             Verify("the same image must adapt to the narrower Files viewport");
             Require(ReferenceEquals(vm.InspectorImage, saved) && vm.ActiveInspectorFile?.FullPath == path &&
                 vm.OpenFiles.Count == 1 && store.GetThread(thread.ThreadId)!.Turns.Count == 0,
                 "resizing keeps the same image and file, with no new tab or turn");
+            Require(VisibleDimensions()?.Text == dimensions,
+                "the actual intrinsic dimensions do not change when the same image is scaled");
+            var back = panel.GetVisualDescendants().OfType<Button>().Single(button =>
+                button.IsEffectivelyVisible && ReferenceEquals(button.Command, vm.BackToInspectorFileTreeCommand));
+            Require(window.InputHitTest(Center(back, window)) is Avalonia.Visual backHit &&
+                (ReferenceEquals(backHit, back) || back.IsVisualAncestorOf(backHit)),
+                "the real Files back button receives the physical click");
+            Click(window, back);
+            WaitFor(() => Row(textName) is not null, "the actual Files back action restores the sibling file row");
+            var sibling = Row(textName)!;
+            Require(window.InputHitTest(Center(sibling, window)) is Avalonia.Visual hit &&
+                (ReferenceEquals(hit, sibling) || sibling.IsVisualAncestorOf(hit)),
+                "the real text file's button receives the physical click");
+            Click(window, sibling);
+            WaitFor(() => vm.ActiveInspectorFile?.FullPath == textPath && vm.IsFileViewerVisible &&
+                panel.FindControl<TextBlock>("InspectorFileTitle") is { IsEffectivelyVisible: true, Text: textName },
+                "the actual sibling file becomes the visibly mounted Files view");
+            WaitFor(() => vm.InspectorFileLines.Any(line => line.Text == "other source witness"),
+                "the exact selected sibling's contents arrive in the source preview");
+            Require(vm.InspectorImage is null && VisibleDimensions() is null &&
+                vm.InspectorImageNaturalDimensions.Length == 0,
+                $"the text file cannot retain the old bitmap or natural dimensions; bitmap={vm.InspectorImage?.PixelSize}, " +
+                $"stored label='{vm.InspectorImageNaturalDimensions}', visible={VisibleDimensions() is not null}");
+            Require(File.ReadAllBytes(path).SequenceEqual(originalPng) &&
+                File.ReadAllText(textPath) == "other source witness\n" && store.GetThread(thread.ThreadId)!.Turns.Count == 0,
+                "previewing both fixture files never writes their bytes or creates a chat turn");
             Console.WriteLine("W1083 native PNG fits the fractional and resized Files panes without horizontal overflow.");
+
+            TextBlock? VisibleDimensions() => panel.FindControl<TextBlock>("InspectorImageNaturalDimensions") is
+                { IsEffectivelyVisible: true } label ? label : null;
 
             void Verify(string diagnostic)
             {

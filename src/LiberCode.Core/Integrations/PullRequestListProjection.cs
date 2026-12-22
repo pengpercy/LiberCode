@@ -55,7 +55,7 @@ public sealed class PullRequestListQuery
     private readonly string[] _terms;
     private readonly LabelQualifier[] _labels;
 
-    private readonly record struct LabelQualifier(string Value, bool Excluded);
+    private readonly record struct LabelQualifier(string[] Alternatives, bool Excluded);
 
     public PullRequestListQuery(string? query)
     {
@@ -75,7 +75,7 @@ public sealed class PullRequestListQuery
             if (row.Labels is not { } labels) return false;
             foreach (var qualifier in _labels)
             {
-                var present = labels.Any(label => Fold(label) == qualifier.Value);
+                var present = labels.Any(label => qualifier.Alternatives.Contains(Fold(label), StringComparer.Ordinal));
                 if (present == qualifier.Excluded) return false;
             }
         }
@@ -137,17 +137,30 @@ public sealed class PullRequestListQuery
 
         var value = token[prefix.Length..];
         if (value.IsEmpty) return false;
-        if (value[0] == '"')
+        var quoted = value[0] == '"';
+        if (quoted)
         {
             if (value.Length < 3 || value[^1] != '"') return false;
             value = value[1..^1];
         }
-        else if (value.Contains(',')) return false; // Not an unquoted multi-label grammar.
 
         if (value.Contains('"') || value.Trim().IsEmpty) return false;
         foreach (var ch in value)
             if (char.IsControl(ch)) return false;
-        qualifier = new(Fold(value.ToString()), excluded);
+        if (!quoted && value.Contains(','))
+        {
+            // Each positive token is one OR group; tokens are still ANDed.
+            // Do not reinterpret a negative or malformed group as a label.
+            if (excluded) return false;
+            var alternatives = value.ToString().Split(',');
+            for (var i = 0; i < alternatives.Length; i++)
+            {
+                if (string.IsNullOrWhiteSpace(alternatives[i])) return false;
+                alternatives[i] = Fold(alternatives[i]);
+            }
+            qualifier = new(alternatives, false);
+        }
+        else qualifier = new([Fold(value.ToString())], excluded);
         return true;
     }
 

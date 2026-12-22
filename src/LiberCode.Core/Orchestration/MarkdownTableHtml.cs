@@ -7,16 +7,21 @@ namespace LiberCode.Core.Orchestration;
 /// <summary>Clipboard representation of already rendered, visible Markdown table labels.</summary>
 public static class MarkdownTableHtml
 {
-    public static (string Html, string Plain) Serialize(IEnumerable<IEnumerable<string>> rows, IReadOnlyList<string> separators)
+    public static (string Html, string Plain) Serialize(IEnumerable<IEnumerable<string>> rows, IReadOnlyList<string> separators) =>
+        Serialize(rows, separators, firstRowIsHeader: true);
+
+    public static (string Html, string Plain) Serialize(IEnumerable<IEnumerable<string>> rows, IReadOnlyList<string> separators,
+        bool firstRowIsHeader)
     {
         var text = new StringBuilder();
-        var html = new StringBuilder("<table dir=\"ltr\">\n  <thead>\n");
+        var html = new StringBuilder(firstRowIsHeader ? "<table dir=\"ltr\">\n  <thead>\n" :
+            "<table dir=\"ltr\">\n  <tbody>\n");
         var first = true;
         foreach (var values in rows)
         {
             if (!first) text.Append('\n');
             html.Append("    <tr>");
-            var tag = first ? "th" : "td";
+            var tag = first && firstRowIsHeader ? "th" : "td";
             var column = 0;
             foreach (var value in values)
             {
@@ -31,9 +36,9 @@ public static class MarkdownTableHtml
             html.Append("</tr>\n");
             if (!first) continue;
             first = false;
-            html.Append("  </thead>\n  <tbody>\n");
+            if (firstRowIsHeader) html.Append("  </thead>\n  <tbody>\n");
         }
-        if (first) html.Append("  </thead>\n  <tbody>\n");
+        if (first && firstRowIsHeader) html.Append("  </thead>\n  <tbody>\n");
         return (html.Append("  </tbody>\n</table>").ToString(), text.ToString());
     }
 

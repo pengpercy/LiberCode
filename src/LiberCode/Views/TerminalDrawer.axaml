@@ -1,47 +1,93 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:local="using:LiberCode.Controls" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:LiberCode.ViewModels" x:Name="DrawerRoot" x:Class="LiberCode.Views.TerminalDrawer"
              x:DataType="vm:MainWindowViewModel">
+    <UserControl.Styles>
+        <Style Selector="Button.terminalPaneLabel">
+            <Setter Property="HorizontalAlignment" Value="Left" />
+            <Setter Property="MaxWidth" Value="156" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="Height" Value="22" />
+            <Setter Property="Padding" Value="7,1" />
+            <Setter Property="Margin" Value="8,1,0,0" />
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="ClipToBounds" Value="True" />
+        </Style>
+    </UserControl.Styles>
     <Border Background="{DynamicResource TerminalDrawerBackgroundBrush}"
             BorderBrush="{DynamicResource WindowDividerBrush}"
             BorderThickness="{Binding #DrawerRoot.TopBorderThickness}">
         <Panel Height="{Binding #DrawerRoot.ContentHeight}">
             <Grid RowDefinitions="*,Auto" IsVisible="{Binding IsTerminalSinglePane}">
-                    <local:TerminalCanvas TerminalFontSize="{DynamicResource WorkspaceTerminalFontSize}" x:Name="PrimaryTerminalCanvas" Session="{Binding ActiveTerminal}"
-                                  AutomationProperties.Name="{Binding ActiveTerminal.Title}" />
+                    <local:TerminalScrollbackHost>
+                        <local:TerminalCanvas TerminalFontSize="{DynamicResource WorkspaceTerminalFontSize}" x:Name="PrimaryTerminalCanvas" Session="{Binding ActiveTerminal}"
+                                      AutomationProperties.Name="{Binding ActiveTerminal.Title}" />
+                    </local:TerminalScrollbackHost>
                     <TextBlock Grid.Row="1" Text="{Binding ActiveTerminal.InputFeedback}"
                                IsVisible="{Binding ActiveTerminal.HasInputFeedback}" TextWrapping="Wrap"
                                Margin="8,4,8,4" FontSize="12" Foreground="{DynamicResource WarningBrush}"
                                AutomationProperties.LiveSetting="Polite" />
                 </Grid>
             <Grid ColumnDefinitions="*,1,*" IsVisible="{Binding IsTerminalSplitHorizontalView}">
-                <Grid RowDefinitions="*,Auto" Grid.Column="0">
-                    <local:TerminalCanvas TerminalFontSize="{DynamicResource WorkspaceTerminalFontSize}" Session="{Binding ActiveTerminal}" AutomationProperties.Name="{Binding ActiveTerminal.Title}" />
-                    <TextBlock Grid.Row="1" Text="{Binding ActiveTerminal.InputFeedback}"
+                <Grid RowDefinitions="Auto,*,Auto" Grid.Column="0">
+                    <Button x:Name="HorizontalActiveTerminalLabel"
+                            Classes="ghost terminalPaneLabel"
+                            Content="{Binding ActiveTerminal.Title}"
+                            AutomationProperties.Name="{Binding ActiveTerminal.Title}"
+                            CommandParameter="{Binding #HorizontalActiveTerminalCanvas}" Click="FocusTerminalFromLabel" />
+                    <local:TerminalScrollbackHost Grid.Row="1">
+                        <local:TerminalCanvas x:Name="HorizontalActiveTerminalCanvas" TerminalFontSize="{DynamicResource WorkspaceTerminalFontSize}"
+                                              Session="{Binding ActiveTerminal}" AutomationProperties.Name="{Binding ActiveTerminal.Title}" />
+                    </local:TerminalScrollbackHost>
+                    <TextBlock Grid.Row="2" Text="{Binding ActiveTerminal.InputFeedback}"
                                IsVisible="{Binding ActiveTerminal.HasInputFeedback}" TextWrapping="Wrap"
                                Margin="8,4,8,4" FontSize="12" Foreground="{DynamicResource WarningBrush}"
                                AutomationProperties.LiveSetting="Polite" />
                 </Grid>
                 <Border Grid.Column="1" Background="{DynamicResource WindowDividerBrush}" />
-                <Grid RowDefinitions="*,Auto" Grid.Column="2">
-                    <local:TerminalCanvas TerminalFontSize="{DynamicResource WorkspaceTerminalFontSize}" Session="{Binding SecondaryTerminal}" AutomationProperties.Name="{Binding SecondaryTerminal.Title}" />
-                    <TextBlock Grid.Row="1" Text="{Binding SecondaryTerminal.InputFeedback}"
+                <Grid RowDefinitions="Auto,*,Auto" Grid.Column="2">
+                    <Button x:Name="HorizontalSecondaryTerminalLabel"
+                            Classes="ghost terminalPaneLabel"
+                            Content="{Binding SecondaryTerminal.Title}"
+                            AutomationProperties.Name="{Binding SecondaryTerminal.Title}"
+                            CommandParameter="{Binding #HorizontalSecondaryTerminalCanvas}" Click="FocusTerminalFromLabel" />
+                    <local:TerminalScrollbackHost Grid.Row="1">
+                        <local:TerminalCanvas x:Name="HorizontalSecondaryTerminalCanvas" TerminalFontSize="{DynamicResource WorkspaceTerminalFontSize}"
+                                              Session="{Binding SecondaryTerminal}" AutomationProperties.Name="{Binding SecondaryTerminal.Title}" />
+                    </local:TerminalScrollbackHost>
+                    <TextBlock Grid.Row="2" Text="{Binding SecondaryTerminal.InputFeedback}"
                                IsVisible="{Binding SecondaryTerminal.HasInputFeedback}" TextWrapping="Wrap"
                                Margin="8,4,8,4" FontSize="12" Foreground="{DynamicResource WarningBrush}"
                                AutomationProperties.LiveSetting="Polite" />
                 </Grid>
             </Grid>
             <Grid RowDefinitions="*,1,*" IsVisible="{Binding IsTerminalSplitVerticalView}">
-                <Grid RowDefinitions="*,Auto" Grid.Row="0">
-                    <local:TerminalCanvas TerminalFontSize="{DynamicResource WorkspaceTerminalFontSize}" Session="{Binding ActiveTerminal}" AutomationProperties.Name="{Binding ActiveTerminal.Title}" />
-                    <TextBlock Grid.Row="1" Text="{Binding ActiveTerminal.InputFeedback}"
+                <Grid RowDefinitions="Auto,*,Auto" Grid.Row="0">
+                    <Button x:Name="VerticalActiveTerminalLabel"
+                            Classes="ghost terminalPaneLabel"
+                            Content="{Binding ActiveTerminal.Title}"
+                            AutomationProperties.Name="{Binding ActiveTerminal.Title}"
+                            CommandParameter="{Binding #VerticalActiveTerminalCanvas}" Click="FocusTerminalFromLabel" />
+                    <local:TerminalScrollbackHost Grid.Row="1">
+                        <local:TerminalCanvas x:Name="VerticalActiveTerminalCanvas" TerminalFontSize="{DynamicResource WorkspaceTerminalFontSize}"
+                                              Session="{Binding ActiveTerminal}" AutomationProperties.Name="{Binding ActiveTerminal.Title}" />
+                    </local:TerminalScrollbackHost>
+                    <TextBlock Grid.Row="2" Text="{Binding ActiveTerminal.InputFeedback}"
                                IsVisible="{Binding ActiveTerminal.HasInputFeedback}" TextWrapping="Wrap"
                                Margin="8,4,8,4" FontSize="12" Foreground="{DynamicResource WarningBrush}"
                                AutomationProperties.LiveSetting="Polite" />
                 </Grid>
                 <Border Grid.Row="1" Background="{DynamicResource WindowDividerBrush}" />
-                <Grid RowDefinitions="*,Auto" Grid.Row="2">
-                    <local:TerminalCanvas TerminalFontSize="{DynamicResource WorkspaceTerminalFontSize}" Session="{Binding SecondaryTerminal}" AutomationProperties.Name="{Binding SecondaryTerminal.Title}" />
-                    <TextBlock Grid.Row="1" Text="{Binding SecondaryTerminal.InputFeedback}"
+                <Grid RowDefinitions="Auto,*,Auto" Grid.Row="2">
+                    <Button x:Name="VerticalSecondaryTerminalLabel"
+                            Classes="ghost terminalPaneLabel"
+                            Content="{Binding SecondaryTerminal.Title}"
+                            AutomationProperties.Name="{Binding SecondaryTerminal.Title}"
+                            CommandParameter="{Binding #VerticalSecondaryTerminalCanvas}" Click="FocusTerminalFromLabel" />
+                    <local:TerminalScrollbackHost Grid.Row="1">
+                        <local:TerminalCanvas x:Name="VerticalSecondaryTerminalCanvas" TerminalFontSize="{DynamicResource WorkspaceTerminalFontSize}"
+                                              Session="{Binding SecondaryTerminal}" AutomationProperties.Name="{Binding SecondaryTerminal.Title}" />
+                    </local:TerminalScrollbackHost>
+                    <TextBlock Grid.Row="2" Text="{Binding SecondaryTerminal.InputFeedback}"
                                IsVisible="{Binding SecondaryTerminal.HasInputFeedback}" TextWrapping="Wrap"
                                Margin="8,4,8,4" FontSize="12" Foreground="{DynamicResource WarningBrush}"
                                AutomationProperties.LiveSetting="Polite" />
@@ -75,7 +121,7 @@
                     <Border Width="1" Margin="1,5" Background="{DynamicResource BorderHairlineBrush}" />
                     <Button x:Name="TerminalCloseButton" Classes="ghost tool" Width="28" Height="26" CornerRadius="6"
                             ToolTip.Tip="{local:UiString '关闭活动终端'}" AutomationProperties.Name="{local:UiString '关闭活动终端'}"
-                            Command="{Binding CloseTerminalCommand}">
+                            Click="CloseTerminalFromToolbar">
                         <local:SymbolIcon Classes="icon" IconKey="TrashIcon" Width="13" Height="13" />
                     </Button>
                 </StackPanel>

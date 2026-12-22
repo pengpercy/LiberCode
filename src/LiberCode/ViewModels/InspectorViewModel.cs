@@ -1,5 +1,6 @@
 using LiberCode.Providers;
 using LiberCode.Core.Projects;
+using Avalonia;
 using Avalonia.Media.Imaging;
 using System.Collections.ObjectModel;
 using Avalonia.Threading;
@@ -146,6 +147,12 @@ public sealed partial class TerminalTab : ObservableObject, IDisposable
     // transient drawer's default session; preserve it across route switches.
     internal bool KeepCompletedInspectorTranscript { get; set; }
     internal Task<int?> NaturalExit => _naturalExit.Task;
+
+    // Completion can already be observed on the transport while its owning
+    // UI exit callback is still pending. Do not select that tab in the gap.
+    internal bool CanBecomeOwnedDrawerExitSuccessor => !_disposed && !NaturalExit.IsCompleted &&
+        (_ptySession is not { IsCompleted: true } startup ||
+            startup.IsCompletedSuccessfully && !startup.Result.Completion.IsCompleted);
 
     internal bool CanReportLocalMouse => !_disposed && _ptySession is { IsCompletedSuccessfully: true } ready &&
         ready.Result.Kind is (InteractiveTerminalKind.LinuxNativePty or InteractiveTerminalKind.MacPty or
@@ -452,7 +459,7 @@ public sealed partial class MainWindowViewModel
     private string _activeRightPanelTab = "";
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(InspectorFileText), nameof(InspectorDiffLines), nameof(InspectorFileLines), nameof(HasMediaPreview))]
+    [NotifyPropertyChangedFor(nameof(InspectorFileText), nameof(InspectorDiffLines), nameof(InspectorFileLines), nameof(HasMediaPreview), nameof(CanOpenDocxSections))]
     private InlineFileReference? _activeInspectorFile;
 
     [ObservableProperty]
@@ -563,8 +570,14 @@ public sealed partial class MainWindowViewModel
     private int _fileRequest;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasMediaPreview))]
+    [NotifyPropertyChangedFor(nameof(HasMediaPreview), nameof(HasInspectorImageNaturalDimensions))]
     private Bitmap? _inspectorImage;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasInspectorImageNaturalDimensions))]
+    private string _inspectorImageNaturalDimensions = "";
+
+    public bool HasInspectorImageNaturalDimensions => InspectorImage is not null && InspectorImageNaturalDimensions.Length > 0;
 
     [ObservableProperty]
     private string _inspectorWorkspaceStatus = "";
@@ -653,6 +666,7 @@ public sealed partial class MainWindowViewModel
 
     partial void OnActiveInspectorFileChanged(InlineFileReference? value)
     {
+        if (value is not null) ClearClosedOwnedFileTab();
         ++_fileTreeRevealViewEpoch;
         SynchronizeInspectorFileTabs();
         CancelSourceLineReview();
@@ -663,6 +677,7 @@ public sealed partial class MainWindowViewModel
 
     private void ReloadInspectorFilePreview(InlineFileReference? value)
     {
+        ResetInspectorWorkbook();
         StopInspectorDocxWatch();
         ResetObservedInspectorSource();
         _inspectorDocxSelection = null;
@@ -689,6 +704,7 @@ public sealed partial class MainWindowViewModel
         InspectorStyledDocument = null;
         _liveFileText = "";
         var previous = InspectorImage;
+        InspectorImageNaturalDimensions = "";
         InspectorImage = null;
         if (previous is not null)
             Dispatcher.UIThread.Post(previous.Dispose, DispatcherPriority.Background);
@@ -718,8 +734,9 @@ public sealed partial class MainWindowViewModel
 
             var root = InspectorWorkingDirectory;
             var roots = InspectorLocalPreviewRoots(root);
-            var projectId = GetExtendedInspectorFormat(value.FullPath) == ExtendedInspectorFormat.Docx &&
-                CanObserveInspectorDocx() ? CurrentProject?.Id : null;
+            var format = GetExtendedInspectorFormat(value.FullPath);
+            var projectId = (format == ExtendedInspectorFormat.Docx && CanObserveInspectorDocx() ||
+                format == ExtendedInspectorFormat.Xlsx) ? CurrentProject?.Id : null;
             var visit = ComposerDraftVisit;
             _ = Task.Run(() => LoadInspectorFileAsync(root, value, request, roots, projectId, visit));
         }
@@ -737,8 +754,10 @@ public sealed partial class MainWindowViewModel
         InspectorDocxSelection? docxSelection = null;
         InspectorDocxMediaPreview? docxMedia = null;
         Bitmap? image = null;
+        PixelSize? imageNaturalSize = null;
         StyledTextDocument? richText = null;
         LocalArchivePreview? archive = null;
+        XlsxPreviewReader.Workbook? workbook = null;
         string text = "";
         var delimitedSummary = "";
         var canEditText = false;
@@ -754,7 +773,7 @@ public sealed partial class MainWindowViewModel
             if (route is not { Kind: WorkspaceFilePreviewKind.File, Path: { } full })
                 text = UiText.T("无法读取当前项目文件");
             else if (LocalMediaPreviewSource.IsRasterCandidate(full))
-                (image, text) = await LoadInspectorRasterAsync(full, allowedRoots);
+                (image, text, imageNaturalSize) = await LoadInspectorRasterAsync(full, allowedRoots);
             else if (GetExtendedInspectorFormat(full) is { } format)
             {
                 ExtendedInspectorContent? content = null;
@@ -772,7 +791,7 @@ public sealed partial class MainWindowViewModel
                     catch (OperationCanceledException) when (start.IsCancellationRequested) { }
                 }
                 content ??= await LoadExtendedInspectorPreviewAsync(full, root, allowedRoots, format);
-                (text, richText, archive, docxMedia) = (content.Text, content.Styled, content.Archive, content.DocxMedia);
+                (text, richText, archive, docxMedia, workbook) = (content.Text, content.Styled, content.Archive, content.DocxMedia, content.Xlsx);
             }
             else if (await WorkspaceFilePreviewRoute.VerifyRegularFileAsync(full, root, allowedRoots) is { } identity)
             {
@@ -839,7 +858,17 @@ public sealed partial class MainWindowViewModel
                 RefreshInspectorDocxWatch();
             }
             SetInspectorArchive(archive);
+            if (workbook is not null && projectId is not null)
+                InstallInspectorWorkbook(workbook, file, projectId, root, request, visit, text);
+            if (request != _fileRequest || !ReferenceEquals(ActiveInspectorFile, file))
+            {
+                image?.Dispose();
+                return;
+            }
             InspectorImage = image;
+            if (request == _fileRequest && ReferenceEquals(ActiveInspectorFile, file) && ReferenceEquals(InspectorImage, image))
+                InspectorImageNaturalDimensions = image is not null && imageNaturalSize is { } size
+                    ? $"{size.Width:N0} × {size.Height:N0}" : "";
             OnPropertyChanged(nameof(InspectorFileText));
             OnPropertyChanged(nameof(InspectorFileLines));
         });
@@ -905,7 +934,7 @@ public sealed partial class MainWindowViewModel
     }
 
     internal async Task<bool> SelectInspectorTabFromUserAsync(string tab, bool keyboardPullRequestList = false,
-        Func<bool>? stillAvailable = null, Action? beforeSelect = null)
+        Func<bool>? stillAvailable = null, Action? beforeSelect = null, RetainedInspectorSplit? retainedSplit = null)
     {
         var request = ++_inspectorOpenFileRequest;
         if (tab != "Files" && IsFilesTab && IsRightPanelOpen && IsFileViewerVisible &&
@@ -920,14 +949,17 @@ public sealed partial class MainWindowViewModel
         }
         if (stillAvailable?.Invoke() == false) return false;
         beforeSelect?.Invoke();
-        SelectInspectorTabCore(tab, keyboardPullRequestList);
+        if (retainedSplit is not null && (tab != "Terminal" || !CanRevealRetainedInspectorSplit(retainedSplit)))
+            return false;
+        SelectInspectorTabCore(tab, keyboardPullRequestList, retainedSplit);
         return true;
     }
 
     [RelayCommand]
     private void SelectInspectorTab(string tab) => SelectInspectorTabCore(tab);
 
-    private void SelectInspectorTabCore(string tab, bool keyboardPullRequestList = false)
+    private void SelectInspectorTabCore(string tab, bool keyboardPullRequestList = false,
+        RetainedInspectorSplit? retainedSplit = null)
     {
         _keyboardPullRequestListOwner = tab == "PR" && keyboardPullRequestList && SelectedPullRequest is null
             ? new(CurrentProject?.Id, InspectorWorkingDirectory, ActiveThread?.ThreadId, ComposerDraftVisit) : null;
@@ -938,17 +970,25 @@ public sealed partial class MainWindowViewModel
             ClearSourceRangeReview();
         }
         if (tab == "Preview") SyncPreviewProject();
-        ActiveRightPanelTab = tab;
-        IsRightPanelOpen = true;
+        IsSelectingRetainedInspectorSplit = retainedSplit is not null;
+        try
+        {
+            ActiveRightPanelTab = tab;
+            IsRightPanelOpen = true;
+        }
+        finally { IsSelectingRetainedInspectorSplit = false; }
         if (tab == "Files")
             EnsureFileTreeLoaded();
         if (IsStaticPreview && tab == "Diff")
             ActiveInspectorFile ??= InspectorFiles.FirstOrDefault();
         if (tab == "Terminal")
         {
-            IsTerminalOpen = false;
-            EnsureTerminal();
-            if (ActiveTerminal is { } terminal) terminal.KeepCompletedInspectorTranscript = true;
+            if (retainedSplit is null)
+            {
+                IsTerminalOpen = false;
+                EnsureTerminal();
+                if (ActiveTerminal is { } terminal) terminal.KeepCompletedInspectorTranscript = true;
+            }
             RefreshInspectorTabs();
         }
         if (tab == "Side Thread" && SideThread is null && ActiveThread is { } thread)
@@ -970,7 +1010,7 @@ public sealed partial class MainWindowViewModel
     private Task OpenFileInRightPanelAsync(InlineFileReference file) => OpenFileInRightPanelCoreAsync(file, null);
 
     private async Task OpenFileInRightPanelCoreAsync(InlineFileReference file, Func<bool>? ownerRemains,
-        ContentPreview? searchPreview = null, bool asPreview = false, bool reselectTab = false)
+        ContentPreview? searchPreview = null, bool asPreview = false, bool reselectTab = false, bool requireFile = false)
     {
         ResetStaleInspectorFileTabs();
         if (ownerRemains?.Invoke() == false) return;
@@ -983,6 +1023,7 @@ public sealed partial class MainWindowViewModel
                 : WorkspaceFilePreviewRoute.Resolve(file.FullPath, InspectorWorkingDirectory, roots);
             if (route.Kind == WorkspaceFilePreviewKind.Explorer)
             {
+                if (requireFile) return;
                 if (IsRightPanelOpen && IsFilesTab && IsInspectorTextEditing)
                 {
                     await BackToInspectorFileTreeAsync();
@@ -1046,6 +1087,9 @@ public sealed partial class MainWindowViewModel
         SynchronizeInspectorFileTabs();
         IsViewingInspectorFile = true;
         SelectInspectorTab("Files");
+        // A deliberate same-file open can leave the tab, source, and line
+        // selection unchanged. It still asks the mounted viewport to reveal.
+        if (!reselectTab) PublishInspectorSourceReveal(request, file);
     }
 
     [RelayCommand(AllowConcurrentExecutions = true)]
@@ -1188,12 +1232,20 @@ public sealed partial class MainWindowViewModel
     {
         if (oldValue is not null) oldValue.IsSelected = false;
         if (newValue is not null) newValue.IsSelected = true;
+        ObserveRetainedInspectorSplit();
         RefreshInspectorTabs();
     }
 
     [RelayCommand]
     private void SelectTerminal(TerminalTab terminal)
     {
+        if (!Terminals.Contains(terminal)) return;
+        if (ReferenceEquals(SecondaryTerminal, terminal) && !ReferenceEquals(ActiveTerminal, terminal))
+        {
+            if (CaptureRetainedInspectorSplit() is { } split)
+                _ = RevealRetainedInspectorSplitAsync(split);
+            return;
+        }
         if (!CanShowActionTerminal(terminal)) return;
         ActiveTerminal = terminal;
         if (IsRightPanelOpen && IsInspectorTerminal && !IsTerminalOpen)
@@ -1216,7 +1268,24 @@ public sealed partial class MainWindowViewModel
         if (ActiveTerminal is null)
             return;
         var closing = ActiveTerminal;
+        var ownedDrawerClose = false;
+        if (IsTerminalOpen && !(IsRightPanelOpen && IsInspectorTerminal) && Terminals.Contains(closing) &&
+            closing is { InteractiveRoute: { ThreadId.Length: > 0, Host: null } owner, RemoteHost: null,
+                LifecycleRoute: null, WorkingDirectory.Length: > 0, KeepCompletedInspectorTranscript: false } &&
+            owner.Matches(CurrentInteractiveTerminalRoute()) &&
+            ProjectWorkspace.PathComparer.Equals(closing.WorkingDirectory, owner.Checkout))
+        {
+            // The same locally owned drawer chooses the same neighbor whether
+            // the user closes its active tab or that tab exits naturally.
+            ownedDrawerClose = true;
+            ActiveTerminal = FindOwnedDrawerSuccessor(closing, owner);
+        }
         RemoveActionTerminal(closing);
+        if (ownedDrawerClose)
+        {
+            if (ActiveTerminal is null) IsTerminalOpen = false;
+            RefreshInspectorTabs();
+        }
         if (!Terminals.Any(CanShowActionTerminal))
         {
             IsTerminalOpen = false;

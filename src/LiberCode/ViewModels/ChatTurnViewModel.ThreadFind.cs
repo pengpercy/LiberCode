@@ -37,6 +37,7 @@ public sealed partial class ChatTurnViewModel
         OnPropertyChanged(nameof(IsWorkDisclosureOpen));
         if (_watchReply is not null) OnPropertyChanged(nameof(CollapsedWatchReply));
         OnPropertyChanged(nameof(ShowWorkDetails));
+        OnPropertyChanged(nameof(ShowWorkImages));
         OnPropertyChanged(nameof(ShowWorkRowsDisclosure));
         OnPropertyChanged(nameof(PresentedWorkRows));
     }

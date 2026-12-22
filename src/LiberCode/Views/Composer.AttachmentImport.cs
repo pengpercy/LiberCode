@@ -5,6 +5,7 @@ using Avalonia.Media.Imaging;
 using Avalonia.Platform.Storage;
 using Avalonia.VisualTree;
 using LiberCode.Core.Orchestration;
+using LiberCode.Core.Composer;
 using LiberCode.Core.Preview;
 using LiberCode.ViewModels;
 
@@ -58,21 +59,50 @@ public partial class Composer
     {
         var visit = _draftUndoScopeRevision;
         var revision = _structuredEditRevision;
-        var pathEdit = CaptureAttachmentPathEdit(workspace, import);
         var selection = (MessageInput.SelectionStart, MessageInput.SelectionEnd);
+        var plainOwner = asText ? TopLevel.GetTopLevel(this) : null;
+        var plainSource = asText ? MessageInput.Text : null;
+        var ordinaryOwner = !asText ? TopLevel.GetTopLevel(this) : null;
+        var ordinarySource = !asText ? MessageInput.Text : null;
+        var pathEdit = asText ? null : CaptureAttachmentPathEdit(workspace, import);
+        var namedLinksOwner = !asText && OperatingSystem.IsLinux() && CanRestoreNamedLinks()
+            ? TopLevel.GetTopLevel(this) : null;
         try
         {
             using var data = await clipboard.TryGetDataAsync();
-            if (data is not null) await PasteDataAsync(workspace, import, data, visit, revision, pathEdit, asText, selection);
+            if (data is null) return;
+            if (asText)
+            {
+                // The explicit plain-text gesture never probes other clipboard
+                // formats, even when the clipboard also advertises a file or bitmap.
+                var text = await data.TryGetTextAsync();
+                import.Token.ThrowIfCancellationRequested();
+                if (string.IsNullOrEmpty(text) || plainOwner is null || !this.IsAttachedToVisualTree() ||
+                    !ReferenceEquals(TopLevel.GetTopLevel(this), plainOwner) || !ReferenceEquals(DataContext, workspace) ||
+                    import.Context != workspace.ComposerContextId || !MessageInput.IsFocused || !MessageInput.IsEffectivelyVisible ||
+                    !MessageInput.IsEffectivelyEnabled || MessageInput.IsReadOnly || ImeOwnsEditorKey(Key.None) ||
+                    visit != _draftUndoScopeRevision || revision != _structuredEditRevision ||
+                    !string.Equals(plainSource, MessageInput.Text, StringComparison.Ordinal) ||
+                    selection != (MessageInput.SelectionStart, MessageInput.SelectionEnd)) return;
+                MessageInput.SelectedText = text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
+                return;
+            }
+            await PasteDataAsync(workspace, import, data, visit, revision, pathEdit, selection, namedLinksOwner,
+                ordinaryOwner, ordinarySource);
         }
         catch (OperationCanceledException) when (import.Token.IsCancellationRequested) { }
         catch (Exception ex) when (IsAttachmentError(ex)) { ReportAttachmentError(workspace, import.Context, ex); }
         finally { workspace.EndComposerImport(import); }
+
+        bool CanRestoreNamedLinks() => workspace.CanPasteOwnedNamedLinks(import) &&
+            MessageInput.IsFocused && MessageInput.IsEffectivelyVisible && MessageInput.IsEffectivelyEnabled &&
+            !MessageInput.IsReadOnly && MessageInput.Text is null or "" && selection == (0, 0) &&
+            visit == _draftUndoScopeRevision && revision == _structuredEditRevision && !ImeOwnsEditorKey(Key.None);
     }
 
     private async Task PasteDataAsync(MainWindowViewModel workspace, MainWindowViewModel.ComposerImport import,
-        IAsyncDataTransfer data, long visit, long revision, AttachmentPathEdit? pathEdit, bool asText,
-        (int Start, int End) selection)
+        IAsyncDataTransfer data, long visit, long revision, AttachmentPathEdit? pathEdit,
+        (int Start, int End) selection, TopLevel? namedLinksOwner, TopLevel? ordinaryOwner, string? ordinarySource)
     {
         string? text = null;
         var readText = false;
@@ -80,21 +110,44 @@ public partial class Composer
         var handedOff = false;
         try
         {
+            // Some editors advertise a local PNG along with the copied prose.
+            // Only classify the literal file + text shape; rich transfers and
+            // all other attachments keep their existing routing.
+            if (files is [IStorageFile imageFile] && data.Formats.Count() == 2 &&
+                data.Formats.Contains(DataFormat.File) && data.Formats.Contains(DataFormat.Text) &&
+                string.Equals(Path.GetExtension(imageFile.Name), ".png", StringComparison.OrdinalIgnoreCase) &&
+                imageFile.TryGetLocalPath() is { Length: > 0 })
+            {
+                if (!OwnsImageProse()) return;
+                text = await data.TryGetTextAsync();
+                import.Token.ThrowIfCancellationRequested();
+                if (!OwnsImageProse()) return;
+                if (text is { Length: > 0 and <= 120_000 })
+                {
+                    var literal = text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
+                    var probe = literal.Trim();
+                    if (probe.Length > 0 &&
+                        !probe.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+                            .All(name => name.Equals(imageFile.Name, StringComparison.Ordinal)) &&
+                        !(Uri.TryCreate(probe, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https"))
+                    {
+                        MessageInput.SelectedText = literal;
+                        return;
+                    }
+                }
+            }
+
             // Native storage items expose no browser File.type. Scope the
             // feature to a sole local .pdf without an advertised bitmap.
             var pdf = files is [IStorageFile single] && !data.Formats.Contains(DataFormat.Bitmap) &&
                 single.TryGetLocalPath() is { Length: > 0 } &&
                 string.Equals(Path.GetExtension(single.Name), ".pdf", StringComparison.OrdinalIgnoreCase) ? single : null;
-            if (asText && pdf is null) return;
             if (pdf is not null)
             {
                 text = await data.TryGetTextAsync();
                 readText = true;
-                // The new gesture was not a file-import shortcut. In
-                // particular, do not import even a PDF when text is absent.
-                if (asText && string.IsNullOrEmpty(text)) return;
             }
-            if (!asText && files?.OfType<IStorageFile>().Any() == true)
+            if (files?.OfType<IStorageFile>().Any() == true)
             {
                 var attach = true;
                 if (pdf is not null && text is { Length: > 0 })
@@ -130,16 +183,80 @@ public partial class Composer
             // ordinary whitespace. Clipboard metadata is bound to the exact
             // literal source; it never follows a rewritten byte range.
             var normalized = text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
-            var context = !asText && normalized == text ? await ReadClipboardContextAsync(data, text) : null;
+            var context = normalized == text ? await ReadClipboardContextAsync(data, text) : null;
+            string? named = null;
+            var restoreNamedLinks = context is null && normalized.Length <= ComposerNamedLinksPaste.MaximumPlainLength &&
+                image is null && files is null or { Length: 0 } &&
+                !data.Formats.Contains(DataFormat.File) && !data.Formats.Contains(DataFormat.Bitmap) &&
+                !data.Formats.Contains(ContextFragmentFormat) && data.Formats.Contains(ContextHtmlFormat) &&
+                OwnsNamedLinks();
+            if (restoreNamedLinks)
+            {
+                named = await ReadNamedLinksFromClipboardAsync(data, normalized);
+                if (!OwnsNamedLinks()) return;
+            }
             import.Token.ThrowIfCancellationRequested();
             if (DataContext != workspace || import.Context != workspace.ComposerContextId || !MessageInput.IsFocused ||
-                visit != _draftUndoScopeRevision || revision != _structuredEditRevision || MessageInput.IsReadOnly ||
-                asText && selection != (MessageInput.SelectionStart, MessageInput.SelectionEnd)) return;
+                visit != _draftUndoScopeRevision || revision != _structuredEditRevision || MessageInput.IsReadOnly) return;
             var start = Math.Min(MessageInput.SelectionStart, MessageInput.SelectionEnd);
-            MessageInput.SelectedText = normalized;
+            var inserted = named is not null && OwnsNamedLinks() ? named : normalized;
+            if (named is null && context is null && image is null && files is null or { Length: 0 } &&
+                data.Formats.Count() == 1 && data.Formats.Contains(DataFormat.Text) &&
+                OwnsImageProse() && ordinarySource is { } textBefore &&
+                selection.Start == selection.End && selection.End == textBefore.Length &&
+                (long)textBefore.Length + normalized.Length + 2 <= ComposerSubmissionValidator.ProviderTurnLimit &&
+                IsPlainMultilineProse(normalized) && EndsWithPlainListItem(textBefore))
+                inserted = "\n\n" + normalized;
+            MessageInput.SelectedText = inserted;
             if (context is not null && MessageInput.Text is { } updated && start <= updated.Length &&
                 updated.AsSpan(start).StartsWith(text, StringComparison.Ordinal))
                 _capturedContext = new(visit, start, text, context);
+        }
+
+        bool OwnsImageProse() => ordinaryOwner is not null && ReferenceEquals(TopLevel.GetTopLevel(this), ordinaryOwner) &&
+            this.IsAttachedToVisualTree() && ReferenceEquals(DataContext, workspace) &&
+            import.Context == workspace.ComposerContextId && MessageInput.IsFocused && MessageInput.IsEffectivelyVisible &&
+            MessageInput.IsEffectivelyEnabled && !MessageInput.IsReadOnly && !ImeOwnsEditorKey(Key.None) &&
+            visit == _draftUndoScopeRevision && revision == _structuredEditRevision &&
+            string.Equals(ordinarySource, MessageInput.Text, StringComparison.Ordinal) &&
+            selection == (MessageInput.SelectionStart, MessageInput.SelectionEnd);
+
+        bool OwnsNamedLinks() => namedLinksOwner is not null && TopLevel.GetTopLevel(this) == namedLinksOwner &&
+            this.IsAttachedToVisualTree() && ReferenceEquals(DataContext, workspace) &&
+            workspace.CanPasteOwnedNamedLinks(import) && MessageInput.IsFocused && MessageInput.IsEffectivelyVisible &&
+            MessageInput.IsEffectivelyEnabled && !MessageInput.IsReadOnly && MessageInput.Text is null or "" &&
+            selection == (0, 0) && MessageInput.SelectionStart == 0 && MessageInput.SelectionEnd == 0 &&
+            visit == _draftUndoScopeRevision && revision == _structuredEditRevision && !ImeOwnsEditorKey(Key.None);
+    }
+
+    private static bool EndsWithPlainListItem(string value)
+    {
+        var line = value.AsSpan(value.AsSpan().LastIndexOfAny('\r', '\n') + 1);
+        return line.Length > 2 && line[0] is '-' or '*' or '+' && line[1] == ' ' &&
+            MarkdownBulletContinuation.NewLine(value, value.Length, "\n", continueTasks: false) is not null;
+    }
+
+    private static bool IsPlainMultilineProse(string value)
+    {
+        if (value.Length == 0 || value[^1] == '\n' || !value.Contains('\n')) return false;
+        foreach (var line in value.AsSpan().Split('\n'))
+        {
+            var text = value.AsSpan(line);
+            if (text.Length == 0 || !char.IsLetterOrDigit(text[0])) return false;
+        }
+        return true;
+    }
+
+    private static async Task<string?> ReadNamedLinksFromClipboardAsync(IAsyncDataTransfer data, string plain)
+    {
+        try
+        {
+            return ComposerNamedLinksPaste.TryRestore(plain, await data.TryGetValueAsync(ContextHtmlFormat));
+        }
+        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or
+            NotSupportedException or IOException)
+        {
+            return null;
         }
     }
 
