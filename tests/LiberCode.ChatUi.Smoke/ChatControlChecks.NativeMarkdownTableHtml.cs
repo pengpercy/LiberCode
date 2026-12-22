@@ -12,6 +12,12 @@ internal static partial class ChatControlChecks
 {
     internal static void NativeMarkdownTableHtml()
     {
+        CheckWholeMarkdownTableHtml();
+        NativeMarkdownTableCellCopy();
+    }
+
+    private static void CheckWholeMarkdownTableHtml()
+    {
         var markdown = new MarkdownBody
         {
             SourceText = """

@@ -388,7 +388,7 @@ e4b208d2466ebe1f	apps/web/src/components/ChatMarkdown.browser.test.tsx	682	parti
 db17663f6d6ef6c1	apps/web/src/components/ChatMarkdown.browser.test.tsx	718	verified	NativeRawCitationDragTripleClick	当前回合精确登记的本地文件引用支持 File+Copy 拖动；实际三击相邻正文复制完整显示行，旧工作区拖动被拒。Linux Avalonia Headless，系统拖放交付用边界观察。
 1a72a5f273ecabaf	apps/web/src/components/ChatMarkdown.browser.test.tsx	757	verified	native-inline-code-partial-copy	Linux dual-theme native markdown copies exact forward/reverse partial inline-code drag ranges; whole pill and surrounding prose are preserved.
 8ea5d380e04a7fad	apps/web/src/components/ChatMarkdown.browser.test.tsx	770	verified	native-markdown-list-rich-copy	Linux dual-theme native clipboard verifies six list ranges with visible plain markers and independently roundtripped semantic HTML.
-5efb7f743e893ccf	apps/web/src/components/ChatMarkdown.browser.test.tsx	838	partial_verified	markdown; ChatBrowserLinks; T3MarkdownLinks	原生按选定表格单元制表/换行，不重建 Markdown 表或 HTML。
+5efb7f743e893ccf	apps/web/src/components/ChatMarkdown.browser.test.tsx	838	partial_verified	ChatControlChecks.NativeMarkdownTableCellCopy (native-markdown-table-html)	Linux native adjacent, complete single-row cells copy selected Markdown plus exact aligned HTML; one-cell boundary stays plain. Whole-table selection, mixed or multiple rows and rich inline cells remain separate.
 e46a580ff1178d54	apps/web/src/components/ChatMarkdown.browser.test.tsx	941	gap_confirmed		无 Cursor/VS Code 编辑器协议链接交接。
 f8b83e82c5d60c48	apps/web/src/components/ChatMarkdown.browser.test.tsx	952	verified	markdown	未知或非文件编辑器目标只作为惰性标签，不生成操作。
 89aa9a3bd2f2707a	apps/web/src/components/ChatMarkdown.browser.test.tsx	976	partial_verified	markdown; ChatBrowserLinks; T3MarkdownLinks	不安全链接协议作为惰性文字，非浏览器 HTML/Windows 组合。

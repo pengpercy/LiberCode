@@ -918,6 +918,7 @@ public sealed partial class MarkdownBody : ContentControl
             {
                 var text = InlineText(column < cells.Length ? cells[column] : "", files, isProse: !isHeader);
                 visibleCells[column] = text;
+                text.RichTableCell = new(table, row, column, column < separators.Length ? separators[column] : "");
                 text.CopyTableCsv = () => CopyTable(false);
                 text.CopyTableForChat = () => CopyTable(true);
                 text.CopyTablePng = copyPng;
