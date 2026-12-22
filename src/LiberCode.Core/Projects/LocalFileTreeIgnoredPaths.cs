@@ -99,6 +99,66 @@ public static class LocalFileTreeIgnoredPaths
         }
     }
 
+    // Project Contents supplies only already validated native scan paths, not
+    // user pathspecs. Do not discover a parent or follow a linked-worktree .git file.
+    internal static async Task<HashSet<string>?> ReadCheckoutPathsAsync(
+        string root, IReadOnlyList<string> candidates, CancellationToken token)
+    {
+        if (candidates.Count > MaxCandidates || !Path.IsPathFullyQualified(root)) return null;
+        try
+        {
+            token.ThrowIfCancellationRequested();
+            if (!Ordinary(root, directory: true)) return null;
+            if (!Exists(Path.Combine(root, ".git")) || candidates.Count == 0)
+                return new(StringComparer.Ordinal);
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
+            deadline.CancelAfter(TimeSpan.FromSeconds(3));
+            var ct = deadline.Token;
+            var index = await ReadIndexAsync(root, ct).ConfigureAwait(false);
+            if (index is null) return null;
+            var input = new StringBuilder();
+            var pathsByRecord = new Dictionary<string, string>(StringComparer.Ordinal);
+            var checkedDirectories = new HashSet<string>(StringComparer.Ordinal);
+            var inputBytes = 0;
+            foreach (var relative in candidates)
+            {
+                ct.ThrowIfCancellationRequested();
+                var segments = relative.Split('/');
+                if (segments.Length > 24 || segments.Any(part => !ValidSegment(part))) return null;
+                // A submodule may have separate ignore rules. Never load its
+                // metadata using a decision meant for the parent repository.
+                for (var slash = relative.IndexOf('/'); slash >= 0; slash = relative.IndexOf('/', slash + 1))
+                {
+                    var prefix = relative[..slash];
+                    if (index.TryGetValue(prefix, out var gitlink) && gitlink) return null;
+                    var directory = Path.Combine(root, prefix);
+                    if (checkedDirectories.Add(directory) && !Ordinary(directory, directory: true)) return null;
+                }
+                if (index.ContainsKey(relative)) continue;
+                var protocol = "./" + relative;
+                inputBytes += Utf8.GetByteCount(protocol) + 1;
+                if (inputBytes > MaxPathBytes || !pathsByRecord.TryAdd(protocol, relative)) return null;
+                input.Append(protocol).Append('\0');
+            }
+            HashSet<string> ignored = new(StringComparer.Ordinal);
+            if (input.Length == 0) return ignored;
+            var result = await GitAsync(root, ["check-ignore", "--no-index", "-z", "--stdin"], input.ToString(), ct)
+                .ConfigureAwait(false);
+            if (result.ExitCode is not (0 or 1) || !TryRecords(result.StdOut, out var records)) return null;
+            foreach (var record in records)
+                if (!pathsByRecord.TryGetValue(record, out var relative) || !ignored.Add(relative)) return null;
+            if ((result.ExitCode == 0) != (ignored.Count != 0) || !Ordinary(root, directory: true) ||
+                !SafeMetadata(root, out _) || checkedDirectories.Any(path => !Ordinary(path, directory: true))) return null;
+            return ignored;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or
+            NotSupportedException or System.ComponentModel.Win32Exception or InvalidOperationException or OperationCanceledException)
+        {
+            token.ThrowIfCancellationRequested();
+            return null;
+        }
+    }
+
     private static HashSet<string> FindTrackedChildren(IEnumerable<string> trackedPaths, string directory,
         StringComparison comparison)
     {

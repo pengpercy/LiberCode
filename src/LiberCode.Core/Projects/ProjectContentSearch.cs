@@ -17,7 +17,10 @@ public sealed record ProjectContentMatch(string RelativePath, int LineNumber, st
 }
 
 public sealed record ProjectContentSearchResult(IReadOnlyList<ProjectContentMatch> Matches,
-    bool IsIncomplete, bool RootUnavailable, bool IsLiteralFallback = false);
+    bool IsIncomplete, bool RootUnavailable, bool IsLiteralFallback = false)
+{
+    public bool IgnoreRulesUnavailable { get; init; }
+}
 
 public sealed record VerifiedProjectContentPreview(string FullPath, string Text);
 
@@ -49,7 +52,7 @@ public static class ProjectContentSearch
         var pattern = useRegex ? new VisibleFilePattern(query, wholeWord, matchCase) : null;
         var literal = !useRegex && !matchCase && query.Any(c => c > 0x7f)
             ? new ProjectSearchLiteral(query, wholeWord) : null;
-        var matches = new List<ProjectContentMatch>();
+        var files = new List<(string Relative, byte[] Bytes)>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var remaining = TotalBytes;
         var incomplete = false;
@@ -71,8 +74,8 @@ public static class ProjectContentSearch
                             return new([], false, true);
                         await helper.WaitForExitAsync(token).ConfigureAwait(false);
                         if (helper.ExitCode != 0) return new([], false, true);
-                        return new(matches.OrderBy(hit => hit.RelativePath, StringComparer.Ordinal)
-                            .ThenBy(hit => hit.LineNumber).ToArray(), incomplete || size == 1, false, pattern?.IsLiteralFallback == true);
+                        incomplete = size == 1;
+                        break;
                     }
 
                     if (pathBytes > MaxPathBytes || size > FileBytes || size > remaining || seen.Count >= MaxFiles)
@@ -86,44 +89,60 @@ public static class ProjectContentSearch
                     await output.ReadExactlyAsync(bytes, token).ConfigureAwait(false);
                     if (extension is not null && !relative.EndsWith(extension, StringComparison.OrdinalIgnoreCase))
                         continue;
-                    if (Decode(bytes, relative) is not { } text) continue;
-
-                    using var reader = new StringReader(text);
-                    var lineNumber = 0;
-                    var fileMatches = 0;
-                    string? digest = null;
-                    while (reader.ReadLine() is { } line)
-                    {
-                        token.ThrowIfCancellationRequested();
-                        lineNumber++;
-                        // The decoded line is already bounded by the verified
-                        // per-file byte cap. Match against it intact so regex
-                        // anchors, whole words and UTF-16 offsets stay correct.
-                        bool clipped;
-                        var ranges = literal is not null
-                            ? literal.Find(line, out clipped, token)
-                            : pattern is null
-                                ? VisibleFileContents.FindLiteral(line, query, wholeWord, matchCase, out clipped)
-                                : pattern.Find(line, out clipped, token);
-                        token.ThrowIfCancellationRequested();
-                        if (ranges.Count == 0) continue;
-                        // Only a further eligible row proves anything was
-                        // omitted; exactly 100 hits still constitutes a complete file.
-                        if (matches.Count == MaxMatches || fileMatches == MaxMatchesPerFile)
-                        {
-                            incomplete = true;
-                            break;
-                        }
-                        incomplete |= clipped;
-                        digest ??= Convert.ToHexString(SHA256.HashData(bytes));
-                        var display = ProjectSnippet(line, ranges);
-                        matches.Add(new(relative, lineNumber, display.Text, ranges, digest)
-                            { DisplayMatchRanges = display.Ranges });
-                        fileMatches++;
-                    }
+                    files.Add((relative, bytes));
                 }
             }
             finally { Stop(helper); }
+
+            // Apply one bounded, local Git decision before consuming either
+            // match budget. The captured bytes and verified preview route stay unchanged.
+            var ignored = await LocalFileTreeIgnoredPaths.ReadCheckoutPathsAsync(fullRoot,
+                files.Select(file => file.Relative).ToArray(), token).ConfigureAwait(false);
+            token.ThrowIfCancellationRequested();
+            var matches = new List<ProjectContentMatch>();
+            foreach (var (relative, bytes) in files)
+            {
+                token.ThrowIfCancellationRequested();
+                if (ignored?.Contains(relative) == true) continue;
+                if (Decode(bytes, relative) is not { } text) continue;
+
+                using var reader = new StringReader(text);
+                var lineNumber = 0;
+                var fileMatches = 0;
+                string? digest = null;
+                while (reader.ReadLine() is { } line)
+                {
+                    token.ThrowIfCancellationRequested();
+                    lineNumber++;
+                    // The decoded line is already bounded by the verified
+                    // per-file byte cap. Match against it intact so regex
+                    // anchors, whole words and UTF-16 offsets stay correct.
+                    bool clipped;
+                    var ranges = literal is not null
+                        ? literal.Find(line, out clipped, token)
+                        : pattern is null
+                            ? VisibleFileContents.FindLiteral(line, query, wholeWord, matchCase, out clipped)
+                            : pattern.Find(line, out clipped, token);
+                    token.ThrowIfCancellationRequested();
+                    if (ranges.Count == 0) continue;
+                    // Only a further eligible row proves anything was
+                    // omitted; exactly 100 hits still constitutes a complete file.
+                    if (matches.Count == MaxMatches || fileMatches == MaxMatchesPerFile)
+                    {
+                        incomplete = true;
+                        break;
+                    }
+                    incomplete |= clipped;
+                    digest ??= Convert.ToHexString(SHA256.HashData(bytes));
+                    var display = ProjectSnippet(line, ranges);
+                    matches.Add(new(relative, lineNumber, display.Text, ranges, digest)
+                        { DisplayMatchRanges = display.Ranges });
+                    fileMatches++;
+                }
+            }
+            return new(matches.OrderBy(hit => hit.RelativePath, StringComparer.Ordinal)
+                .ThenBy(hit => hit.LineNumber).ToArray(), incomplete, false, pattern?.IsLiteralFallback == true)
+                { IgnoreRulesUnavailable = ignored is null };
         }
         catch (Exception error) when (IsUnavailable(error)) { return new([], false, true); }
     }

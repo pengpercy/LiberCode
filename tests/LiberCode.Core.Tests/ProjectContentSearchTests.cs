@@ -131,4 +131,54 @@ public sealed class ProjectContentSearchTests
             outside.Delete(recursive: true);
         }
     }
+    [Fact]
+    public async Task IgnoredRowsDoNotConsumeTheAcceptedMatchBudget()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        Assert.True(ProjectContentSearch.IsSupported);
+        var root = Directory.CreateTempSubdirectory("libercode-project-content-git-budget-");
+        try
+        {
+            var setup = new System.Diagnostics.ProcessStartInfo("git") { WorkingDirectory = root.FullName };
+            foreach (var key in setup.Environment.Keys.Where(k => k.StartsWith("GIT_", StringComparison.Ordinal)).ToArray())
+                setup.Environment.Remove(key);
+            setup.Environment["GIT_CONFIG_NOSYSTEM"] = "1";
+            setup.Environment["GIT_CONFIG_GLOBAL"] = "/dev/null";
+            setup.Environment["GIT_TERMINAL_PROMPT"] = "0";
+            foreach (var arg in new[] { "init", "-q", "--template=" }) setup.ArgumentList.Add(arg);
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            Assert.Equal(0, (await ProjectMachine.RunProcessAsync(setup, null, timeout.Token)).ExitCode);
+            await File.WriteAllTextAsync(Path.Combine(root.FullName, ".gitignore"), "a-ignored-*.txt\n");
+            for (var i = 0; i < 6; i++)
+                await File.WriteAllTextAsync(Path.Combine(root.FullName, $"a-ignored-{i}.txt"),
+                    string.Concat(Enumerable.Repeat("Square\n", 100)));
+            await File.WriteAllTextAsync(Path.Combine(root.FullName, "src.ts"), "square\nSquare\n");
+
+            var result = await ProjectContentSearch.SearchAsync(root.FullName, "Square", true, false, timeout.Token);
+            Assert.False(result.IgnoreRulesUnavailable);
+            Assert.False(result.IsIncomplete);
+            var match = Assert.Single(result.Matches);
+            Assert.Equal(("src.ts", 2), (match.RelativePath, match.LineNumber));
+        }
+        finally { root.Delete(recursive: true); }
+    }
+
+    [Fact]
+    public async Task UnsupportedGitAuthorityPreservesBoundedSearchWithAnExplicitFlag()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        Assert.True(ProjectContentSearch.IsSupported);
+        var root = Directory.CreateTempSubdirectory("libercode-project-content-git-unsupported-");
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(root.FullName, ".git"), "gitdir: /not-an-authorized-repository\n");
+            await File.WriteAllTextAsync(Path.Combine(root.FullName, "src.ts"), "Square\n");
+            var result = await ProjectContentSearch.SearchAsync(root.FullName, "Square", true, false);
+            Assert.True(result.IgnoreRulesUnavailable);
+            Assert.False(result.RootUnavailable);
+            Assert.Equal("src.ts", Assert.Single(result.Matches).RelativePath);
+        }
+        finally { root.Delete(recursive: true); }
+    }
+
 }

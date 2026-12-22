@@ -20,7 +20,7 @@ namespace LiberCode.ChatUi.Smoke;
 internal static partial class ChatControlChecks
 {
     internal static void NativeProjectContentSearch(bool checkRegex = false, bool checkComposition = false, bool checkFileCap = false,
-        bool checkUnicodeCapitals = false, bool checkLegacy = false)
+        bool checkUnicodeCapitals = false, bool checkLegacy = false, bool checkGitIgnore = false)
     {
         // Frozen workspace Files/Contents case 7a888e5aa4ef2947.
         static Run[] Marks(TextBlock text) => text.Inlines?.OfType<Run>()
@@ -32,6 +32,33 @@ internal static partial class ChatControlChecks
         try
         {
             var root = fixture.CreateSubdirectory("checkout").FullName;
+            if (checkGitIgnore)
+            {
+                RunFixtureGit("init", "-q", "--template=");
+                Directory.CreateDirectory(Path.Combine(root, "src"));
+                Directory.CreateDirectory(Path.Combine(root, ".git", "info"));
+                File.WriteAllText(Path.Combine(root, ".gitignore"), "ignored.txt\ntracked-ignore.txt\n");
+                File.WriteAllText(Path.Combine(root, ".git", "info", "exclude"), "info-excluded.txt\n");
+                File.WriteAllText(Path.Combine(root, "src", "keep.ts"), "square\nSquare\n");
+                File.WriteAllText(Path.Combine(root, "ignored.txt"), "Square\n");
+                File.WriteAllText(Path.Combine(root, "info-excluded.txt"), "Square\n");
+                File.WriteAllText(Path.Combine(root, "tracked-ignore.txt"), "TrackedWitness\n");
+                RunFixtureGit("add", "-f", "--", "tracked-ignore.txt");
+            }
+            void RunFixtureGit(params string[] args)
+            {
+                var start = new System.Diagnostics.ProcessStartInfo("git") { WorkingDirectory = root };
+                foreach (var key in start.Environment.Keys.Where(key => key.StartsWith("GIT_", StringComparison.Ordinal)).ToArray())
+                    start.Environment.Remove(key);
+                start.Environment["GIT_CONFIG_NOSYSTEM"] = "1";
+                start.Environment["GIT_CONFIG_GLOBAL"] = "/dev/null";
+                start.Environment["GIT_TERMINAL_PROMPT"] = "0";
+                foreach (var arg in args) start.ArgumentList.Add(arg);
+                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+                var result = Task.Run(() => LiberCode.Core.Projects.ProjectMachine.RunProcessAsync(start, null, timeout.Token)).GetAwaiter().GetResult();
+                Require(result.ExitCode == 0, "isolated Git fixture initialization succeeds");
+            }
+
             var notes = Path.Combine(root, "notes.md");
             var words = Path.Combine(root, checkUnicodeCapitals ? "words.md" : "words.ts");
             const string unicodeNotes = "Über alles\nÜBER\nCafé au lait\nη οδος εδω\n";
@@ -117,6 +144,43 @@ internal static partial class ChatControlChecks
                 WaitFor(() => mode.IsChecked == true && Visible<TextBox>("FilesContentSearchField") is not null &&
                     Visible<TextBox>("FileTreeSearchField") is null, "real Contents action opens its own input and hides filename filter");
                 var query = Visible<TextBox>("FilesContentSearchField")!;
+                if (checkGitIgnore)
+                {
+                    var work = typeof(MainWindowViewModel).GetField("_projectSearchWork", hidden)!;
+                    var indexPath = Path.Combine(root, ".git", "index");
+                    var indexBefore = File.ReadAllBytes(indexPath);
+                    var gitMatchCase = Visible<ToggleButton>("FilesContentSearchMatchCase")!;
+                    if (gitMatchCase.IsChecked != true) Activate(gitMatchCase);
+                    Require(gitMatchCase.IsChecked == true && Visible<ToggleButton>("FilesContentSearchRegex")!.IsChecked == false &&
+                        Visible<ToggleButton>("FilesContentSearchWholeWord")!.IsChecked == false,
+                        "real Files input uses case-sensitive literal comparison");
+                    Enter(query, "Square");
+                    WaitFor(() => vm.FileContentSearchQuery == "Square" && work.GetValue(vm) is null &&
+                        vm.FileContentSearchResults.Any(row => row.RelativePath == "src/keep.ts"),
+                        "settled Files Contents search reaches the authorized frozen fixture result");
+                    Require(vm.FileContentSearchResults.Select(row => (row.RelativePath, row.LineNumber))
+                            .SequenceEqual([("src/keep.ts", 2)]),
+                        "native project Git ignore red: visible Contents excludes both Git ignored paths");
+                    WaitFor(() => Snapshot().SequenceEqual(["src/keep.ts:2:0-6"]),
+                        "only the exact retained result is mounted");
+                    Activate(Buttons().Single());
+                    WaitFor(() => vm.IsFileViewerVisible && vm.ActiveInspectorFile is { LineRange: "2", Column: 1 } active &&
+                        active.FullPath == Path.Combine(root, "src", "keep.ts") &&
+                        vm.InspectorFileLines.Any(row => row is { Number: 2, IsTarget: true, Text: "Square" }),
+                        "the real retained result opens the validated source at line 2 and column 1");
+                    var close = inspector.GetVisualDescendants().OfType<Button>().Single(button => button.IsEffectivelyVisible &&
+                        ReferenceEquals(button.Command, vm.CloseFileCommand) && ReferenceEquals(button.CommandParameter, vm.ActiveInspectorFile));
+                    Activate(close);
+                    WaitFor(() => !vm.IsFileViewerVisible && Visible<TextBox>("FilesContentSearchField") is not null,
+                        "closing the preview returns to the Contents input");
+                    Enter(Visible<TextBox>("FilesContentSearchField")!, "TrackedWitness");
+                    WaitFor(() => vm.FileContentSearchQuery == "TrackedWitness" && work.GetValue(vm) is null &&
+                        Snapshot().SequenceEqual(["tracked-ignore.txt:1:0-14"]),
+                        "ignored-pattern matching does not hide an already tracked file");
+                    Require(File.ReadAllBytes(indexPath).AsSpan().SequenceEqual(indexBefore) && !File.Exists(indexPath + ".lock"),
+                        "search has not modified the Git index");
+                    return;
+                }
                 if (checkLegacy)
                 {
                     // Frozen WorkspaceSearchIndex.test.ts:525, 0ab9ea76fe7a22c8.

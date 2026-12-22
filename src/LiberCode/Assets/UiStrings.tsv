@@ -1678,6 +1678,7 @@ Webhook 地址	Webhook URL
 在可见文件中查找正则表达式	Find regex in visible files
 使用正则表达式	Use regular expression
 正则表达式无效，已按字面文本搜索。	Invalid regular expression. Searched as literal text.
+未能应用 Git 忽略规则。	Git ignore rules could not be applied.
 不支持此正则表达式。	Unsupported regular expression.
 正则表达式搜索超时。	Regular expression search timed out.
 （仅部分文件或行）	 (some files or lines omitted)

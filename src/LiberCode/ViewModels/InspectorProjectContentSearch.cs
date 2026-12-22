@@ -126,6 +126,11 @@ public sealed partial class MainWindowViewModel
             var status = result.RootUnavailable ? UiText.T("无法读取当前项目文件") :
                 result.IsIncomplete ? UiText.T("仅显示部分搜索结果") :
                 result.Matches.Count == 0 ? UiText.T("没有匹配结果") : "";
+            if (result.IgnoreRulesUnavailable)
+            {
+                var ignore = UiText.T("未能应用 Git 忽略规则。");
+                status = status.Length == 0 ? ignore : status + " " + ignore;
+            }
             var fallback = UiText.T("正则表达式无效，已按字面文本搜索。");
             FileContentSearchStatus = !result.IsLiteralFallback ? status :
                 status.Length == 0 ? fallback : fallback + " " + status;
