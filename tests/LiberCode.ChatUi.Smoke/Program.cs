@@ -165,6 +165,11 @@ if (only == "native-sidebar-unpin-undo")
     ChatControlChecks.NativeSidebarUnpinUndo();
     return 0;
 }
+if (only == "native-sidebar-small-shift")
+{
+    ChatControlChecks.NativeSidebarSmallShift();
+    return 0;
+}
 if (only == "native-sidebar-passive-shift")
 {
     ChatControlChecks.NativeSidebarPassiveShift();
