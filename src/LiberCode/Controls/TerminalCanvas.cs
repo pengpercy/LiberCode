@@ -375,8 +375,37 @@ public sealed partial class TerminalCanvas : Control
             SyncReportedBackground();
             SyncViewportSize();
         }
+        NotifyScrollbackViewport();
         InvalidateVisual();
     }
+
+    internal event EventHandler? ScrollbackViewportChanged;
+
+    internal (int History, int Offset, int Rows) ScrollbackViewport()
+    {
+        if (_boundSession is not { } terminal || !ReferenceEquals(terminal, Session)) return (0, 0, 1);
+        var history = terminal.ScreenBuffer.ScrollbackCount;
+        var rows = Math.Clamp((int)(Math.Max(0, Bounds.Height - PaddingY * 2) / _cellHeight), 5, 120);
+        return (history, Math.Clamp(_scrollOffset, 0, history), rows);
+    }
+
+    internal void SetScrollbackFromBar(int fromOldest)
+    {
+        if (!IsEffectivelyVisible || TopLevel.GetTopLevel(this) is null) return;
+        var (history, _, _) = ScrollbackViewport();
+        if (history <= 0) return;
+        var next = history - Math.Clamp(fromOldest, 0, history);
+        if (_scrollOffset == next) return;
+        _scrollOffset = next;
+        _wheelRowRemainder = 0;
+        CancelPrintedWebPress();
+        ClearCompilerHover();
+        ClearTerminalSelection();
+        InvalidateVisual();
+        NotifyScrollbackViewport();
+    }
+
+    private void NotifyScrollbackViewport() => ScrollbackViewportChanged?.Invoke(this, EventArgs.Empty);
 
     private void ResetScrollbackPosition()
     {
@@ -384,6 +413,7 @@ public sealed partial class TerminalCanvas : Control
         _wheelRowRemainder = 0;
         if (_scrollOffset == 0) return;
         _scrollOffset = 0;
+        NotifyScrollbackViewport();
         // Input need not produce any echo to repaint the live viewport or restart its cursor.
         InvalidateVisual();
     }
@@ -422,6 +452,7 @@ public sealed partial class TerminalCanvas : Control
             ClearCompilerHover();
             Interlocked.Exchange(ref _invalidatePending, 0);
             StopCursorBlink();
+            NotifyScrollbackViewport();
             InvalidateVisual();
         }, DispatcherPriority.Render);
     }
@@ -443,6 +474,7 @@ public sealed partial class TerminalCanvas : Control
         var cols = Math.Clamp((int)(usableW / _cellWidth), 20, 240);
         var rows = Math.Clamp((int)(usableH / _cellHeight), 5, 120);
         _boundSession.Resize(cols, rows);
+        NotifyScrollbackViewport();
     }
 
     private void StopCursorBlink()
@@ -857,6 +889,7 @@ public sealed partial class TerminalCanvas : Control
         if (next != _scrollOffset)
         {
             _scrollOffset = next;
+            NotifyScrollbackViewport();
             InvalidateVisual();
         }
         // Keep fractional vertical gestures in a terminal with available history
@@ -936,6 +969,7 @@ public sealed partial class TerminalCanvas : Control
                 CancelPrintedWebPress();
                 ClearCompilerHover();
                 ClearTerminalSelection();
+                NotifyScrollbackViewport();
                 InvalidateVisual();
                 e.Handled = true;
                 return;

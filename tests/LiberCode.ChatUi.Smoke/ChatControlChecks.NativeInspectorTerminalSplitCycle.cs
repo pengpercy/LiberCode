@@ -1,6 +1,7 @@
 using System.Reflection;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Input.Raw;
@@ -15,7 +16,7 @@ namespace LiberCode.ChatUi.Smoke;
 
 internal static partial class ChatControlChecks
 {
-    internal static void NativeInspectorTerminalSplitCycle()
+    internal static void NativeInspectorTerminalSplitCycle(bool checkScrollBar = false)
     {
         if (!OperatingSystem.IsLinux()) return;
         const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
@@ -75,6 +76,40 @@ internal static partial class ChatControlChecks
                 "two owned inert terminal split seats are visibly mounted in the actual main-window inspector");
             var primary = Pane(panel, first)!;
             var secondary = Pane(panel, second)!;
+            if (checkScrollBar)
+            {
+                first.ScreenBuffer.FeedText("\u001b[2J\u001b[H" + string.Join("\r\n", Enumerable.Range(0, 300).Select(i => $"history {i:D3}")));
+                Pump(120);
+                int history = first.ScreenBuffer.ScrollbackCount;
+                Require(history > 200 && second.ScreenBuffer.ScrollbackCount == 0 &&
+                    Pane(panel, first) == primary && Pane(panel, second) == secondary && BackendAbsent(first) && BackendAbsent(second),
+                    "the real inspector split has isolated safe local scrollback and no owned process");
+                ScrollBar[] Bars() => panel.GetVisualDescendants().OfType<ScrollBar>()
+                    .Where(bar => bar.Name == "TerminalScrollbackBar" && bar.IsEffectivelyVisible).ToArray();
+                Require(Bars().Length == 1,
+                    "native terminal scrollback bar red: owned primary history has one visible scrollback control");
+                var bar = Bars()[0];
+                var thumb = bar.GetVisualDescendants().OfType<Thumb>().Single(t => t.IsEffectivelyVisible);
+                var start = Center(thumb, window);
+                Require(window.InputHitTest(start) is Visual hit && (ReferenceEquals(hit, thumb) || thumb.IsVisualAncestorOf(hit)),
+                    "the real scrollback thumb owns the pointer");
+                var end = bar.TranslatePoint(new Point(bar.Bounds.Width / 2, -20), window)!.Value;
+                window.MouseMove(start);
+                window.MouseDown(start, MouseButton.Left);
+                window.MouseMove(end, RawInputModifiers.LeftMouseButton);
+                window.MouseUp(end, MouseButton.Left);
+                Pump(150);
+                var offset = (int)typeof(TerminalCanvas).GetField("_scrollOffset", hidden)!.GetValue(primary)!;
+                var otherOffset = (int)typeof(TerminalCanvas).GetField("_scrollOffset", hidden)!.GetValue(secondary)!;
+                var top = new string(first.ScreenBuffer.GetSnapshot(offset).Lines.First().Select(cell => cell.Char).ToArray()).TrimEnd();
+                Console.WriteLine($"Terminal scrollbar drag receipt: value={bar.Value}, offset={offset}/{history}, sibling={otherOffset}, top={top}.");
+                Require(offset == history && otherOffset == 0 && top == "history 000",
+                    "physical thumb movement reaches the oldest viewport only in its own terminal");
+                first.ScreenBuffer.FeedText("\u001b[?1049h");
+                WaitFor(() => Bars().Length == 0, "the native history control is hidden in the alternate screen");
+                Require(BackendAbsent(first) && BackendAbsent(second), "the scrollback UI does not launch a backend");
+                return;
+            }
             MouseFocus(primary);
             Require(SoleFocused(primary, panel) && !AnyFocused(drawer) && NoTransportOrMutation(),
                 "only the exact physical primary inspector canvas owns focus; ordinary drawer identity is unchanged");

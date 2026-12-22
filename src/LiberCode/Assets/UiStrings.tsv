@@ -1712,6 +1712,7 @@ Webhook 地址	Webhook URL
 上下文来自	Context from
 想问什么都可以。@ 引用文件，$ 使用技能，/ 输入命令	Ask anything. @ files, $ skills, / commands
 左右分屏终端	Split Terminal Right
+终端历史滚动条	Terminal history scrollbar
 上下分屏终端	Split Terminal Down
 打开	Open
 在 Finder 中显示	Reveal in Finder

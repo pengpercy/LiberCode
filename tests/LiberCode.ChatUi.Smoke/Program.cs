@@ -1506,6 +1506,11 @@ if (only == "native-terminal-csi-line-break")
     ChatControlChecks.NativeTerminalCsiLineBreak();
     return 0;
 }
+if (only == "native-terminal-scrollback-bar")
+{
+    ChatControlChecks.NativeInspectorTerminalSplitCycle(checkScrollBar: true);
+    return 0;
+}
 if (only == "native-inspector-terminal-split-cycle")
 {
     ChatControlChecks.NativeInspectorTerminalSplitCycle();
