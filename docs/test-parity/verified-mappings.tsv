@@ -220,7 +220,7 @@ ddac2531305578ae	apps/server/src/project/AgentSessionScanner.test.ts	1150	partia
 ef03e4325c406263	apps/server/src/project/AgentSessionScanner.test.ts	1191	gap_confirmed		无 Codex scratch 移到项目的关联。
 705bd3fb363198ed	apps/server/src/project/AgentSessionScanner.test.ts	1325	gap_confirmed		无归档 base rollout 拼接。
 c75e2c960cba9427	apps/server/src/project/AgentSessionScanner.test.ts	1404	partial_verified	T3ClaudeSessionScannerTests; NativeSessionImport	过滤子任务路径，但扫描预算顺序不同。
-af7be16c22c57df3	apps/server/src/project/AgentSessionScanner.test.ts	1492	gap_confirmed		无超大首提示图像跨字段流式发现。
+af7be16c22c57df3	apps/server/src/project/AgentSessionScanner.test.ts	1492	verified	ClaudeLargeInitialImageImportTests.DiscoversOwnedClaudeHistoryWithImageOverOneMiBInFirstPrompt	真实本机已配置 Claude 日志，队列记录后首条用户消息含 1100KiB 惰性图片字段，扫描识别准确 sessionId，完整只读导入保留提示和回复. 同一读取器单条有限补读、结构化图片识别和完整身份校验，不解码图像、不新增路径；本用例无远端行为。
 91f140abe086394b	apps/server/src/project/AgentSessionScanner.test.ts	1549	partial_verified	T3ClaudeSessionScannerTests; NativeSessionImport	跳过已有本机导入键，无上游分页继续找旧项。
 b705ad4844798ae7	apps/server/src/project/AgentSessionScanner.test.ts	1606	partial_verified	T3ClaudeSessionScannerTests; NativeSessionImport	原生键含提供方，无 inode/time receipt。
 322f1fdea342a2d0	apps/server/src/project/AgentSessionScanner.test.ts	1636	partial_verified	T3ClaudeSessionScannerTests; NativeSessionImport	保留短历史文字/真实模型，未做超大工具历史回放。

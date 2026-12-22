@@ -72,6 +72,8 @@ public sealed partial class ProviderSetup
                 .Where(file => IsNativeTranscript(provider.Driver, Path.GetRelativePath(root, file.FullName).Replace(Path.DirectorySeparatorChar, '/')))
                 .Take(10000).OrderByDescending(file => file.LastWriteTimeUtc)
                 .ThenBy(file => file.FullName, StringComparer.Ordinal).Take(NativeSessionLimit).ToArray();
+            // One aggregate allowance per local Claude scan; never shared with remote paths.
+            var largeClaudeImage = provider.Driver == ProviderDriverKind.Claude ? new ClaudeLargeInitialImageMetadata() : null;
             foreach (var file in files)
             {
                 timeout.Token.ThrowIfCancellationRequested();
@@ -80,8 +82,19 @@ public sealed partial class ProviderSetup
                     using var input = file.Open(FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
                     using var reader = new StreamReader(input);
                     var metadata = await ReadBoundedAsync(reader, MetadataCharacters, timeout.Token);
-                    if (ParseNativeHistory(provider, Path.GetRelativePath(root, file.FullName).Replace(Path.DirectorySeparatorChar, '/'), metadata, file.LastWriteTimeUtc) is { } history)
-                        candidates.Add(history.Candidate);
+                    var relative = Path.GetRelativePath(root, file.FullName).Replace(Path.DirectorySeparatorChar, '/');
+                    var modified = file.LastWriteTimeUtc;
+                    var history = ParseNativeHistory(provider, relative, metadata, modified);
+                    if (history is null && largeClaudeImage is not null &&
+                        await largeClaudeImage.TryCompleteAsync(reader, metadata, MetadataCharacters, timeout.Token).ConfigureAwait(false) is { } completed)
+                    {
+                        var expanded = ParseNativeHistory(provider, relative, completed.Metadata, modified);
+                        timeout.Token.ThrowIfCancellationRequested();
+                        if (expanded is not null && expanded.Candidate.Id == completed.SessionId &&
+                            expanded.Candidate.Folder == completed.Folder && expanded.Messages.Any(message => message.Role == "user"))
+                            history = expanded;
+                    }
+                    if (history is not null) candidates.Add(history.Candidate);
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
             }
