@@ -2682,3 +2682,4 @@ DOCX 分段纯文本	DOCX plain-text sections
 未能发送。草稿已保留；请重新打开分组后再试。	Could not send. The draft was kept. Reopen the group to try again.
 原本机检出目录或提供方已变化，未发送消息。	The local checkout or provider changed. The message was not sent.
 组内首条消息的检出目录和权限已锁定，不能移回普通草稿。	The group’s first message is bound to its original checkout and permissions and cannot be moved to a regular draft.
+当前模型需要新版 Claude CLI（已安装 v{0}，最低 v{1}）。	The selected model needs a newer Claude CLI (installed v{0}; minimum v{1}).

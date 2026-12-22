@@ -121,6 +121,65 @@ internal static partial class ChatControlChecks
                         text.Text?.Contains(opaque, StringComparison.Ordinal) == true), "unknown provider detail never reaches chat UI");
                 Console.WriteLine("Native provider dismissal accepted: shared physical dismiss, sibling isolation, same-health changed detail restored, no CLI or turn.");
 
+                // Keep the exact saved model, but introduce a trusted local
+                // detection result where the installed CLI is too old for it.
+                var unsupported = instance with
+                {
+                    IsAuthenticated = true,
+                    Models = [],
+                    ModelUpdateRequirements = [new(selected.ModelId, opaque, "2.0.0")],
+                };
+                AcceptCompatibility(unsupported, "1.0.0");
+                WaitFor(() => registered.Any(row => row.Instance.InstanceId == selected.InstanceId && row.Health == ProviderHealth.Ready &&
+                    row.Version == "1.0.0" && row.Instance.IsAuthenticated &&
+                    row.Instance.ModelUpdateRequirements?.SingleOrDefault()?.MinimumVersion == "2.0.0") &&
+                    vm.ActiveThread?.Selection == selected && vm.SideThread?.Selection == selected &&
+                    peer.GetThread(parent.ThreadId)?.Selection == selected && peer.GetThread(child.ThreadId)?.Selection == selected &&
+                    UnchangedDraftsAndTurns(),
+                    "the owned editors still select the exact persisted model after an accepted healthy local compatibility result");
+                Pump(110);
+                Require(Visible(mainBanner!, dismissMain!) && Visible(sideBanner!, dismissSide!) &&
+                    SameVisibleDiagnostic(mainBanner!, sideBanner!) &&
+                    Diagnostic(mainBanner!).Contains("2.0.0", StringComparison.Ordinal) &&
+                    !Diagnostic(mainBanner!).Contains(opaque, StringComparison.Ordinal),
+                    "native selected model compatibility old red: a healthy local provider's exact older version needs a passive model notice");
+                PhysicalClick(dismissMain!);
+                WaitFor(() => !mainBanner!.IsEffectivelyVisible && !sideBanner!.IsEffectivelyVisible,
+                    "a physical dismiss hides the exact repeated version warning in both owned editors");
+                AcceptCompatibility(unsupported, "1.0.0");
+                Pump(100);
+                Require(!mainBanner!.IsEffectivelyVisible && !sideBanner!.IsEffectivelyVisible,
+                    "the same version and compatibility policy stay dismissed");
+                AcceptCompatibility(unsupported, "1.0.1");
+                WaitFor(() => Visible(mainBanner!, dismissMain!) && Visible(sideBanner!, dismissSide!) &&
+                    Diagnostic(mainBanner!).Contains("1.0.1", StringComparison.Ordinal),
+                    "a different observed installed version is a new local compatibility warning");
+                var retiredNotice = vm.MainProviderStatusNotice!;
+                PhysicalClick(dismissSide!);
+                WaitFor(() => !mainBanner!.IsEffectivelyVisible && !sideBanner!.IsEffectivelyVisible,
+                    "the real side dismissal suppresses that exact version");
+                AcceptCompatibility(unsupported with { ModelUpdateRequirements = [] }, "1.0.1");
+                Pump(100);
+                Require(!mainBanner!.IsEffectivelyVisible && !sideBanner!.IsEffectivelyVisible,
+                    "policy relaxation does not create any compatibility message");
+                AcceptCompatibility(unsupported, "1.0.1");
+                WaitFor(() => Visible(mainBanner!, dismissMain!) && Visible(sideBanner!, dismissSide!),
+                    "restoring the actual old policy after relaxation does not replay the retired dismissal");
+                vm.DismissComposerProviderStatusCommand.Execute(retiredNotice);
+                Pump(100);
+                Require(Visible(mainBanner!, dismissMain!) && Visible(sideBanner!, dismissSide!),
+                    "a delayed command from the vanished observation cannot dismiss the renewed same-version notice");
+                AcceptCompatibility(unsupported, "2.0");
+                WaitFor(() => !mainBanner!.IsEffectivelyVisible && !sideBanner!.IsEffectivelyVisible,
+                    "an imprecise two-component installed version never manufactures a compatibility warning");
+
+                AcceptCompatibility(unsupported with { Models = instance.Models }, "1.0.1");
+                WaitFor(() => !mainBanner!.IsEffectivelyVisible && !sideBanner!.IsEffectivelyVisible && UnchangedDraftsAndTurns(),
+                    "a present exact model overrides stale requirement metadata without sending or changing draft ownership");
+
+                void AcceptCompatibility(ProviderInstanceInfo provider, string installedVersion) =>
+                    replace.Invoke(vm.Settings, [new SettingsProvider(provider, ProviderHealth.Ready, Version: installedVersion), false]);
+
                 void OpenOwnedSide() => vm.OpenRelatedThreadCommand.Execute(vm.Threads.Single(t => t.ThreadId == child.ThreadId));
                 void SelectRow(string id)
                 {

@@ -1,18 +1,29 @@
+using System.Data.Common;
 using CommunityToolkit.Mvvm.Input;
 using LiberCode.Contracts;
 
 namespace LiberCode.ViewModels;
 
 public sealed record ComposerProviderStatusNotice(string Message, string InstanceId, bool Authenticated,
-    string ProjectId, string ThreadId, long Visit, bool IsSide)
+    string ProjectId, string ThreadId, long Visit, bool IsSide,
+    string? CompatibilityModelId = null, string? InstalledVersion = null, string? RequiredVersion = null,
+    long CompatibilityObservation = 0)
 {
-    public string LocalizedMessage => UiText.T(Message);
+    public string LocalizedMessage => InstalledVersion is not null && RequiredVersion is not null
+        ? string.Format(UiText.T(Message), InstalledVersion, RequiredVersion) : UiText.T(Message);
 }
 
 public sealed partial class MainWindowViewModel
 {
     private const int RememberedProviderDismissals = 32;
-    private readonly LinkedList<(string Instance, bool Authenticated, string PublicMessage)> _providerBannerDismissals = new();
+    private sealed record ProviderStatusDismissal(string Instance, bool Authenticated, string PublicMessage,
+        string? ModelId, string? Installed, string? Required);
+    private readonly LinkedList<ProviderStatusDismissal> _providerBannerDismissals = new();
+    private long _providerCompatibilityObservation;
+
+    private static ProviderStatusDismissal DismissalFor(ComposerProviderStatusNotice notice) =>
+        new(notice.InstanceId, notice.Authenticated, notice.Message, notice.CompatibilityModelId,
+            notice.InstalledVersion, notice.RequiredVersion);
 
     public ComposerProviderStatusNotice? MainProviderStatusNotice => CurrentProviderStatusNotice(side: false);
     public ComposerProviderStatusNotice? SideProviderStatusNotice => CurrentProviderStatusNotice(side: true);
@@ -38,11 +49,23 @@ public sealed partial class MainWindowViewModel
         // Use the conversation selection, not a transiently opened picker or
         // a default provider available after this backend reports failure.
         var selection = side ? thread.Selection : ComposerProviderStatusSelection(parent);
-        if (selection.Driver != ProviderDriverKind.Claude ||
-            Settings.GetLocalClaudePublicDiagnostic(selection.InstanceId) is not { } status ||
-            _providerBannerDismissals.Contains((selection.InstanceId, status.Authenticated, status.Detail)))
-            return null;
-        return new(status.Detail, selection.InstanceId, status.Authenticated, project.Id, thread.ThreadId, ComposerDraftVisit, side);
+        if (selection.Driver != ProviderDriverKind.Claude) return null;
+        ComposerProviderStatusNotice notice;
+        if (Settings.GetLocalClaudePublicDiagnostic(selection.InstanceId) is { } status)
+            notice = new(status.Detail, selection.InstanceId, status.Authenticated, project.Id, thread.ThreadId, ComposerDraftVisit, side);
+        else if (Settings.GetLocalClaudeModelCompatibility(selection.InstanceId, selection.ModelId) is { } compatibility &&
+            CanShowModelCompatibilityInProject(project.Id, selection.InstanceId))
+            notice = new("当前模型需要新版 Claude CLI（已安装 v{0}，最低 v{1}）。", selection.InstanceId, true,
+                project.Id, thread.ThreadId, ComposerDraftVisit, side, selection.ModelId, compatibility.Installed,
+                compatibility.Required, _providerCompatibilityObservation);
+        else return null;
+        return _providerBannerDismissals.Contains(DismissalFor(notice)) ? null : notice;
+    }
+
+    private bool CanShowModelCompatibilityInProject(string projectId, string instanceId)
+    {
+        try { return !IsProjectProviderDisabled(projectId, instanceId); }
+        catch (Exception error) when (error is DbException or IOException or UnauthorizedAccessException) { return false; }
     }
 
     private ModelSelection ComposerProviderStatusSelection(ThreadRecord thread)
@@ -64,6 +87,9 @@ public sealed partial class MainWindowViewModel
 
     private void RetireChangedProviderStatusDismissals(IReadOnlyList<ProviderInstanceInfo> updated)
     {
+        // A delayed command belongs to the observed compatibility receipt;
+        // it cannot dismiss a renewed warning after policy was removed.
+        _providerCompatibilityObservation++;
         for (var node = _providerBannerDismissals.First; node is not null;)
         {
             var next = node.Next;
@@ -71,7 +97,10 @@ public sealed partial class MainWindowViewModel
             var previous = Providers.FirstOrDefault(provider => provider.InstanceId == node.Value.Instance);
             if (current is not { Driver: ProviderDriverKind.Claude } ||
                 !string.IsNullOrEmpty(current.Configuration?.RemoteHost) ||
-                previous?.Configuration != current.Configuration)
+                previous?.Configuration != current.Configuration ||
+                (node.Value.ModelId is { } model &&
+                    (Settings.GetLocalClaudeModelCompatibility(node.Value.Instance, model) is not { } compatibility ||
+                     compatibility.Installed != node.Value.Installed || compatibility.Required != node.Value.Required)))
                 _providerBannerDismissals.Remove(node);
             node = next;
         }
@@ -82,7 +111,7 @@ public sealed partial class MainWindowViewModel
     {
         if (notice is null || CurrentProviderStatusNotice(notice.IsSide) != notice) return;
         if (_providerBannerDismissals.Count == RememberedProviderDismissals) _providerBannerDismissals.RemoveFirst();
-        _providerBannerDismissals.AddLast((notice.InstanceId, notice.Authenticated, notice.Message));
+        _providerBannerDismissals.AddLast(DismissalFor(notice));
         RefreshComposerProviderStatus();
     }
 }
