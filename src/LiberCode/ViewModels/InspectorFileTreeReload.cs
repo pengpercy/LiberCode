@@ -88,11 +88,31 @@ public sealed partial class MainWindowViewModel
                     if (!IsFileTreeRefreshOverBudget)
                         ApplyFileTreeReload(owner, result.listings.Listings, result.ignoredNames, result.hasGitMarker);
                     else if (!string.IsNullOrWhiteSpace(FileTreeSearchQuery))
-                        OnFileTreeSearchQueryChanged(FileTreeSearchQuery);
+                        RefreshOwnedFilenameSearch(owner);
                 }
             });
         }
         catch (OperationCanceledException) when (owner.Token.IsCancellationRequested) { }
+    }
+
+    private void RefreshOwnedFilenameSearch(FileTreeReloadOwner owner)
+    {
+        if (!OwnsFileTreeReload(owner) || string.IsNullOrWhiteSpace(FileTreeSearchQuery)) return;
+        HashSet<string> directories = new(StringComparer.Ordinal);
+        // At most the previous bounded set of visible authorized file hits.
+        // Their ancestors only affect queue order after normal fresh admission.
+        foreach (var row in VisibleFileTreeNodes.Where(node => node.IsNameSearchResult &&
+            !node.IsDirectory && node.MayOpenFromFilenameSearch).Take(80))
+        {
+            var relative = row.RelativePath.Replace(Path.DirectorySeparatorChar, '/');
+            var slash = relative.LastIndexOf('/');
+            while (slash > 0)
+            {
+                directories.Add(relative[..slash]);
+                slash = relative.LastIndexOf('/', slash - 1);
+            }
+        }
+        ApplyFilenameSearch(FileTreeSearchQuery, directories);
     }
 
     private Dictionary<string, bool> CaptureLoadedFileTreeFolders()
@@ -132,7 +152,7 @@ public sealed partial class MainWindowViewModel
         if (string.IsNullOrWhiteSpace(FileTreeSearchQuery))
             RebuildVisibleFileTree();
         else
-            OnFileTreeSearchQueryChanged(FileTreeSearchQuery);
+            RefreshOwnedFilenameSearch(owner);
 
         List<FileTreeNode> ProjectRows(string relative, string full, int depth)
         {

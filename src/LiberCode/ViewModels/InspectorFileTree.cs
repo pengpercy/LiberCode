@@ -194,7 +194,9 @@ public sealed partial class MainWindowViewModel
     public bool IsFileTreeVisible => !IsViewingInspectorFile;
     public bool IsFileViewerVisible => IsViewingInspectorFile && ActiveInspectorFile is not null;
 
-    partial void OnFileTreeSearchQueryChanged(string value)
+    partial void OnFileTreeSearchQueryChanged(string value) => ApplyFilenameSearch(value);
+
+    private void ApplyFilenameSearch(string value, IReadOnlySet<string>? preferredDirectories = null)
     {
         if (RebindPendingFilenameSearch(value)) return;
         RetireFileTreeDirectoryLoads();
@@ -245,9 +247,10 @@ public sealed partial class MainWindowViewModel
         if (!_fileSearchOwner.IsCurrent(version)) return; // A synchronous observer may change the query.
         var ignoredNames = _gitignoreNames;
         if (pending is not null)
-            _ = RunDelayedFilenameSearchAsync(pending, query, ignoredNames);
+            _ = RunDelayedFilenameSearchAsync(pending, query, ignoredNames, preferredDirectories);
         else
-            _ = Task.Run(() => SearchWorkspaceFilesAsync(root, query, ignoredNames, version, includeAncestorMatches));
+            _ = Task.Run(() => SearchWorkspaceFilesAsync(root, query, ignoredNames, version, includeAncestorMatches,
+                preferredDirectories: preferredDirectories));
     }
 
     private bool OwnsPendingFilenameScan(PendingFilenameScan scan) =>
@@ -268,7 +271,7 @@ public sealed partial class MainWindowViewModel
     }
 
     private async Task RunDelayedFilenameSearchAsync(PendingFilenameScan scan, ProjectFileNameSearch query,
-        HashSet<string> ignoredNames)
+        HashSet<string> ignoredNames, IReadOnlySet<string>? preferredDirectories)
     {
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(_hostLifetime.Token);
         scan.Lifetime = lifetime;
@@ -280,7 +283,7 @@ public sealed partial class MainWindowViewModel
                 !token.IsCancellationRequested && OwnsPendingFilenameScan(scan) && scan.Raw == FileTreeSearchQuery))
                 return;
             await Task.Run(() => SearchWorkspaceFilesAsync(scan.Root, query, ignoredNames, scan.Version,
-                scan.IncludeAncestors, scan, token), token);
+                scan.IncludeAncestors, scan, token, preferredDirectories), token);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         finally
@@ -452,7 +455,8 @@ public sealed partial class MainWindowViewModel
 
     private async Task SearchWorkspaceFilesAsync(string root, ProjectFileNameSearch query,
         HashSet<string> ignoredNames, long version, bool includeAncestorMatches,
-        PendingFilenameScan? owner = null, CancellationToken token = default)
+        PendingFilenameScan? owner = null, CancellationToken token = default,
+        IReadOnlySet<string>? preferredDirectories = null)
     {
         const int maximumMatches = 80;
         const int maximumDepth = 64;
@@ -462,12 +466,13 @@ public sealed partial class MainWindowViewModel
         var roots = new List<FileTreeNode>();
         var admittedDirectories = new Dictionary<string, FileTreeNode>(StringComparer.Ordinal);
         var pending = new Queue<(string Directory, string Relative, int Depth)>();
+        var previouslyVisible = new Queue<(string Directory, string Relative, int Depth)>();
         pending.Enqueue((root, "", 0));
 
-        while (pending.Count > 0 && !truncated)
+        while ((pending.Count > 0 || previouslyVisible.Count > 0) && !truncated)
         {
             if (token.IsCancellationRequested || !_fileSearchOwner.IsCurrent(version)) return;
-            var (directory, prefix, depth) = pending.Dequeue();
+            var (directory, prefix, depth) = previouslyVisible.TryDequeue(out var earlier) ? earlier : pending.Dequeue();
             var parentMatches = !query.HasFilePathFilters && prefix.Length != 0 && query.Matches(prefix);
             try
             {
@@ -514,7 +519,12 @@ public sealed partial class MainWindowViewModel
                         ++count;
                     }
                     if (isDirectory && depth < maximumDepth && (attributes & FileAttributes.ReparsePoint) == 0)
-                        pending.Enqueue((entry, relative, depth + 1));
+                    {
+                        // A same-owner refresh prioritizes bounded directory
+                        // hints, never stale rows or an unchecked open path.
+                        var queue = preferredDirectories?.Contains(relative) == true ? previouslyVisible : pending;
+                        queue.Enqueue((entry, relative, depth + 1));
+                    }
                 }
             }
             catch (IOException) { if (depth == 0) rootFailed = true; }
