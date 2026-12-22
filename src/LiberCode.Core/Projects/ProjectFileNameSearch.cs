@@ -9,8 +9,12 @@ public sealed class ProjectFileNameSearch
     private readonly Rune[] _query;
     private readonly string[] _extensions = [];
     private readonly string[] _excludedFolders = [];
+    private readonly string? _scopedDirectory;
+    private readonly string? _scopedFilenamePrefix;
 
     public bool HasFilePathFilters => _extensions.Length != 0;
+    public bool HasScopedDirectoryPrefix => _scopedDirectory is not null;
+    public bool RejectedScopedDirectoryPrefix { get; }
 
     public ProjectFileNameSearch(string query)
     {
@@ -20,8 +24,55 @@ public sealed class ProjectFileNameSearch
             _extensions = extensions;
             _excludedFolders = folders;
         }
+        else if (LooksLikeScopedPath(_literal))
+        {
+            if (TryReadScopedPrefix(_literal, out var directory, out var prefix))
+            {
+                _scopedDirectory = directory;
+                _scopedFilenamePrefix = prefix;
+            }
+            else RejectedScopedDirectoryPrefix = true;
+        }
         _query = _literal.EnumerateRunes().Where(rune => !Rune.IsWhiteSpace(rune))
             .Select(Rune.ToUpperInvariant).ToArray();
+    }
+
+    private static bool LooksLikeScopedPath(string value) =>
+        value.Contains('/') || value.StartsWith('\\') || value == ".." ||
+        value.Length >= 3 && char.IsAsciiLetter(value[0]) && value[1] == ':' && value[2] == '\\';
+
+    private static bool TryReadScopedPrefix(string value, out string directory, out string prefix)
+    {
+        directory = prefix = "";
+        if (value.Length is 0 or > 512 || value[0] is '/' or '~' ||
+            value.Any(c => char.IsControl(c) || c is '\\' or ':' or '*' or '?')) return false;
+        var split = value.LastIndexOf('/');
+        if (split <= 0) return false;
+        var directories = value[..split].Split('/');
+        if (directories.Length > 32 || !directories.All(ValidPart)) return false;
+        var tail = value[(split + 1)..];
+        if (tail.Length > 0 && !ValidPart(tail)) return false;
+        directory = value[..split];
+        prefix = tail;
+        return true;
+
+        static bool ValidPart(string part) => part.Length is > 0 and <= 128 &&
+            part is not ("." or "..") && part.AsSpan().Trim().Length == part.Length;
+    }
+
+    // This operates only on relative entries already admitted by the filename
+    // scanner. It never resolves the user query as a filesystem path.
+    public bool CanScanDirectoryForScopedPrefix(string relative) =>
+        _scopedDirectory is not { } directory || directory.Equals(relative, StringComparison.Ordinal) ||
+        directory.Length > relative.Length && directory[relative.Length] == '/' &&
+        directory.StartsWith(relative, StringComparison.Ordinal);
+
+    public bool MatchesScopedRelativeFile(string relative)
+    {
+        if (_scopedDirectory is null || _scopedFilenamePrefix is null) return false;
+        var split = relative.LastIndexOf('/');
+        return split >= 0 && relative.AsSpan(0, split).Equals(_scopedDirectory, StringComparison.Ordinal) &&
+            relative.AsSpan(split + 1).StartsWith(_scopedFilenamePrefix, StringComparison.OrdinalIgnoreCase);
     }
 
     // Only a bounded, unambiguous filter-only expression gains syntax here.

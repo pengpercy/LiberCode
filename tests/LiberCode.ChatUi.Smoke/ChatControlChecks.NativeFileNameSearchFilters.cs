@@ -96,5 +96,6 @@ internal static partial class ChatControlChecks
             }
         }
         finally { fixture.Delete(recursive: true); }
+        NativeFileNameDirectoryPrefix();
     }
 }
