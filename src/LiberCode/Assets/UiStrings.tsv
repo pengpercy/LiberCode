@@ -2685,3 +2685,5 @@ DOCX 分段纯文本	DOCX plain-text sections
 当前模型需要新版 Claude CLI（已安装 v{0}，最低 v{1}）。	The selected model needs a newer Claude CLI (installed v{0}; minimum v{1}).
 {0}，第 {1} 行	{0}, line {1}
 当前模型需要新版 Codex CLI（已安装 v{0}，最低 v{1}）。	The selected model needs a newer Codex CLI (installed v{0}; minimum v{1}).
+选择克隆目标文件夹	Choose a clone destination folder
+请输入仓库地址并选择本地目标文件夹。	Enter a repository address and choose a local destination folder.

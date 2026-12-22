@@ -32,13 +32,19 @@ public partial class WorkspaceFlyout : UserControl
         string Text, string Directory, string Prefix, ProjectFolderChoice[] Rows);
     private FolderPrefixSnapshot? _folderPrefixSnapshot;
     private bool _pickingFolder;
+    private bool _pickingCloneDestination;
+    private long _cloneForm;
+    private long _cloneEdit;
     private CancellationTokenSource? _projectClone;
+
+    internal Func<FolderPickerOpenOptions, Task<IReadOnlyList<IStorageFolder>>>? CloneDestinationChooser { get; set; }
 
     public WorkspaceFlyout()
     {
         InitializeComponent();
         DetachedFromVisualTree += (_, _) =>
         {
+            ++_cloneForm;
             _projectClone?.Cancel();
             _managedFolderCreation?.Cancel();
         };
@@ -49,9 +55,22 @@ public partial class WorkspaceFlyout : UserControl
         };
         CloneRepositoryInput.PropertyChanged += (_, change) =>
         {
-            if (change.Property == TextBox.TextProperty && _projectClone is null &&
-                CloneRepositoryProgress.Text == UiText.T(CloneReviewHint))
+            if (change.Property != TextBox.TextProperty) return;
+            ++_cloneEdit;
+            if (_projectClone is null && CloneRepositoryProgress.Text == UiText.T(CloneReviewHint))
                 CloneRepositoryProgress.Text = "";
+        };
+        CloneDestinationInput.PropertyChanged += (_, change) =>
+        {
+            if (change.Property == TextBox.TextProperty) ++_cloneEdit;
+        };
+        ProjectClone.PropertyChanged += (_, change) =>
+        {
+            if (change.Property == IsVisibleProperty) ++_cloneForm;
+        };
+        PropertyChanged += (_, change) =>
+        {
+            if (change.Property == DataContextProperty) ++_cloneForm;
         };
         ProjectPathField.PastingFromClipboard += PasteProjectPath;
         ProjectPalette.AddHandler(KeyDownEvent, HandleProjectKeys, RoutingStrategies.Tunnel);
@@ -167,9 +186,94 @@ public partial class WorkspaceFlyout : UserControl
 
     private const string CloneReviewHint = "请核对 GitHub 地址，再点击克隆。";
 
+    private async void PickCloneDestination(object? sender, RoutedEventArgs args)
+    {
+        if (_pickingFolder || _pickingCloneDestination || _projectClone is not null ||
+            Workspace is not { IsAddProjectOpen: true } workspace || !ProjectClone.IsEffectivelyVisible ||
+            TopLevel.GetTopLevel(this) is not { } top) return;
+
+        var picker = CloneDestinationChooser;
+        if (picker is null)
+        {
+            if (top.StorageProvider is not { CanPickFolder: true } provider)
+            {
+                ShowClonePickerFeedback("无法打开目录选择器。");
+                return;
+            }
+            picker = provider.OpenFolderPickerAsync;
+        }
+
+        var session = _projectSession;
+        var form = _cloneForm;
+        var edit = _cloneEdit;
+        var source = CloneRepositoryInput.Text;
+        var original = CloneDestinationInput.Text;
+        bool Current() => ReferenceEquals(Workspace, workspace) &&
+            ReferenceEquals(TopLevel.GetTopLevel(this), top) && workspace.IsAddProjectOpen &&
+            ProjectClone.IsEffectivelyVisible && _projectClone is null && _projectSession == session &&
+            _cloneForm == form && _cloneEdit == edit && CloneRepositoryInput.Text == source &&
+            CloneDestinationInput.Text == original;
+
+        _pickingCloneDestination = true;
+        BrowseCloneDestination.IsEnabled = SubmitCloneRepository.IsEnabled = false;
+        try
+        {
+            var folders = await picker(new FolderPickerOpenOptions
+            {
+                Title = UiText.T("选择克隆目标文件夹"),
+                AllowMultiple = false
+            });
+            string? path;
+            try
+            {
+                if (!Current() || folders.Count == 0) return;
+                path = folders.Count == 1 ? folders[0].TryGetLocalPath() : null;
+            }
+            finally
+            {
+                foreach (var folder in folders) folder.Dispose();
+            }
+
+            if (!Current()) return;
+            if (GitProjectClone.SuggestPickedDestination(source, path) is not { } destination ||
+                destination.Length > CloneDestinationInput.MaxLength)
+            {
+                ShowClonePickerFeedback("请输入仓库地址并选择本地目标文件夹。");
+                return;
+            }
+            // Setting the suggestion never submits the clone or registers a project.
+            CloneRepositoryError.IsVisible = false;
+            if (!Current()) return;
+            CloneDestinationInput.Text = destination;
+            // By contract a trailing separator marks the already named picked
+            // directory. Keep the draft editable but explain the unchanged no-overwrite rule.
+            if (Path.EndsInDirectorySeparator(destination) && ReferenceEquals(Workspace, workspace) &&
+                workspace.IsAddProjectOpen && _projectSession == session && _cloneForm == form &&
+                CloneDestinationInput.Text == destination && CloneRepositoryInput.Text == source)
+                ShowClonePickerFeedback("请选择尚不存在的本地目标文件夹。");
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception)
+        {
+            if (Current()) ShowClonePickerFeedback("无法打开目录选择器。");
+        }
+        finally
+        {
+            _pickingCloneDestination = false;
+            BrowseCloneDestination.IsEnabled = true;
+            if (_projectClone is null) SubmitCloneRepository.IsEnabled = true;
+        }
+    }
+
+    private void ShowClonePickerFeedback(string message)
+    {
+        CloneRepositoryError.Text = UiText.T(message);
+        CloneRepositoryError.IsVisible = true;
+    }
+
     private async void SubmitProjectClone(object? sender, RoutedEventArgs args)
     {
-        if (_projectClone is not null || Workspace is not { IsAddProjectOpen: true } workspace ||
+        if (_pickingCloneDestination || _projectClone is not null || Workspace is not { IsAddProjectOpen: true } workspace ||
             !ProjectClone.IsEffectivelyVisible) return;
         // Show the resolved host before allocating an operation. The next click reads
         // the current fields afresh, through the ordinary source and destination checks.
@@ -647,7 +751,7 @@ public partial class WorkspaceFlyout : UserControl
 
     private async void BrowseFolder(object? sender, RoutedEventArgs args)
     {
-        if (_pickingFolder || Workspace is not { IsAddProjectOpen: true } workspace ||
+        if (_pickingFolder || _pickingCloneDestination || Workspace is not { IsAddProjectOpen: true } workspace ||
             TopLevel.GetTopLevel(this)?.StorageProvider is not { CanPickFolder: true } storage)
             return;
 

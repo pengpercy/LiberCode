@@ -52,9 +52,14 @@
                     <TextBox x:Name="CloneRepositoryInput" Classes="compact" MaxLength="2048"
                              PlaceholderText="{local:UiString '本地仓库路径或 HTTPS 地址'}"
                              AutomationProperties.Name="{local:UiString '本地仓库路径或 HTTPS 地址'}" />
-                    <TextBox x:Name="CloneDestinationInput" Classes="compact" MaxLength="2048"
-                             PlaceholderText="{local:UiString '新目标文件夹的完整路径'}"
-                             AutomationProperties.Name="{local:UiString '新目标文件夹的完整路径'}" />
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                        <TextBox x:Name="CloneDestinationInput" Classes="compact" MaxLength="2048"
+                                 PlaceholderText="{local:UiString '新目标文件夹的完整路径'}"
+                                 AutomationProperties.Name="{local:UiString '新目标文件夹的完整路径'}" />
+                        <Button Grid.Column="1" x:Name="BrowseCloneDestination" Classes="ghost"
+                                Content="{local:UiString '浏览…'}" Click="PickCloneDestination"
+                                AutomationProperties.Name="{local:UiString '选择克隆目标文件夹'}" />
+                    </Grid>
                     <TextBlock x:Name="CloneRepositoryProgress" Classes="muted" TextWrapping="Wrap" />
                     <TextBlock x:Name="CloneRepositoryError" IsVisible="False" Classes="muted" TextWrapping="Wrap" />
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">

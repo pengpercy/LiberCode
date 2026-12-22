@@ -1,7 +1,9 @@
 using System.Reflection;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Platform.Storage;
 using Avalonia.VisualTree;
+using LiberCode.Core.Git;
 using LiberCode.Core.Persistence;
 using LiberCode.ViewModels;
 using LiberCode.Views;
@@ -70,6 +72,91 @@ internal static partial class ChatControlChecks
             source.Text = "group/subgroup/project";
             Submit();
             RequireRejected("group/subgroup/project", 4);
+            if (!padded) CheckCloneDestinationPicker();
+
+            void CheckCloneDestinationPicker()
+            {
+                var browse = palette.FindControl<Button>("BrowseCloneDestination");
+                Require(browse is { IsEffectivelyVisible: true, IsEffectivelyEnabled: true },
+                    "native clone Browse destination old red: the real clone form needs a folder chooser without submitting");
+                var folder = Directory.CreateTempSubdirectory("libercode-clone-picker-fixture-");
+                try
+                {
+                    var parent = folder.CreateSubdirectory("code").FullName;
+                    var named = folder.CreateSubdirectory("repo").FullName;
+                    var otherCase = Path.Combine(folder.FullName, "Repo");
+                    var selection = typeof(WorkspaceFlyout).GetProperty("CloneDestinationChooser", hidden)!;
+                    var count = 0;
+                    var sourceUrl = "https://github.com/fixture/repo.git";
+                    source.Text = sourceUrl;
+                    destination.Text = "";
+                    selection.SetValue(palette, (Func<FolderPickerOpenOptions, Task<IReadOnlyList<IStorageFolder>>>)(async options =>
+                    {
+                        Require(!options.AllowMultiple && !string.IsNullOrWhiteSpace(options.Title),
+                            "clone uses the real single-folder picker contract");
+                        var path = ++count == 1 ? parent : named;
+                        var item = await window!.StorageProvider.TryGetFolderFromPathAsync(new Uri(path));
+                        Require(item is not null, "the storage adapter supplies an actual local temporary folder");
+                        return [item!];
+                    }));
+                    Press(browse!);
+                    WaitFor(() => destination.Text == Path.Combine(parent, "repo"),
+                        "physical Browse suggests the safe repo leaf in the selected parent without creating it");
+                    Require(!Directory.Exists(destination.Text) && !error.IsVisible && source.Text == sourceUrl,
+                        "the normal chosen target stays an editable draft, with source unchanged");
+                    Press(browse!);
+                    WaitFor(() => destination.Text == named + Path.DirectorySeparatorChar,
+                        "the selected folder already named repo is not nested again");
+                    Require(error.IsVisible && (error.Text is "请选择尚不存在的本地目标文件夹。" or
+                        "Choose a local destination folder that does not yet exist."),
+                        "the existing-folder suggestion does not imply it is safe to clone into it");
+                    var suggest = typeof(GitProjectClone).GetMethod("SuggestPickedDestination")!;
+                    string? Suggest(string url, string? path) => (string?)suggest.Invoke(null, [url, path]);
+                    Require(Suggest(sourceUrl, parent + Path.DirectorySeparatorChar) == Path.Combine(parent, "repo") &&
+                        Suggest(sourceUrl, Path.GetPathRoot(parent)) == Path.Combine(Path.GetPathRoot(parent)!, "repo") &&
+                        Suggest(sourceUrl, otherCase) == (OperatingSystem.IsWindows() ?
+                            otherCase + Path.DirectorySeparatorChar : Path.Combine(otherCase, "repo")) &&
+                        Suggest("https://host/x/%2Fetc.git", parent) is null &&
+                        Suggest("https://user:pass@host/repo.git", parent) is null,
+                        "the lexical suggestion handles trailing separators and filesystem root, rejects embedded separators and credentials");
+
+                    var pending = new TaskCompletionSource<IReadOnlyList<IStorageFolder>>(TaskCreationOptions.RunContinuationsAsynchronously);
+                    selection.SetValue(palette, (Func<FolderPickerOpenOptions, Task<IReadOnlyList<IStorageFolder>>>)(_ => pending.Task));
+                    Press(browse!);
+                    Require(!browse!.IsEnabled, "one owned folder picker is in flight");
+                    source.Text = "https://github.com/fixture/other.git";
+                    source.Text = sourceUrl;
+                    var returned = window!.StorageProvider.TryGetFolderFromPathAsync(new Uri(parent)).GetAwaiter().GetResult();
+                    Require(returned is not null, "the late response is a real local directory");
+                    pending.SetResult([returned!]);
+                    WaitFor(() => browse.IsEnabled, "stale chooser completion retires");
+                    Require(destination.Text == named + Path.DirectorySeparatorChar && source.Text == sourceUrl,
+                        "a source edit and restore still reject late picker output");
+                    var previousForm = new TaskCompletionSource<IReadOnlyList<IStorageFolder>>(TaskCreationOptions.RunContinuationsAsynchronously);
+                    selection.SetValue(palette, (Func<FolderPickerOpenOptions, Task<IReadOnlyList<IStorageFolder>>>)(_ => previousForm.Task));
+                    Press(browse);
+                    Press(palette.FindControl<Button>("ProjectBackButton")!);
+                    Press(palette.FindControl<Button>("CloneRepositorySource")!);
+                    source.Text = sourceUrl;
+                    destination.Text = named + Path.DirectorySeparatorChar;
+                    returned = window.StorageProvider.TryGetFolderFromPathAsync(new Uri(parent)).GetAwaiter().GetResult();
+                    Require(returned is not null, "the previous form returns a real local folder");
+                    previousForm.SetResult([returned!]);
+                    WaitFor(() => browse.IsEnabled, "the old form's picker retires after physical re-entry");
+                    Require(destination.Text == named + Path.DirectorySeparatorChar && source.Text == sourceUrl,
+                        "reopening a clone form with the same input strings still refuses old picker output");
+                    selection.SetValue(palette, (Func<FolderPickerOpenOptions, Task<IReadOnlyList<IStorageFolder>>>)
+                        (_ => Task.FromResult<IReadOnlyList<IStorageFolder>>([])));
+                    Press(browse);
+                    Require(destination.Text == named + Path.DirectorySeparatorChar && attempts == 4 &&
+                        !cancel.IsVisible && submit.IsEnabled && !Directory.EnumerateFileSystemEntries(parent).Any() &&
+                        !Directory.EnumerateFileSystemEntries(named).Any(),
+                        "cancel and Browse never launch or stage a clone, even for existing destinations");
+                    checkWorkspace();
+                    Console.WriteLine("Native clone Browse resolved the exact local draft, rejected late picker and left storage unchanged.");
+                }
+                finally { folder.Delete(recursive: true); }
+            }
 
             static Action CaptureScratchBaseline(MainWindowViewModel vm, SqliteOrchestrationEngine store, DirectoryInfo temp)
             {
