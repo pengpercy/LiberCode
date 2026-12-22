@@ -38,6 +38,9 @@ public sealed record TerminalRenderSnapshot(
     public IReadOnlyList<bool> KnownHardDiagnosticRows { get; init; } = [];
     public bool CursorBlock { get; init; }
     public bool CursorBlinking { get; init; }
+    // Program display overrides, independent from configured terminal colors.
+    public uint? DisplayForegroundRgb { get; init; }
+    public uint? DisplayBackgroundRgb { get; init; }
 }
 
 /// <summary>
@@ -65,6 +68,8 @@ public sealed partial class VtScreenBuffer
     }
 
     private readonly object _sync = new();
+    private uint? _displayForegroundRgb;
+    private uint? _displayBackgroundRgb;
     private readonly Decoder _utf8Decoder = Encoding.UTF8.GetDecoder();
     private readonly char[] _decodeBuf = new char[4096];
     private readonly List<TerminalCell[]> _scrollback = [];
@@ -371,7 +376,8 @@ public sealed partial class VtScreenBuffer
                 totalScrollback, lines)
             {
                 CursorBlock = _cursorBlock, CursorBlinking = _cursorBlinking, RowWraps = wraps ?? [],
-                KnownHardDiagnosticRows = hardRows ?? []
+                KnownHardDiagnosticRows = hardRows ?? [],
+                DisplayForegroundRgb = _displayForegroundRgb, DisplayBackgroundRgb = _displayBackgroundRgb
             };
         }
     }
@@ -678,23 +684,49 @@ public sealed partial class VtScreenBuffer
         var raw = _oscBuf.ToString();
         if (raw == "11;?")
         {
-            // OSC 11 setters remain unsupported. This exact read-only query
-            // reports the theme, never the current SGR or screen-cell color.
+            // This exact query still reports the configured theme. Per-buffer
+            // display overrides do not alter the reported or saved color.
             var (red, green, blue) = _reportedBackground;
             responses ??= [];
             responses.Add(Encoding.ASCII.GetBytes(FormattableString.Invariant(
                 $"\x1B]11;rgb:{red * 257:x4}/{green * 257:x4}/{blue * 257:x4}\x1B\\")));
             return;
         }
+        if (raw == "110") { _displayForegroundRgb = null; return; }
+        if (raw == "111") { _displayBackgroundRgb = null; return; }
+
         var sep = raw.IndexOf(';');
         if (sep <= 0) return;
         var code = raw[..sep];
-        var payload = raw[(sep + 1)..];
+        if (code is "10" or "11")
+        {
+            if (!TryReadDisplayRgb(raw.AsSpan(sep + 1), out var rgb)) return;
+            if (code == "10") _displayForegroundRgb = rgb;
+            else _displayBackgroundRgb = rgb;
+            return;
+        }
         if (code is "0" or "1" or "2")
         {
+            var payload = raw[(sep + 1)..];
             Title = payload;
             newTitle = payload;
         }
+    }
+
+    private static bool TryReadDisplayRgb(ReadOnlySpan<char> value, out uint rgb)
+    {
+        rgb = 0;
+        if (value.Length != 12 || !value.StartsWith("rgb:".AsSpan(), StringComparison.Ordinal) ||
+            value[6] != '/' || value[9] != '/' ||
+            !char.IsAsciiHexDigit(value[4]) || !char.IsAsciiHexDigit(value[5]) ||
+            !char.IsAsciiHexDigit(value[7]) || !char.IsAsciiHexDigit(value[8]) ||
+            !char.IsAsciiHexDigit(value[10]) || !char.IsAsciiHexDigit(value[11]) ||
+            !byte.TryParse(value.Slice(4, 2), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var red) ||
+            !byte.TryParse(value.Slice(7, 2), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var green) ||
+            !byte.TryParse(value.Slice(10, 2), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var blue))
+            return false;
+        rgb = ((uint)red << 16) | ((uint)green << 8) | blue;
+        return true;
     }
 
     private void ExecuteCsi(char final, ref List<byte[]>? responses)

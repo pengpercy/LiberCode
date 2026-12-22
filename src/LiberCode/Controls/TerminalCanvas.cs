@@ -541,19 +541,24 @@ public sealed partial class TerminalCanvas : Control
     {
         base.Render(context);
         var isDark = ActualThemeVariant == ThemeVariant.Dark;
-        var bgBrush = new SolidColorBrush(SurfaceBackgroundFor(ActualThemeVariant));
-        var defaultFg = isDark ? Color.Parse("#E4E4E7") : Color.Parse("#18181B");
+        int? startRow = null;
+        int? endRow = null;
+        var snap = _boundSession?.ScreenBuffer.GetAlignedDragSnapshot(_scrollOffset, _dragStartRow, _dragEndRow,
+            out startRow, out endRow);
+        var programBackground = snap?.DisplayBackgroundRgb is { } backgroundRgb ? FromDisplayRgb(backgroundRgb) : (Color?)null;
+        var bgBrush = new SolidColorBrush(programBackground ?? SurfaceBackgroundFor(ActualThemeVariant));
+        var defaultFg = snap?.DisplayForegroundRgb is { } foregroundRgb
+            ? FromDisplayRgb(foregroundRgb)
+            : isDark ? Color.Parse("#E4E4E7") : Color.Parse("#18181B");
+        var inverseDefaultBg = programBackground ?? (isDark ? Color.Parse("#171719") : Colors.White);
         var selectionColor = isDark ? Color.FromArgb(95, 56, 189, 248) : Color.FromArgb(51, 37, 63, 99);
         var cursorColor = isDark ? Color.FromArgb(200, 228, 228, 231) : Color.Parse("#26384E");
 
         context.FillRectangle(bgBrush, new Rect(Bounds.Size));
-        // An ancestor can reveal this canvas without changing its own
-        // visibility property. Reconfirm only if the painted color changed.
+        // Keep the existing configured-theme query response separate from
+        // per-session program colors in the current rendered snapshot.
         SyncReportedBackground();
-        if (_boundSession is null) return;
-
-        var snap = _boundSession.ScreenBuffer.GetAlignedDragSnapshot(_scrollOffset, _dragStartRow, _dragEndRow,
-            out var startRow, out var endRow);
+        if (snap is null) return;
         var cursorOn = CursorOn(snap);
         var palette = isDark ? DarkAnsi16 : LightAnsi16;
         var hasSelection = TryGetOrderedSelection(startRow, endRow, out var sr, out var sc, out var er, out var ec);
@@ -610,7 +615,7 @@ public sealed partial class TerminalCanvas : Control
                 {
                     if ((cell.Flags & TerminalCellFlags.Underline) != 0)
                     {
-                        var fg = ResolveCellForeground(cell, defaultFg, isDark ? Color.Parse("#171719") : Colors.White, palette, isDark);
+                        var fg = ResolveCellForeground(cell, defaultFg, inverseDefaultBg, palette, isDark);
                         context.DrawLine(new Pen(new SolidColorBrush(fg), 1),
                             new Point(PaddingX + cIdx * _cellWidth, y + _cellHeight - 2),
                             new Point(PaddingX + (cIdx + 1) * _cellWidth, y + _cellHeight - 2));
@@ -653,7 +658,7 @@ public sealed partial class TerminalCanvas : Control
                 var text = sb.ToString();
                 if (text.Length == 0) continue;
 
-                var fgColor = ResolveCellForeground(cell, defaultFg, isDark ? Color.Parse("#171719") : Colors.White, palette, isDark);
+                var fgColor = ResolveCellForeground(cell, defaultFg, inverseDefaultBg, palette, isDark);
                 var weight = (flags & TerminalCellFlags.Bold) != 0 ? FontWeight.SemiBold : FontWeight.Normal;
                 var style = (flags & TerminalCellFlags.Italic) != 0 ? FontStyle.Italic : FontStyle.Normal;
                 var ft = new FormattedText(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
@@ -687,6 +692,8 @@ public sealed partial class TerminalCanvas : Control
             }
         }
     }
+
+    private static Color FromDisplayRgb(uint rgb) => Color.FromRgb((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
 
     private static Color ResolveCellForeground(TerminalCell cell, Color defaultFg, Color defaultBg, Color[] palette, bool isDark)
     {

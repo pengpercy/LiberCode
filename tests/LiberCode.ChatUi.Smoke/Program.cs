@@ -1591,6 +1591,11 @@ if (only == "native-terminal-mouse-reporting")
     ChatControlChecks.NativeTerminalMouseReporting();
     return 0;
 }
+if (only == "native-terminal-program-display-colors")
+{
+    ChatControlChecks.NativeTerminalProgramDisplayColors();
+    return 0;
+}
 if (only == "native-terminal-background-query")
 {
     ChatControlChecks.NativeTerminalBackgroundQuery();

@@ -1746,7 +1746,7 @@ c7ad54cd7b5b5831	apps/web/src/terminal/ghostty/core.test.ts	81	verified	T3Native
 41ff50362ea9b369	apps/web/src/terminal/ghostty/core.test.ts	169	partial_verified	-	原生保留 OS 交付文本，未验证指定 macOS Option 键模式。
 08b3fba784ec24f8	apps/web/src/terminal/ghostty/core.test.ts	189	partial_verified	T3NativeTerminalRenderBoundariesTests	原生宽字符占位与样式存在，无 WASM 共享内存增长和选择恢复。
 9b6bd9e7db4448ab	apps/web/src/terminal/ghostty/core.test.ts	232	verified	T3NativeTerminalRenderBoundariesTests	前景与背景独立携带和复位，空格恢复默认主题。
-412696f7e4941c27	apps/web/src/terminal/ghostty/core.test.ts	252	partial_verified	-	原生主题调色盘用于重绘，未证明程序更新调色盘事件。
+412696f7e4941c27	apps/web/src/terminal/ghostty/core.test.ts	252	partial_verified	ChatControlChecks.NativeTerminalProgramDisplayColors; TerminalProgramDisplayColorsTests	Linux 原生终端验证同一缓冲区内 OSC 10/11 的两位 RGB 默认色重绘、反色和显式背景，以及 110/111 分别恢复主题；不覆盖完整调色板或更宽的颜色格式，查询响应不变。
 fe9d3f0cd3be38ee	apps/web/src/terminal/ghostty/core.test.ts	307	partial_verified	T3NativeTerminalRenderBoundariesTests	验证分段 UTF-8、CJK 和 SGR；未涵盖附加字符及屏幕重放。
 94523bcfc124c952	apps/web/src/terminal/ghostty/core.test.ts	359	gap_confirmed	-	没有落后渲染进度的一次受限输出恢复。
 18ab1de75772c65f	apps/web/src/terminal/ghostty/core.test.ts	386	partial_verified	T3NativeTerminalHistoryAttachment	迟挂载原生视图可见已有历史；不是 WASM 初始化后重放与更新代数。
