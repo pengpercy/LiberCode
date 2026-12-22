@@ -195,6 +195,7 @@ internal static partial class ChatControlChecks
             }
         }
         finally { temp.Delete(recursive: true); }
+        NativeDiffAdditionReveal();
 
         string Git(params string[] args)
         {

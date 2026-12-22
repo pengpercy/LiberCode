@@ -1119,7 +1119,7 @@ public sealed partial class MainWindowViewModel
         await SelectInspectorTabFromUserAsync("Diff");
         if (navigation != _inspectorOpenFileRequest || visit != ComposerDraftVisit ||
             CurrentDiffReadingScope != scope || IsOrchestrationClosing) return;
-        _deferredDiffReveal = new(scope, visit, navigation, _workspaceRequest, path);
+        _deferredDiffReveal = new(scope, visit, navigation, _workspaceRequest, path, SingleAddedDiffLine(file.LineRange));
         OnPropertyChanged(nameof(DeferredDiffPath));
     }
 
