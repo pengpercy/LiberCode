@@ -36,6 +36,14 @@ internal static partial class ChatControlChecks
             Require(clipboard.TryGetTextAsync().GetAwaiter().GetResult() == explicitLines,
                 "inserting the literal list neighbor does not mutate the clipboard");
 
+            PasteText("- a", "one" + eol + "two", "- a" + eol + eol + "one" + eol + "two",
+                "native composer list prose paste red: ordinary multiline text starts after the list");
+            PasteText("a", "one" + eol + "two", "aone" + eol + "two",
+                "ordinary prose paste remains literal");
+            PasteText("- a", "one", "- aone", "a single-line paste does not create a paragraph");
+            PasteText("- [x] a", "one" + eol + "two", "- [x] aone" + eol + "two",
+                "task checklist paste remains literal");
+
             foreach (var line in new[] { "* [x] done", "* [ ] " })
             {
                 Seed(line);
@@ -49,6 +57,20 @@ internal static partial class ChatControlChecks
 
             Require(engine.GetThread(thread.ThreadId)!.Turns.Count == 0 && workspace.Attachments.Count == 0,
                 "literal list editing neither submits the draft nor attaches content");
+
+            void PasteText(string original, string payload, string expected, string description)
+            {
+                Seed(original);
+                clipboard.SetTextAsync(payload).GetAwaiter().GetResult();
+                var primary = OperatingSystem.IsMacOS() ? RawInputModifiers.Meta : RawInputModifiers.Control;
+                window.KeyPress(Key.V, primary, PhysicalKey.V, null);
+                window.KeyRelease(Key.V, primary, PhysicalKey.V, null);
+                Pump(180);
+                Require(editor.Text == expected && workspace.ComposerText == expected &&
+                    editor.CaretIndex == expected.Length && editor.SelectionStart == editor.SelectionEnd, description);
+                Require(clipboard.TryGetTextAsync().GetAwaiter().GetResult() == payload,
+                    "ordinary paste leaves clipboard text unchanged");
+            }
 
             void Seed(string source)
             {

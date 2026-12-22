@@ -5,6 +5,7 @@ using Avalonia.Media.Imaging;
 using Avalonia.Platform.Storage;
 using Avalonia.VisualTree;
 using LiberCode.Core.Orchestration;
+using LiberCode.Core.Composer;
 using LiberCode.Core.Preview;
 using LiberCode.ViewModels;
 
@@ -198,7 +199,15 @@ public partial class Composer
             if (DataContext != workspace || import.Context != workspace.ComposerContextId || !MessageInput.IsFocused ||
                 visit != _draftUndoScopeRevision || revision != _structuredEditRevision || MessageInput.IsReadOnly) return;
             var start = Math.Min(MessageInput.SelectionStart, MessageInput.SelectionEnd);
-            MessageInput.SelectedText = named is not null && OwnsNamedLinks() ? named : normalized;
+            var inserted = named is not null && OwnsNamedLinks() ? named : normalized;
+            if (named is null && context is null && image is null && files is null or { Length: 0 } &&
+                data.Formats.Count() == 1 && data.Formats.Contains(DataFormat.Text) &&
+                OwnsImageProse() && ordinarySource is { } textBefore &&
+                selection.Start == selection.End && selection.End == textBefore.Length &&
+                (long)textBefore.Length + normalized.Length + 2 <= ComposerSubmissionValidator.ProviderTurnLimit &&
+                IsPlainMultilineProse(normalized) && EndsWithPlainListItem(textBefore))
+                inserted = "\n\n" + normalized;
+            MessageInput.SelectedText = inserted;
             if (context is not null && MessageInput.Text is { } updated && start <= updated.Length &&
                 updated.AsSpan(start).StartsWith(text, StringComparison.Ordinal))
                 _capturedContext = new(visit, start, text, context);
@@ -218,6 +227,24 @@ public partial class Composer
             MessageInput.IsEffectivelyEnabled && !MessageInput.IsReadOnly && MessageInput.Text is null or "" &&
             selection == (0, 0) && MessageInput.SelectionStart == 0 && MessageInput.SelectionEnd == 0 &&
             visit == _draftUndoScopeRevision && revision == _structuredEditRevision && !ImeOwnsEditorKey(Key.None);
+    }
+
+    private static bool EndsWithPlainListItem(string value)
+    {
+        var line = value.AsSpan(value.AsSpan().LastIndexOfAny('\r', '\n') + 1);
+        return line.Length > 2 && line[0] is '-' or '*' or '+' && line[1] == ' ' &&
+            MarkdownBulletContinuation.NewLine(value, value.Length, "\n", continueTasks: false) is not null;
+    }
+
+    private static bool IsPlainMultilineProse(string value)
+    {
+        if (value.Length == 0 || value[^1] == '\n' || !value.Contains('\n')) return false;
+        foreach (var line in value.AsSpan().Split('\n'))
+        {
+            var text = value.AsSpan(line);
+            if (text.Length == 0 || !char.IsLetterOrDigit(text[0])) return false;
+        }
+        return true;
     }
 
     private static async Task<string?> ReadNamedLinksFromClipboardAsync(IAsyncDataTransfer data, string plain)
