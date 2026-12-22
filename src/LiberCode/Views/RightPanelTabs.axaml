@@ -879,6 +879,13 @@
                         </ScrollViewer>
                     <Border BorderBrush="{DynamicResource ToolbarDividerBrush}" BorderThickness="0,0,0,1" Padding="8,6">
                         <Grid ColumnDefinitions="Auto,*,Auto,Auto" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="6">
+                            <ComboBox x:Name="InspectorEpubChapterChoice" Grid.Row="3" Grid.ColumnSpan="4"
+                                      Margin="0,6,0,0" MaxWidth="360" MaxDropDownHeight="240" HorizontalAlignment="Left"
+                                      IsVisible="{Binding HasInspectorEpubChoices}" ItemsSource="{Binding InspectorEpubChoices}"
+                                      SelectedItem="{Binding SelectedInspectorEpubChapter, Mode=TwoWay}"
+                                      SelectionChanged="SelectInspectorEpubChapter"
+                                      AutomationProperties.Name="{local:UiString '章节'}"
+                                      ToolTip.Tip="{local:UiString '章节'}" />
                             <ComboBox x:Name="InspectorXlsxSheetChoice" Grid.Row="3" Grid.ColumnSpan="4"
                                       Margin="0,6,0,0" MaxWidth="360" MaxDropDownHeight="240" HorizontalAlignment="Left"
                                       IsVisible="{Binding HasInspectorWorkbookChoices}"

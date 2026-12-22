@@ -678,6 +678,7 @@ public sealed partial class MainWindowViewModel
     private void ReloadInspectorFilePreview(InlineFileReference? value)
     {
         ResetInspectorWorkbook();
+        ResetInspectorEpub();
         StopInspectorDocxWatch();
         ResetObservedInspectorSource();
         _inspectorDocxSelection = null;
@@ -736,7 +737,7 @@ public sealed partial class MainWindowViewModel
             var roots = InspectorLocalPreviewRoots(root);
             var format = GetExtendedInspectorFormat(value.FullPath);
             var projectId = (format == ExtendedInspectorFormat.Docx && CanObserveInspectorDocx() ||
-                format == ExtendedInspectorFormat.Xlsx) ? CurrentProject?.Id : null;
+                format is ExtendedInspectorFormat.Xlsx or ExtendedInspectorFormat.Epub) ? CurrentProject?.Id : null;
             var visit = ComposerDraftVisit;
             _ = Task.Run(() => LoadInspectorFileAsync(root, value, request, roots, projectId, visit));
         }
@@ -758,6 +759,7 @@ public sealed partial class MainWindowViewModel
         StyledTextDocument? richText = null;
         LocalArchivePreview? archive = null;
         XlsxPreviewReader.Workbook? workbook = null;
+        EpubBookPreview? epub = null;
         string text = "";
         var delimitedSummary = "";
         var canEditText = false;
@@ -791,7 +793,8 @@ public sealed partial class MainWindowViewModel
                     catch (OperationCanceledException) when (start.IsCancellationRequested) { }
                 }
                 content ??= await LoadExtendedInspectorPreviewAsync(full, root, allowedRoots, format);
-                (text, richText, archive, docxMedia, workbook) = (content.Text, content.Styled, content.Archive, content.DocxMedia, content.Xlsx);
+                (text, richText, archive, docxMedia, workbook, epub) =
+                    (content.Text, content.Styled, content.Archive, content.DocxMedia, content.Xlsx, content.Epub);
             }
             else if (await WorkspaceFilePreviewRoute.VerifyRegularFileAsync(full, root, allowedRoots) is { } identity)
             {
@@ -860,6 +863,8 @@ public sealed partial class MainWindowViewModel
             SetInspectorArchive(archive);
             if (workbook is not null && projectId is not null)
                 InstallInspectorWorkbook(workbook, file, projectId, root, request, visit, text);
+            if (epub is not null && projectId is not null)
+                InstallInspectorEpub(epub, file, projectId, root, request, visit, text);
             if (request != _fileRequest || !ReferenceEquals(ActiveInspectorFile, file))
             {
                 image?.Dispose();

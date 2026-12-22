@@ -17,7 +17,9 @@ namespace LiberCode.ChatUi.Smoke;
 
 internal static partial class ChatControlChecks
 {
-    private static void WorkspaceExtendedInspectorPreviews()
+    internal static void NativeEpubChapterNavigation() => WorkspaceExtendedInspectorPreviews(epubOnly: true);
+
+    private static void WorkspaceExtendedInspectorPreviews(bool epubOnly = false)
     {
         var fixture = Directory.CreateTempSubdirectory("libercode-extended-inspector-");
         using var store = new SqliteOrchestrationEngine(Path.Combine(fixture.FullName, "preview.db"));
@@ -186,6 +188,47 @@ internal static partial class ChatControlChecks
             window.Show();
             Pump(160);
 
+            if (epubOnly)
+            {
+                var epubBytes = File.ReadAllBytes(epub);
+                Click(window, (Button)epubChip.Content!);
+                const string firstSpine = "The first spine entry";
+                const string firstManifest = "The first manifest entry";
+                bool Shows(string text) => vm.InspectorFileText.Contains(text, StringComparison.Ordinal);
+                var epubLines = inspector.FindControl<ItemsControl>("FileLines")!;
+                bool Seen(string text) => epubLines.GetVisualDescendants().OfType<FindTextBlock>().Any(line =>
+                    line.IsEffectivelyVisible && line.Text?.EndsWith(text, StringComparison.Ordinal) == true);
+                WaitFor(() => vm.ActiveInspectorFile?.FullPath == epub && Shows(firstSpine) && Shows(firstManifest) &&
+                    Seen(firstSpine) && Seen(firstManifest),
+                    "real EPUB defaults to the admitted complete plain text with both spine chapters");
+                Require(vm.InspectorFileText.IndexOf(firstSpine, StringComparison.Ordinal) <
+                    vm.InspectorFileText.IndexOf(firstManifest, StringComparison.Ordinal) &&
+                    !Shows("Never-visible script body") && !vm.CanStartInspectorTextEdit,
+                    "the old preview already resolves reversed spine safely, independently of manifest order");
+                var chapters = inspector.FindControl<ComboBox>("InspectorEpubChapterChoice");
+                Require(chapters is { IsEffectivelyVisible: true, IsEffectivelyEnabled: true },
+                    "native EPUB chapter picker old red: the visible read-only preview needs independently selectable spine chapters");
+                WaitFor(() => chapters!.Items.Cast<object>().Select(SheetLabel).Skip(1).SequenceEqual(["1. Two", "2. One"]),
+                    "actual EPUB choices preserve explicit spine order, not archive or manifest order");
+                PickPreviewChoice(chapters!, "1. Two");
+                WaitFor(() => SheetLabel(chapters!.SelectedItem) == "1. Two" && Shows(firstSpine) && !Shows(firstManifest) && Seen(firstSpine) && !Seen(firstManifest),
+                    "physical click on the first spine choice isolates the exact Two chapter");
+                PickPreviewChoice(chapters!, "2. One");
+                WaitFor(() => SheetLabel(chapters!.SelectedItem) == "2. One" && Shows(firstManifest) && !Shows(firstSpine) && Seen(firstManifest) && !Seen(firstSpine),
+                    "physical click on the second spine choice isolates the exact One chapter");
+                Require(!Shows("Never-visible script body") && !vm.CanStartInspectorTextEdit &&
+                    vm.InspectorStyledDocument is null && File.ReadAllBytes(epub).SequenceEqual(epubBytes),
+                    "chapter navigation uses the verified inert snapshot without editing the archive");
+                Click(window, (Button)csvChip.Content!);
+                WaitFor(() => vm.ActiveInspectorFile?.FullPath == csv && !chapters!.IsEffectivelyVisible &&
+                    chapters.ItemCount == 0 && !Shows(firstManifest), "leaving EPUB clears the hidden chapter state");
+                Click(window, (Button)epubChip.Content!);
+                WaitFor(() => chapters!.IsEffectivelyVisible && Shows(firstSpine) && Shows(firstManifest) &&
+                    SheetLabel(chapters.SelectedItem) is "All chapters" or "全部章节",
+                    "reopening the saved local book starts at the all-chapters view, not the old selection");
+                Console.WriteLine("Native EPUB chapters: physical reversed spine selection, inert read-only source, clear and reopen all.");
+                return;
+            }
             Click(window, (Button)rtfChip.Content!);
             for (var i = 0; i < 100 && vm.InspectorStyledDocument is null; i++) Pump(25);
             var surface = inspector.FindControl<InspectorStyledTextBlock>("InspectorStyledPreview");
@@ -262,16 +305,17 @@ internal static partial class ChatControlChecks
                 picker.GetVisualDescendants().OfType<TextBlock>().Any(text => text.IsEffectivelyVisible && text.Text == name);
             static string? SheetLabel(object? item) => item as string ?? item?.GetType().GetProperty("Name")?.GetValue(item) as string;
 
-            void PickSheet(string name)
+            void PickSheet(string name) => PickPreviewChoice(picker, name);
+            void PickPreviewChoice(ComboBox chooser, string name)
             {
                 // Files shares this viewport across document previews. A mounted
                 // selector can be clipped while the old document's offset settles.
-                picker.BringIntoView();
-                var at = PhysicalHit(picker, window!, "the actual worksheet chooser owns the physical pointer hit");
+                chooser.BringIntoView();
+                var at = PhysicalHit(chooser, window!, "the actual document chooser owns the physical pointer hit");
                 window!.MouseMove(at); window.MouseDown(at, MouseButton.Left); window.MouseUp(at, MouseButton.Left);
                 ComboBoxItem? item = null;
-                WaitFor(() => picker.IsDropDownOpen && (item = window.OpenedPopups.Select(popup => popup.Child).OfType<Visual>()
-                    .SelectMany(popupRoot => popupRoot.GetVisualDescendants()).Concat(picker.GetVisualDescendants()).OfType<ComboBoxItem>()
+                WaitFor(() => chooser.IsDropDownOpen && (item = window.OpenedPopups.Select(popup => popup.Child).OfType<Visual>()
+                    .SelectMany(popupRoot => popupRoot.GetVisualDescendants()).Concat(chooser.GetVisualDescendants()).OfType<ComboBoxItem>()
                     .Distinct().SingleOrDefault(choice => choice.IsEffectivelyVisible && SheetLabel(choice.Content) == name)) is
                         { Bounds: { Width: > 0, Height: > 0 } }, "the exact worksheet choice mounts as a real native popup target");
                 var itemHost = TopLevel.GetTopLevel(item!) ?? throw new InvalidOperationException("Worksheet choice has no popup host.");

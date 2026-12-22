@@ -297,6 +297,7 @@ public sealed partial class MainWindowViewModel
         CancelCitationComment();
         _composerDraftVisit++;
         ResetInspectorWorkbook();
+        ResetInspectorEpub();
         if (_sidebarBulkUnpin is not null) SetSidebarBulkUnpin(null);
         RefreshProjectContentSearchScope();
         ResetVisibleContents(clearQuery: true);

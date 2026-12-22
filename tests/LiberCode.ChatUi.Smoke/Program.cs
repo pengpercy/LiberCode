@@ -1406,6 +1406,11 @@ if (only == "native-explicit-compaction-followup")
     ChatControlChecks.NativeExplicitCompactionFollowUp();
     return 0;
 }
+if (only == "native-epub-chapters")
+{
+    ChatControlChecks.NativeEpubChapterNavigation();
+    return 0;
+}
 if (only == "native-stop-hover")
 {
     ChatControlChecks.NativeCodexLiveCompaction(hoverStop: true);

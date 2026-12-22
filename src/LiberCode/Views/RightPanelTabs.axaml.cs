@@ -198,6 +198,21 @@ public partial class RightPanelTabs : UserControl
         InspectorPreviewSurface.IsKeyboardFocusWithin && InspectorPreviewAddress.IsEffectivelyVisible &&
         InspectorPreviewAddress.IsEffectivelyEnabled ? InspectorPreviewAddress : null;
 
+    private void SelectInspectorEpubChapter(object? sender, SelectionChangedEventArgs args)
+    {
+        if (_workspace is not { } workspace || sender is not ComboBox combo ||
+            combo.SelectedItem is not MainWindowViewModel.InspectorEpubChoice choice) return;
+        var file = workspace.ActiveInspectorFile;
+        var visit = workspace.ComposerDraftVisit;
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (ReferenceEquals(_workspace, workspace) && ReferenceEquals(workspace.ActiveInspectorFile, file) &&
+                workspace.ComposerDraftVisit == visit &&
+                ReferenceEquals(workspace.SelectedInspectorEpubChapter, choice) && combo.IsEffectivelyVisible)
+                InspectorFileViewport.ScrollToHome();
+        }, DispatcherPriority.Loaded);
+    }
+
     internal bool TryFocusFileTreeSearch()
     {
         if (_workspace is not { IsRightPanelOpen: true, IsFilesTab: true } workspace ||
