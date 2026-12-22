@@ -1272,7 +1272,7 @@ c2a7cf961a502665	apps/web/src/composer-code-block.test.ts	100	verified	native-co
 118f79a88bae130d	apps/web/src/composer-code-block.test.ts	112	verified	native-composer-code-tab	LF 和 CRLF 导入代码中原为空的行在缩进后仍空白。
 36c4a0508e31dcb6	apps/web/src/composer-code-block.test.ts	128	verified	native-composer-code-tab	已经无法再去除缩进时仍消费 Shift+Tab，焦点不离开代码块。
 8bfbe174643edcf5	apps/web/src/composer-code-block.test.ts	134	verified	native-composer-code-tab	正向与反向选区在代码行缩进变化后均保留正确原文锚点。
-237afe6e260ce362	apps/web/src/composer-code-block.test.ts	161	partial_verified	composer	本机菜单可显式插入字面围栏，非键入语言后转换结构节点和鼠标光标。
+237afe6e260ce362	apps/web/src/composer-code-block.test.ts	161	partial_verified	composer; native-composer-code-indentation	原生在单行纯文本语言围栏结束处用编辑键 Enter 补齐匹配围栏、把光标置于空行，支持一次撤销且不发送；非网页结构节点或默认发送键。
 1aa033f4d851f6f8	apps/web/src/composer-code-languages.test.ts	5	partial_verified	T3NativeCodeLanguageAliasesTests	共享原生高亮验证语言缩写映射，非网页语言编辑选择器排序。
 156af3e11886db4e	apps/web/src/composer-editor-mentions.test.ts	24	partial_verified	T3ComposerEditorMentionsBoundaryTests	原生文件提及边界，不是 Lexical 芯片。
 4d75496f080bce6f	apps/web/src/composer-editor-mentions.test.ts	32	partial_verified	T3ComposerEditorMentionsBoundaryTests	原生引号包裹路径边界，不是芯片替换。
