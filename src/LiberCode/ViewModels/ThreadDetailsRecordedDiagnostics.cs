@@ -10,7 +10,6 @@ namespace LiberCode.ViewModels;
 
 public sealed partial class MainWindowViewModel
 {
-    private const int MaxRecordedDetailsTurns = 64;
     private const string RecordedDetailsSetting = "threadDetails.recordedDiagnostics.v1";
     private enum DetailsVisibility { Default, Show, Hide }
     private readonly record struct RecordedDetailsPreferences(bool SharedDefault,
@@ -45,17 +44,18 @@ public sealed partial class MainWindowViewModel
             Providers.Any(provider => provider.InstanceId == thread.Selection.InstanceId &&
                 !string.IsNullOrEmpty(provider.Configuration?.RemoteHost))) return default;
 
-        long? context = null;
+        var context = ContextWindowTokens.LatestRecorded(thread);
         ProviderUsageLimit? usage = null;
         var turns = thread.Turns;
-        var first = Math.Max(0, turns.Count - MaxRecordedDetailsTurns);
-        for (var i = turns.Count - 1; i >= first && (context is null || usage is null); i--)
+        var first = Math.Max(0, turns.Count - ContextWindowTokens.RecordedTurnLimit);
+        // Limits are independent recorded failure receipts, not context
+        // observations. Keep their existing newest-turn selection unchanged.
+        for (var i = turns.Count - 1; i >= first && usage is null; i--)
         {
             if (turns[i] is not { IsInherited: false, Execution: { IsAgentWake: false } execution } ||
                 execution.Selection.InstanceId != thread.Selection.InstanceId ||
                 execution.Selection.Driver != thread.Selection.Driver) continue;
-            context ??= ContextWindowTokens.Measured(execution);
-            if (usage is null && execution is { Started: true, Status: ThreadStatus.Failed, UsageLimit: { } limit })
+            if (execution is { Started: true, Status: ThreadStatus.Failed, UsageLimit: { } limit })
                 usage = limit;
         }
         return (context, usage);

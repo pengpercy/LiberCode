@@ -2968,6 +2968,11 @@ if (only == "native-thread-details-grip-guards")
     ChatControlChecks.NativeThreadDetailsGripGuards();
     return 0;
 }
+if (only == "native-thread-context-observation")
+{
+    ChatControlChecks.NativeThreadContextObservation();
+    return 0;
+}
 if (only == "native-thread-details-recorded-snapshot")
 {
     ChatControlChecks.NativeThreadDetailsRecordedSnapshot();

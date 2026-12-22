@@ -1513,7 +1513,7 @@ d5652c574f4b6bec	apps/web/src/lib/composerContextRecords.test.ts	346	gap_confirm
 ba5a2f1e6db1a8d7	apps/web/src/lib/composerContextRecords.test.ts	397	gap_confirmed		无 reference selection chip 同步富片段。
 36f73d598d714022	apps/web/src/lib/contextWindow.test.ts	43	gap_confirmed	-	原生压缩通知无时间戳前后计数和缺失值隐藏。
 899a193032d3020d	apps/web/src/lib/contextWindow.test.ts	90	partial_verified	T3ContextWindowReportMetadataTests	合成 Core 验证模型容量与当次及累计用量区别，无网页剩余和占用百分比。
-cd2d60722fd50b79	apps/web/src/lib/contextWindow.test.ts	113	gap_confirmed	-	原生序列按会话及回合接收，无按时间戳从多个报告择新。
+cd2d60722fd50b79	apps/web/src/lib/contextWindow.test.ts	113	partial_verified	ContextWindowObservationTests; native-thread-context-observation	Linux 原生本机真实 SQLite 同 provider/已确认原生会话 ID/作用域的 Claude 类型化测量按观察时间取新，非回合顺序或完成时间；同时间保留更晚回合，新会话或明确新上下文边界不回退旧记录；排除无效/唤醒/继承测量，64 回合上限与独立限额不变。未覆盖其他提供方或 T3 全部远端投影。
 343e55ed02024c86	apps/web/src/lib/contextWindow.test.ts	166	gap_confirmed	-	原生分叉来源不带网页上下文缓存时限和恢复压缩字段。
 b60b8f762bdbd995	apps/web/src/lib/contextWindow.test.ts	184	verified	native-context-tokens	已确认的原生回复上下文 token 依相同半步阈值呈现紧凑单位，测试覆盖 en 全部边界，不涉及价格和配额。
 ffa6204b0d6fa093	apps/web/src/lib/contextWindow.test.ts	192	verified	native-context-tokens	原生上下文数字按界面语言采用当地小数分隔符，de 三种紧凑格式验收，异会话不显示。
