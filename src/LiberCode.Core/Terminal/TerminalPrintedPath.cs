@@ -8,6 +8,7 @@ public sealed record TerminalPrintedPath(string Text, TerminalLinkCell Start, Te
         if ((uint)cell.Row >= (uint)screen.Lines.Length) return null;
         var paintedRow = screen.Lines[cell.Row];
         if ((uint)cell.Col >= (uint)paintedRow.Length || paintedRow.Length is 0 or > 2048) return null;
+        if (Array.Exists(paintedRow, static glyph => glyph.CombiningSuffix is not null)) return null;
         var wrapped = TerminalLogicalLink.IsSoftWrapped(screen, cell.Row);
         TerminalLogicalLine? logical;
         if (wrapped)

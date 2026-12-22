@@ -284,6 +284,7 @@ public sealed partial record TerminalCompilerLink(string Path, int? Line, int? C
         if ((uint)cell.Row >= (uint)screen.Lines.Length) return null;
         var row = screen.Lines[cell.Row];
         if (row.Length > MaximumRowLength || (uint)cell.Col >= (uint)row.Length) return null;
+        if (TerminalLogicalLink.HasCombiningInVisibleLogicalRows(screen, cell.Row)) return null;
         if (!windows && TerminalLogicalLink.IsSoftWrapped(screen, cell.Row) &&
             AtWrappedLocalDiagnostic(screen, cell) is { } wrapped) return wrapped;
         // A wide character at the right edge wraps BEFORE the last cell.

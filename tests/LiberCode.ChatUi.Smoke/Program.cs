@@ -784,6 +784,11 @@ if (only == "native-terminal-insert-copy-routing")
     ChatControlChecks.NativeTerminalInsertCopyRouting();
     return 0;
 }
+if (only == "native-terminal-combining-cell")
+{
+    ChatControlChecks.NativeTerminalPhysicalCopy(combining: true);
+    return 0;
+}
 if (only == "native-terminal-physical-copy")
 {
     ChatControlChecks.NativeTerminalPhysicalCopy();

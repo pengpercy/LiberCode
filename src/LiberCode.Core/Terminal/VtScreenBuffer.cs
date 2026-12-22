@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Text;
 
@@ -18,6 +19,7 @@ public enum TerminalCellFlags : byte
 public readonly record struct TerminalCell(char Char, uint Fg, uint Bg, TerminalCellFlags Flags)
 {
     public static readonly TerminalCell Empty = new(' ', 0, 0, TerminalCellFlags.None);
+    public string? CombiningSuffix { get; init; }
 }
 
 /// <summary>A real auto-wrap edge; the final column is exclusive and may precede wide-character padding.</summary>
@@ -44,6 +46,9 @@ public sealed record TerminalRenderSnapshot(
 public sealed partial class VtScreenBuffer
 {
     private const int MaxScrollback = 2000;
+    private const int MaximumCombiningSuffix = 64;
+    private TerminalCell[]? _combiningRow;
+    private int _combiningColumn;
     private const int MaximumCsiCharacters = 256;
 
     private enum ParseState
@@ -152,6 +157,7 @@ public sealed partial class VtScreenBuffer
         {
             if (cols == _cols && rows == _rows) return;
             resized = true;
+            _combiningRow = null;
             _dragSurface++;
             _screen = ResizeScreen(_screen, rows, cols);
             if (_altSavedScreen is { } primary)
@@ -249,6 +255,7 @@ public sealed partial class VtScreenBuffer
         lock (_sync)
         {
             _scrollback.Clear();
+            _combiningRow = null;
             _dragSurface++;
             _screen = AllocateScreen(_rows, _cols);
             _cursorCol = 0;
@@ -398,6 +405,7 @@ public sealed partial class VtScreenBuffer
             {
                 if ((row[c].Flags & TerminalCellFlags.WideContinuation) != 0) continue;
                 lineSb.Append(row[c].Char == '\0' ? ' ' : row[c].Char);
+                lineSb.Append(row[c].CombiningSuffix);
             }
             sb.Append(lineSb.ToString().TrimEnd());
             if (r < endRow) sb.Append('\n');
@@ -501,6 +509,7 @@ public sealed partial class VtScreenBuffer
 
     private void ProcessGround(char ch)
     {
+        if (char.IsControl(ch)) _combiningRow = null;
         switch (ch)
         {
             case '\x1B':
@@ -550,6 +559,17 @@ public sealed partial class VtScreenBuffer
 
         if (ch < 0x20 || ch is >= '\x7F' and <= '\u009F') return;
 
+        // Preserve a bounded BMP non-spacing suffix on the preceding print.
+        // In particular this runs before a pending wrap and across Feed calls.
+        var combining = char.GetUnicodeCategory(ch) == UnicodeCategory.NonSpacingMark;
+        if (combining && _combiningRow is { } anchor && ReferenceEquals(anchor, _screen[_cursorRow]))
+        {
+            var baseCell = anchor[_combiningColumn];
+            if ((baseCell.CombiningSuffix?.Length ?? 0) < MaximumCombiningSuffix)
+                anchor[_combiningColumn] = baseCell with { CombiningSuffix = baseCell.CombiningSuffix + ch };
+            return;
+        }
+
         if (_overwriteWrapOnPrint)
         {
             BreakCurrentWrap();
@@ -565,6 +585,8 @@ public sealed partial class VtScreenBuffer
         }
 
         _screen[_cursorRow][_cursorCol] = new TerminalCell(ch, _currentFg, _currentBg, _currentFlags);
+        _combiningRow = combining || char.IsWhiteSpace(ch) || char.IsSurrogate(ch) ? null : _screen[_cursorRow];
+        _combiningColumn = _cursorCol;
         if (wide && _cursorCol + 1 < _cols)
         {
             _screen[_cursorRow][_cursorCol + 1] = new TerminalCell(' ', _currentFg, _currentBg, _currentFlags | TerminalCellFlags.WideContinuation);

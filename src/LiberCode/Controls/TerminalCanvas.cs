@@ -599,6 +599,7 @@ public sealed partial class TerminalCanvas : Control
                 var sb = new StringBuilder();
                 var spanCols = 0;
                 var cursorInk = -1;
+                var cursorInkLength = 1;
 
                 while (cIdx < snap.Columns)
                 {
@@ -612,8 +613,12 @@ public sealed partial class TerminalCanvas : Control
                     var curFlags = cur.Flags & ~TerminalCellFlags.WideContinuation;
                     if (cur.Fg != fgVal || cur.Bg != bgVal || curFlags != flags || cur.Char == '\0')
                         break;
-                    if (cIdx == block && cur.Char != ' ') cursorInk = sb.Length;
-                    sb.Append(cur.Char);
+                    if (cIdx == block && cur.Char != ' ')
+                    {
+                        cursorInk = sb.Length;
+                        cursorInkLength = 1 + (cur.CombiningSuffix?.Length ?? 0);
+                    }
+                    sb.Append(cur.Char).Append(cur.CombiningSuffix);
                     cIdx++;
                     spanCols++;
                 }
@@ -630,7 +635,7 @@ public sealed partial class TerminalCanvas : Control
                 if (cursorInk >= 0)
                 {
                     if (cursorInk > 0 && char.IsSurrogatePair(text, cursorInk - 1)) cursorInk--;
-                    ft.SetForegroundBrush(bgBrush, cursorInk, char.IsSurrogatePair(text, cursorInk) ? 2 : 1);
+                    ft.SetForegroundBrush(bgBrush, cursorInk, char.IsSurrogatePair(text, cursorInk) ? 2 : cursorInkLength);
                 }
 
                 var drawX = PaddingX + startCol * _cellWidth;
