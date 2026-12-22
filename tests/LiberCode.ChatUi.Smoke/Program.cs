@@ -2424,6 +2424,11 @@ if (only == "native-claude-checklist-replacement")
     ChatControlChecks.NativeClaudeChecklistReplacement();
     return 0;
 }
+if (only == "native-approval-visible-controls")
+{
+    ChatControlChecks.NativeApprovalVisibleControls();
+    return 0;
+}
 if (only == "native-codex-file-approval-order")
 {
     ChatControlChecks.NativeCodexFileApprovalOrder();

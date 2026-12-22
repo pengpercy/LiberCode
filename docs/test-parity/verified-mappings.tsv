@@ -637,7 +637,7 @@ a415044b8d293acb	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	
 7b73d5851b2bb836	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	1685	partial_verified	native-timeline-detached-prefetch	Linux 原生时间线在脱离最新端的历史窗口向下滚动接近缺口时，只沿本地会话顺序预取一页，保留同一窗口，不自动跟随最新内容；不覆盖浏览器稀疏 seam DTO。
 40bca472aca67b35	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	1760	partial_verified	native timeline smoke and projection	原生查找及展开配合，无跨线程 match 覆盖恢复位置矩阵。
 94e4ee5932f0be0b	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	1804	verified	native-compact-reasoning-math; CompactReasoningMathTests.PreviewKeepsTheTwoFormulasAsDistinctInlineRanges	Linux 无界面原生工作步骤与实时标题使用同一条合成的公开摘要，顺序断言扁平文本、公式 |x|、文本与公式 x^2，两个行内公式各自保留可访问名称。展开保留原文，折回恢复行内标记，等文案切为纯文本时清除旧标记。只修饰已有可见预览，不新增内容来源，不涉及浏览器或 TeX 排版。
-54d168c46ab14307	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	1834	partial_verified	native timeline smoke and projection	原生审批展示但不验证同网页字符隔离与滚动边界。
+54d168c46ab14307	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	1834	partial_verified	ApprovalActionPresentationTests; native-approval-visible-controls; native-codex-file-approval-order	Linux 原生真实审批卡将控制、格式、分隔与默认不可见字符以明确分隔的名称呈现，字面分隔符成对转义以免伪造真实控制记号；保留普通文字、换行制表与正常 emoji，原始提供方请求和决定对象不改写。已限制扩展后的展示长度并标明省略及结尾；未覆盖网页彩色字符跨度、两独立滚动框和其他原生平台。
 0888a424f9e9fbd8	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	1901	gap_confirmed		无 T3 Code push hook 审批位。
 377e8f721cc8c471	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	1986	gap_confirmed		原生每轮只呈现精确卡片，不支持网页同轮多个可操作批准卡。
 57197e0d0b0d9878	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	2153	partial_verified	native timeline smoke and projection	原生保留终态工具结果，不是同一网页已结束组初始运行行。
@@ -2081,7 +2081,7 @@ e98e06f1e270c280	packages/client-runtime/src/state/threadRequests.test.ts	129	pa
 de768f6ed815b8d5	packages/client-runtime/src/state/threadRequests.test.ts	249	gap_confirmed	-	无相同请求投影、文本处理或衔接策略；不改变权限及现有安全边界。
 684735733397ef96	packages/client-runtime/src/state/threadRequests.test.ts	325	gap_confirmed	-	无相同请求投影、文本处理或衔接策略；不改变权限及现有安全边界。
 cfd710f2afd2b6ea	packages/client-runtime/src/state/threadRequests.test.ts	421	partial_verified	-	原生有本会话与运行归属隔离，不是跨环境/流式生命周期。
-db919df0776cbb61	packages/client-runtime/src/state/threadRequests.test.ts	477	gap_confirmed	-	无相同请求投影、文本处理或衔接策略；不改变权限及现有安全边界。
+db919df0776cbb61	packages/client-runtime/src/state/threadRequests.test.ts	477	partial_verified	ApprovalActionPresentationTests; native-approval-visible-controls	本机纯展示验证冻结隐藏字符名称、普通 Unicode、emoji 与可逆分隔符边界；比网页额外加明确分隔符并转义字面分隔符，防止伪冒控制记号，原始动作不改写；非网页 named span/请求状态实现。
 b3b2ad123018d924	packages/client-runtime/src/state/threadRequests.test.ts	504	gap_confirmed	-	无相同请求投影、文本处理或衔接策略；不改变权限及现有安全边界。
 48d5130caf5f9cbc	packages/client-runtime/src/state/threadSearch.test.ts	28	gap_confirmed		本机实现没有对应的多个远端环境 fan-out、独立响应或旧数据请求。
 4e1701ccd05968dc	packages/client-runtime/src/state/threadSearch.test.ts	72	gap_confirmed		本机实现没有对应的多个远端环境 fan-out、独立响应或旧数据请求。
