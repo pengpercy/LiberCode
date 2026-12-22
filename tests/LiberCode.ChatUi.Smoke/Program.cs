@@ -155,6 +155,11 @@ if (only == "native-sidebar-unpin-expiry")
     ChatControlChecks.NativeSidebarUnpinExpiry();
     return 0;
 }
+if (only == "native-sidebar-snoozed-unpin-undo")
+{
+    ChatControlChecks.NativeSidebarSnoozedUnpinUndo();
+    return 0;
+}
 if (only == "native-sidebar-unpin-undo")
 {
     ChatControlChecks.NativeSidebarUnpinUndo();

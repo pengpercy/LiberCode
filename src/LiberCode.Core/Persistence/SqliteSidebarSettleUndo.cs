@@ -95,10 +95,19 @@ public sealed partial class SqliteOrchestrationEngine
         }
     }
 
-    public SidebarUnpinUndoReceipt? TryUnpinSidebarThreadWithUndo(ThreadRecord thread, ThreadUiState expected)
+    public SidebarUnpinUndoReceipt? TryUnpinSidebarThreadWithUndo(ThreadRecord thread, ThreadUiState expected) =>
+        TryUnpinSidebarThreadWithUndo(thread, expected, snoozeClock: null);
+
+    public SidebarUnpinUndoReceipt? TryUnpinSnoozedSidebarThreadWithUndo(ThreadRecord thread, ThreadUiState expected,
+        TimeProvider? clock = null) =>
+        TryUnpinSidebarThreadWithUndo(thread, expected, clock ?? TimeProvider.System);
+
+    private SidebarUnpinUndoReceipt? TryUnpinSidebarThreadWithUndo(ThreadRecord thread, ThreadUiState expected,
+        TimeProvider? snoozeClock)
     {
         if (!thread.IsPinned || !expected.IsPinned || thread.IsSettled || expected.IsSettled || expected.IsArchived ||
-            expected.WorktreePath is not null || expected.SnoozedUntil is not null ||
+            expected.WorktreePath is not null ||
+            (snoozeClock is null ? expected.SnoozedUntil is not null : !HasLiveUnpinSnooze(expected, snoozeClock)) ||
             thread.LocalSideChatParentId is not null || thread.ImportedConversation is not null ||
             thread.Status is not (ThreadStatus.Idle or ThreadStatus.Completed or ThreadStatus.Interrupted or
                 ThreadStatus.Failed or ThreadStatus.Cancelled)) return null;
@@ -124,7 +133,8 @@ public sealed partial class SqliteOrchestrationEngine
             generation.CommandText = "INSERT INTO app_settings (key,value) VALUES ($key,$token);";
             generation.Parameters.AddWithValue("$key", PassiveSettleReceiptKey(thread.ThreadId));
             generation.Parameters.AddWithValue("$token", token);
-            if (generation.ExecuteNonQuery() != 1) return null;
+            if (generation.ExecuteNonQuery() != 1 ||
+                snoozeClock is not null && !HasLiveUnpinSnooze(expected, snoozeClock)) return null;
             tx.Commit();
             return new(new SidebarSettleUndoReceipt(thread, expected, unpinned, token, before.Revision, before.Settings, before.SettledOrder, null));
         }
@@ -138,9 +148,19 @@ public sealed partial class SqliteOrchestrationEngine
     }
 
     public ThreadUiState? TryUndoSidebarUnpin(SidebarUnpinUndoReceipt receipt) =>
-        TryRestoreSidebarLifecycle(receipt.Capability);
+        receipt.Unpinned.SnoozedUntil is null ? TryRestoreSidebarLifecycle(receipt.Capability) : null;
 
-    private ThreadUiState? TryRestoreSidebarLifecycle(SidebarSettleUndoReceipt receipt)
+    public ThreadUiState? TryUndoSnoozedSidebarUnpin(SidebarUnpinUndoReceipt receipt, TimeProvider? clock = null)
+    {
+        var snoozeClock = clock ?? TimeProvider.System;
+        return HasLiveUnpinSnooze(receipt.Unpinned, snoozeClock)
+            ? TryRestoreSidebarLifecycle(receipt.Capability, snoozeClock) : null;
+    }
+
+    private static bool HasLiveUnpinSnooze(ThreadUiState state, TimeProvider clock) =>
+        state.SnoozedUntil is { } deadline && deadline > clock.GetUtcNow();
+
+    private ThreadUiState? TryRestoreSidebarLifecycle(SidebarSettleUndoReceipt receipt, TimeProvider? snoozeClock = null)
     {
         lock (_sync)
         {
@@ -160,6 +180,7 @@ public sealed partial class SqliteOrchestrationEngine
             if (!string.Equals(generation.ExecuteScalar() as string, receipt.Token, StringComparison.Ordinal))
                 return null;
             WriteThreadUiState(connection, tx, receipt.Thread.ThreadId, receipt.Previous);
+            if (snoozeClock is not null && !HasLiveUnpinSnooze(receipt.Previous, snoozeClock)) return null;
             tx.Commit();
             return receipt.Previous;
         }

@@ -133,11 +133,15 @@ public sealed partial class MainWindowViewModel
             IsOrchestrationClosing || !IsSidebarOpen || IsSearchingThreads || IsBatchSelection ||
             !CanOwnPassiveSettle(thread, out var project) || !thread.IsPinned || thread.IsSettled ||
             _threadUiStates.GetValueOrDefault(thread.ThreadId) is not
-                { IsPinned: true, IsSettled: false, IsArchived: false, WorktreePath: null, SnoozedUntil: null } expected)
+                { IsPinned: true, IsSettled: false, IsArchived: false, WorktreePath: null } expected ||
+            expected.SnoozedUntil <= DateTimeOffset.UtcNow)
             return false;
         try
         {
-            if (store.TryUnpinSidebarThreadWithUndo(thread, expected) is not { } receipt) return true;
+            var receipt = expected.SnoozedUntil is null
+                ? store.TryUnpinSidebarThreadWithUndo(thread, expected)
+                : store.TryUnpinSnoozedSidebarThreadWithUndo(thread, expected);
+            if (receipt is null) return true;
             var unpinned = thread with { IsPinned = false };
             _threadUiStates[thread.ThreadId] = receipt.Unpinned;
             PublishSidebarThread(index, unpinned);
@@ -169,7 +173,10 @@ public sealed partial class MainWindowViewModel
         if (index < 0) return;
         try
         {
-            if (store.TryUndoSidebarUnpin(claim.Receipt) is not { } restored) return;
+            var restored = claim.Receipt.Unpinned.SnoozedUntil is null
+                ? store.TryUndoSidebarUnpin(claim.Receipt)
+                : store.TryUndoSnoozedSidebarUnpin(claim.Receipt);
+            if (restored is null) return;
             _threadUiStates[claim.Thread.ThreadId] = restored;
             PublishSidebarThread(index, claim.Thread with { IsPinned = true });
         }
