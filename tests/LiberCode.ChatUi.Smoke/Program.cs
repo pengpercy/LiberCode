@@ -2659,6 +2659,11 @@ if (only == "native-composer-revoked-path")
     ChatControlChecks.NativeComposerRevokedPath();
     return 0;
 }
+if (only == "native-composer-trigger-dismissal")
+{
+    ChatControlChecks.NativeComposerTriggerDismissal();
+    return 0;
+}
 if (only == "composer-menu-keys")
 {
     ChatControlChecks.T3NativeComposerMenuKeyOwnership();

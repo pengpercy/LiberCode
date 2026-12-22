@@ -370,7 +370,7 @@ public partial class Composer : UserControl
         {
             if (args.Key == Key.Escape)
             {
-                workspace.DismissComposerSuggestions();
+                workspace.DismissComposerSuggestionsOnEscape(MessageInput.Text ?? "", MessageInput.CaretIndex);
                 args.Handled = true;
                 return;
             }

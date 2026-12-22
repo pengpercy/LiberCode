@@ -72,6 +72,7 @@ public sealed partial class MainWindowViewModel
         Task<IReadOnlyList<string>> Inventory, ComposerPathSearch Search);
     private LocalPathLookup? _localPathLookup;
     private ComposerTrigger? _composerTrigger;
+    private (string Context, long Visit, char Prefix, int Start)? _escapeDismissedComposerTrigger;
     private string? _suggestionText;
     private CancellationTokenSource? _suggestionRequest;
     private int _composerCaret;
@@ -137,6 +138,16 @@ public sealed partial class MainWindowViewModel
     {
         _composerCaret = Math.Clamp(caret, 0, text.Length);
         var detected = ComposerTriggerDetection.Detect(text, _composerCaret);
+        if (_escapeDismissedComposerTrigger is { } dismissed)
+        {
+            if (dismissed.Context == ComposerContextId && dismissed.Visit == _composerDraftVisit &&
+                detected is { } current && current.Prefix == dismissed.Prefix && current.Start == dismissed.Start)
+                return;
+
+            // Leaving the token (or its exact draft visit) retires this Escape.
+            _escapeDismissedComposerTrigger = null;
+            force = true;
+        }
         if (!force && text == _suggestionText && detected == _composerTrigger)
             return;
         CancelSuggestionLookup();
@@ -492,6 +503,16 @@ public sealed partial class MainWindowViewModel
     }
 
     internal ComposerSuggestion? ActiveComposerSuggestion => ComposerSuggestions.ElementAtOrDefault(_highlightedSuggestion);
+
+    internal void DismissComposerSuggestionsOnEscape(string text, int caret)
+    {
+        if (IsComposerMenuOpen && ComposerContextId is { } context &&
+            _composerTrigger is { } open && ComposerTriggerDetection.Detect(text, caret) is { } current &&
+            current.Prefix == open.Prefix && current.Start == open.Start)
+            _escapeDismissedComposerTrigger = (context, _composerDraftVisit, current.Prefix, current.Start);
+
+        DismissComposerSuggestions();
+    }
 
     internal void DismissComposerSuggestions()
     {
