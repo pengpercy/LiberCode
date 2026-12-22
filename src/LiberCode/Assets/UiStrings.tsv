@@ -2657,3 +2657,12 @@ Git下移	Move Git down
 关闭终端	Close terminal
 关闭会停止终端进程并清除其历史记录。	Closing stops the terminal process and clears its history.
 关闭底部单窗格终端前确认	Confirm before closing the single terminal in the bottom drawer
+分段阅读	Read in sections
+分段阅读 DOCX	Read DOCX in sections
+DOCX 分段纯文本	DOCX plain-text sections
+上一段	Previous section
+下一段	Next section
+最后一段	Last section
+无法按段读取此 DOCX 快照。	This DOCX snapshot could not be read in sections.
+快照没有可显示的正文段落。	This snapshot has no body paragraphs to display.
+纯文本快照（不含 Word 版式）：第 {0}–{1} 段，共 {2} 段	Plain-text snapshot (no Word layout): paragraphs {0}–{1} of {2}

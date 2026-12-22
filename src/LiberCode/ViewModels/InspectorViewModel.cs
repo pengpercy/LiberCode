@@ -459,7 +459,7 @@ public sealed partial class MainWindowViewModel
     private string _activeRightPanelTab = "";
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(InspectorFileText), nameof(InspectorDiffLines), nameof(InspectorFileLines), nameof(HasMediaPreview))]
+    [NotifyPropertyChangedFor(nameof(InspectorFileText), nameof(InspectorDiffLines), nameof(InspectorFileLines), nameof(HasMediaPreview), nameof(CanOpenDocxSections))]
     private InlineFileReference? _activeInspectorFile;
 
     [ObservableProperty]

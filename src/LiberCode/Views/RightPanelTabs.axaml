@@ -942,6 +942,9 @@
                                            Classes="muted" FontSize="10.5" IsVisible="{Binding HasInspectorImageNaturalDimensions}" />
                             </StackPanel>
                             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="3">
+                                <Button Name="InspectorDocxSectionsOpen" Classes="ghost" MinHeight="24" Padding="8,0"
+                                        Content="{local:UiString '分段阅读'}" AutomationProperties.Name="{local:UiString '分段阅读 DOCX'}"
+                                        IsVisible="{Binding CanOpenDocxSections}" Click="OpenDocxSections" />
                                 <Button Name="EditInspectorText" Classes="ghost tool" Height="24"
                                         Content="{local:UiString '编辑'}" Command="{Binding BeginInspectorTextEditCommand}"
                                         IsVisible="{Binding CanStartInspectorTextEdit}" />
