@@ -2647,3 +2647,7 @@ Git下移	Move Git down
 会话关系下移	Move Relationships down
 未能保存详情区块顺序。	Could not save the details section order.
 {0} · 已返回 {1} 条结果	{0} · {1} returned results
+关闭终端？	Close terminal?
+关闭终端	Close terminal
+关闭会停止终端进程并清除其历史记录。	Closing stops the terminal process and clears its history.
+关闭底部单窗格终端前确认	Confirm before closing the single terminal in the bottom drawer

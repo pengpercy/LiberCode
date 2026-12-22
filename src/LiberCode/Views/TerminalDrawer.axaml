@@ -121,7 +121,7 @@
                     <Border Width="1" Margin="1,5" Background="{DynamicResource BorderHairlineBrush}" />
                     <Button x:Name="TerminalCloseButton" Classes="ghost tool" Width="28" Height="26" CornerRadius="6"
                             ToolTip.Tip="{local:UiString '关闭活动终端'}" AutomationProperties.Name="{local:UiString '关闭活动终端'}"
-                            Command="{Binding CloseTerminalCommand}">
+                            Click="CloseTerminalFromToolbar">
                         <local:SymbolIcon Classes="icon" IconKey="TrashIcon" Width="13" Height="13" />
                     </Button>
                 </StackPanel>

@@ -3257,6 +3257,11 @@ if (only == "native-sidebar-range-marks")
     ChatControlChecks.T3NativeSidebarRangeMarks();
     return 0;
 }
+if (only == "native-terminal-drawer-close-confirm")
+{
+    ChatControlChecks.NativeTerminalDrawerCloseConfirm();
+    return 0;
+}
 if (only == "native-terminal-display-close")
 {
     ChatControlChecks.T3NativeTerminalDisplayClose();

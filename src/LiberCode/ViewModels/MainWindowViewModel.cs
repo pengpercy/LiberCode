@@ -142,6 +142,9 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             return;
         }
         var projectOrderStore = PersistentEngine;
+        if (!IsImportedPreview)
+            Settings.InitializeTerminalDrawerClose(projectOrderStore?.ReadSetting(SettingsViewModel.ConfirmTerminalDrawerCloseKey),
+                projectOrderStore is null ? null : value => projectOrderStore.WriteSetting(SettingsViewModel.ConfirmTerminalDrawerCloseKey, value));
         Settings.InitializeAssistantProgressAnnouncements(projectOrderStore?.ReadSetting(SettingsViewModel.AssistantProgressAnnouncementsKey),
             projectOrderStore is null ? null : value => projectOrderStore.WriteSetting(SettingsViewModel.AssistantProgressAnnouncementsKey, value));
         Settings.InitializeSidebarNavigation(projectOrderStore?.ReadSetting(SettingsViewModel.SidebarNavigationKey),

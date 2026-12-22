@@ -664,6 +664,15 @@
                                 <Panel IsVisible="{Binding IsChatSection}">
                                     <Border Classes="setCard" Padding="13,11" Margin="0,0,0,15"
                                             DataContext="{Binding $parent[Window].((vm:SettingsViewModel)DataContext)}"
+                                            x:DataType="vm:SettingsViewModel">
+                                        <CheckBox Name="ConfirmTerminalDrawerCloseOption"
+                                                  IsChecked="{Binding ConfirmTerminalDrawerClose, Mode=TwoWay}"
+                                                  Content="{local:UiString '关闭底部单窗格终端前确认'}" />
+                                    </Border>
+                                </Panel>
+                                <Panel IsVisible="{Binding IsChatSection}">
+                                    <Border Classes="setCard" Padding="13,11" Margin="0,0,0,15"
+                                            DataContext="{Binding $parent[Window].((vm:SettingsViewModel)DataContext)}"
                                             x:DataType="vm:SettingsViewModel" IsVisible="{Binding HasLinuxMicrophonePicker}">
                                         <StackPanel Spacing="7">
                                             <TextBlock Text="{local:UiString '本机麦克风'}" FontWeight="SemiBold" />
