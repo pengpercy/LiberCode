@@ -2,6 +2,16 @@
              xmlns:projects="using:LiberCode.Core.Projects" xmlns:git="using:LiberCode.Core.Git"
              xmlns:local="using:LiberCode.Controls" xmlns:contracts="using:LiberCode.Contracts" xmlns:vm="using:LiberCode.ViewModels" x:Class="LiberCode.Views.ThreadDetails"
              x:DataType="vm:MainWindowViewModel">
+    <UserControl.Styles>
+        <Style Selector="Border.threadDetailsGrip.dragSource">
+            <Setter Property="Opacity" Value="0.45" />
+        </Style>
+        <Style Selector="Border.threadDetailsGrip.dragTarget">
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="3" />
+        </Style>
+    </UserControl.Styles>
     <UserControl.Resources>
         <local:DetailsBranchOccupancyConverter x:Key="DetailsBranchOccupancy" />
         <DataTemplate x:Key="AgentHoverTemplate" x:DataType="vm:AgentHoverDetails">
@@ -117,7 +127,9 @@
         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
         <StackPanel x:Name="ThreadDetailsBlockHost" Spacing="0">
             <!-- Section 1: Workspace (matches T3 32px rows, 13px medium, 10px horizontal padding) -->
-            <StackPanel x:Name="ThreadDetailsWorkspaceSection" Margin="6,0" Spacing="0">
+            <StackPanel x:Name="ThreadDetailsWorkspaceSection">
+                <Grid>
+                    <StackPanel Margin="6,0" Spacing="0">
                 <Grid Height="32" Margin="10,0,4,0" ColumnDefinitions="16,*,Auto" ColumnSpacing="8">
                     <local:SymbolIcon Classes="icon" IconKey="MonitorIcon" Width="14" Height="14" VerticalAlignment="Center" />
                     <TextBlock Grid.Column="1" Text="{Binding DetailsHostName}" FontSize="13" FontWeight="Medium"
@@ -214,9 +226,21 @@
                         </Button>
                     </DataTemplate></ItemsControl.ItemTemplate>
                 </ItemsControl>
+                    </StackPanel>
+                    <Border x:Name="ThreadDetailsWorkspaceGrip" Classes="threadDetailsGrip"
+                            Background="Transparent" Width="10" Height="24" HorizontalAlignment="Left" VerticalAlignment="Top"
+                            IsVisible="{Binding CanConfigureRecordedThreadDetails}" Cursor="SizeNorthSouth"
+                            Focusable="True" IsTabStop="False" ToolTip.Tip="{local:UiString '区块顺序'}"
+                            AutomationProperties.Name="{local:UiString '区块顺序'}">
+                        <TextBlock Text="⋮" FontSize="12" Classes="muted" HorizontalAlignment="Center"
+                                   VerticalAlignment="Center" IsHitTestVisible="False" />
+                    </Border>
+                </Grid>
             </StackPanel>
 
-            <StackPanel x:Name="ThreadDetailsDiagnosticsSection" Margin="16,4" Spacing="3" IsVisible="{Binding CanConfigureRecordedThreadDetails}">
+            <StackPanel x:Name="ThreadDetailsDiagnosticsSection" IsVisible="{Binding CanConfigureRecordedThreadDetails}">
+                <Grid>
+                    <StackPanel Margin="16,4" Spacing="3">
                 <Button x:Name="ThreadDetailsDiagnosticsSettings" Classes="ghost compact"
                         Content="{local:UiString '详情显示选项'}">
                     <Button.Flyout>
@@ -258,10 +282,22 @@
                            Classes="muted" TextWrapping="Wrap" Text="{Binding RecordedThreadUsage}" />
                 <TextBlock x:Name="ThreadDetailsContextSnapshot" IsVisible="{Binding HasRecordedThreadContext}"
                            Classes="muted" TextWrapping="Wrap" Text="{Binding RecordedThreadContext}" />
+                    </StackPanel>
+                    <Border x:Name="ThreadDetailsDiagnosticsGrip" Classes="threadDetailsGrip"
+                            Background="Transparent" Width="10" Height="24" HorizontalAlignment="Left" VerticalAlignment="Top"
+                            IsVisible="{Binding CanConfigureRecordedThreadDetails}" Cursor="SizeNorthSouth"
+                            Focusable="True" IsTabStop="False" ToolTip.Tip="{local:UiString '区块顺序'}"
+                            AutomationProperties.Name="{local:UiString '区块顺序'}">
+                        <TextBlock Text="⋮" FontSize="12" Classes="muted" HorizontalAlignment="Center"
+                                   VerticalAlignment="Center" IsHitTestVisible="False" />
+                    </Border>
+                </Grid>
             </StackPanel>
 
             <!-- Section 2: Version Control (live Git branch, recent PRs, Commit & Push, Diff stats) -->
-            <StackPanel x:Name="ThreadDetailsGitSection" IsVisible="{Binding IsDetailsGitAvailable}" Spacing="0">
+            <StackPanel x:Name="ThreadDetailsGitSection" IsVisible="{Binding IsDetailsGitAvailable}">
+                <Grid>
+                    <StackPanel Spacing="0">
                 <Border Height="1" Margin="0,6" Background="{DynamicResource DetailsDividerBrush}" />
                 <StackPanel Margin="6,0" Spacing="0">
                     <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" Margin="10,3,10,3"
@@ -497,9 +533,21 @@
                     <TextBlock Text="{Binding DetailsGitFeedback}" Classes="muted" FontSize="11.5" Margin="10,4,10,2"
                                TextWrapping="Wrap" IsVisible="{Binding !!DetailsGitFeedback}" />
                 </StackPanel>
+                    </StackPanel>
+                    <Border x:Name="ThreadDetailsGitGrip" Classes="threadDetailsGrip"
+                            Background="Transparent" Width="10" Height="24" HorizontalAlignment="Left" VerticalAlignment="Top"
+                            IsVisible="{Binding CanConfigureRecordedThreadDetails}" Cursor="SizeNorthSouth"
+                            Focusable="True" IsTabStop="False" ToolTip.Tip="{local:UiString '区块顺序'}"
+                            AutomationProperties.Name="{local:UiString '区块顺序'}">
+                        <TextBlock Text="⋮" FontSize="12" Classes="muted" HorizontalAlignment="Center"
+                                   VerticalAlignment="Center" IsHitTestVisible="False" />
+                    </Border>
+                </Grid>
             </StackPanel>
 
             <StackPanel x:Name="ThreadDetailsRelationshipsSection" IsVisible="{Binding HasAgentLineage}">
+                <Grid>
+                    <StackPanel>
                 <Border Height="1" Margin="0,4,0,0" Background="{DynamicResource DetailsDividerBrush}" />
                 <Grid Height="24" Margin="9,3,14,0" ColumnDefinitions="*,Auto">
                     <TextBlock Text="{local:UiString '会话关系'}" FontSize="11" FontWeight="Medium"
@@ -559,6 +607,16 @@
                         </Button>
                     </StackPanel>
                 </local:AnimatedDisclosure>
+                    </StackPanel>
+                    <Border x:Name="ThreadDetailsRelationshipsGrip" Classes="threadDetailsGrip"
+                            Background="Transparent" Width="10" Height="24" HorizontalAlignment="Left" VerticalAlignment="Top"
+                            IsVisible="{Binding CanConfigureRecordedThreadDetails}" Cursor="SizeNorthSouth"
+                            Focusable="True" IsTabStop="False" ToolTip.Tip="{local:UiString '区块顺序'}"
+                            AutomationProperties.Name="{local:UiString '区块顺序'}">
+                        <TextBlock Text="⋮" FontSize="12" Classes="muted" HorizontalAlignment="Center"
+                                   VerticalAlignment="Center" IsHitTestVisible="False" />
+                    </Border>
+                </Grid>
             </StackPanel>
         </StackPanel>
         </ScrollViewer>

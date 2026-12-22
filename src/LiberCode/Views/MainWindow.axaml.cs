@@ -121,6 +121,10 @@ public partial class MainWindow : Window
     {
         _macSidebarShortcuts = macSidebarShortcuts;
         InitializeComponent();
+        DetailsPopup.Closed += (_, _) =>
+        {
+            if (DetailsPopup.Child is ThreadDetails details) details.CancelSectionGrip();
+        };
         var menuItems = NativeMenu.GetMenu(this)?.Items.OfType<NativeMenuItem>()
             .SelectMany(item => item.Menu?.Items.OfType<NativeMenuItem>() ?? []).ToArray() ?? [];
         _paletteNativeMenuItem = menuItems.FirstOrDefault(item => item.Gesture is { Key: Key.P } gesture && gesture.KeyModifiers == (KeyModifiers.Meta | KeyModifiers.Shift));

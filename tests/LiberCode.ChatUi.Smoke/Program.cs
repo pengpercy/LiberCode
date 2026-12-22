@@ -2937,6 +2937,16 @@ if (only == "native-inline-recommended-prompt")
     ChatControlChecks.NativeInlineRecommendedPrompt();
     return 0;
 }
+if (only == "native-thread-details-grip-reorder")
+{
+    ChatControlChecks.NativeThreadDetailsGripReorder();
+    return 0;
+}
+if (only == "native-thread-details-grip-guards")
+{
+    ChatControlChecks.NativeThreadDetailsGripGuards();
+    return 0;
+}
 if (only == "native-thread-details-recorded-snapshot")
 {
     ChatControlChecks.NativeThreadDetailsRecordedSnapshot();
