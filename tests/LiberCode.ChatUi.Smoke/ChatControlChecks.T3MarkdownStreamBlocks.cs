@@ -43,6 +43,45 @@ internal static partial class ChatControlChecks
             }
         }
         NativeCompletedMultilineSetextHeading();
+        NativeCompletedPlainDivider();
+    }
+
+    private static void NativeCompletedPlainDivider()
+    {
+        const string markdown = "Before divider line.\n\n---\n\nAfter divider line.\n\n"
+            + "```text\n---\n```";
+        var engine = new InMemoryOrchestrationEngine();
+        var thread = engine.CreateThread("native-thematic-divider", "Fixture", "Completed divider", Selection);
+        var turn = engine.AppendTurn(thread.ThreadId, "Prior local prompt.", markdown, Selection);
+        var workspace = new MainWindowViewModel(engine, staticPreview: true) { ActiveThread = engine.GetThread(thread.ThreadId) };
+        var timeline = new MessagesTimeline { DataContext = workspace };
+        var window = new Window { Width = 1040, Height = 760, DataContext = workspace, Content = timeline };
+        window.Show();
+        window.Activate();
+        try
+        {
+            MarkdownBody? reply = null;
+            WaitFor(() => (reply = timeline.GetVisualDescendants().OfType<MarkdownBody>().SingleOrDefault(body =>
+                body.Name == "SettledAssistantMessage" && body.IsEffectivelyVisible && body.SourceText == markdown &&
+                body.Turn is { HasFinalReply: true } owner && owner.Record.TurnId == turn.TurnId)) is not null &&
+                Rendered(reply!).Any(block => Words(block).Contains("Before divider line.", StringComparison.Ordinal)) &&
+                Rendered(reply!).Any(block => Words(block).Contains("After divider line.", StringComparison.Ordinal)) &&
+                Rendered(reply!).Any(block => block.Classes.Contains("markdownCodeText") && Words(block).Contains("---", StringComparison.Ordinal)),
+                "on the real settled reply, both text neighbors and the independent literal fence are mounted and visible");
+            var rule = reply!.GetVisualDescendants().OfType<Border>().SingleOrDefault(border =>
+                border.Name == "NativePlainMarkdownDivider" && border.IsEffectivelyVisible && border.Bounds.Height > 0);
+            Require(rule is { IsHitTestVisible: false } &&
+                !Rendered(reply).Any(block => !block.Classes.Contains("markdownCodeText") && Words(block).Trim() == "---"),
+                "native plain Markdown divider old red: a bounded standalone separator renders as an inert divider, not as selectable hyphens");
+            Require(reply.SourceText == markdown && engine.GetThread(thread.ThreadId)!.Turns.Single().AssistantMarkdown == markdown,
+                "the divider presentation retains exact authored source bytes");
+
+            static IEnumerable<FindTextBlock> Rendered(MarkdownBody body) =>
+                body.GetVisualDescendants().OfType<FindTextBlock>().Where(block => block.IsEffectivelyVisible && block.Bounds.Height > 0);
+            static string Words(FindTextBlock block) => block.Inlines is { Count: > 0 } inlines
+                ? string.Concat(inlines.OfType<Run>().Select(run => run.Text)) : block.Text ?? "";
+        }
+        finally { window.Close(); }
     }
 
     private static void NativeCompletedMultilineSetextHeading()

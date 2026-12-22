@@ -35,7 +35,7 @@ public static class ThreadFind
         IReadOnlyList<TurnProgressMessage> progress, IReadOnlyList<TurnActivityItem> activities,
         IReadOnlyList<InlineFileReference> files, IReadOnlyList<MessageAttachment> attachments,
         IReadOnlyList<string> nativeSteerInputs, Func<string, string> translateMarkdown, string query,
-        CancellationToken cancellation, bool webReferenceLinks = false, bool plainEqualsHeadings = false)
+        CancellationToken cancellation, bool webReferenceLinks = false, bool plainEqualsHeadings = false, bool plainThematicDividers = false)
     {
         foreach (var match in AttachmentHits(turnId, attachments, query, cancellation))
             yield return match;
@@ -60,7 +60,7 @@ public static class ThreadFind
         foreach (var match in PlansUntil(activities.Count))
             yield return match;
         foreach (var match in Blocks(VisibleMarkdownBlocks(assistant, files, cancellation,
-                     webReferenceLinks ? ReadWebReferenceLinks(assistant, cancellation) : null, plainEqualsHeadings)))
+                     webReferenceLinks ? ReadWebReferenceLinks(assistant, cancellation) : null, plainEqualsHeadings, plainThematicDividers)))
             yield return match;
 
         IEnumerable<ThreadFindHit> PlansUntil(int end)
@@ -106,11 +106,12 @@ public static class ThreadFind
     // The order and boundaries mirror the renderer's selectable text blocks.
     // This keeps ordinal matches aligned with highlighting and scroll targets.
     public static IEnumerable<string> VisibleMarkdownBlocks(string source, IReadOnlyList<InlineFileReference>? files = null,
-        CancellationToken cancellation = default, WebReferenceLinks? webReferences = null, bool plainEqualsHeadings = false)
+        CancellationToken cancellation = default, WebReferenceLinks? webReferences = null, bool plainEqualsHeadings = false, bool plainThematicDividers = false)
     {
         cancellation.ThrowIfCancellationRequested();
         if (string.IsNullOrEmpty(source)) yield break;
         plainEqualsHeadings &= !source.Contains('<');
+        plainThematicDividers &= !source.Contains('<');
         var lines = SplitLines(MaskMarkdownFrontmatter(source, cancellation));
         if (webReferences is not null)
             foreach (var line in webReferences.DefinitionLines)
@@ -170,6 +171,8 @@ public static class ThreadFind
                     yield return part.FenceLanguage is null ? VisibleInline(part.Text, files, cancellation) : part.Text;
                 }
             }
+            else if (plainThematicDividers && IsPlainThematicDivider(lines, row))
+                row++;
             else if (plainEqualsHeadings && TryReadPlainEqualsHeading(lines, row, out var title, out var afterTitle))
             {
                 yield return title;

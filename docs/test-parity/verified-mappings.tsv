@@ -765,7 +765,7 @@ a0c06d0c3c48569d	apps/web/src/components/chat/folderDrop.test.ts	22	gap_confirme
 be84369fc43f6768	apps/web/src/components/chat/markdownRenderer.test.tsx	31	partial_verified	markdown	同一已挂载控件重复绑定等同源文本及刷新搜索不重建；非跨挂载 React HTML 元素缓存。
 979b89e5ef966a90	apps/web/src/components/chat/markdownStreamBlocks.test.ts	26	partial_verified	native-markdown-stream-blocks	原生每个输入前缀与完整重绘的安全子集一致，没有验证 HTML、数学与链接解析。
 569bbe2c2161e2b4	apps/web/src/components/chat/markdownStreamBlocks.test.ts	51	partial_verified	native-markdown-stream-blocks	同一原生稳定标题保留，未核验网页分段字符串拼接。
-cd00e4094101232c	apps/web/src/components/chat/markdownStreamBlocks.test.ts	58	partial_verified	native-markdown-stream-blocks; T3NativeCommittedMarkdown	原生保留已稳定控件，无网页主题分隔输出契约。
+cd00e4094101232c	apps/web/src/components/chat/markdownStreamBlocks.test.ts	58	partial_verified	T3NativeCommittedMarkdown; NativeCompletedPlainDivider; PlainThematicDividerTests (native-markdown-stream-blocks)	Linux 原生已完成回复中两个空行围住的独立三个连字符显示无交互分隔线；Find 不索引结构符号，代码围栏与原文不变。不覆盖浏览器流式分块、其他分隔语法或 HTML。
 f73e5657b2ac898d	apps/web/src/components/chat/markdownStreamBlocks.test.ts	67	gap_confirmed	-	未实现 T3 引用、HTML 或双美元内容触发的特定不分块契约。
 605c374a2b7fd2bf	apps/web/src/components/chat/optimisticUserMessages.test.ts	44	partial_verified	ConversationPreview.cs	原生同一已准备回合更新到正式投影；没有独立客户端队列确认或媒体转接。
 b133cb68d7fe58e0	apps/web/src/components/chat/optimisticUserMessages.test.ts	61	partial_verified	MainWindowViewModel.cs	原生切换会话时换可见投影，但仍保留原会话的存续回合状态。
