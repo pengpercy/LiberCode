@@ -38,7 +38,7 @@ public sealed class InspectorXlsxGrid : UserControl
     private const double CellWidth = 90;
     private readonly StackPanel _body = new() { Spacing = 2 };
     private readonly Dictionary<XlsxGridCell, Button> _cells = [];
-    private XlsxHorizontalSelection? _selected;
+    private XlsxGridSelection? _selected;
     private int[] _rows = [];
     private int[] _cols = [];
     private int _firstRow;
@@ -79,7 +79,7 @@ public sealed class InspectorXlsxGrid : UserControl
         SelectRange(new(cell.Value, cell.Value), takeFocus);
     }
 
-    private void SelectRange(XlsxHorizontalSelection range, bool takeFocus)
+    private void SelectRange(XlsxGridSelection range, bool takeFocus)
     {
         _selected = range;
         var rowIndex = Array.IndexOf(_rows, range.Focus.Row);
@@ -160,8 +160,9 @@ public sealed class InspectorXlsxGrid : UserControl
     private void RefreshSelection()
     {
         if (Sheet?.Navigation is not { } navigation) return;
+        var covered = _selected is { } selection ? navigation.Cover(selection) : null;
         foreach (var (address, cell) in _cells)
-            cell.Classes.Set("selected", _selected is { } selection && navigation.Contains(selection, address));
+            cell.Classes.Set("selected", covered is { } region && navigation.Contains(region, address));
     }
 
     private void OnGridKey(object? sender, KeyEventArgs args)
@@ -178,12 +179,11 @@ public sealed class InspectorXlsxGrid : UserControl
         if (delta == (0, 0)) return;
         if (args.KeyModifiers == KeyModifiers.Shift)
         {
-            if (delta.Item1 != 0) return; // horizontal only in this bounded selection slice
             args.Handled = true;
-            SelectRange(navigation.ExtendHorizontal(current, delta.Item2), takeFocus: true);
+            SelectRange(navigation.Extend(current, delta.Item1, delta.Item2), takeFocus: true);
             return;
         }
         args.Handled = true;
-        Select(navigation.Move(current.Focus, delta.Item1, delta.Item2), takeFocus: true);
+        Select(navigation.CollapseMove(current, delta.Item1, delta.Item2), takeFocus: true);
     }
 }
