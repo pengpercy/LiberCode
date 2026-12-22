@@ -937,7 +937,10 @@ public sealed partial class TerminalCanvas : Control
             e.Handled = true;
             return;
         }
-        if (cmdOrCtrlShift && e.Key == Key.V)
+        // Match only the Linux clipboard chord; Ctrl+Insert is copy and the
+        // other Insert combinations retain their existing terminal handling.
+        var insertPaste = OperatingSystem.IsLinux() && e.Key == Key.Insert && mods == KeyModifiers.Shift;
+        if ((cmdOrCtrlShift && e.Key == Key.V) || insertPaste)
         {
             _ = PasteClipboardAsync();
             e.Handled = true;

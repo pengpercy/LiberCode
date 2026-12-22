@@ -759,6 +759,11 @@ if (only == "native-cancel-large-plain-paste")
     ChatControlChecks.NativeCancelLargePlainPaste();
     return 0;
 }
+if (only == "native-terminal-shift-insert-paste")
+{
+    ChatControlChecks.NativeTerminalPasteControls(shiftInsert: true);
+    return 0;
+}
 if (only == "native-terminal-paste-controls")
 {
     ChatControlChecks.NativeTerminalPasteControls();
