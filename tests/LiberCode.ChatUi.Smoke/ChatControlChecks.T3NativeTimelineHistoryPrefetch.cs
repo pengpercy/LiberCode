@@ -2,8 +2,10 @@ using System.Reflection;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
+using Avalonia.Input;
 using Avalonia.VisualTree;
 using LiberCode.Core.Orchestration;
+using LiberCode.ViewModels;
 using LiberCode.Views;
 
 namespace LiberCode.ChatUi.Smoke;
@@ -66,9 +68,50 @@ internal static partial class ChatControlChecks
             Require(workspace.ActiveTurns.Count == afterFirst + TimelineHistoryPaging.EarlierUserTurns,
                 "a real upward wheel entering the near-top zone automatically prepends the next bounded page");
 
+            var beforeTopWheel = workspace.ActiveTurns.ToArray();
+            const BindingFlags viewModelMember = BindingFlags.Instance | BindingFlags.NonPublic;
+            typeof(MessagesTimeline).GetMethod("ApplyPassiveOffset", viewModelMember)!.Invoke(timeline, [0.0, null]);
+            WaitFor(() => scroll.Offset.Y == 0 && FirstVisible() is not null,
+                "the real passive layout positions this long history at its measured top without user intent");
+            Pump(220);
+            Require(scroll.Offset.Y == 0 && workspace.ActiveTurns.SequenceEqual(beforeTopWheel),
+                "resting at the top is stable and does not automatically fetch history");
+            Require(workspace.GetType().GetProperty("HasEarlierHistory", viewModelMember)?.GetValue(workspace) is true &&
+                workspace.GetType().GetProperty("HasNewerHistory", viewModelMember)?.GetValue(workspace) is false,
+                "the resting live-tail window still owns exactly the earlier-history direction");
+            var oldAnchor = FirstVisible()!.Value;
+            var topWheelPoint = scroll.TranslatePoint(new Point(scroll.Bounds.Width / 2, scroll.Bounds.Height / 2), window)!.Value;
+            Require(window.InputHitTest(topWheelPoint) is Visual hit &&
+                (ReferenceEquals(hit, scroll) || scroll.IsVisualAncestorOf(hit)),
+                "the upward wheel point hits the actual resting timeline viewport");
+            window.MouseWheel(topWheelPoint, new Vector(0, 1), default);
+            Pump(520);
+            Require(workspace.ActiveTurns.Count == beforeTopWheel.Length + TimelineHistoryPaging.EarlierUserTurns &&
+                beforeTopWheel.SequenceEqual(workspace.ActiveTurns.Skip(TimelineHistoryPaging.EarlierUserTurns)),
+                "native timeline resting top old red: upward wheel at clamped offset zero must prepend one earlier page");
+            var anchorIndex = workspace.ActiveTurns.IndexOf(oldAnchor.Turn);
+            var preserved = list.ContainerFromIndex(anchorIndex)?.TranslatePoint(default, scroll);
+            var firstAfter = FirstVisible();
+            Console.WriteLine($"Native resting top anchor: index={anchorIndex}; previous Y={oldAnchor.Y:0.###}; actual Y={preserved?.Y:0.###}; first after={firstAfter?.Turn.Record.TurnId}; offset={scroll.Offset.Y:0.###}.");
+            Require(preserved is { } anchored && anchored.Y >= oldAnchor.Y - 6 && anchored.Y <= oldAnchor.Y + 6,
+                "the earlier page keeps the previously visible exact row at the same viewport position within layout tolerance");
+            Pump(230);
+            Require(workspace.ActiveTurns.Count == beforeTopWheel.Length + TimelineHistoryPaging.EarlierUserTurns,
+                "the resulting anchor layout does not request a second page");
+
+            (ChatTurnViewModel Turn, double Y)? FirstVisible()
+            {
+                return list.GetRealizedContainers().Select(row => (Row: row, Index: list.IndexFromContainer(row),
+                        At: row.TranslatePoint(default, scroll)))
+                    .Where(item => item.Index >= 0 && item.Index < workspace.ActiveTurns.Count && item.At is { } at &&
+                        at.Y + item.Row.Bounds.Height > 0 && at.Y < scroll.Viewport.Height)
+                    .OrderBy(item => item.Index)
+                    .Select(item => ((ChatTurnViewModel, double)?)(workspace.ActiveTurns[item.Index], item.At!.Value.Y))
+                    .FirstOrDefault();
+            }
+
             // A distant seek creates a separately bounded detached window.
             // Its retained tail must never be evicted by automatic paging.
-            const BindingFlags viewModelMember = BindingFlags.Instance | BindingFlags.NonPublic;
             var loaded = workspace.GetType().GetMethod("LoadEarlierHistory", viewModelMember)
                 ?.Invoke(workspace, ["perf-turn-200"]);
             var hasTail = workspace.GetType().GetProperty("HasNewerHistory", viewModelMember)?.GetValue(workspace);

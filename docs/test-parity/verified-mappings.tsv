@@ -2048,7 +2048,7 @@ b746bf2ca1093ae4	packages/client-runtime/src/state/threadHistoryMerge.test.ts	11
 79dd833ff45b4ff7	packages/client-runtime/src/state/threadHistoryMerge.test.ts	1380	gap_confirmed	-	没有对应跨源延后合并、空档方向加载或滚动自动分页生命周期。
 3e84fb488fbd7bc9	packages/client-runtime/src/state/threadHistoryMerge.test.ts	1525	gap_confirmed	-	没有对应跨源延后合并、空档方向加载或滚动自动分页生命周期。
 a116370c44ab879e	packages/client-runtime/src/state/threadHistoryMerge.test.ts	1596	gap_confirmed	-	没有对应跨源延后合并、空档方向加载或滚动自动分页生命周期。
-84861d54558d99df	packages/client-runtime/src/state/threadHistoryMerge.test.ts	1630	gap_confirmed	-	没有对应跨源延后合并、空档方向加载或滚动自动分页生命周期。
+84861d54558d99df	packages/client-runtime/src/state/threadHistoryMerge.test.ts	1630	partial_verified	native-timeline-history-prefetch	原生已停在顶部时只有实际向上滚轮才加载一页更早记录并保留可见锚点；被动排版不加载，分离历史窗仍不自动向前。未验证服务端跨源合并或浏览器空档。
 3c35948a0052876c	packages/client-runtime/src/state/threadHistoryMerge.test.ts	1640	partial_verified	-	原生区分部分布局/滚动事件并保持手动加载锚点，非相同自动分页状态机。
 2019f0ea7c5bec50	packages/client-runtime/src/state/threadHistoryMerge.test.ts	1659	gap_confirmed	-	没有对应跨源延后合并、空档方向加载或滚动自动分页生命周期。
 30f5dfc38cce42b3	packages/client-runtime/src/state/threadHistoryMerge.test.ts	1740	gap_confirmed	-	没有对应跨源延后合并、空档方向加载或滚动自动分页生命周期。
