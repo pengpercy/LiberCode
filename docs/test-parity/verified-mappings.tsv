@@ -5063,7 +5063,7 @@ d0d32898962e2379	apps/web/src/components/files/officeArchive.test.ts	55	partial_
 2e1b3da306b5b839	apps/web/src/components/files/officeArchive.test.ts	100	gap_confirmed	-	Native supported alternate office formats only, no T3 OOXML preview preparer and exact archive metadata projection.
 258e5d6bcdaa30d8	apps/web/src/components/files/officeArchive.test.ts	117	verified	KeepsExactLiteralZipHeaderAcrossThreeFrozenTargets;NativeDocxLiteralHeaderPart	三种冻结关系只映射到已验证 ZIP 的同一字面页眉部件，Linux 原生显示正文和页眉；无文件系统路径解析、外部访问或压缩包改写。
 ae08bf0cbb84fb57	apps/web/src/components/files/officeArchive.test.ts	136	gap_confirmed	-	Native supported alternate office formats only, no T3 OOXML preview preparer and exact archive metadata projection.
-efc14369687b0c5b	apps/web/src/components/files/officeArchive.test.ts	183	gap_confirmed	-	Native supported alternate office formats only, no T3 OOXML preview preparer and exact archive metadata projection.
+efc14369687b0c5b	apps/web/src/components/files/officeArchive.test.ts	183	partial_verified	XlsxLiteralSheetPartTests; XlsxPreviewReaderTests; XlsxSheetChoiceTests; XlsxCachedDateTests	原生已授权内存 XLSX 只读快照允许固定 worksheets/sheet 后单个字面空格及原有数字范围，精确读取 ZIP 成员 sheet 1.xml 的缓存单元格 42，普通数字名不变；拒绝 URL 编码、遍历、双空格、外部关系、缺失精确成员。不执行公式、解包到宿主或重写 T3 OOXML 预览包。
 d0795d28a60639ca	apps/web/src/components/files/officeArchive.test.ts	198	gap_confirmed	-	Native supported alternate office formats only, no T3 OOXML preview preparer and exact archive metadata projection.
 f1094d1d54feaa3f	apps/web/src/components/files/officeEncryptedStreams.test.ts	62	gap_confirmed	-	Native OLE MIME classifier, not structured stream presentation.
 5ebb4ff0dfb6b3b1	apps/web/src/components/files/epubMedia.test.ts	4	gap_confirmed	-	Native EPUB text, no temporal media fragments.

@@ -168,9 +168,15 @@ public static class XlsxPreviewReader
         const string prefix = "worksheets/sheet";
         var local = target.StartsWith("/xl/", StringComparison.Ordinal) ? target[4..] : target;
         if (!local.StartsWith(prefix, StringComparison.Ordinal) || !local.EndsWith(".xml", StringComparison.Ordinal) ||
-            local.Length <= prefix.Length + 4 || local.Length > prefix.Length + 13)
+            local.Length <= prefix.Length + 4 || local.Length > prefix.Length + 14)
             return null;
-        foreach (var digit in local.AsSpan(prefix.Length, local.Length - prefix.Length - 4))
+        // Admit the literal worksheet spelling "sheet 1.xml" in the existing
+        // package directory, not URI decoding or a general relationship path.
+        // Preserve the exact member name and the original nine-digit bound.
+        var digits = local.AsSpan(prefix.Length, local.Length - prefix.Length - 4);
+        if (digits[0] == ' ') digits = digits[1..];
+        if (digits.Length is < 1 or > 9) return null;
+        foreach (var digit in digits)
             if (!char.IsAsciiDigit(digit)) return null;
         return "xl/" + local;
     }
