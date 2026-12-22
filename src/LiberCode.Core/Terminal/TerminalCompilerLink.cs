@@ -302,8 +302,7 @@ public sealed partial record TerminalCompilerLink(string Path, int? Line, int? C
         var content = string.Create(row.Length, row, (span, cells) =>
         {
             for (var i = 0; i < cells.Length; i++)
-                span[i] = (cells[i].Flags & TerminalCellFlags.WideContinuation) != 0 ? '�' :
-                    char.IsControl(cells[i].Char) ? ' ' : cells[i].Char;
+                span[i] = char.IsControl(cells[i].AddressChar) ? ' ' : cells[i].AddressChar;
         });
         var link = At(content, cell.Col, windows);
         if (link is null || link.IsGrepToken &&
@@ -314,7 +313,8 @@ public sealed partial record TerminalCompilerLink(string Path, int? Line, int? C
                 !screen.KnownHardDiagnosticRows[cell.Row] || TerminalLogicalLink.IsSoftWrapped(screen, cell.Row) ||
                 link.End + EnoentQuotedTail.Length >= row.Length) return null;
             for (var index = link.Start - EnoentQuotedLead.Length; index < link.End + EnoentQuotedTail.Length; index++)
-                if ((row[index].Flags & TerminalCellFlags.WideContinuation) != 0 || char.IsControl(row[index].Char))
+                if (row[index].HasWideScalar || (row[index].Flags & TerminalCellFlags.WideContinuation) != 0 ||
+                    char.IsControl(row[index].Char))
                     return null;
             return link;
         }

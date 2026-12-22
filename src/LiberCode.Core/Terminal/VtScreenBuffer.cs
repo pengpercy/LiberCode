@@ -13,13 +13,27 @@ public enum TerminalCellFlags : byte
     Italic = 1 << 2,
     Underline = 1 << 3,
     Inverse = 1 << 4,
-    WideContinuation = 1 << 5
+    WideContinuation = 1 << 5,
+    ScalarContinuation = 1 << 6
 }
 
 public readonly record struct TerminalCell(char Char, uint Fg, uint Bg, TerminalCellFlags Flags)
 {
     public static readonly TerminalCell Empty = new(' ', 0, 0, TerminalCellFlags.None);
     public string? CombiningSuffix { get; init; }
+    internal char ScalarTrail { get; init; }
+    public bool HasWideScalar => ScalarTrail != '\0';
+    internal bool IsScalarContinuation => (Flags & TerminalCellFlags.ScalarContinuation) != 0;
+    internal char AddressChar => (Flags & TerminalCellFlags.WideContinuation) != 0 && !IsScalarContinuation
+        ? '\ufffd' : Char;
+    public int DisplayInkLength => 1 + (HasWideScalar ? 1 : 0) + (CombiningSuffix?.Length ?? 0);
+
+    public void AppendDisplayInk(StringBuilder output)
+    {
+        output.Append(Char == '\0' ? ' ' : Char);
+        if (HasWideScalar) output.Append(ScalarTrail);
+        output.Append(CombiningSuffix);
+    }
 }
 
 /// <summary>A real auto-wrap edge; the final column is exclusive and may precede wide-character padding.</summary>
@@ -187,6 +201,7 @@ public sealed partial class VtScreenBuffer
         for (var row = 0; row < copyRows; row++)
         {
             Array.Copy(source[row], sized[row], Math.Min(source[row].Length, cols));
+            if (source[row].Length > cols) RepairScalarAtRightCrop(sized[row]);
             // Row-array identity changes here, including on height-only
             // resize. Absence of an old soft-wrap edge is not evidence.
             MarkUnknownRow(sized[row]);
@@ -210,7 +225,15 @@ public sealed partial class VtScreenBuffer
                 var chars = _utf8Decoder.GetChars(chunk, _decodeBuf, flush: false);
                 offset += chunk.Length;
                 for (var i = 0; i < chars; i++)
-                    ProcessChar(_decodeBuf[i], ref newTitle, ref responses);
+                {
+                    // The UTF-8 decoder supplies both UTF-16 units together.
+                    // A non-Ground parser still receives its original code units.
+                    var ch = _decodeBuf[i];
+                    if (_state == ParseState.Ground && i + 1 < chars && IsWideEmoticon(ch, _decodeBuf[i + 1]))
+                        ProcessGround(ch, _decodeBuf[++i]);
+                    else
+                        ProcessChar(ch, ref newTitle, ref responses);
+                }
             }
         }
 
@@ -250,9 +273,14 @@ public sealed partial class VtScreenBuffer
                 ProcessGround('\r');
                 ProcessGround('\n');
             }
-            foreach (var ch in text)
-                if (!char.IsControl(ch))
+            for (var i = 0; i < text.Length; i++)
+            {
+                var ch = text[i];
+                if (i + 1 < text.Length && IsWideEmoticon(ch, text[i + 1]))
+                    ProcessGround(ch, text[++i]);
+                else if (!char.IsControl(ch))
                     ProcessGround(ch);
+            }
             ProcessGround('\r');
             ProcessGround('\n');
         }
@@ -369,6 +397,7 @@ public sealed partial class VtScreenBuffer
                 if (end is not null && end.Surface == _dragSurface && ReferenceEquals(end.Row, source)) endRow = r;
                 var copy = new TerminalCell[_cols];
                 Array.Copy(source, copy, Math.Min(source.Length, _cols));
+                if (source.Length > _cols) RepairScalarAtRightCrop(copy);
                 for (var c = source.Length; c < _cols; c++)
                     copy[c] = TerminalCell.Empty;
                 lines[r] = copy;
@@ -412,12 +441,12 @@ public sealed partial class VtScreenBuffer
             var row = snap.Lines[r];
             var c0 = r == startRow ? Math.Clamp(startCol, 0, snap.Columns - 1) : 0;
             var c1 = r == endRow ? Math.Clamp(endCol, 0, snap.Columns - 1) : snap.Columns - 1;
+            if (c0 > 0 && row[c0].IsScalarContinuation && row[c0 - 1].HasWideScalar) c0--;
             var lineSb = new StringBuilder();
             for (var c = c0; c <= c1; c++)
             {
                 if ((row[c].Flags & TerminalCellFlags.WideContinuation) != 0) continue;
-                lineSb.Append(row[c].Char == '\0' ? ' ' : row[c].Char);
-                lineSb.Append(row[c].CombiningSuffix);
+                row[c].AppendDisplayInk(lineSb);
             }
             sb.Append(lineSb.ToString().TrimEnd());
             if (r < endRow) sb.Append('\n');
@@ -519,7 +548,12 @@ public sealed partial class VtScreenBuffer
         }
     }
 
-    private void ProcessGround(char ch)
+    // Unicode 16.0 EastAsianWidth classifies the Emoticons block as W.
+    // Do not infer width for other supplementary scalars, VS, or ZWJ here.
+    private static bool IsWideEmoticon(char lead, char trail) =>
+        char.IsSurrogatePair(lead, trail) && char.ConvertToUtf32(lead, trail) is >= 0x1F600 and <= 0x1F64F;
+
+    private void ProcessGround(char ch, char scalarTrail = '\0')
     {
         if (char.IsControl(ch)) _combiningRow = null;
         switch (ch)
@@ -587,7 +621,8 @@ public sealed partial class VtScreenBuffer
             BreakCurrentWrap();
             _overwriteWrapOnPrint = false;
         }
-        var wide = IsWideChar(ch);
+        var fullScalar = scalarTrail != '\0';
+        var wide = fullScalar || IsWideChar(ch);
         if (_pendingWrap || (wide && _cursorCol == _cols - 1))
         {
             var wrapEnd = _pendingWrap ? _cols : _cursorCol;
@@ -596,12 +631,17 @@ public sealed partial class VtScreenBuffer
             _pendingWrap = false;
         }
 
-        _screen[_cursorRow][_cursorCol] = new TerminalCell(ch, _currentFg, _currentBg, _currentFlags);
-        _combiningRow = combining || char.IsWhiteSpace(ch) || char.IsSurrogate(ch) ? null : _screen[_cursorRow];
+        var destination = _screen[_cursorRow];
+        ClearScalarIntersecting(destination, _cursorCol);
+        if (wide && _cursorCol + 1 < _cols) ClearScalarIntersecting(destination, _cursorCol + 1);
+        destination[_cursorCol] = new TerminalCell(ch, _currentFg, _currentBg, _currentFlags) { ScalarTrail = scalarTrail };
+        _combiningRow = combining || char.IsWhiteSpace(ch) || !fullScalar && char.IsSurrogate(ch) ? null : destination;
         _combiningColumn = _cursorCol;
         if (wide && _cursorCol + 1 < _cols)
         {
-            _screen[_cursorRow][_cursorCol + 1] = new TerminalCell(' ', _currentFg, _currentBg, _currentFlags | TerminalCellFlags.WideContinuation);
+            var extra = fullScalar ? TerminalCellFlags.ScalarContinuation : TerminalCellFlags.None;
+            destination[_cursorCol + 1] = new TerminalCell(fullScalar ? scalarTrail : ' ', _currentFg, _currentBg,
+                _currentFlags | TerminalCellFlags.WideContinuation | extra);
             if (_cursorCol + 2 >= _cols)
                 _pendingWrap = true;
             else
@@ -1123,6 +1163,8 @@ public sealed partial class VtScreenBuffer
         BreakCurrentWrap();
         var row = _screen[_cursorRow];
         count = Math.Min(count, _cols - _cursorCol);
+        BreakScalarAtCut(row, _cursorCol);
+        BreakScalarAtCut(row, _cols - count);
         for (var c = _cols - 1; c >= _cursorCol + count; c--)
             row[c] = row[c - count];
         for (var c = _cursorCol; c < _cursorCol + count; c++)
@@ -1134,6 +1176,8 @@ public sealed partial class VtScreenBuffer
         BreakCurrentWrap();
         var row = _screen[_cursorRow];
         count = Math.Min(count, _cols - _cursorCol);
+        BreakScalarAtCut(row, _cursorCol);
+        BreakScalarAtCut(row, _cursorCol + count);
         for (var c = _cursorCol; c < _cols - count; c++)
             row[c] = row[c + count];
         for (var c = _cols - count; c < _cols; c++)
@@ -1145,6 +1189,8 @@ public sealed partial class VtScreenBuffer
         BreakCurrentWrap();
         var row = _screen[_cursorRow];
         var end = Math.Min(_cols, _cursorCol + count);
+        BreakScalarAtCut(row, _cursorCol);
+        BreakScalarAtCut(row, end);
         for (var c = _cursorCol; c < end; c++)
             row[c] = BlankCell();
     }
@@ -1182,8 +1228,39 @@ public sealed partial class VtScreenBuffer
         var row = _screen[_cursorRow];
         var start = mode == 0 ? _cursorCol : 0;
         var end = mode == 1 ? Math.Min(_cols - 1, _cursorCol) : _cols - 1;
+        BreakScalarAtCut(row, start);
+        BreakScalarAtCut(row, end + 1);
         for (var c = start; c <= end; c++)
             row[c] = BlankCell();
+    }
+
+    private void ClearScalarIntersecting(TerminalCell[] row, int column)
+    {
+        if (row[column].IsScalarContinuation)
+        {
+            if (column > 0 && row[column - 1].HasWideScalar) row[column - 1] = BlankCell();
+            row[column] = BlankCell();
+        }
+        else if (row[column].HasWideScalar)
+        {
+            if (column + 1 < row.Length && row[column + 1].IsScalarContinuation) row[column + 1] = BlankCell();
+            row[column] = BlankCell();
+        }
+    }
+
+    // Break cut pairs before shifting. Otherwise unrelated neighboring
+    // glyphs can be joined into a misleading lead/continuation pair.
+    private void BreakScalarAtCut(TerminalCell[] row, int column)
+    {
+        if (column > 0 && column < row.Length && row[column].IsScalarContinuation)
+            ClearScalarIntersecting(row, column);
+    }
+
+    // A snapshot crop is never allowed to mutate the retained logical row.
+    private static void RepairScalarAtRightCrop(TerminalCell[] copy)
+    {
+        if (copy[^1].HasWideScalar)
+            copy[^1] = new TerminalCell(' ', 0, copy[^1].Bg, TerminalCellFlags.None);
     }
 
     private TerminalCell BlankCell() => new(' ', 0, _currentBg, TerminalCellFlags.None);

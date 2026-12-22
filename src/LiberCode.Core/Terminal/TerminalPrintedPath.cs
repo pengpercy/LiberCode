@@ -21,7 +21,7 @@ public sealed record TerminalPrintedPath(string Text, TerminalLinkCell Start, Te
             var text = string.Create(paintedRow.Length, paintedRow, static (chars, row) =>
             {
                 for (var i = 0; i < chars.Length; i++)
-                    chars[i] = (row[i].Flags & TerminalCellFlags.WideContinuation) != 0 ? '\ufffd' : row[i].Char;
+                    chars[i] = row[i].AddressChar;
             }).TrimEnd(' ');
             logical = new(text, [new(cell.Row, text, 0, text.Length)]) { RawLength = paintedRow.Length };
         }

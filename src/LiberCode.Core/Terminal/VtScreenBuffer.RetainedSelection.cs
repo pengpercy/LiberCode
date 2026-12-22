@@ -66,9 +66,9 @@ public sealed partial class VtScreenBuffer
                         continue;
                     }
 
-                    var suffix = cell.CombiningSuffix ?? string.Empty;
-                    if ((long)text.Length + hardBreaks + spaces + 1 + suffix.Length > MaximumRetainedSelectionText) return null;
-                    text.Append('\n', hardBreaks).Append(' ', spaces).Append(cell.Char == '\0' ? ' ' : cell.Char).Append(suffix);
+                    if ((long)text.Length + hardBreaks + spaces + cell.DisplayInkLength > MaximumRetainedSelectionText) return null;
+                    text.Append('\n', hardBreaks).Append(' ', spaces);
+                    cell.AppendDisplayInk(text);
                     hardBreaks = spaces = 0;
                     lastRow = i;
                     lastColumn = col + (col + 1 < limit && (row[col + 1].Flags & TerminalCellFlags.WideContinuation) != 0 ? 1 : 0);

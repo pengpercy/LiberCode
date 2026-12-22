@@ -679,16 +679,26 @@ public sealed partial class TerminalCanvas : Control
                         continue;
                     }
                     var curFlags = cur.Flags & ~TerminalCellFlags.WideContinuation;
-                    if (cur.Fg != fgVal || cur.Bg != bgVal || curFlags != flags || cur.Char == '\0')
+                    if (cur.Fg != fgVal || cur.Bg != bgVal || curFlags != flags || cur.Char == '\0' ||
+                        (cur.HasWideScalar && spanCols != 0))
                         break;
                     if (cIdx == block && cur.Char != ' ')
                     {
                         cursorInk = sb.Length;
-                        cursorInkLength = 1 + (cur.CombiningSuffix?.Length ?? 0);
+                        cursorInkLength = cur.DisplayInkLength;
                     }
-                    sb.Append(cur.Char).Append(cur.CombiningSuffix);
+                    cur.AppendDisplayInk(sb);
                     cIdx++;
                     spanCols++;
+                    if (cur.HasWideScalar)
+                    {
+                        if (cIdx < snap.Columns && (row[cIdx].Flags & TerminalCellFlags.ScalarContinuation) != 0)
+                        {
+                            cIdx++;
+                            spanCols++;
+                        }
+                        break;
+                    }
                 }
 
                 var text = sb.ToString();
@@ -702,12 +712,17 @@ public sealed partial class TerminalCanvas : Control
 
                 if (cursorInk >= 0)
                 {
-                    if (cursorInk > 0 && char.IsSurrogatePair(text, cursorInk - 1)) cursorInk--;
-                    ft.SetForegroundBrush(bgBrush, cursorInk, char.IsSurrogatePair(text, cursorInk) ? 2 : cursorInkLength);
+                    if (!cell.HasWideScalar && cursorInk > 0 && char.IsSurrogatePair(text, cursorInk - 1)) cursorInk--;
+                    ft.SetForegroundBrush(bgBrush, cursorInk, !cell.HasWideScalar && char.IsSurrogatePair(text, cursorInk) ? 2 : cursorInkLength);
                 }
 
                 var drawX = PaddingX + startCol * _cellWidth;
-                context.DrawText(ft, new Point(drawX, y + 1));
+                if (cell.HasWideScalar)
+                {
+                    using (context.PushClip(new Rect(drawX, y, spanCols * _cellWidth, _cellHeight)))
+                        context.DrawText(ft, new Point(drawX, y + 1));
+                }
+                else context.DrawText(ft, new Point(drawX, y + 1));
 
                 if ((flags & TerminalCellFlags.Underline) != 0)
                 {

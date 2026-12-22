@@ -28,7 +28,7 @@ public sealed record TerminalPrintedWebLink(Uri Uri, int Start, int End)
         var text = string.Create(row.Length, row, static (span, cells) =>
         {
             for (var i = 0; i < cells.Length; i++)
-                span[i] = (cells[i].Flags & TerminalCellFlags.WideContinuation) != 0 ? '\ufffd' : cells[i].Char;
+                span[i] = cells[i].AddressChar;
         });
         var candidateStarts = 0;
         for (var start = 0; start <= cell.Col; start++)

@@ -71,7 +71,7 @@ public sealed record TerminalLogicalLink(string Text, Uri Uri, TerminalLinkCell 
             var text = string.Create(length, line, static (chars, cells) =>
             {
                 for (var i = 0; i < chars.Length; i++)
-                    chars[i] = (cells[i].Flags & TerminalCellFlags.WideContinuation) != 0 ? '\ufffd' : cells[i].Char;
+                    chars[i] = cells[i].AddressChar;
             });
             // The final row has renderer padding; wrapped segments contain the
             // authored cells up to the provenance edge and must not trim spaces.
