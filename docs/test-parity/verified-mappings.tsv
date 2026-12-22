@@ -3059,7 +3059,7 @@ fa36214becb642ea	packages/shared/src/paletteSearch.test.ts	506	verified	ChatCont
 353de0dc74589c12	packages/shared/src/paletteSearch.test.ts	566	partial_verified	tests/LiberCode.Core.Tests/PaletteOpenHistoryTests.cs; tests/LiberCode.ChatUi.Smoke/ChatControlChecks.NativePaletteOpenHistory.cs (native-palette-open-history)	仅本机命令面板强标题命中：距上次计分不足 10 分钟时更新选择记录但不重复计分；按最近计分时间以 14 天半衰期衰减，用于同档标题排序。沿用 SQLite v1 大写键，不保证 T3 通用排名、查询大小写编码或跨设备历史等价。
 d1c224e00573c956	packages/shared/src/paletteSearch.test.ts	601	verified	T3WorkspacePaletteSearchTests; ChatControlChecks.SettingsAndPaletteAcceptance	折叠查询对应精确原文可见范围，短词不高亮。
 71e6b29000e35893	packages/shared/src/paletteSearch.test.ts	609	verified	T3WorkspacePaletteSearchTests; ChatControlChecks.SettingsAndPaletteAcceptance	高亮保留尾随的拆分组合音标。
-1806c1821b33887e	packages/shared/src/paletteSearch.test.ts	615	gap_confirmed		命令面板不加入会话正文 matcher。
+1806c1821b33887e	packages/shared/src/paletteSearch.test.ts	615	partial_verified	MessageTermClusterTests; MessageTermClusterBoundaryTests	原生命令面板非引号多词正文摘要在既有合格出现位置取短跨度，同一质量档内近词优先；远短过滤词不遮挡长词，低质量/无效短词不抢占，探测超限回退原摘要与评分档。侧栏、精确/原有连续短语及单词路径不变，无新原文定位权限。仅覆盖冻结后段向量，非整个网页评分/搜索契约。
 45a59433bd092b7c	packages/shared/src/path.test.ts	11	partial_verified	T3WorkspacePathTests; ChatControlChecks.T3WorktreeContainer	POSIX 带冒号文件名按字面受限授权；Windows 不宣称磁盘验证。
 3421ec7a7f942454	packages/shared/src/path.test.ts	18	verified	NewProjectFolderSlugTests.NamesANewProjectsFolderFromAnyTypedName; native-create-managed-project-folder	冻结 13 项名称转目录名规则；Linux x64 原生预览后显式创建私有空目录，回填添加路径但不自动注册；不声明其他平台创建验证。
 9ae4149c0c0be100	packages/shared/src/path.test.ts	36	verified	T3WorkspacePathTests; ChatControlChecks.T3WorktreeContainer	四类真实粘贴格式及原生键盘流程通过，Windows 样例只验证文本。

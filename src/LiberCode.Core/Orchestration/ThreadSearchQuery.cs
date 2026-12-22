@@ -18,6 +18,8 @@ public sealed record ThreadMessageHit(string TurnId, bool IsUser, string Snippet
         public override string ToString() => nameof(ExactOccurrence);
     }
     public ExactOccurrence? RankedPlainOccurrence { get; init; }
+    // Internal ranking evidence only; sidebar keeps its existing Quality.
+    internal bool HasNearMessageTerms { get; init; }
 }
 public readonly record struct SearchSpan(int Start, int Length);
 
@@ -53,8 +55,13 @@ public sealed partial class ThreadSearchQuery
 
     public string LiteralQuery { get; }
 
-    public bool CanSearchMessages => _words.Any(word => word.EnumerateRunes().Count() >= 3 ||
-        word.EnumerateRunes().Count() == 2 && word.Any(IsCjk));
+    public bool CanSearchMessages => _words.Any(IsGradedMessageTerm);
+
+    private static bool IsGradedMessageTerm(string word)
+    {
+        var length = word.EnumerateRunes().Count();
+        return length >= 3 || length == 2 && word.Any(IsCjk);
+    }
 
     public IReadOnlyList<ThreadMetadataHit> RankMetadata(IReadOnlyList<ThreadSearchEntry> entries,
         int titleLimit = int.MaxValue, DateTimeOffset? now = null)
@@ -133,7 +140,10 @@ public sealed partial class ThreadSearchQuery
             : null;
     }
 
-    public IEnumerable<ThreadMessageHit> FindMessages(ThreadRecord thread, CancellationToken ct = default)
+    public IEnumerable<ThreadMessageHit> FindMessages(ThreadRecord thread, CancellationToken ct = default) =>
+        FindMessages(thread, ct, paletteCluster: false);
+
+    private IEnumerable<ThreadMessageHit> FindMessages(ThreadRecord thread, CancellationToken ct, bool paletteCluster)
     {
         if (!CanSearchMessages) yield break;
         var importedCount = ImportedHistoryLength(thread);
@@ -146,7 +156,8 @@ public sealed partial class ThreadSearchQuery
             if (turn.Execution?.IsAgentWake != true)
             {
                 if (MatchMessage(turn.TurnId, turn.UserMessage, true,
-                    allowExactOccurrence: !turn.IsInherited && thread.ImportedConversation is null) is { } user)
+                    allowExactOccurrence: !turn.IsInherited && thread.ImportedConversation is null, token: ct,
+                    paletteCluster: paletteCluster) is { } user)
                     yield return user;
                 if (SentAttachmentPresentation.DisplayedRecords(turn.Attachments) is { Count: > 0 } attachments)
                 {
@@ -157,7 +168,8 @@ public sealed partial class ThreadSearchQuery
                             yield return new(turn.TurnId, true, attachments[index].Name, Quality: 3, AttachmentIndex: index);
                 }
             }
-            if (MatchMessage(turn.TurnId, SearchableAssistantText(turn, i < importedCount ? importedInstance : null), false) is { } assistant)
+            if (MatchMessage(turn.TurnId, SearchableAssistantText(turn, i < importedCount ? importedInstance : null), false,
+                token: ct, paletteCluster: paletteCluster) is { } assistant)
                 yield return assistant;
         }
     }
@@ -247,18 +259,21 @@ public sealed partial class ThreadSearchQuery
         return merged;
     }
 
-    private ThreadMessageHit? MatchMessage(string turnId, string text, bool isUser, bool allowExactOccurrence = false)
+    private ThreadMessageHit? MatchMessage(string turnId, string text, bool isUser, bool allowExactOccurrence = false,
+        CancellationToken token = default, bool paletteCluster = false)
     {
         if (string.IsNullOrWhiteSpace(text)) return null;
         var displayed = Normalize((isUser ? MarkdownLink.Replace(text, "$1") : text).Replace("**", "").Replace("`", ""));
-        if (Match(displayed, _words, requireWordStart: true, messageBody: true) is not { } match) return null;
+        if (Match(displayed, _words, requireWordStart: true, messageBody: true, token: token,
+            paletteCluster: paletteCluster) is not { } match) return null;
 
         var start = PreviousTextBoundary(displayed, 0, Math.Max(0, match.Offset - 24));
         var tentativeEnd = start + Math.Min(238, displayed.Length - start);
         var end = PreviousTextBoundary(displayed, start, tentativeEnd);
         var snippet = (start > 0 ? "…" : "") + displayed[start..end] +
             (end < displayed.Length ? "…" : "");
-        var hit = new ThreadMessageHit(turnId, isUser, snippet, match.Quality);
+        var hit = new ThreadMessageHit(turnId, isUser, snippet, match.Quality)
+            { HasNearMessageTerms = match.NearCluster };
         // Carry a receipt only for one literally displayed, untransformed
         // user word which acquired a camel-case boundary. Never infer raw
         // offsets through Markdown, normalization, or an assistant projection.
@@ -289,23 +304,93 @@ public sealed partial class ThreadSearchQuery
         return cut;
     }
 
-    private (int Quality, int Offset, bool Strong)? Match(string text, string[] words, bool requireWordStart, bool messageBody = false)
+    private readonly record struct QualifiedMessageTerm(string Word, int Quality, int First);
+    private const int NearMessageSpan = 60;
+    // Each cursor advances over actual matching UTF-16 positions. The query
+    // already caps the cursor count; this additionally bounds total probes in
+    // very repetitive transcripts. If interrupted by this cap, retain the
+    // original qualified snippet and quality rather than claiming proximity.
+    private const int MaximumMessageClusterProbes = 4096;
+
+    private (int Quality, int Offset, bool Strong, bool NearCluster)? Match(string text, string[] words,
+        bool requireWordStart, bool messageBody = false, CancellationToken token = default, bool paletteCluster = false)
     {
         var quality = 3;
         var first = text.Length;
-        foreach (var word in words)
+        QualifiedMessageTerm[]? terms = messageBody && paletteCluster && !_exact && words.Length > 1
+            ? new QualifiedMessageTerm[words.Length] : null;
+        for (var i = 0; i < words.Length; i++)
         {
+            var word = words[i];
             var best = FindWord(text, word, messageBody);
             if (best.Quality == 0 || (requireWordStart && word.Length < 4 && best.Quality == 1)) return null;
             quality = Math.Min(quality, best.Quality);
             first = Math.Min(first, best.Offset);
+            if (terms is not null) terms[i] = new(word, best.Quality, best.Offset);
         }
 
         var phrase = FindWord(text, string.Join(' ', words), messageBody);
         if (_exact && phrase.Quality != 3) return null;
-        if (phrase.Quality == 3) return (quality + 2, phrase.Offset, true);
-        if (phrase.Quality == 2) return (quality + 1, phrase.Offset, true);
-        return (quality, first, quality >= 2);
+        if (phrase.Quality == 3) return (quality + 2, phrase.Offset, true, false);
+        if (phrase.Quality == 2) return (quality + 1, phrase.Offset, true, false);
+        if (terms is null || ShortestQualifiedMessageSpan(text, terms, token) is not { } cluster)
+            return (quality, first, quality >= 2, false);
+        var graded = terms.Where(term => IsGradedMessageTerm(term.Word)).ToArray();
+        var near = graded.Length > 1 && cluster.Length <= NearMessageSpan;
+        // Short filters still must match at the existing qualification tier.
+        // If one is distant, prefer a snippet that actually shows the long
+        // searched text instead of an early short filter.
+        if (cluster.Length > NearMessageSpan && graded.Length > 0 && graded.Length < terms.Length)
+        {
+            if (ShortestQualifiedMessageSpan(text, graded, token) is not { } focused)
+                return (quality, first, quality >= 2, false);
+            cluster = focused;
+        }
+        return (quality, cluster.Start, quality >= 2, near);
+    }
+
+    private static SearchSpan? ShortestQualifiedMessageSpan(string text, QualifiedMessageTerm[] terms, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        var earliest = terms.Min(term => term.First);
+        var latest = terms.Max(term => term.First);
+        var best = new SearchSpan(earliest, latest - earliest);
+        if (terms.Length <= 1 || best.Length == 0) return best;
+
+        // A k-way walk over one ordered occurrence cursor per term. Unlike a
+        // flattened hit list it allocates only O(query words), not O(text).
+        var positions = new PriorityQueue<int, int>(terms.Length);
+        for (var i = 0; i < terms.Length; i++) positions.Enqueue(i, terms[i].First);
+        var remaining = MaximumMessageClusterProbes;
+        while (positions.TryDequeue(out var index, out var start))
+        {
+            token.ThrowIfCancellationRequested();
+            var distance = latest - start;
+            if (distance < best.Length) best = new(start, distance);
+            if (best.Length == 0) return best;
+
+            var term = terms[index];
+            int? next = null;
+            for (var offset = NextScalar(text, start); offset < text.Length;)
+            {
+                token.ThrowIfCancellationRequested();
+                if (remaining == 0) return null;
+                remaining--;
+                if (FindSpan(text, term.Word, offset) is not { } span) break;
+                // The same highest-quality occurrences used to qualify the
+                // hit, never a closer lesser-quality or invalid short token.
+                if (WordQuality(text, term.Word, span, messageBody: true) == term.Quality)
+                {
+                    next = span.Start;
+                    break;
+                }
+                offset = NextScalar(text, span.Start);
+            }
+            if (next is not { } found) return best;
+            latest = Math.Max(latest, found);
+            positions.Enqueue(index, found);
+        }
+        return best;
     }
 
     private static (int Quality, int Offset) FindWord(string text, string word, bool messageBody)

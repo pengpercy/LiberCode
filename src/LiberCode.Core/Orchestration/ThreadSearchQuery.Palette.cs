@@ -18,9 +18,16 @@ public sealed partial class ThreadSearchQuery
         {
             token.ThrowIfCancellationRequested();
             ThreadMessageHit? best = null;
-            foreach (var hit in FindMessages(thread, token))
+            foreach (var source in FindMessages(thread, token, paletteCluster: true))
             {
-                if (hit.AttachmentIndex is not null) continue;
+                if (source.AttachmentIndex is not null) continue;
+                // Use one spare integer rank within each existing tier for
+                // nonquoted multi-term proximity. The palette's async merge
+                // consumes this rank; sidebar and single/exact hits retain
+                // their original Quality and qualification.
+                var hit = !_exact && _words.Length > 1
+                    ? source with { Quality = source.Quality * 2 + (source.HasNearMessageTerms ? 1 : 0) }
+                    : source;
                 // Turns arrive oldest first. At equal quality retain the newest
                 // user question, even when the assistant later repeats the term.
                 if (best is null || hit.Quality > best.Quality ||
