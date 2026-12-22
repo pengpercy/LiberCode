@@ -52,6 +52,25 @@ public sealed class MarkdownTableSelectionClipboardTests
     }
 
     [Fact]
+    public void WrappedDataRowsAllowOnlyLeadingPlaceholdersAndKeepBothRowsInTheHtmlBody()
+    {
+        var copy = MarkdownTableSelectionClipboard.SerializeWrappedDataRows(
+            [["", "Engineer", "10"], ["Bob", "Designer", "20"]], ["---", ":---:", "---:"]);
+        Assert.True(copy.HasValue);
+        Assert.Equal("|  | Engineer | 10 |\n| --- | :---: | ---: |\n| Bob | Designer | 20 |", copy.Value.Text);
+        var table = XElement.Parse(copy.Value.Html);
+        Assert.Null(table.Element("thead"));
+        var rows = table.Element("tbody")!.Elements("tr").ToArray();
+        Assert.Equal(2, rows.Length);
+        Assert.Equal(new[] { "", "Engineer", "10", "Bob", "Designer", "20" },
+            rows.SelectMany(row => row.Elements("td")).Select(cell => cell.Value));
+        Assert.All(rows, row => Assert.Equal(new[] { "left", "center", "right" },
+            row.Elements().Select(cell => (string?)cell.Attribute("align"))));
+        Assert.Null(MarkdownTableSelectionClipboard.SerializeWrappedDataRows([["", "b", ""], ["c", "d", "e"]], []));
+        Assert.Null(MarkdownTableSelectionClipboard.SerializeWrappedDataRows([["", "b", "c"], ["d", "", "e"]], []));
+    }
+
+    [Fact]
     public void FullTableRejectsRaggedOrComplexRowsAndCapsTotalCellsAndText()
     {
         Assert.Null(MarkdownTableSelectionClipboard.SerializeCompleteTable([["a", "b"], ["c"]], []));

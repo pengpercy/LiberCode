@@ -56,6 +56,31 @@ public partial class MarkdownBody
 
         var rowCount = first.Grid.RowDefinitions.Count;
         var columnCount = first.Grid.ColumnDefinitions.Count;
+        // A full run may start in a data row's middle column. Only the
+        // unselected leading positions are padded; never read their text.
+        if (!skippedEmptyEndpoint && first.Row > 0 && first.Column > 0 &&
+            columnCount is >= 2 and <= 64 && last.Row < rowCount && last.Column == columnCount - 1)
+        {
+            var selectedRows = last.Row - first.Row + 1;
+            if (selectedRows <= 1 || selectedRows > 64 / columnCount ||
+                cells.Count != selectedRows * columnCount - first.Column) return null;
+            var wrapped = new string[selectedRows][];
+            for (var r = 0; r < selectedRows; r++) wrapped[r] = new string[columnCount];
+            Array.Fill(wrapped[0], "", 0, first.Column);
+            var align = new string[columnCount];
+            for (var i = 0; i < cells.Count; i++)
+            {
+                var linear = first.Column + i;
+                var r = linear / columnCount;
+                var c = linear % columnCount;
+                var selected = cells[i];
+                if (selected.Position.Row != first.Row + r || selected.Position.Column != c ||
+                    align[c] is { } existing && existing != selected.Position.Separator) return null;
+                wrapped[r][c] = selected.Text;
+                align[c] ??= selected.Position.Separator;
+            }
+            return MarkdownTableSelectionClipboard.SerializeWrappedDataRows(wrapped, align);
+        }
         if (skippedEmptyEndpoint || rowCount < 2 || columnCount is < 2 or > 64 ||
             rowCount > 64 / columnCount || cells.Count != rowCount * columnCount) return null;
         var rows = new string[rowCount][];
