@@ -1,5 +1,97 @@
 # Changelog
 
+## 0.1.59
+
+### 中文
+
+#### 办公文档（XLSX / DOCX）、Mermaid 与检查器预览
+
+- 新增本地 Excel（`.xlsx`）只读预览：支持读取并安全切换多张工作表，无时区偏移展示缓存日期，内置 ZIP、XML、行列与字符数安全上限。
+- 深度增强本地 Word（`.docx`）只读预览：支持表格密集型报告按区段只读展示、十进制列表编号标记、安全白名单内部段解析、遇超长段落截断保留完整前序正文块。
+- 独立的 Mermaid 标记文件支持切换查看只读源码；Files 图片预览展示原始像素尺寸。
+- 检查器 Files Markdown 预览新增标题导航、单行/多行脚注导航，以及渲染态 Find 的鼠标点击导航。
+- 检查器源码预览支持跨行精确选区复制与鼠标拖拽自动滚屏；临时文件标签页仅在物理重排时转为常驻，支持按原记录行号重开最近关闭的标签页，并在标签页溢出时分页而不移动新建按钮。
+- Files 标题菜单支持显示外部文件位置；复制 Files 树路径失败时给出明确剪贴板错误提示；删除非活动导入主题时可从本地主题库移除。
+
+#### Files 搜索、文件树与 Changes 变更审查
+
+- 项目内容搜索全面升级：先应用本地 Git ignore 规则再匹配、按返回文件路径分组展示、高亮已验证命中片段、支持方向键导航、显示精确或下界总数，并检索完整有界源码行与裁剪预览。
+- 文件名搜索支持扩展名筛选、花括号扩展名组、排除目录及刷新时保留先前目录；文件树在局部新增与无变化刷新时保持行挂载与状态，切换缓存目录仅更新可见子孙节点。
+- Changes 面板支持单独查看已提交分支变更、按比较基准分别记录阅读位置、一键恢复默认比较基准、复制可见行精确 Review 评论、方向键操作文件跳转菜单、仅对当前显示文件批量展开/折叠，并在未追踪文件扫描完成前标记总数为未知、保留重复补丁片段折叠状态。
+
+#### 侧栏命名分组、撤销体系与导航
+
+- 侧栏「活跃」会话新增可选自定义命名分组：支持创建、重命名、解散分组（不删除会话）、记忆分组折叠状态（不持久化临时展开）以及方向键导航。
+- 补全侧栏撤销（Undo）体系：支持批量结案（Settle）、普通休眠（Snooze）、被动与批量取消置顶、取消置顶休眠会话的精确受保护撤销（取消置顶撤销 5 秒后自动过期）。
+- 支持将首个本地会话拖到空置顶架完成置顶；重排置顶拖拽预览时自动重新测量行高；原子持久化显式侧栏重开时间，并按最后一次人工输入排序「最近」会话及解决平局。
+- 符号与字母项目图标支持自定义精确 RGB 颜色；命令面板更新时保持行稳定，对话起始页项目选择器支持过滤已注册项目并优先按前缀与模糊匹配排序项目目录。
+
+#### 内置终端
+
+- 每个终端窗格新增原生滚回滚动条滑块，支持按整页翻页滚动、带修饰键 `Home`/`End` 跳至历史首尾、全选已保留终端输出，以及从历史右键菜单跳转至终端输出。
+- 改进终端渲染与编码：支持组合变音符保留在前序显示格中、按各自屏幕缓冲区应用默认前景色/背景色、CSI 解析期间正确执行 CR/LF。
+- 增强终端多窗格与交互：支持按可见标题聚焦分屏终端窗格、在检查器终端分屏内循环焦点、关闭底部终端前确认、退出或关闭标签页后优先选中最近存活终端、支持恢复保留的辅助检查器终端。
+- 改进 Linux/Windows 终端快捷键与路径识别：支持 Linux `Shift+Insert` 粘贴与 `Alt` 上下方向键、跨自动折行解析有界检出诊断、识别精确 Windows Node ESM 编译器栈帧、复制打印路径而不扩大文件访问权限。
+
+#### 输入框、会话时间线、Markdown 与剪贴板
+
+- 输入框与草稿体验：支持重开时恢复居中草稿工作区、新增独立无项目会话操作与快捷键、支持重映射新建会话快捷键与 `Mod+Alt+Space` 录入模型选择器、输入框显示当前 Plan 模式标签、`Tab`/右方向键采纳原生提示建议、防止长按 `Enter` 误发重复草稿、已关闭触发菜单打字时保持关闭、本地草稿编辑路径后退役旧提交。
+- 输入框粘贴与列表编辑：支持显式快捷键及右键菜单粘贴纯文本、普通文本不再误粘为伴随 PNG、保留重复命名网页链接、支持 `Shift+Enter` 延续普通列表与有序列表、普通列表后粘贴多行正文，以及 `Tab` 补全字面 Unicode 目录前缀。
+- 语音听写（Linux）：支持选择并记住本地 Linux 听写麦克风，按普通 `Escape` 取消所属听写。
+- 会话时间线与 Markdown 渲染：支持渲染安全网页引用、按句子与排除代码的正文自动判定 RTL/LTR 方向、渲染删除线标记且不影响 Find 与原文复制、支持从选区复制完整标题与网页链接为 Markdown、复制相邻聊天表格单元格为富文本行及保留完整拖拽表格选区。
+- 改进时间线交互与状态：支持浏览单条已发送消息中的已加载图片、点击修饰键在主窗格打开已完成子会话、展开实时工作日志时保持尾部跟随、回复结案后保持已展开 `<details>`、追踪嵌套引用保留两处本地历史间隙、展示独立可控的已记录会话诊断、仅在后续运行开始后折叠中断的工作日志、队列编辑暂存仅保留有效附件快照。
+
+#### Pull Request、会话详情与提供方（OpenCode / ACP）
+
+- Pull Request 列表支持保存、恢复、重命名、删除及无覆盖更新本地筛选视图，支持标签查询分组或语法（OR）与活动评论独立排序，在详情指示器中仅显示匹配的未关联开放分支 PR，折叠 PR 备注保留字面代码注释。
+- 会话详情面板支持不重建控件直接重排各区段，并可一键恢复默认布局与找回缺失区段。
+- OpenCode 与 ACP 改进：已确认 OpenCode 跟进消息显示显式排队操作、保留已停止问题的未发送自定义回答、保留仅含状态的 ACP 工具进度、优雅拒绝不支持的 ACP 表单；跨会话视图共享已关闭的本地提供方提示；支持在关联检出上禁用所选项目提供方；支持 `monospace` 界面字体别名、方向键切换已安装界面字体、对齐 Linux 侧栏与设置图标，以及禁用/恢复侧栏切换快捷键。
+
+### English
+
+#### Office documents (XLSX / DOCX), Mermaid, and Inspector previews
+
+- Added bounded read-only local Excel (`.xlsx`) previews: switch across worksheets and display cached dates without timezone conversion, protected by strict ZIP, XML, row/column, and character limits.
+- Enhanced local Word (`.docx`) previews: read-only section previews for table-heavy reports, decimal list markers, allowlisted internal section resolution, and clean prefix truncation before overlong paragraphs.
+- Added read-only source view for standalone Mermaid markup, and display original pixel dimensions in Files image previews.
+- Added heading navigation, single/multiline footnote navigation, and pointer navigation for rendered Markdown Find in Files previews.
+- Support exact cross-line selection copy and drag autoscroll in source previews; promote temporary Files tabs only on physical reorder, reopen closed tabs at their captured source line, and page clipped inspector tabs without shifting the Add button.
+- Show external file locations in the Files title menu, explain clipboard copy failures clearly, and allow removing inactive imported editor themes from the local library.
+
+#### Files search, file tree, and Changes review
+
+- Upgraded project content search: apply local Git ignore rules before matching, group hits by file path, highlight verified matches, navigate results with arrow keys, show exact or lower-bound totals, and search full bounded source lines with clipped previews.
+- Enhanced filename search with extension filters, brace extension groups, literal excluded folders, and retained directories across refreshes; keep Files rows mounted across unchanged refreshes and localized additions, updating only visible descendants when toggling cached folders.
+- Enhanced Changes review: show committed branch changes separately, maintain per-baseline reading positions with one-click default reset, copy exact visible line reviews, navigate the file jump menu with arrow keys, toggle disclosures only for shown files, mark totals unknown until untracked discovery finishes, and keep disclosures across repeated patch occurrences.
+
+#### Sidebar named groups, Undo, and navigation
+
+- Added opt-in named groups for local Active conversations: create, rename, dissolve without deleting conversations, remember fold states without persisting temporary reveals, and navigate with arrow keys.
+- Added guarded Undo for bulk sidebar settle, ordinary snooze, passive and batch unpin (expiring after 5 seconds), and unpinning snoozed conversations.
+- Pin the first local conversation by dropping onto the empty shelf, remeasure drag previews on row resize, persist explicit sidebar reopen timestamps atomically, and rank eligible Recent conversations by last human input.
+- Support custom exact RGB colors for symbol and monogram project icons, keep command palette rows stable during updates, filter registered projects in the conversation start picker, and rank project folder suggestions by prefix and fuzzy match.
+
+#### Integrated terminal
+
+- Added a native scrollback thumb per terminal pane, full-page scrollback paging, modified `Home`/`End` endpoint jumps, select-all retained output, and jumping to output from the history context menu.
+- Improved terminal emulation: keep combining accents in the preceding display cell, apply program default colors per screen buffer, and execute CR/LF during CSI parsing.
+- Improved multi-pane workflows: focus split panes by visible title, cycle focus within inspector terminal splits, confirm closing the bottom terminal from its toolbar, select the nearest live terminal on exit/close, and reveal retained secondary inspector terminals.
+- Improved Linux/Windows terminal input and links: Linux `Shift+Insert` paste and `Alt` vertical arrows, soft-wrapped checkout diagnostics, Windows Node ESM compiler frame recognition, and copying printed paths without widening file access.
+
+#### Composer, timeline, Markdown, and clipboard
+
+- Composer and draft workflows: restore centered draft workspace on reopen, independent no-project conversation action/shortcut, remappable new-conversation shortcut and `Mod+Alt+Space` model picker binding, active Plan mode label, `Tab`/Right prompt suggestion fill, held-Enter duplicate send guard, staying closed on dismissed triggers, and retiring submissions after path edits.
+- Paste and Markdown editing: explicit plain-text paste shortcut and context menu, pasting prose instead of companion PNGs, retaining repeated named web links, `Shift+Enter` ordinary bullet and ordered list continuation, multiline prose paste after list items, and `Tab` completion for literal Unicode folder prefixes.
+- Linux dictation: choose and remember a local Linux microphone, and cancel owned dictation on plain `Escape`.
+- Timeline and Markdown rendering: render safe web references in completed replies, sentence/prose-based RTL/LTR direction, authored strikethrough without affecting Find or raw copy, copy whole assistant headings and rendered links as Markdown, and copy complete adjacent/dragged chat table selections as rich rows.
+- Timeline stability: browse loaded images from a sent message, open completed child conversations in the main pane with modified click, preserve tail follow when expanding live work logs, keep expanded `<details>` open on settle, keep two local history gaps across nested citations, display independently controlled thread diagnostics, fold interrupted work logs only after a later run starts, and stash queued edits with retained attachment snapshots.
+
+#### Pull requests, thread details, and providers (OpenCode / ACP)
+
+- Save, restore, rename, remove, and safely update local pull request filter views; match grouped OR alternatives in PR label queries, sort PR activity comments independently, show only matching unlinked open branch PRs in details, and preserve literal code comments in collapsed PR remarks.
+- Reorder native thread details sections without rebuilding controls and restore defaults or missing sections in one action.
+- OpenCode and ACP improvements: explicit queue action for confirmed OpenCode follow-ups, preserve unsent custom answers from stopped questions, retain status-only ACP tool progress, decline unsupported ACP forms; share dismissed provider notices across views, disable providers on owned linked checkouts, support the `monospace` interface font alias with arrow-key font navigation, align Linux sidebar/settings glyphs, and allow disabling/restoring the sidebar toggle shortcut.
+
 ## 0.1.58
 
 ### 中文
