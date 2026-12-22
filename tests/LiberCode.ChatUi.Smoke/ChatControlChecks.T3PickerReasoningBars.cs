@@ -1,5 +1,8 @@
 using System.Reflection;
 using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.Input.Raw;
 using Avalonia.VisualTree;
 using LiberCode.Contracts;
 using LiberCode.Core.Orchestration;
@@ -38,6 +41,29 @@ internal static partial class ChatControlChecks
             Verify("medium", [1, 1, 0.4]);
             var high = picker.FindControl<ItemsControl>("EffortRows")!.GetVisualDescendants().OfType<Button>()
                 .Single(button => button.IsEffectivelyVisible && button.DataContext is PickerEffort { Value: "high" });
+            var medium = picker.FindControl<ItemsControl>("EffortRows")!.GetVisualDescendants().OfType<Button>()
+                .Single(button => button.IsEffectivelyVisible && button.DataContext is PickerEffort { Value: "medium" });
+            var standard = picker.GetVisualDescendants().OfType<Button>().Single(button =>
+                button.IsEffectivelyVisible && button.IsEffectivelyEnabled &&
+                button.DataContext is PickerSpeed { IsStandard: true, IsSelected: true });
+            var beforeTraversal = engine.GetThread(thread.ThreadId)!;
+            window.Activate();
+            Require(medium.Focus() && medium.IsFocused, "keyboard focus starts on the real selected Medium row");
+            Arrow(Key.Down, PhysicalKey.ArrowDown);
+            Require(high.IsFocused, "the first Down uses the existing routed movement to focus High");
+            Arrow(Key.Down, PhysicalKey.ArrowDown);
+            Require(standard.IsFocused, "native picker speed keyboard old red: Down from the final effort cannot reach visible Standard speed");
+            Require(OptionsUnchanged(), "focusing speed alone neither selects it nor changes runtime mode");
+            Arrow(Key.Up, PhysicalKey.ArrowUp);
+            Require(high.IsFocused && OptionsUnchanged(),
+                "focus returns to High without committing a model, effort, service tier, permission, or turn");
+
+            bool OptionsUnchanged() => workspace.IsModelPickerOpen && !workspace.IsPermissionsPopoverOpen &&
+                medium.DataContext is PickerEffort { IsSelected: true } &&
+                standard.DataContext is PickerSpeed { IsSelected: true } &&
+                engine.GetThread(thread.ThreadId) is { Turns.Count: 0 } traversed &&
+                traversed.Selection == beforeTraversal.Selection && traversed.RuntimeMode == beforeTraversal.RuntimeMode &&
+                traversed.InteractionMode == beforeTraversal.InteractionMode;
             Click(window, high, 120);
             Verify("high", [1, 1, 1]);
             Require(engine.GetThread(thread.ThreadId) is { Turns.Count: 0 } updated && updated.Selection.Effort == "high" &&
@@ -45,6 +71,13 @@ internal static partial class ChatControlChecks
                 "actual picker selection is retained in-memory without changing the model, speed, or submitting a turn");
         }
         finally { window.Close(); }
+
+        void Arrow(Key key, PhysicalKey physicalKey)
+        {
+            window.KeyPress(key, RawInputModifiers.None, physicalKey, null);
+            window.KeyRelease(key, RawInputModifiers.None, physicalKey, null);
+            Pump(55);
+        }
 
         void Verify(string effort, double[] opacities)
         {
@@ -99,6 +132,19 @@ internal static partial class ChatControlChecks
                 drawn.All(bar => bar.Opacity == 1) &&
                 workspace.PickerEfforts.Single(row => row.IsSelected).DisplayLabel == "Xhigh",
                 $"{driver} xhigh bars: {string.Join(",", drawn.Select(bar => $"{bar.Height}/{bar.Opacity}"))}; selection {workspace.SelectedEffort}");
+
+            Require(!picker.GetVisualDescendants().OfType<Button>()
+                .Any(button => button.IsEffectivelyVisible && button.DataContext is PickerSpeed),
+                "a provider without speed options has no eligible footer row");
+            var last = picker.FindControl<ItemsControl>("EffortRows")!.GetVisualDescendants().OfType<Button>()
+                .Last(button => button.IsEffectivelyVisible && button.IsEffectivelyEnabled && button.Focusable);
+            window.Activate();
+            Require(last.Focus() && last.IsFocused, "the no-speed picker is focused at its last effort");
+            window.KeyPress(Key.Down, RawInputModifiers.None, PhysicalKey.ArrowDown, null);
+            window.KeyRelease(Key.Down, RawInputModifiers.None, PhysicalKey.ArrowDown, null);
+            Pump(55);
+            Require(last.IsFocused && workspace.IsModelPickerOpen,
+                "Down remains on the last effort when the footer has no native speed choice");
 
             // Retarget presentation only: no model picker selection action, provider request, or send.
             var refresh = typeof(MainWindowViewModel).GetMethod("RefreshPickerReasoningBars",

@@ -578,7 +578,7 @@ e99b71a5316a70ad	apps/web/src/components/chat/BackgroundWorkDetails.browser.test
 bda441c9482d4ed1	apps/web/src/components/chat/ChatHeader.browser.test.tsx	46	verified	native-conversation-header-rename	真实双窗口及临时 SQLite：标题栏可直接编辑；未改标题时 Enter/失焦不覆盖并发更新，明确编辑保存；焦点按结束方式返回且不弹菜单。
 80ece2381b0b5ee7	apps/web/src/components/chat/ChildThreadApprovals.browser.test.tsx	45	gap_confirmed	-	原生等待和已提交状态，无子会话失败提示及重试成功后清除提示。
 f1a54cb767946250	apps/web/src/components/chat/CollapsedComposerPromptPreview.browser.test.tsx	31	partial_verified	native-inert-queue-skill	原生匹配范围的排队技能只显示名称且不执行；不含网页折叠输入框与各类芯片。
-b7909cbde550ffa6	apps/web/src/components/chat/ComposerModelEffort.browser.test.tsx	92	partial_verified	native-picker-reasoning-bars	原生模型选择器头部条形只读反映有序推理选择，模式不作为等级；非网页 Composer 后缀或子菜单键位。
+b7909cbde550ffa6	apps/web/src/components/chat/ComposerModelEffort.browser.test.tsx	92	partial_verified	native-picker-reasoning-bars	原生头部条形反映推理级别；末档按 ↓ 到已显示速度选项，↑ 返回，不保存或发送；非网页后缀、子菜单及权限切换。
 034d379cd8f476b7	apps/web/src/components/chat/ComposerPendingUserInputPanel.browser.test.tsx	46	partial_verified	native-question-digit-focus	原生卡片内数字键切换选项，不截获兄弟控件；与网页全局捕获不同。
 acc229acf6dde351	apps/web/src/components/chat/ComposerPendingUserInputPanel.browser.test.tsx	76	platform_specific	-	原生无 Shadow DOM 焦点转发。原生卡片编辑器保护为另一份契约。
 432b4c4253fc3a8e	apps/web/src/components/chat/ComposerPendingUserInputPanel.browser.test.tsx	152	verified	composer; ChatControlChecks.TimelineQuestionShortcut	真实 MainWindow 时间线按 1、2、a：1 先选择展开中的真实选项一次，不进入草稿；2 和 a 依序移交输入框，隐藏卡片后 1 只写草稿。不干扰快捷键、搜索、IME，也未提交回答或消息。
