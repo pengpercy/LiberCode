@@ -1,8 +1,8 @@
 namespace LiberCode.Core.Projects;
 
-public sealed record LocalFileTreeRemoval(string ParentRelativePath, string SubtreeRelativePath, int ChildIndex);
+public sealed record LocalFileTreeRemoval(string ParentRelativePath, string SubtreeRelativePath, int ChildIndex, bool IsDirectory = true);
 
-/// <summary>Project one removed directory from already-owned local listing snapshots. No file operations.</summary>
+/// <summary>Project one removed directory or leaf from already-owned local listing snapshots. No file operations.</summary>
 public static class LocalFileTreeRemovalPlan
 {
     public const int MaxDirectories = 256;
@@ -24,16 +24,19 @@ public static class LocalFileTreeRemovalPlan
             var index = 0;
             while (index < current.Count && original[index] == current[index]) index++;
             var removed = original[index];
-            if (!removed.IsDirectory) return null;
             for (var i = index; i < current.Count; i++)
                 if (original[i + 1] != current[i]) return null;
-            removal = new(parent, removed.RelativePath, index);
+            removal = new(parent, removed.RelativePath, index, removed.IsDirectory);
         }
         if (removal is null) return null;
+        // A leaf has no owned descendant listing. This is only a model
+        // projection for an absent entry, never proof of physical file type
+        // or permission to resolve/open/delete any path.
+        if (!removal.IsDirectory && before.Count != after.Count) return null;
         var prefix = removal.SubtreeRelativePath + Path.DirectorySeparatorChar;
         foreach (var key in before.Keys)
         {
-            var removed = key == removal.SubtreeRelativePath || key.StartsWith(prefix, StringComparison.Ordinal);
+            var removed = removal.IsDirectory && (key == removal.SubtreeRelativePath || key.StartsWith(prefix, StringComparison.Ordinal));
             if (after.ContainsKey(key) == removed) return null;
         }
         return removal;

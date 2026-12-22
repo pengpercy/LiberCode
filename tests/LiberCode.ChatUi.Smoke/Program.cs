@@ -1301,6 +1301,11 @@ if (only == "native-files-refresh-search-cap")
     ChatControlChecks.NativeFilesRefreshSearchCap();
     return 0;
 }
+if (only == "native-files-owned-edit-refresh")
+{
+    ChatControlChecks.NativeFilesOwnedEditRefresh();
+    return 0;
+}
 if (only == "native-files-refresh-retains-expanded-rows")
 {
     ChatControlChecks.NativeFilesRefreshRetainsExpandedRows();

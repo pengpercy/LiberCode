@@ -1262,6 +1262,13 @@ public sealed partial class MainWindowViewModel
                             toolActivities.CanBindFirstFileCompletion(activities, evt.ActivityId, recordedPath);
                         CaptureActivity(evt, recordedEventAt,
                             evt.IsOwnedAssistantContinuationWork && ownsAssistantProgressEvent ? evt.NativeTurnId : null);
+                        // This receipt has already passed the first, successful, exact native
+                        // file-change ownership check. Refresh only the visible existing local
+                        // tree for this direct run; never resolve the event's path label.
+                        if (ownsTruncatedRecord && selection.Driver == ProviderDriverKind.Codex &&
+                            launch.Remote is null && inbound is null && delegatedTask is null && !submission.IsAgentWake &&
+                            submission.ScheduledPrompt is null && !providerClock.ProviderCompleted)
+                            RefreshFilesAfterOwnedLocalEdit(id, thread.ProjectId, directory);
                         if (evt.CodexViewedImageIndex is not null && preparedWorkspace.Host is null && !request.IsDelegated &&
                             selection.Driver == ProviderDriverKind.Codex && ownsRun && !token.IsCancellationRequested)
                             model.ObserveViewedImage(toolActivities, evt, attachments, reportedNativeTurn);
