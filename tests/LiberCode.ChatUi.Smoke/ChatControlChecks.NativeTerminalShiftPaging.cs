@@ -3,17 +3,26 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Avalonia.Input.Raw;
+using Avalonia.Media.Imaging;
 using Avalonia.VisualTree;
 using LiberCode.Controls;
 using LiberCode.Core.Terminal;
 using LiberCode.ViewModels;
+using SkiaSharp;
 
 namespace LiberCode.ChatUi.Smoke;
 
 internal static partial class ChatControlChecks
 {
     internal static void NativeTerminalShiftPaging(bool contextBottom = false)
+    {
+        CheckTerminalShiftPaging(contextBottom);
+        if (contextBottom) CheckTerminalShiftPaging(contextBottom: false, contextSelectAll: true);
+    }
+
+    private static void CheckTerminalShiftPaging(bool contextBottom, bool contextSelectAll = false)
     {
         Require(OperatingSystem.IsLinux(), "Linux keyboard routing only");
         const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
@@ -43,6 +52,116 @@ internal static partial class ChatControlChecks
             var history = first.ScreenBuffer.ScrollbackCount;
             Require(a.IsFocused && !b.IsFocused && page > 1 && history > page && Offset(a) == 0,
                 "Paging requires the focused terminal to have more than one full primary page of history.");
+            if (contextSelectAll)
+            {
+                // Replace the paging sentinel with exactly-owned synthetic history and a live row.
+                first.ScreenBuffer.ClearAll();
+                var textRows = Enumerable.Range(0, 64).Select(i => i == 38 ? "" :
+                    i == 39 ? "body\u00A0" : $"selected row {i}").ToArray();
+                var expected = string.Join("\n", textRows);
+                first.ScreenBuffer.FeedText(string.Join("\r\n", textRows.Select(line => line + "  ")));
+                second.ScreenBuffer.FeedText("unrelated terminal\r\npeer output");
+                Pump(80);
+                var point = a.TranslatePoint(new Point(32, 30), window)!.Value;
+                Require(ReferenceEquals(window.InputHitTest(point), a) && first.ScreenBuffer.ScrollbackCount > page,
+                    "physical terminal menu hit owns multiple pages of primary retained history");
+                window.MouseWheel(point, new Vector(0, 4), default);
+                Pump(90);
+                var beforeSelection = Offset(a);
+                Require(beforeSelection > 0 && beforeSelection < first.ScreenBuffer.ScrollbackCount &&
+                    !HasVisibleBufferRow(beforeSelection, textRows[0]) && !HasVisibleBufferRow(beforeSelection, textRows[^1]) && HasVisibleBufferRow(0, textRows[^1]),
+                    "the oldest row is offscreen while the independently painted live frame includes the final row");
+                var clipboard = window.Clipboard ?? throw new InvalidOperationException("Missing isolated headless clipboard.");
+                const string sentinel = "untouched terminal clipboard";
+                clipboard.SetTextAsync(sentinel).GetAwaiter().GetResult();
+                var beforePaint = SelectionPaint();
+                SelectAll();
+                WaitFor(() =>
+                {
+                    var afterPaint = SelectionPaint();
+                    return afterPaint.Primary != beforePaint.Primary && afterPaint.Peer == beforePaint.Peer;
+                }, "the actual native frame highlights the visible intersection only in the selected terminal");
+                Require(ClipboardText() == sentinel && Offset(a) == beforeSelection && Offset(b) == 0,
+                    "selection itself does not copy, scroll or affect a peer");
+                KeyInput(Key.PageUp, PhysicalKey.PageUp, RawInputModifiers.Shift);
+                Require(Offset(a) > beforeSelection && Offset(b) == 0 && ClipboardText() == sentinel &&
+                    sinkA.Text.Length == 0 && sinkB.Text.Length == 0,
+                    "local paging changes only the viewport without dropping the retained selection or sending a key");
+                CopyExistingShortcut();
+                WaitFor(() => ClipboardText() == expected, "the selected retained primary rows copy exactly through the native shortcut");
+                Require(sinkA.Text.Length == 0 && sinkB.Text.Length == 0,
+                    "selection and copying send no terminal input");
+
+                clipboard.SetTextAsync(sentinel).GetAwaiter().GetResult();
+                first.ScreenBuffer.FeedText("\u001b[?1049hAlt first\r\nAlt last");
+                Pump(80);
+                Require(HasVisibleBufferRow(0, "Alt first") && !HasVisibleBufferRow(0, textRows[^1]),
+                    "the same canvas now paints only its independent alternate screen");
+                CopyExistingShortcut();
+                Require(ClipboardText() == sentinel, "a retired primary selection cannot export through the alternate screen");
+                SelectAll();
+                Require(ClipboardText() == sentinel, "alternate selection does not itself write clipboard text");
+                CopyExistingShortcut(translated: true);
+                WaitFor(() => ClipboardText() == "Alt first\nAlt last",
+                    "alternate Select all copies only that screen without hidden primary history");
+                Require(Offset(b) == 0 && sinkA.Text.Length == 0 && sinkB.Text.Length == 0,
+                    "alternate selection and copy leave peer and terminal input unchanged");
+                return;
+
+                string? ClipboardText() => clipboard.TryGetTextAsync().GetAwaiter().GetResult();
+                void CopyExistingShortcut(bool translated = false)
+                {
+                    Require(a.IsFocused, "native menu returns Copy routing to the original terminal");
+                    const RawInputModifiers copy = RawInputModifiers.Control | RawInputModifiers.Shift;
+                    window.KeyPress(translated ? Key.None : Key.C, copy, PhysicalKey.C, translated ? "\u0421" : "C");
+                    window.KeyRelease(translated ? Key.None : Key.C, copy, PhysicalKey.C, translated ? "\u0421" : "C");
+                    Pump(75);
+                }
+
+                bool HasVisibleBufferRow(int scroll, string line) => first.ScreenBuffer.GetSnapshot(scroll).Lines.Any(row =>
+                    new string(row.Select(cell => cell.Char == '\0' ? ' ' : cell.Char).ToArray()).TrimEnd(' ') == line);
+
+                (SKColor Primary, SKColor Peer) SelectionPaint()
+                {
+                    using var frame = window.CaptureRenderedFrame() ?? throw new InvalidOperationException("Missing native terminal frame.");
+                    using var bytes = new MemoryStream();
+                    frame.Save(bytes, PngBitmapEncoderOptions.Default);
+                    using var pixels = SKBitmap.Decode(bytes.ToArray()) ?? throw new InvalidOperationException("Invalid native frame.");
+                    return (Sample(a), Sample(b));
+
+                    SKColor Sample(TerminalCanvas canvas)
+                    {
+                        var width = (double)typeof(TerminalCanvas).GetField("_cellWidth", hidden)!.GetValue(canvas)!;
+                        var height = (double)typeof(TerminalCanvas).GetField("_cellHeight", hidden)!.GetValue(canvas)!;
+                        var cell = new Point(14 + 22.5 * width, 10 + height / 2);
+                        var at = canvas.TranslatePoint(cell, window) ?? throw new InvalidOperationException("Detached terminal pixel.");
+                        Require(ReferenceEquals(window.InputHitTest(at), canvas), "sampled selection cell is owned by its actual terminal canvas");
+                        return pixels.GetPixel((int)(at.X * window.RenderScaling), (int)(at.Y * window.RenderScaling));
+                    }
+                }
+
+                void SelectAll()
+                {
+                    window.MouseMove(point);
+                    window.MouseDown(point, MouseButton.Right);
+                    window.MouseUp(point, MouseButton.Right);
+                    ContextMenu? menu = null;
+                    WaitFor(() => (menu = window.OpenedPopups.Select(item => item.Child).OfType<ContextMenu>()
+                        .SingleOrDefault(candidate => candidate.IsOpen)) is not null &&
+                        ReferenceEquals(menu, a.ContextMenu), "the physical right click opens the exact terminal menu");
+                    var action = menu!.Items.OfType<MenuItem>().SingleOrDefault(item => item.Name == "TerminalSelectAll");
+                    Require(action is { IsEffectivelyVisible: true, IsEffectivelyEnabled: true },
+                        "native terminal context select all red: the mounted terminal menu offers Select all");
+                    var popup = TopLevel.GetTopLevel(action!)!;
+                    var hitPoint = action!.TranslatePoint(new Point(action.Bounds.Width / 2, action.Bounds.Height / 2), popup)!.Value;
+                    Require(popup.InputHitTest(hitPoint) is Visual hit && (ReferenceEquals(hit, action) || action.IsVisualAncestorOf(hit)),
+                        "the real Select all item owns its pointer hit");
+                    popup.MouseMove(hitPoint);
+                    popup.MouseDown(hitPoint, MouseButton.Left);
+                    popup.MouseUp(hitPoint, MouseButton.Left);
+                    WaitFor(() => !menu.IsOpen, "the physical Select all action dismisses the real popup");
+                }
+            }
             if (contextBottom)
             {
                 second.ScreenBuffer.FeedText(string.Join("\r\n", Enumerable.Range(0, 100).Select(i => $"peer row {i}")));

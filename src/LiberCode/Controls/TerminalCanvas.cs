@@ -109,7 +109,7 @@ public sealed partial class TerminalCanvas : Control
         TerminalPrintedPath Path);
     private PrintedPathCopy? _printedPathCopy;
 
-    private sealed record ScrollToBottomVisit(TerminalTab Session, TopLevel Window, object? Context,
+    private sealed record TerminalMenuVisit(TerminalTab Session, TopLevel Window, object? Context,
         long? DraftVisit, int AttachmentVisit);
 
     private PrintedPathCopy? CapturePrintedPathCopy(Point point)
@@ -231,6 +231,7 @@ public sealed partial class TerminalCanvas : Control
     private (int Row, int Col)? _selStart;
     private (int Row, int Col)? _selEnd;
     private string? _completedSelectionText;
+    private (TerminalMenuVisit Visit, VtScreenBuffer.RetainedSelection Capture)? _retainedSelection;
 
     public TerminalTab? Session
     {
@@ -249,8 +250,10 @@ public sealed partial class TerminalCanvas : Control
         var reference = new MenuItem();
         var copyPath = new MenuItem { Name = "TerminalCopyPrintedPath" };
         var scrollToBottom = new MenuItem { Name = "TerminalScrollToBottom" };
-        var selectionMenu = new ContextMenu { Items = { reference, scrollToBottom } };
-        ScrollToBottomVisit? bottomVisit = null;
+        var selectAll = new MenuItem { Name = "TerminalSelectAll" };
+        var selectionMenu = new ContextMenu { Items = { reference, selectAll, scrollToBottom } };
+        TerminalMenuVisit? bottomVisit = null;
+        TerminalMenuVisit? selectAllVisit = null;
         var selectionPlacement = selectionMenu.Placement;
         void RetirePrintedPathMenu()
         {
@@ -282,15 +285,21 @@ public sealed partial class TerminalCanvas : Control
         {
             RetirePrintedPathMenu();
             bottomVisit = null;
+            selectAllVisit = null;
+        };
+        selectAll.Click += (_, _) =>
+        {
+            if (selectAllVisit is not { } visit || !OwnsTerminalMenuVisit(visit)) return;
+            selectAllVisit = null;
+            CancelPrintedWebPress();
+            ClearTerminalSelection();
+            if (visit.Session.ScreenBuffer.CaptureRetainedSelection() is { } capture && OwnsTerminalMenuVisit(visit))
+                _retainedSelection = (visit, capture);
+            InvalidateVisual();
         };
         scrollToBottom.Click += (_, _) =>
         {
-            if (bottomVisit is not { } visit || visit.AttachmentVisit != _terminalAttachmentVisit ||
-                !ReferenceEquals(visit.Session, _boundSession) || !ReferenceEquals(visit.Session, Session) ||
-                !ReferenceEquals(visit.Window, TopLevel.GetTopLevel(this)) || !ReferenceEquals(visit.Context, DataContext) ||
-                visit.DraftVisit != (DataContext as MainWindowViewModel)?.ComposerDraftVisit ||
-                !IsEffectivelyVisible || ScrollbackViewport().Offset <= 0)
-                return;
+            if (bottomVisit is not { } visit || !OwnsTerminalMenuVisit(visit) || ScrollbackViewport().Offset <= 0) return;
             bottomVisit = null;
             CancelPrintedWebPress();
             ResetScrollbackPosition();
@@ -302,11 +311,14 @@ public sealed partial class TerminalCanvas : Control
         };
         selectionMenu.Opened += (_, _) =>
         {
+            selectAll.Header = UiText.T("全选");
             scrollToBottom.Header = UiText.T("滚动到底部");
-            bottomVisit = IsEffectivelyVisible && _boundSession is { } session && ReferenceEquals(session, Session) &&
-                TopLevel.GetTopLevel(this) is { } window && ScrollbackViewport().Offset > 0
+            selectAllVisit = IsEffectivelyVisible && IsEffectivelyEnabled &&
+                _boundSession is { } session && ReferenceEquals(session, Session) && TopLevel.GetTopLevel(this) is { } window
                 ? new(session, window, DataContext, (DataContext as MainWindowViewModel)?.ComposerDraftVisit, _terminalAttachmentVisit)
                 : null;
+            selectAll.IsEnabled = selectAllVisit is not null;
+            bottomVisit = ScrollbackViewport().Offset > 0 ? selectAllVisit : null;
             scrollToBottom.IsEnabled = bottomVisit is not null;
             reference.Header = UiText.T("将选中的终端输出引用到草稿");
             reference.IsEnabled = TopLevel.GetTopLevel(this) is Views.MainWindow && _boundSession is { } terminal &&
@@ -323,9 +335,23 @@ public sealed partial class TerminalCanvas : Control
         ClipToBounds = true;
         Cursor = _terminalTextCursor;
         DataContextChanged += RetireCompilerHover;
-        DataContextChanged += (_, _) => { CancelPrintedWebPress(); RetireTerminalMouse(); };
+        DataContextChanged += (_, _) =>
+        {
+            CancelPrintedWebPress();
+            RetireTerminalMouse();
+            selectAllVisit = null;
+            if (_retainedSelection is null) return;
+            _retainedSelection = null;
+            InvalidateVisual();
+        };
         MeasureCellMetrics();
     }
+
+    private bool OwnsTerminalMenuVisit(TerminalMenuVisit visit) =>
+        visit.AttachmentVisit == _terminalAttachmentVisit &&
+        ReferenceEquals(visit.Session, _boundSession) && ReferenceEquals(visit.Session, Session) &&
+        ReferenceEquals(visit.Window, TopLevel.GetTopLevel(this)) && ReferenceEquals(visit.Context, DataContext) &&
+        visit.DraftVisit == (DataContext as MainWindowViewModel)?.ComposerDraftVisit && IsEffectivelyVisible && IsEffectivelyEnabled;
 
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
@@ -427,7 +453,7 @@ public sealed partial class TerminalCanvas : Control
         _wheelRowRemainder = 0;
         CancelPrintedWebPress();
         ClearCompilerHover();
-        ClearTerminalSelection();
+        ClearTerminalSelection(preserveRetained: true);
         InvalidateVisual();
         NotifyScrollbackViewport();
     }
@@ -478,6 +504,9 @@ public sealed partial class TerminalCanvas : Control
         {
             ClearCompilerHover();
             Interlocked.Exchange(ref _invalidatePending, 0);
+            if (_retainedSelection is { } retained &&
+                !retained.Visit.Session.ScreenBuffer.IsCurrentRetainedSelection(retained.Capture))
+                _retainedSelection = null;
             StopCursorBlink();
             NotifyScrollbackViewport();
             InvalidateVisual();
@@ -562,6 +591,13 @@ public sealed partial class TerminalCanvas : Control
         var cursorOn = CursorOn(snap);
         var palette = isDark ? DarkAnsi16 : LightAnsi16;
         var hasSelection = TryGetOrderedSelection(startRow, endRow, out var sr, out var sc, out var er, out var ec);
+        if (_retainedSelection is { } retained && OwnsTerminalMenuVisit(retained.Visit) &&
+            retained.Capture.Version == snap.RetainedSelectionVersion)
+        {
+            var firstVisible = snap.ScrollbackCount - Math.Clamp(_scrollOffset, 0, snap.ScrollbackCount);
+            (sr, sc, er, ec) = (-firstVisible, 0, retained.Capture.LastRow - firstVisible, retained.Capture.LastColumn);
+            hasSelection = er >= 0;
+        }
         if (hasSelection && _completedSelectionText is { } expected &&
             !string.Equals(VtScreenBuffer.CaptureTextInSnapshot(snap, sr, sc, er, ec, _scrollOffset).Text,
                 expected, StringComparison.Ordinal))
@@ -792,6 +828,7 @@ public sealed partial class TerminalCanvas : Control
                 (!link.IsWrappedLocalDiagnostic || revision == Volatile.Read(ref _printedWebScreenRevision))
                     ? (candidate, cell, link, revision, scroll) : null;
             _selecting = true;
+            _retainedSelection = null;
             _completedSelectionText = null;
             _dragAnchorLost = false;
             _dragStartRow = _dragEndRow = _boundSession?.ScreenBuffer.CaptureDragRow(cell.Row, _scrollOffset);
@@ -1010,7 +1047,7 @@ public sealed partial class TerminalCanvas : Control
                 }
                 CancelPrintedWebPress();
                 ClearCompilerHover();
-                ClearTerminalSelection();
+                ClearTerminalSelection(preserveRetained: true);
                 NotifyScrollbackViewport();
                 InvalidateVisual();
                 e.Handled = true;
@@ -1100,6 +1137,19 @@ public sealed partial class TerminalCanvas : Control
 
     private async Task CopySelectionAsync()
     {
+        if (_retainedSelection is { } retained)
+        {
+            if (!OwnsTerminalMenuVisit(retained.Visit) ||
+                !retained.Visit.Session.ScreenBuffer.IsCurrentRetainedSelection(retained.Capture))
+            {
+                _retainedSelection = null;
+                InvalidateVisual();
+                return;
+            }
+            if (retained.Visit.Window.Clipboard is { } retainedClipboard)
+                await retainedClipboard.SetTextAsync(retained.Capture.Text);
+            return;
+        }
         if (_boundSession is not { } terminal || CaptureTerminalSelection(terminal) is not { Text.Length: > 0 } selected) return;
         if (TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard)
             await clipboard.SetTextAsync(selected.Text);
@@ -1182,11 +1232,12 @@ public sealed partial class TerminalCanvas : Control
         return true;
     }
 
-    private void ClearTerminalSelection()
+    private void ClearTerminalSelection(bool preserveRetained = false)
     {
         if (_selecting) _dragAnchorLost = true;
         _dragStartRow = _dragEndRow = null;
         _selStart = _selEnd = _clickSpanAnchor = null;
+        if (!preserveRetained) _retainedSelection = null;
         _completedSelectionText = null;
     }
 

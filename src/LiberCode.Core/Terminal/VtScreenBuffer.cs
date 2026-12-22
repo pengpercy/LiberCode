@@ -41,6 +41,7 @@ public sealed record TerminalRenderSnapshot(
     // Program display overrides, independent from configured terminal colors.
     public uint? DisplayForegroundRgb { get; init; }
     public uint? DisplayBackgroundRgb { get; init; }
+    public long RetainedSelectionVersion { get; init; }
 }
 
 /// <summary>
@@ -162,6 +163,7 @@ public sealed partial class VtScreenBuffer
         {
             if (cols == _cols && rows == _rows) return;
             resized = true;
+            _retainedSelectionVersion++;
             _combiningRow = null;
             _dragSurface++;
             _screen = ResizeScreen(_screen, rows, cols);
@@ -200,6 +202,7 @@ public sealed partial class VtScreenBuffer
 
         lock (_sync)
         {
+            _retainedSelectionVersion++;
             var offset = 0;
             while (offset < bytes.Length)
             {
@@ -233,6 +236,7 @@ public sealed partial class VtScreenBuffer
     {
         lock (_sync)
         {
+            _retainedSelectionVersion++;
             _utf8Decoder.Reset();
             _state = ParseState.Ground;
             _csiBuf.Clear();
@@ -259,6 +263,7 @@ public sealed partial class VtScreenBuffer
     {
         lock (_sync)
         {
+            _retainedSelectionVersion++;
             _scrollback.Clear();
             _combiningRow = null;
             _dragSurface++;
@@ -377,7 +382,8 @@ public sealed partial class VtScreenBuffer
             {
                 CursorBlock = _cursorBlock, CursorBlinking = _cursorBlinking, RowWraps = wraps ?? [],
                 KnownHardDiagnosticRows = hardRows ?? [],
-                DisplayForegroundRgb = _displayForegroundRgb, DisplayBackgroundRgb = _displayBackgroundRgb
+                DisplayForegroundRgb = _displayForegroundRgb, DisplayBackgroundRgb = _displayBackgroundRgb,
+                RetainedSelectionVersion = _retainedSelectionVersion
             };
         }
     }
