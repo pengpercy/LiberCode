@@ -16,7 +16,7 @@ namespace LiberCode.ChatUi.Smoke;
 
 internal static partial class ChatControlChecks
 {
-    internal static void NativeInspectorTerminalSplitCycle(bool checkScrollBar = false)
+    internal static void NativeInspectorTerminalSplitCycle(bool checkScrollBar = false, bool checkLabels = false)
     {
         if (!OperatingSystem.IsLinux()) return;
         const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
@@ -76,6 +76,58 @@ internal static partial class ChatControlChecks
                 "two owned inert terminal split seats are visibly mounted in the actual main-window inspector");
             var primary = Pane(panel, first)!;
             var secondary = Pane(panel, second)!;
+            if (checkLabels)
+            {
+                MouseFocus(primary);
+                Require(SoleFocused(primary, panel) && !AnyFocused(drawer) && NoTransportOrMutation(),
+                    "the live production split starts with its original primary focused and two inert exact sessions");
+                Button? Label(string name) => panel.GetVisualDescendants().OfType<Button>().SingleOrDefault(
+                    button => button.Name == name && button.IsEffectivelyVisible && button.IsEffectivelyEnabled);
+                var aLabel = Label("HorizontalActiveTerminalLabel");
+                var bLabel = Label("HorizontalSecondaryTerminalLabel");
+                Require(aLabel?.Content is string aTitle && aTitle == first.Title &&
+                    bLabel?.Content is string bTitle && bTitle == second.Title,
+                    "native split terminal labels red: the actual two-pane terminal surface provides both visible pane labels");
+                ClickLabel(bLabel!);
+                Require(SoleFocused(secondary, panel) && !AnyFocused(drawer) && NoTransportOrMutation(),
+                    "clicking the real secondary label focuses just its initial canvas with no transport or mutation");
+                // Simulate a stale child binding without swapping either owned VM slot.
+                primary.SetCurrentValue(TerminalCanvas.SessionProperty, second);
+                try
+                {
+                    Require(ReferenceEquals(primary.Session, second) && ReferenceEquals(vm.ActiveTerminal, first),
+                        "the still-mounted primary label keeps its intended slot while its child temporarily shows the wrong session");
+                    ClickLabel(aLabel!);
+                    Require(ReferenceEquals(primary.Session, second) && ReferenceEquals(vm.ActiveTerminal, first) &&
+                        !primary.IsFocused && NoTransportOrMutation(),
+                        "a real click cannot focus or repair the still mismatched canvas or change the intended terminal");
+                }
+                finally { primary.SetCurrentValue(TerminalCanvas.SessionProperty, first); }
+                ClickLabel(aLabel!);
+                Require(SoleFocused(primary, panel) && !AnyFocused(drawer) && NoTransportOrMutation(),
+                    "clicking back restores focus without changing pane identity, content, or draft");
+
+                vm.IsTerminalSplitHorizontal = false;
+                vm.IsTerminalSplitVertical = true;
+                WaitFor(() => Label("VerticalActiveTerminalLabel")?.Content is string titleA && titleA == first.Title &&
+                    Label("VerticalSecondaryTerminalLabel")?.Content is string titleB && titleB == second.Title &&
+                    Pane(panel, first) is not null && Pane(panel, second) is not null,
+                    "the real vertical presentation shows two labels of the same unchanged terminal sessions");
+                ClickLabel(Label("VerticalSecondaryTerminalLabel")!);
+                Require(SoleFocused(Pane(panel, second)!, panel) && NoTransportOrMutation(),
+                    "vertical split also focuses only its exact secondary canvas");
+                return;
+
+                void ClickLabel(Button button)
+                {
+                    var point = Center(button, window);
+                    Require(window.InputHitTest(point) is Visual hit &&
+                        (ReferenceEquals(hit, button) || button.IsVisualAncestorOf(hit)),
+                        "the actual terminal label physically owns its hit point");
+                    Click(window, button);
+                    Pump(80);
+                }
+            }
             if (checkScrollBar)
             {
                 first.ScreenBuffer.FeedText("\u001b[2J\u001b[H" + string.Join("\r\n", Enumerable.Range(0, 300).Select(i => $"history {i:D3}")));

@@ -1531,6 +1531,11 @@ if (only == "native-terminal-scrollback-bar")
     ChatControlChecks.NativeInspectorTerminalSplitCycle(checkScrollBar: true);
     return 0;
 }
+if (only == "native-inspector-terminal-pane-labels")
+{
+    ChatControlChecks.NativeInspectorTerminalSplitCycle(checkLabels: true);
+    return 0;
+}
 if (only == "native-inspector-terminal-split-cycle")
 {
     ChatControlChecks.NativeInspectorTerminalSplitCycle();
