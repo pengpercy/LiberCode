@@ -80,14 +80,14 @@ internal static partial class ChatControlChecks
                     phases.Add(status);
             };
             Query("this-does-not-exist");
-            for (var tick = 0; tick < 60 && Rows().Length > 0; tick++) Pump(15);
+            TextBlock? Status() => inspector.GetVisualDescendants().OfType<TextBlock>()
+                .FirstOrDefault(item => item.Name == "FileTreeSearchStatusLabel" && item.IsEffectivelyVisible);
+            // A pending search clears the display before publishing its empty result.
+            WaitFor(() => Status()?.Text is "没有匹配的文件。" or "No matching files.",
+                "an exhausted native file search explicitly reports no matching files");
             Require(Rows().Length == 0, "an empty result shows no ancestors");
             Require(typeof(MainWindowViewModel).GetField("_selectedFileTreeNode", hidden)!.GetValue(vm) is null,
                 "an absent row cannot remain the selected directory for subsequent file actions");
-            TextBlock? Status() => inspector.GetVisualDescendants().OfType<TextBlock>()
-                .FirstOrDefault(item => item.Name == "FileTreeSearchStatusLabel" && item.IsEffectivelyVisible);
-            WaitFor(() => Status()?.Text is "没有匹配的文件。" or "No matching files.",
-                "an exhausted native file search explicitly reports no matching files");
             Require(phases.Count >= 2 && (phases[^2] is "正在搜索文件…" or "Searching files…") &&
                 (phases[^1] is "没有匹配的文件。" or "No matching files."),
                 "the pending state precedes the exact query's empty result");

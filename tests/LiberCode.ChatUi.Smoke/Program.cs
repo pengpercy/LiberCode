@@ -2736,6 +2736,11 @@ if (only == "native-files-search-markdown-rtl-bridge")
     return 0;
 }
 
+if (only == "native-file-name-search-filters")
+{
+    ChatControlChecks.NativeFileNameSearchFilters();
+    return 0;
+}
 if (only == "native-file-name-search-debounce")
 {
     ChatControlChecks.NativeFileNameSearchDebounce(args.Contains("--dark", StringComparer.Ordinal));

@@ -468,7 +468,7 @@ public sealed partial class MainWindowViewModel
         {
             if (token.IsCancellationRequested || !_fileSearchOwner.IsCurrent(version)) return;
             var (directory, prefix, depth) = pending.Dequeue();
-            var parentMatches = prefix.Length != 0 && query.Matches(prefix);
+            var parentMatches = !query.HasFilePathFilters && prefix.Length != 0 && query.Matches(prefix);
             try
             {
                 // Skip reparse points for traversal so a project path query
@@ -489,8 +489,11 @@ public sealed partial class MainWindowViewModel
                     // sparse. Explicit path mode only relaxes that display
                     // filter for admitted files, never traversal or directory
                     // filtering, root ownership, budgets, or open authority.
-                    if (query.Matches(name) ||
-                        (!parentMatches || includeAncestorMatches && !isDirectory) && query.Matches(relative))
+                    var matches = query.HasFilePathFilters
+                        ? !isDirectory && query.MatchesFilteredRelativeFile(relative)
+                        : query.Matches(name) ||
+                            (!parentMatches || includeAncestorMatches && !isDirectory) && query.Matches(relative);
+                    if (matches)
                     {
                         if (count == maximumMatches)
                         {
