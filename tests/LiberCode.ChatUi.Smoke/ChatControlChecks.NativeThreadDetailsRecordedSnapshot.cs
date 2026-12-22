@@ -202,6 +202,30 @@ internal static partial class ChatControlChecks
                 Require(Ordered(sections) && LayoutMatches(reader) && Unchanged(),
                     "explicit Restore defaults reuses the same sections and leaves the thread untouched");
 
+                var canonicalLayout = reader.ReadSetting(layoutKey)!;
+                AssertLegacyLayout(
+                    """{"revision":"11111111111111111111111111111111","order":["relationships","retired","workspace","git","relationships"]}""",
+                    [sections[3], sections[0], sections[1], sections[2]]);
+                AssertLegacyLayout(
+                    """{"revision":"22222222222222222222222222222222","order":["relationships","git"]}""",
+                    [sections[0], sections[1], sections[3], sections[2]]);
+                ClosePopup();
+                store.WriteSetting(layoutKey, canonicalLayout);
+                details = OpenCurrent(combined.ThreadId);
+                WaitFor(() => Ordered(sections), "restoring the original fixture setting recovers the canonical order");
+
+                void AssertLegacyLayout(string raw, Control[] expected)
+                {
+                    ClosePopup();
+                    store.WriteSetting(layoutKey, raw);
+                    details = OpenCurrent(combined.ThreadId);
+                    WaitFor(() => Ordered(expected) && Y(workspaceSection) < Y(diagnosticsSection),
+                        "native Thread Details missing section neighbor red: opening the mounted card inserts missing sections beside their default predecessors");
+                    Require(reader.ReadSetting(layoutKey) == raw && reader.ReadSetting(preference) == visibility &&
+                        ExactContext() && ExactUsage() && Unchanged(),
+                        "viewing reconciled legacy layout neither rewrites settings nor changes thread evidence, drafts, or queue");
+                }
+
                 bool LayoutMatches(SqliteOrchestrationEngine store, params string[] expected)
                 {
                     if (store.ReadSetting(layoutKey) is not { } raw) return false;

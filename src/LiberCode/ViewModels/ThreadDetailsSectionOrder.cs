@@ -79,8 +79,13 @@ public sealed partial class MainWindowViewModel
             foreach (var item in entries.EnumerateArray())
                 if (item.ValueKind == JsonValueKind.String && item.GetString() is { } id &&
                     DefaultDetailsSections.Contains(id) && !order.Contains(id)) order.Add(id);
-            foreach (var id in DefaultDetailsSections)
-                if (!order.Contains(id)) order.Add(id);
+            // Keep the saved relative order; a new section follows its default predecessor.
+            for (var index = 0; index < DefaultDetailsSections.Length; index++)
+            {
+                var id = DefaultDetailsSections[index];
+                if (order.Contains(id)) continue;
+                order.Insert(index == 0 ? 0 : order.IndexOf(DefaultDetailsSections[index - 1]) + 1, id);
+            }
             return order.ToArray();
         }
         catch (JsonException) { return null; }
