@@ -57,7 +57,8 @@ public partial class WorkspaceFlyout : UserControl
         {
             if (change.Property != TextBox.TextProperty) return;
             ++_cloneEdit;
-            if (_projectClone is null && CloneRepositoryProgress.Text == UiText.T(CloneReviewHint))
+            if (_projectClone is null && (CloneRepositoryProgress.Text == UiText.T(CloneReviewHint) ||
+                CloneRepositoryProgress.Text == UiText.T(CloneBrowserReviewHint)))
                 CloneRepositoryProgress.Text = "";
         };
         CloneDestinationInput.PropertyChanged += (_, change) =>
@@ -185,6 +186,7 @@ public partial class WorkspaceFlyout : UserControl
     private void CancelProjectClone(object? sender, RoutedEventArgs args) => _projectClone?.Cancel();
 
     private const string CloneReviewHint = "请核对 GitHub 地址，再点击克隆。";
+    private const string CloneBrowserReviewHint = "请核对仓库地址，再点击克隆。";
 
     private async void PickCloneDestination(object? sender, RoutedEventArgs args)
     {
@@ -277,13 +279,14 @@ public partial class WorkspaceFlyout : UserControl
             !ProjectClone.IsEffectivelyVisible) return;
         // Show the resolved host before allocating an operation. The next click reads
         // the current fields afresh, through the ordinary source and destination checks.
-        if (GitProjectClone.ExpandGitHubShorthand(CloneRepositoryInput.Text) is { } url &&
-            url.Length <= CloneRepositoryInput.MaxLength)
+        var shorthand = GitProjectClone.ExpandGitHubShorthand(CloneRepositoryInput.Text);
+        var page = shorthand is null ? GitProjectClone.SuggestRepositoryUrlFromBrowser(CloneRepositoryInput.Text) : null;
+        if ((shorthand ?? page) is { } url && url.Length <= CloneRepositoryInput.MaxLength)
         {
             CloneRepositoryInput.Text = url;
             CloneRepositoryInput.CaretIndex = 0;
             CloneRepositoryError.IsVisible = false;
-            CloneRepositoryProgress.Text = UiText.T(CloneReviewHint);
+            CloneRepositoryProgress.Text = UiText.T(page is null ? CloneReviewHint : CloneBrowserReviewHint);
             CloneRepositoryInput.Focus();
             return;
         }

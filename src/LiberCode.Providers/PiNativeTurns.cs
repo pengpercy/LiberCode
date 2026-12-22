@@ -108,14 +108,25 @@ public sealed partial class ProviderSetup
             runId != Guid.Empty && request.RegisterNativeSteer is not null && request.PiSessionScope is not null
             ? new(runId, storedId, runId.ToString("N")) : null;
         var activeCompact = activeIdentity is { } identity ? new PiActiveCompact(rpc, identity, ct) : null;
+        // Only the exact locally managed process may extend its turn when
+        // the native provider explicitly confirms a retry. Nothing is resent.
+        var retryScope = route is not null && launch.Remote is null;
+        var observedRetry = new PiOwnedRetry(retryScope, activeCompact is not null);
+        var consumedRetry = new PiOwnedRetry(retryScope, activeCompact is not null);
         await using var output = rpc.ReadTurnOutput(ct, (line, approvals) =>
         {
-            if (!line.Contains("agent_end", StringComparison.Ordinal) && !line.Contains("agent_settled", StringComparison.Ordinal) &&
+            // For the managed retry scope, always decode the frame: JSON
+            // escapes can spell any event key/name without a raw substring.
+            if (!retryScope && !line.Contains("agent_end", StringComparison.Ordinal) &&
+                !line.Contains("agent_settled", StringComparison.Ordinal) &&
                 (activeCompact is null || !line.Contains("response", StringComparison.Ordinal) &&
                     !line.Contains("extension_ui_request", StringComparison.Ordinal))) return;
             var observed = Json(line);
             activeCompact?.Observe(observed);
-            if (Text(observed, "type") is "agent_end" or "agent_settled" && activeCompact?.Current is null)
+            var retry = observedRetry.Observe(observed);
+            if (retry is PiOwnedRetry.Decision.Reject or PiOwnedRetry.Decision.FailedPending or PiOwnedRetry.Decision.TerminalFailure ||
+                (retry != PiOwnedRetry.Decision.Intermediate &&
+                 Text(observed, "type") is ("agent_end" or "agent_settled") && activeCompact?.Current is null))
                 approvals.Close();
         });
         var files = request.Attachments ?? [];
@@ -132,9 +143,26 @@ public sealed partial class ProviderSetup
         try
         {
             var verifiedAfterCompact = false;
+            DateTimeOffset? retryStartedAt = null;
             while (await output.ReadAsync(ct) is { } line)
             {
                 var frame = Json(line);
+                switch (consumedRetry.Observe(frame))
+                {
+                    case PiOwnedRetry.Decision.Intermediate:
+                    case PiOwnedRetry.Decision.Recovered:
+                    case PiOwnedRetry.Decision.FailedPending:
+                        continue;
+                    case PiOwnedRetry.Decision.Started:
+                        retryStartedAt ??= DateTimeOffset.UtcNow;
+                        yield return new(ProviderStreamEventKind.ProviderRetryUpdated, "",
+                            ProviderRetry: new(consumedRetry.Attempt, consumedRetry.Maximum, "", retryStartedAt.Value));
+                        continue;
+                    case PiOwnedRetry.Decision.Reject:
+                    case PiOwnedRetry.Decision.TerminalFailure:
+                        yield return new(ProviderStreamEventKind.Error, "Pi 原生重试未成功确认。未重新发送消息。");
+                        yield break;
+                }
                 switch (Text(frame, "type"))
                 {
                     case "extension_ui_request" when Text(frame, "id") is { Length: > 0 } approvalId:
@@ -250,13 +278,21 @@ public sealed partial class ProviderSetup
             if (route is not null && !verifiedAfterCompact)
             {
                 // Pi may only write the file after its first assistant message.
-                var state = await ReadPiNativeStateAsync(rpc, output, ct);
+                var state = await ReadPiNativeStateAsync(rpc, output, ct,
+                    consumedRetry.HasObservedRetry ? consumedRetry.AllowsTerminalProbeFrame : null);
+                if (consumedRetry.HasObservedRetry &&
+                    (Field(state, "isStreaming").ValueKind != JsonValueKind.False ||
+                     Field(state, "isCompacting").ValueKind != JsonValueKind.False))
+                {
+                    yield return new(ProviderStreamEventKind.Error, "Pi 原生重试未成功确认。未重新发送消息。");
+                    yield break;
+                }
                 var actual = await route.ReadStateIdentityAsync(state, ct);
                 if (actual is { } settled && actual == opening)
                 {
                     if (route.NativeId is null) yield return new(ProviderStreamEventKind.SessionIdentity, settled.Id);
                 }
-                else if (route.NativeId is not null)
+                else if (route.NativeId is not null || consumedRetry.HasObservedRetry)
                 {
                     yield return new(ProviderStreamEventKind.Error, PiNativeSessionUnavailable);
                     yield break;

@@ -2689,3 +2689,13 @@ DOCX 分段纯文本	DOCX plain-text sections
 请输入仓库地址并选择本地目标文件夹。	Enter a repository address and choose a local destination folder.
 章节	Chapters
 全部章节	All chapters
+请核对仓库地址，再点击克隆。	Check the repository URL, then click Clone.
+表格	Grid
+文本	Text
+关联会话	Link to conversation
+搜索会话标题	Search conversation titles
+没有匹配的本机会话。	No matching local conversations.
+扫描会话和本机仓库来源	Scan sessions and local repository origins
+本机扫描会读取普通仓库的本地 origin 配置用于分组，不会联系远端。	Local scans read ordinary repositories’ local origin configuration for grouping, without contacting remotes.
+其他文件夹	Other folders
+静态 HTML 表格预览（保留原始源码）	Static HTML table preview (original source retained)

@@ -137,7 +137,10 @@ internal static partial class ChatControlChecks
                 {
                     var modifier = OperatingSystem.IsMacOS() ? RawInputModifiers.Meta : RawInputModifiers.Control;
                     window.KeyPress(Key.N, modifier, PhysicalKey.N, "n");
-                    window.KeyRelease(Key.N, modifier, PhysicalKey.N, "n");
+                    var picker = window.OwnedWindows.SingleOrDefault(child => child.IsVisible &&
+                        child.GetVisualDescendants().OfType<TextBox>().Any(box => box.Name == "PaletteSearchBox")) ?? window;
+                    picker.KeyRelease(Key.N, modifier, PhysicalKey.N, "n");
+                    ChooseNativeShortcutProject(window, workspace.Projects.Single(project => project.Id == projectId).Name);
                     WaitFor(() => workspace.IsNamedProjectDraft && workspace.DraftProject?.Id == projectId &&
                             workspace.ActiveThread is null && trigger.IsEffectivelyVisible && editor.IsFocused,
                         "the actual native new-conversation shortcut opens the exact registered project");

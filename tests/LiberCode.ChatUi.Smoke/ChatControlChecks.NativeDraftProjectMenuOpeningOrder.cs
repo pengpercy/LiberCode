@@ -67,7 +67,10 @@ internal static partial class ChatControlChecks
                 Require(input.Focus(), "the original composer owns physical new-conversation keyboard input");
                 var mod = OperatingSystem.IsMacOS() ? RawInputModifiers.Meta : RawInputModifiers.Control;
                 window.KeyPress(Key.N, mod, PhysicalKey.N, "n");
-                window.KeyRelease(Key.N, mod, PhysicalKey.N, "n");
+                var picker = window.OwnedWindows.SingleOrDefault(child => child.IsVisible &&
+                    child.GetVisualDescendants().OfType<TextBox>().Any(box => box.Name == "PaletteSearchBox")) ?? window;
+                picker.KeyRelease(Key.N, mod, PhysicalKey.N, "n");
+                ChooseNativeShortcutProject(window, origin);
                 WaitFor(() => vm.ActiveThread is null && vm.IsProjectDraftOpen && vm.DraftProject?.Id == origin &&
                     trigger.IsEffectivelyVisible && input.IsFocused, "the ordinary shortcut opens the exact named local draft");
                 window.KeyTextInput(draft);

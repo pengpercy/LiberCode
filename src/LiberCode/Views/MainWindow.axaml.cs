@@ -121,6 +121,10 @@ public partial class MainWindow : Window
     {
         _macSidebarShortcuts = macSidebarShortcuts;
         InitializeComponent();
+        DetailsPopup.Closed += (_, _) =>
+        {
+            if (DetailsPopup.Child is ThreadDetails details) details.CancelSectionGrip();
+        };
         var menuItems = NativeMenu.GetMenu(this)?.Items.OfType<NativeMenuItem>()
             .SelectMany(item => item.Menu?.Items.OfType<NativeMenuItem>() ?? []).ToArray() ?? [];
         _paletteNativeMenuItem = menuItems.FirstOrDefault(item => item.Gesture is { Key: Key.P } gesture && gesture.KeyModifiers == (KeyModifiers.Meta | KeyModifiers.Shift));
@@ -407,22 +411,62 @@ public partial class MainWindow : Window
         }
     }
 
-    internal void OpenSidebarConversationStart(MainWindowViewModel workspace, bool preferContext)
+    internal void OpenSidebarConversationStart(MainWindowViewModel workspace, bool preferContext) =>
+        OpenConversationStartWithProjectChoice(workspace, preferContext, fromSidebar: true);
+
+    private void OpenConversationStartWithProjectChoice(MainWindowViewModel workspace, bool preferContext,
+        bool fromSidebar, KeyEventArgs? openingShortcut = null)
     {
-        if (!IsVisible || !ReferenceEquals(_workspace, workspace) || !workspace.IsSidebarOpen ||
+        if (!IsVisible || !ReferenceEquals(_workspace, workspace) || (fromSidebar && !workspace.IsSidebarOpen) ||
             workspace.IsOverlayOpen || workspace.IsModelPickerOpen || DeleteConversationOverlay.IsVisible) return;
-        if (!preferContext && workspace.ShouldOfferSidebarProjectPicker())
+        if (!preferContext && (fromSidebar || !workspace.IsStaticPreview && !workspace.IsImportedPreview) &&
+            workspace.ShouldOfferSidebarProjectPicker())
         {
             var visit = workspace.ComposerDraftVisit;
             _ = ShowWorkspaceCommandPaletteAsync(project =>
             {
                 if (IsVisible && ReferenceEquals(_workspace, workspace) && visit == workspace.ComposerDraftVisit &&
-                    workspace.IsSidebarOpen && !workspace.IsModelPickerOpen && workspace.CanOpenPaletteDraft(project))
+                    (!fromSidebar || workspace.IsSidebarOpen) && !workspace.IsModelPickerOpen &&
+                    (fromSidebar || workspace.CanRouteNewConversationShortcut && !workspace.IsSettingsOpen &&
+                        !workspace.IsThreadFindOpen && !workspace.IsSearchingThreads &&
+                        !DeleteConversationOverlay.IsVisible && !DetailsPopup.IsOpen) &&
+                    workspace.CanOpenPaletteDraft(project))
                     _ = OpenSidebarProjectStartAsync(workspace, project);
-            });
+            }, openingShortcut);
             return;
         }
-        if (workspace.OpenConversationStartCommand.CanExecute(null)) workspace.OpenConversationStartCommand.Execute(null);
+        if (workspace.OpenConversationStartCommand.CanExecute(null))
+        {
+            // The project chooser tracks its own opening key and receives the
+            // release. Keep the owner latch only for a direct alternate start.
+            if (openingShortcut is not null && workspace.Settings.MatchesAlternateNewConversationShortcut(openingShortcut))
+                _newConversationShortcutHeld = true;
+            workspace.OpenConversationStartCommand.Execute(null);
+        }
+    }
+
+    private bool CanRouteConversationStartKey(MainWindowViewModel workspace, KeyEventArgs args)
+    {
+        if (!ReferenceEquals(_workspace, workspace) || !IsActive || !IsVisible ||
+            !workspace.CanRouteNewConversationShortcut || !workspace.OpenConversationStartCommand.CanExecute(null) ||
+            workspace.IsOverlayOpen || workspace.IsSettingsOpen || workspace.IsModelPickerOpen ||
+            workspace.IsThreadFindOpen || workspace.IsSearchingThreads || Sidebar.IsSearchFocused ||
+            workspace.IsComposerMenuOpen || workspace.IsEditingQueuedPrompt ||
+            workspace.IsBrowsingComposerHistory || workspace.IsCitationCommentOpen ||
+            DeleteConversationOverlay.IsVisible || DetailsPopup.IsOpen ||
+            _commandPalette is { IsVisible: true } || OpenedPopups.Any(popup => popup.IsLightDismissEnabled) ||
+            args.Key is Key.ImeProcessed or Key.DeadCharProcessed || ChatComposer.IsModelSearchComposing ||
+            WorkspaceShortcutKeys.IsAltGraphText(args)) return false;
+
+        return CanRouteFrom(args.Source as Visual) && CanRouteFrom(FocusManager?.GetFocusedElement() as Visual);
+
+        static bool CanRouteFrom(Visual? origin)
+        {
+            if (IsSidebarShortcutOwnedByTerminal(origin)) return false;
+            var input = origin as TextBox ?? origin?.GetVisualAncestors().OfType<TextBox>().FirstOrDefault();
+            return input?.GetVisualDescendants().OfType<TextPresenter>()
+                .Any(presenter => presenter.PreeditText is { Length: > 0 }) != true;
+        }
     }
 
     private async Task OpenSidebarProjectStartAsync(MainWindowViewModel workspace, ProjectOption project)
@@ -1154,6 +1198,8 @@ public partial class MainWindow : Window
         DeleteConversationHint.Text = UiText.T("会话及其消息将被永久删除，无法撤销。") +
             (_workspace is { IsStaticPreview: false } ? Environment.NewLine +
                 UiText.T("仍绑定所选会话的本机定时任务也将被删除。") : "");
+        if (_workspace?.ConversationWorktreeDeletionHint(threads) is { } worktreeHint)
+            DeleteConversationHint.Text += Environment.NewLine + worktreeHint;
         DeleteConversationOverlay.IsVisible = true;
         CancelConversationDeletionButton.Focus();
         Dispatcher.UIThread.Post(() =>
@@ -1418,7 +1464,15 @@ public partial class MainWindow : Window
                 case Key.K when workspace.Settings.PaletteUsesSearchShortcut: return;
                 case Key.K: workspace.OpenSearchCommand.Execute(null); break;
                 case Key.N when UsesAlternateNewConversationShortcut(workspace): return;
-                case Key.N: workspace.OpenConversationStartCommand.Execute(null); break;
+                case Key.N:
+                    if (SettingsViewModel.ReadNewConversationShortcut(args) == SettingsViewModel.DefaultNewConversationBinding &&
+                        CanRouteConversationStartKey(workspace, args))
+                    {
+                        args.Handled = true;
+                        OpenConversationStartWithProjectChoice(workspace, preferContext: false,
+                            fromSidebar: false, openingShortcut: args);
+                    }
+                    return;
                 case Key.Enter when Inspector.FocusedSideReply is { } reply:
                     // This chord belongs to neither send action here. Let an ongoing IME
                     // composition handle Enter; otherwise don't insert a stray newline.
@@ -1460,17 +1514,12 @@ public partial class MainWindow : Window
                 _commandPalette is not { IsVisible: true } && !OpenedPopups.Any(p => p.IsLightDismissEnabled) &&
                 ChatComposer.TryHandleComposerActionRemap(workspace, args)) return;
             if (workspace.Settings.MatchesAlternateNewConversationShortcut(args) &&
-                UsesAlternateNewConversationShortcut(workspace) && IsActive && IsVisible &&
-                !workspace.IsOverlayOpen && !workspace.IsSettingsOpen && !workspace.IsModelPickerOpen &&
-                !workspace.IsThreadFindOpen && !workspace.IsSearchingThreads && workspace.CanRouteNewConversationShortcut &&
-                !DetailsPopup.IsOpen && _commandPalette is not { IsVisible: true } &&
-                !OpenedPopups.Any(popup => popup.IsLightDismissEnabled) &&
-                ChatComposer.OwnsNewConversationShortcutFocus(workspace, args) &&
-                workspace.OpenConversationStartCommand.CanExecute(null))
+                UsesAlternateNewConversationShortcut(workspace) && CanRouteConversationStartKey(workspace, args) &&
+                ChatComposer.OwnsNewConversationShortcutFocus(workspace, args))
             {
-                _newConversationShortcutHeld = true;
                 args.Handled = true;
-                workspace.OpenConversationStartCommand.Execute(null);
+                OpenConversationStartWithProjectChoice(workspace, preferContext: false,
+                    fromSidebar: false, openingShortcut: args);
                 return;
             }
             args.Handled = workspace.TryRunProjectShortcut(args, terminalFocused, composingText);

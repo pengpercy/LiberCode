@@ -1,0 +1,217 @@
+using System.Globalization;
+using System.Net;
+using System.Text;
+
+namespace LiberCode.Core.Preview;
+
+public abstract record StaticHtmlBlock;
+public sealed record StaticHtmlTable(IReadOnlyList<IReadOnlyList<string>> Rows) : StaticHtmlBlock;
+public sealed record StaticHtmlOrderedList(IReadOnlyList<string> Items) : StaticHtmlBlock;
+public sealed record StaticHtmlText(string Text) : StaticHtmlBlock;
+
+/// <summary>Recognizes only a bounded, narrow static fragment. No DOM, browser, URI,
+/// CSS, resource loading, or active markup; unsupported or malformed input stays source.</summary>
+public sealed record StaticHtmlDocument(IReadOnlyList<StaticHtmlBlock> Blocks)
+{
+    public const int MaximumCharacters = 64 * 1024;
+
+    public static StaticHtmlDocument? Parse(string source)
+    {
+        if (source.Length is 0 or > MaximumCharacters) return null;
+        var reader = new Reader(source);
+        return reader.Parse();
+    }
+
+    private sealed record Tag(string Name, Dictionary<string, string> Attributes, bool Closing);
+
+    private sealed class Reader(string source)
+    {
+        private int _position, _tags, _cells;
+        private readonly List<StaticHtmlBlock> _blocks = [];
+
+        internal StaticHtmlDocument? Parse()
+        {
+            while (true)
+            {
+                Space();
+                if (_position == source.Length)
+                    return _blocks.Any(b => b is StaticHtmlTable)
+                        ? new(Array.AsReadOnly(_blocks.ToArray())) : null;
+                if (_blocks.Count >= 16 || ReadTag() is not { Closing: false } tag) return null;
+                switch (tag.Name)
+                {
+                    case "table":
+                        if (tag.Attributes.Count != 0 || !ReadTable()) return null;
+                        break;
+                    case "ol":
+                        if (!ReadList(tag)) return null;
+                        break;
+                    case "a":
+                        if (!Only(tag, "href") || !ReadText("a", out var label)) return null;
+                        _blocks.Add(new StaticHtmlText(label));
+                        break;
+                    case "script":
+                    case "style":
+                    case "iframe":
+                        // Raw regions are never projected. Require the exact closing
+                        // tag; malformed/nested/ambiguous regions fall back to source.
+                        if (tag.Name == "script" && !Only(tag, "src", "type") ||
+                            tag.Name == "style" && !Only(tag, "type") ||
+                            tag.Name == "iframe" && !Only(tag, "src")) return null;
+                        var closing = "</" + tag.Name + ">";
+                        var end = source.IndexOf(closing, _position, StringComparison.OrdinalIgnoreCase);
+                        if (end < 0 || source.AsSpan(_position, end - _position).Contains('<')) return null;
+                        _position = end + closing.Length;
+                        break;
+                    case "img":
+                        // Void resource, no decoding or interpretation of any attribute.
+                        if (!Only(tag, "src", "alt", "width", "height", "onerror")) return null;
+                        break;
+                    default:
+                        return null;
+                }
+            }
+        }
+
+        private bool ReadTable()
+        {
+            var rows = new List<IReadOnlyList<string>>();
+            string? section = null;
+            var columns = 0;
+            while (true)
+            {
+                Space();
+                if (ReadTag() is not { Attributes.Count: 0 } tag) return false;
+                if (tag.Closing && tag.Name == "table" && section is null)
+                {
+                    if (rows.Count == 0) return false;
+                    _blocks.Add(new StaticHtmlTable(Array.AsReadOnly(rows.ToArray())));
+                    return true;
+                }
+                if (!tag.Closing && section is null && tag.Name is "thead" or "tbody" or "tfoot")
+                {
+                    section = tag.Name;
+                    continue;
+                }
+                if (tag.Closing && section == tag.Name)
+                {
+                    section = null;
+                    continue;
+                }
+                if (tag.Closing || tag.Name != "tr" || rows.Count >= 32) return false;
+                var row = new List<string>();
+                while (true)
+                {
+                    Space();
+                    if (ReadTag() is not { Attributes.Count: 0 } cell) return false;
+                    if (cell.Closing && cell.Name == "tr") break;
+                    if (cell.Closing || cell.Name is not ("td" or "th") || row.Count >= 12 ||
+                        ++_cells > 256 || !ReadText(cell.Name, out var text)) return false;
+                    row.Add(text);
+                }
+                if (row.Count == 0 || (columns != 0 && columns != row.Count)) return false;
+                columns = row.Count;
+                rows.Add(Array.AsReadOnly(row.ToArray()));
+            }
+        }
+
+        private bool ReadList(Tag tag)
+        {
+            if (!Only(tag, "start", "reversed", "type")) return false;
+            if (tag.Attributes.TryGetValue("reversed", out var reverse) && reverse is not ("" or "reversed")) return false;
+            var step = tag.Attributes.ContainsKey("reversed") ? -1 : 1;
+            var type = tag.Attributes.GetValueOrDefault("type", "1");
+            if (type is not ("1" or "i" or "I")) return false;
+            if (!Number(tag, "start", 1, out var number)) return false;
+            // Reversed without an explicit start needs whole-list counting; unsupported.
+            if (step < 0 && !tag.Attributes.ContainsKey("start")) return false;
+            var items = new List<string>();
+            while (true)
+            {
+                Space();
+                if (ReadTag() is not { } item) return false;
+                if (item.Closing && item.Name == "ol")
+                {
+                    if (items.Count == 0) return false;
+                    _blocks.Add(new StaticHtmlOrderedList(Array.AsReadOnly(items.ToArray())));
+                    return true;
+                }
+                if (item.Closing || item.Name != "li" || items.Count >= 32 || !Only(item, "value") ||
+                    !Number(item, "value", number, out number) || !ReadText("li", out var text)) return false;
+                var marker = type == "1" ? number.ToString(CultureInfo.InvariantCulture) : Roman(number);
+                if (type == "i") marker = marker.ToLowerInvariant();
+                items.Add(marker + ". " + text);
+                number += step;
+            }
+        }
+
+        private static bool Number(Tag tag, string name, int fallback, out int value)
+        {
+            value = fallback;
+            if (tag.Attributes.TryGetValue(name, out var raw) &&
+                !int.TryParse(raw, NumberStyles.None, CultureInfo.InvariantCulture, out value)) return false;
+            return value is >= 1 and <= 3999;
+        }
+
+        private static string Roman(int number)
+        {
+            var result = new System.Text.StringBuilder(16);
+            foreach (var (value, glyph) in new (int, string)[]
+                     { (1000,"M"),(900,"CM"),(500,"D"),(400,"CD"),(100,"C"),(90,"XC"),(50,"L"),(40,"XL"),
+                       (10,"X"),(9,"IX"),(5,"V"),(4,"IV"),(1,"I") })
+                while (number >= value) { result.Append(glyph); number -= value; }
+            return result.ToString();
+        }
+
+        private bool ReadText(string name, out string text)
+        {
+            text = "";
+            var end = source.IndexOf('<', _position);
+            if (end < 0 || end - _position > 1024) return false;
+            var decoded = WebUtility.HtmlDecode(source[_position..end]);
+            if (decoded.Length > 512 || decoded.EnumerateRunes().Any(r =>
+                Rune.GetUnicodeCategory(r) == UnicodeCategory.Format ||
+                Rune.IsControl(r) && !Rune.IsWhiteSpace(r))) return false;
+            // Decode exactly once, into plain native TextBlock data; no markup pass.
+            text = string.Join(' ', decoded.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+            _position = end;
+            return ReadTag() is { Closing: true } close && close.Name == name;
+        }
+
+        private Tag? ReadTag()
+        {
+            if (++_tags > 1024 || !Take('<')) return null;
+            var closing = Take('/');
+            var name = ReadName();
+            if (name is null) return null;
+            var attrs = new Dictionary<string, string>(StringComparer.Ordinal);
+            while (true)
+            {
+                var before = _position;
+                Space();
+                if (Take('>')) return new(name, attrs, closing);
+                if (closing || before == _position || attrs.Count >= 8 || ReadName() is not { } attr) return null;
+                Space();
+                if (!Take('=')) return null;
+                Space();
+                if (_position >= source.Length || source[_position] is not ('\'' or '"')) return null;
+                var quote = source[_position++];
+                var end = source.IndexOf(quote, _position);
+                if (end < 0 || end - _position > 4096 || source.AsSpan(_position, end - _position).Contains('<') ||
+                    !attrs.TryAdd(attr, source[_position..end])) return null;
+                _position = end + 1;
+            }
+        }
+
+        private string? ReadName()
+        {
+            var start = _position;
+            while (_position < source.Length && char.IsAsciiLetterOrDigit(source[_position])) _position++;
+            return _position == start || _position - start > 32 ? null : source[start.._position].ToLowerInvariant();
+        }
+
+        private void Space() { while (_position < source.Length && char.IsWhiteSpace(source[_position])) _position++; }
+        private bool Take(char c) { if (_position >= source.Length || source[_position] != c) return false; _position++; return true; }
+        private static bool Only(Tag tag, params string[] keys) => tag.Attributes.Keys.All(key => keys.Contains(key, StringComparer.Ordinal));
+    }
+}

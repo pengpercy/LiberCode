@@ -48,12 +48,75 @@ public sealed partial class GitWorkspaceService
                 if (source is null || source.Contains('\0')) return null;
                 body = source;
             }
+            else
+            {
+                // Only the absence of the existing fixed template permits this
+                // conventional directory lookup on the already pinned base tree.
+                var directoryBody = await ReadDirectoryTemplateAsync(input.Root, input.BaseOid);
+                if (directoryBody is null) return null;
+                body = directoryBody;
+            }
             return start == await ObserveAsync() ? new(input.BaseRef, input.BaseOid, input.HeadOid,
                 commits.TrimEnd('\r', '\n'), string.Join('\n', names), patch, body) : null;
         }
         catch (OperationCanceledException) when (!token.IsCancellationRequested) { return null; }
         catch (Exception error) when (error is InvalidDataException or IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or
                                       ArgumentException or NotSupportedException) { return null; }
+
+        async Task<string?> ReadDirectoryTemplateAsync(string root, string baseOid)
+        {
+            const string directory = ".github/PULL_REQUEST_TEMPLATE";
+            const string prefix = directory + "/";
+            const int listLimit = 100_000;
+            const int blobLimit = 64 * 1024;
+            const int maxCandidates = 8;
+            // Committed objects only: never turn a tree path into a filesystem
+            // path, follow symlinks, recurse into submodules, or refresh refs.
+            var listing = await ReadAsync(root, listLimit, "--literal-pathspecs", "ls-tree",
+                "-r", "-z", "--full-tree", baseOid, "--", directory);
+            if (listing is null) return null;
+            if (listing.Length == 0) return "";
+            if (!listing.EndsWith('\0')) return null;
+            var candidates = new List<string>();
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var item in listing[..^1].Split('\0'))
+            {
+                ct.ThrowIfCancellationRequested();
+                var fields = item.Split('\t');
+                if (fields is not [var metadata, var path] ||
+                    !path.StartsWith(prefix, StringComparison.Ordinal) || path.Any(char.IsControl) ||
+                    path.Contains('\\') || !seen.Add(path) ||
+                    metadata.Split(' ') is not [var mode, var type, var objectId] ||
+                    !IsFullObjectId(objectId) || objectId.Length != baseOid.Length)
+                    return null;
+                var relative = path[prefix.Length..];
+                if (relative.Split('/').Any(part => part is "" or "." or "..")) return null;
+                if (mode is "120000" && type is "blob" || mode is "160000" && type is "commit")
+                    continue; // A link or gitlink is never a template body.
+                if (mode is not ("100644" or "100755") || type != "blob") return null;
+                if (relative.Contains('/') ||
+                    !(relative.EndsWith(".md", StringComparison.OrdinalIgnoreCase) ||
+                      relative.EndsWith(".txt", StringComparison.OrdinalIgnoreCase))) continue;
+                if (candidates.Count >= maxCandidates) return null;
+                candidates.Add(objectId);
+            }
+
+            string? found = null;
+            var remaining = blobLimit;
+            foreach (var objectId in candidates)
+            {
+                if (remaining <= 0) return null;
+                var source = await ReadAsync(root, remaining, "cat-file", "blob", objectId);
+                if (source is null || source.Contains('\0')) return null;
+                remaining -= Encoding.UTF8.GetByteCount(source);
+                if (remaining < 0) return null;
+                var trimmed = source.Trim();
+                if (trimmed.Length == 0) continue;
+                if (found is not null) return ""; // No implicit choice between multiple templates.
+                found = trimmed;
+            }
+            return found ?? "";
+        }
 
         async Task<string?> ReadAsync(string root, int max, params string[] argv)
         {

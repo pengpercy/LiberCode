@@ -34,7 +34,7 @@ public sealed class LocalFileTreeRemovalPlanTests
     }
 
     [Fact]
-    public void RejectsIncompleteSurvivorsMixedUpdatesAndNonDirectories()
+    public void RejectsIncompleteSurvivorsAndMixedUpdates()
     {
         var before = Tree();
         var ab = Rel("src", "ab");
@@ -50,11 +50,43 @@ public sealed class LocalFileTreeRemovalPlanTests
         after["src"] = [Entry("src", "peer", true), Entry("src", "ab", true)];
         Assert.Null(LocalFileTreeRemovalPlan.TryCreate(before, after));
 
-        after = new(before) { [ab] = [] };
-        Assert.Null(LocalFileTreeRemovalPlan.TryCreate(before, after));
         after = new(before);
         after.Remove("src");
         Assert.Null(LocalFileTreeRemovalPlan.TryCreate(before, after));
+    }
+
+    [Fact]
+    public void ProjectsExactlyOneRemovedLeafWithoutPruningAnyDirectoryOrPrefixSibling()
+    {
+        var before = Tree();
+        var parent = Rel("src", "ab");
+        before[parent] = [Entry(parent, "keep.ts", false), Entry(parent, "keep.ts.bak", false)];
+        Dictionary<string, IReadOnlyList<LocalFileTreeEntry>> after = new(before)
+        {
+            [parent] = [Entry(parent, "keep.ts.bak", false)],
+        };
+        var expected = new LocalFileTreeRemoval(parent, Rel(parent, "keep.ts"), 0, IsDirectory: false);
+        Assert.Equal(expected, LocalFileTreeRemovalPlan.TryCreate(before, after));
+        Assert.Equal(before.Keys.Order(), after.Keys.Order());
+        Assert.Equal(before[Rel("src", "a")], after[Rel("src", "a")]);
+
+        // No mixed change, missing loaded survivor, second removal, or
+        // kind replacement can be treated as this one leaf projection.
+        var incomplete = new Dictionary<string, IReadOnlyList<LocalFileTreeEntry>>(after);
+        incomplete.Remove(Rel("src", "a", "b"));
+        Assert.Null(LocalFileTreeRemovalPlan.TryCreate(before, incomplete));
+        var mixed = new Dictionary<string, IReadOnlyList<LocalFileTreeEntry>>(after)
+        {
+            [parent] = [],
+        };
+        Assert.Null(LocalFileTreeRemovalPlan.TryCreate(before, mixed));
+        mixed = new(after) { [parent] = [Entry(parent, "keep.ts.bak", true)] };
+        Assert.Null(LocalFileTreeRemovalPlan.TryCreate(before, mixed));
+        var malformed = new Dictionary<string, IReadOnlyList<LocalFileTreeEntry>>(before)
+        {
+            [Rel(parent, "keep.ts")] = [],
+        };
+        Assert.Null(LocalFileTreeRemovalPlan.TryCreate(malformed, after));
     }
 
     private static Dictionary<string, IReadOnlyList<LocalFileTreeEntry>> Tree() => new()

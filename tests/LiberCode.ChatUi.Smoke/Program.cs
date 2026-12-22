@@ -165,6 +165,11 @@ if (only == "native-sidebar-unpin-undo")
     ChatControlChecks.NativeSidebarUnpinUndo();
     return 0;
 }
+if (only == "native-sidebar-small-shift")
+{
+    ChatControlChecks.NativeSidebarSmallShift();
+    return 0;
+}
 if (only == "native-sidebar-passive-shift")
 {
     ChatControlChecks.NativeSidebarPassiveShift();
@@ -288,6 +293,11 @@ if (only == "native-composer-typed-closer")
 if (only == "native-composer-third-enter")
 {
     ChatControlChecks.NativeComposerThirdEnter();
+    return 0;
+}
+if (only == "native-inline-markdown-disclosure")
+{
+    await ChatControlChecks.NativeInlineMarkdownDisclosure();
     return 0;
 }
 if (only == "native-markdown-split-disclosure")
@@ -839,6 +849,11 @@ if (only == "native-sidebar-park")
     ChatControlChecks.NativeSidebarPark();
     return 0;
 }
+if (only == "native-managed-worktree-deletion-advisory")
+{
+    ChatControlChecks.NativeManagedWorktreeDeletionAdvisory();
+    return 0;
+}
 if (only == "native-sidebar-delete-fallback")
 {
     ChatControlChecks.NativeSidebarDeleteFallback();
@@ -1301,6 +1316,11 @@ if (only == "native-files-refresh-search-cap")
     ChatControlChecks.NativeFilesRefreshSearchCap();
     return 0;
 }
+if (only == "native-files-owned-edit-refresh")
+{
+    ChatControlChecks.NativeFilesOwnedEditRefresh();
+    return 0;
+}
 if (only == "native-files-refresh-retains-expanded-rows")
 {
     ChatControlChecks.NativeFilesRefreshRetainsExpandedRows();
@@ -1406,6 +1426,32 @@ if (only == "native-explicit-compaction-followup")
     ChatControlChecks.NativeExplicitCompactionFollowUp();
     return 0;
 }
+if (only == "native-xlsx-grid-rectangle")
+{
+    await ChatControlChecks.NativeXlsxGridRectangle();
+    return 0;
+}
+if (only == "native-xlsx-grid-range")
+{
+    await ChatControlChecks.NativeXlsxGridRange();
+    return 0;
+}
+if (only == "native-local-issue-thread-picker-selection")
+{
+    ChatControlChecks.NativeLocalIssueThreadPickerSelection();
+    return 0;
+}
+if (only == "native-local-issue-thread-picker")
+{
+    ChatControlChecks.NativeLocalIssueThreadPicker();
+    return 0;
+}
+
+if (only == "native-xlsx-grid-selection")
+{
+    await ChatControlChecks.NativeXlsxGridSelection();
+    return 0;
+}
 if (only == "native-epub-chapters")
 {
     ChatControlChecks.NativeEpubChapterNavigation();
@@ -1429,6 +1475,11 @@ if (only == "native-explicit-codex-stop")
 if (only == "native-local-project-conflict")
 {
     ChatControlChecks.NativeLocalProjectConflict();
+    return 0;
+}
+if (only == "native-clone-local-destination-names")
+{
+    ChatControlChecks.NativeCloneShorthand(padded: false, localDestinationNames: true);
     return 0;
 }
 if (only is "native-clone-shorthand" or "native-clone-shorthand-trim")
@@ -1857,6 +1908,11 @@ if (only == "native-palette-mode-replacement")
     ChatControlChecks.NativePaletteModeReplacement();
     return 0;
 }
+if (only == "native-keyboard-new-conversation-project-choice")
+{
+    ChatControlChecks.NativeSidebarNewConversationProjectChoice(keyboard: true);
+    return 0;
+}
 if (only == "native-sidebar-new-conversation-project-choice")
 {
     ChatControlChecks.NativeSidebarNewConversationProjectChoice();
@@ -2166,6 +2222,11 @@ if (only == "native-closed-side-chat")
     ChatControlChecks.NativeClosedSideChat();
     return 0;
 }
+if (only == "native-project-import-grouping-boundaries")
+{
+    ChatControlChecks.NativeProjectImportGroupingBoundaries();
+    return 0;
+}
 if (only == "native-owned-file-tab-reopen")
 {
     ChatControlChecks.NativeOwnedFileTabReopen();
@@ -2412,6 +2473,11 @@ if (only == "native-claude-title-sync")
 if (only == "native-claude-checklist-replacement")
 {
     ChatControlChecks.NativeClaudeChecklistReplacement();
+    return 0;
+}
+if (only == "native-approval-visible-controls")
+{
+    ChatControlChecks.NativeApprovalVisibleControls();
     return 0;
 }
 if (only == "native-codex-file-approval-order")
@@ -2852,6 +2918,11 @@ if (only == "native-sidebar-pull-requests-focus")
     ChatControlChecks.NativeSidebarPullRequestsFocus();
     return 0;
 }
+if (only == "native-pr-detail-reopen")
+{
+    ChatControlChecks.NativePrDetailReopen();
+    return 0;
+}
 if (only == "native-pr-list-query")
 {
     ChatControlChecks.NativePrListQuery();
@@ -2885,6 +2956,21 @@ if (only == "native-pr-saved-view")
 if (only == "native-inline-recommended-prompt")
 {
     ChatControlChecks.NativeInlineRecommendedPrompt();
+    return 0;
+}
+if (only == "native-thread-details-grip-reorder")
+{
+    ChatControlChecks.NativeThreadDetailsGripReorder();
+    return 0;
+}
+if (only == "native-thread-details-grip-guards")
+{
+    ChatControlChecks.NativeThreadDetailsGripGuards();
+    return 0;
+}
+if (only == "native-thread-context-observation")
+{
+    ChatControlChecks.NativeThreadContextObservation();
     return 0;
 }
 if (only == "native-thread-details-recorded-snapshot")
@@ -3197,6 +3283,11 @@ if (only == "native-claude-bare-command-import")
     ChatControlChecks.NativeClaudeBareCommandImport();
     return 0;
 }
+if (only == "native-project-import-grouping")
+{
+    ChatControlChecks.NativeProjectImportGrouping();
+    return 0;
+}
 if (only == "native-project-import-recent-default")
 {
     ChatControlChecks.NativeProjectImportRecentDefault();
@@ -3462,6 +3553,11 @@ if (only == "native-push-ahead")
     ChatControlChecks.NativePushAhead();
     return 0;
 }
+if (only == "native-default-clean-ahead-primary")
+{
+    ChatControlChecks.NativeDefaultCleanAheadPrimary();
+    return 0;
+}
 if (only == "native-default-publication")
 {
     ChatControlChecks.NativeDefaultPublication();
@@ -3668,6 +3764,16 @@ if (only == "native-docx-decimal-lists")
 if (only == "native-docx-literal-header-part")
 {
     ChatControlChecks.NativeDocxLiteralHeaderPart();
+    return 0;
+}
+if (only == "native-html-static-table")
+{
+    ChatControlChecks.NativeHtmlStaticTable();
+    return 0;
+}
+if (only == "native-html-static-table-safety")
+{
+    ChatControlChecks.NativeHtmlStaticTableSafety();
     return 0;
 }
 if (only == "native-docx-files-preview")

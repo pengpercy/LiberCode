@@ -2,6 +2,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LiberCode.Contracts;
 using LiberCode.Core.Projects;
+using LiberCode.Core.Git;
 using LiberCode.Providers;
 
 namespace LiberCode.ViewModels;
@@ -13,6 +14,16 @@ public sealed partial class ImportedProjectChoice(string location, IReadOnlyList
     public IReadOnlyList<NativeSessionCandidate> Sessions { get; } = sessions;
     public string Label => Location.TrimEnd('/', '\\').Split('/', '\\')[^1];
     public string SessionCount => string.Format(UiText.T("{0} 个会话"), Sessions.Count);
+    internal GitImportOrigin? Origin { get; set; }
+    internal bool IsOtherFolder { get; set; }
+}
+
+public sealed class ImportedProjectGroup(string name, IReadOnlyList<ImportedProjectChoice> choices, bool other = false)
+{
+    public string Header => name + " · " + string.Format(UiText.T("{0} 个会话"), Choices.Sum(row => row.Sessions.Count));
+    public IReadOnlyList<ImportedProjectChoice> Choices { get; } = choices;
+    public bool IsOther { get; } = other;
+    public bool IsExpanded { get; set; } = !other;
 }
 
 public sealed partial class SettingsViewModel
@@ -30,6 +41,28 @@ public sealed partial class SettingsViewModel
     public bool HasProjectImportStatus => !string.IsNullOrWhiteSpace(ProjectImportStatus);
     [ObservableProperty] private ProviderDevice? _projectImportDevice;
     [ObservableProperty] private IReadOnlyList<ImportedProjectChoice> _importProjectChoices = [];
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasGroupedImportProjects))]
+    private IReadOnlyList<ImportedProjectGroup> _importProjectGroups = [];
+    public bool HasGroupedImportProjects => ImportProjectGroups.Count != 0;
+    public bool ExplainsLocalImportGrouping => ProjectImportDevice is { Host.Length: 0 } && GitImportOriginReader.IsSupported;
+    public string ProjectImportScanLabel => ExplainsLocalImportGrouping
+        ? UiText.T("扫描会话和本机仓库来源") : UiText.T("扫描会话");
+
+    partial void OnImportProjectChoicesChanged(IReadOnlyList<ImportedProjectChoice> value)
+    {
+        if (!ExplainsLocalImportGrouping || value.Count == 0 || value.All(row => row.IsOtherFolder))
+        { ImportProjectGroups = []; return; }
+        var groups = value.Where(row => !row.IsOtherFolder).GroupBy(row =>
+            row.Origin is { } origin ? "origin:" + origin.ExactKey : "path:" + row.Location,
+            StringComparer.Ordinal).Select(rows =>
+            {
+                var leaves = rows.ToArray();
+                return new ImportedProjectGroup(leaves[0].Origin?.Label ?? leaves[0].Label, leaves);
+            }).ToList();
+        var other = value.Where(row => row.IsOtherFolder).ToArray();
+        if (other.Length > 0) groups.Add(new(UiText.T("其他文件夹"), other, other: true));
+        ImportProjectGroups = groups;
+    }
 
     internal bool OwnsLocalProjectImportRoute(ProviderDevice device) =>
         device.Host.Length == 0 && IsProjectImportOpen && ReferenceEquals(ProjectImportDevice, device);
@@ -55,6 +88,8 @@ public sealed partial class SettingsViewModel
     {
         _projectImportOperation?.Cancel();
         _localProjectImportPicks.Clear();
+        OnPropertyChanged(nameof(ExplainsLocalImportGrouping));
+        OnPropertyChanged(nameof(ProjectImportScanLabel));
         ImportProjectChoices = [];
         ProjectImportStatus = "";
     }

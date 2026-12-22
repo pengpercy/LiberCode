@@ -30,10 +30,12 @@
                        FontSize="12" FontWeight="Medium" TextWrapping="Wrap" />
             <Border Background="{DynamicResource SubtleSurfaceBrush}" CornerRadius="{StaticResource ControlRadius}" Padding="8,6">
                 <ScrollViewer MaxHeight="106" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                    <SelectableTextBlock Text="{Binding Action}" FontFamily="{StaticResource CodeFont}" FontSize="11"
+                    <SelectableTextBlock Text="{Binding DisplayAction}" FlowDirection="LeftToRight" FontFamily="{StaticResource CodeFont}" FontSize="11"
                                          Foreground="{DynamicResource PrimaryTextBrush}" TextWrapping="Wrap" />
                 </ScrollViewer>
             </Border>
+            <TextBlock Text="{Binding ActionEscapesNotice}" IsVisible="{Binding DisplayActionHasEscapes}"
+                       Classes="muted" FontSize="11" TextWrapping="Wrap" />
             <Grid ColumnDefinitions="*,*" ColumnSpacing="6" MaxWidth="224" IsEnabled="{Binding !DecisionSubmitted}">
                 <Button Classes="soft approval-action" Command="{Binding DecideCommand}" CommandParameter="deny"
                         AutomationProperties.Name="{local:UiString '拒绝'}">

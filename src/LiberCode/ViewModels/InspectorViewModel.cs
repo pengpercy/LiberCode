@@ -677,6 +677,7 @@ public sealed partial class MainWindowViewModel
 
     private void ReloadInspectorFilePreview(InlineFileReference? value)
     {
+        ResetInspectorHtml();
         ResetInspectorWorkbook();
         ResetInspectorEpub();
         StopInspectorDocxWatch();
@@ -737,7 +738,8 @@ public sealed partial class MainWindowViewModel
             var roots = InspectorLocalPreviewRoots(root);
             var format = GetExtendedInspectorFormat(value.FullPath);
             var projectId = (format == ExtendedInspectorFormat.Docx && CanObserveInspectorDocx() ||
-                format is ExtendedInspectorFormat.Xlsx or ExtendedInspectorFormat.Epub) ? CurrentProject?.Id : null;
+                format is ExtendedInspectorFormat.Xlsx or ExtendedInspectorFormat.Epub ||
+                PreviewFileFormat.LiteralKind(value.FullPath) == PreviewFileKind.Html) ? CurrentProject?.Id : null;
             var visit = ComposerDraftVisit;
             _ = Task.Run(() => LoadInspectorFileAsync(root, value, request, roots, projectId, visit));
         }
@@ -759,7 +761,9 @@ public sealed partial class MainWindowViewModel
         StyledTextDocument? richText = null;
         LocalArchivePreview? archive = null;
         XlsxPreviewReader.Workbook? workbook = null;
+        XlsxSheetPreview? workbookFirst = null;
         EpubBookPreview? epub = null;
+        StaticHtmlDocument? html = null;
         string text = "";
         var delimitedSummary = "";
         var canEditText = false;
@@ -793,8 +797,8 @@ public sealed partial class MainWindowViewModel
                     catch (OperationCanceledException) when (start.IsCancellationRequested) { }
                 }
                 content ??= await LoadExtendedInspectorPreviewAsync(full, root, allowedRoots, format);
-                (text, richText, archive, docxMedia, workbook, epub) =
-                    (content.Text, content.Styled, content.Archive, content.DocxMedia, content.Xlsx, content.Epub);
+                (text, richText, archive, docxMedia, workbook, epub, workbookFirst) =
+                    (content.Text, content.Styled, content.Archive, content.DocxMedia, content.Xlsx, content.Epub, content.XlsxFirst);
             }
             else if (await WorkspaceFilePreviewRoute.VerifyRegularFileAsync(full, root, allowedRoots) is { } identity)
             {
@@ -818,6 +822,9 @@ public sealed partial class MainWindowViewModel
                     }
                     if (preview.Digest is { } digest && modified == File.GetLastWriteTimeUtc(full))
                         review = new(new(full, identity, preview.Bytes, modified), digest);
+                    if (review is not null && projectId is not null && selectableSource is not null &&
+                        preview.IsUtf8 && PreviewFileFormat.LiteralKind(full) == PreviewFileKind.Html)
+                        html = StaticHtmlDocument.Parse(selectableSource);
                     if (markdown && sourceViewportReady &&
                         preview is { IsUtf8: true, Bytes: > 0 and <= ReadOnlyMarkdownPreview.MaximumBytes } &&
                         (preview.Truncated || !FitsEditableMarkdownPreview(preview.Text)) &&
@@ -845,6 +852,8 @@ public sealed partial class MainWindowViewModel
             _liveFileText = text;
             InspectorSelectableSource = selectableSource;
             _reviewSnapshot = review;
+            if (html is not null && projectId is not null && selectableSource is not null)
+                InstallInspectorHtml(html, file, projectId, root, selectableSource, request, visit);
             InspectorSourceViewportReady = sourceViewportReady;
             CaptureObservedInspectorSource(file, request, review, observeUtf8, observeUtf8Bom, selectableSource);
             UpdateSourceLineReviewAfterLoad();
@@ -861,8 +870,8 @@ public sealed partial class MainWindowViewModel
                 RefreshInspectorDocxWatch();
             }
             SetInspectorArchive(archive);
-            if (workbook is not null && projectId is not null)
-                InstallInspectorWorkbook(workbook, file, projectId, root, request, visit, text);
+            if (workbook is not null && workbookFirst is not null && projectId is not null)
+                InstallInspectorWorkbook(workbook, workbookFirst, file, projectId, root, request, visit, text);
             if (epub is not null && projectId is not null)
                 InstallInspectorEpub(epub, file, projectId, root, request, visit, text);
             if (request != _fileRequest || !ReferenceEquals(ActiveInspectorFile, file))

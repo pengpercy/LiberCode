@@ -26,9 +26,25 @@ public sealed partial class MainWindowViewModel
 
     internal bool TryChangeDetailsSectionOrder(DetailsSectionOrderReceipt receipt, string action)
     {
-        if (!CanConfigureRecordedThreadDetails || PersistentEngine is not { } store) return false;
-        var next = DetailsSectionOrderAfter(receipt, action);
-        if (next is null) return false;
+        return CommitDetailsSectionOrder(receipt, DetailsSectionOrderAfter(receipt, action));
+    }
+
+    internal bool TryMoveDetailsSectionOrder(DetailsSectionOrderReceipt receipt, string source, string target)
+    {
+        if (source == target || !DefaultDetailsSections.Contains(source) || !DefaultDetailsSections.Contains(target))
+            return false;
+        var from = Array.IndexOf(receipt.Order, source);
+        var to = Array.IndexOf(receipt.Order, target);
+        if (from < 0 || to < 0) return false;
+        var next = receipt.Order.ToList();
+        next.RemoveAt(from);
+        next.Insert(to, source);
+        return CommitDetailsSectionOrder(receipt, next.ToArray());
+    }
+
+    private bool CommitDetailsSectionOrder(DetailsSectionOrderReceipt receipt, string[]? next)
+    {
+        if (!CanConfigureRecordedThreadDetails || PersistentEngine is not { } store || next is null) return false;
         var order = next.SequenceEqual(DefaultDetailsSections) ? "" : string.Join(",", next.Select(id => '"' + id + '"'));
         var encoded = $$"""{"revision":"{{Guid.NewGuid():N}}","order":[{{order}}]}""";
         try

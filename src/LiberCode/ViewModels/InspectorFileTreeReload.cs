@@ -57,6 +57,20 @@ public sealed partial class MainWindowViewModel
         finally { previous.Lifetime.Dispose(); }
     }
 
+    private void RefreshFilesAfterOwnedLocalEdit(string threadId, string projectId, string checkout)
+    {
+        if (!IsRightPanelOpen || !IsFilesTab || !IsFileTreeVisible || IsFileContentSearchMode || IsImportedPreview ||
+            CurrentProject is not { IsRemote: false, IsArchived: false } project || project.Id != projectId ||
+            ActiveThread is not { ImportedConversation: null, LocalSideChatParentId: null } thread ||
+            thread.ThreadId != threadId || thread.ProjectId != projectId ||
+            _fileTreeReload is not { } owner || !OwnsFileTreeReload(owner) ||
+            !ProjectWorkspace.PathComparer.Equals(checkout, owner.Root)) return;
+
+        // A mutation is an invalidation, not a file route. The normal bounded
+        // scan reuses the previously admitted root and loaded directory set.
+        RequestFileTreeReload(owner);
+    }
+
     private void RequestFileTreeReload(FileTreeReloadOwner owner)
     {
         if (OwnsFileTreeReload(owner) && owner.Sequence.Request() is var read && read != 0)

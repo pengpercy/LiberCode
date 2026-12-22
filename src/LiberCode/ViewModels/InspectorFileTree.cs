@@ -182,6 +182,7 @@ public sealed partial class MainWindowViewModel
 
     partial void OnIsViewingInspectorFileChanged(bool value)
     {
+        RefreshInspectorHtmlScope();
         RefreshInspectorWorkbookScope();
         RefreshInspectorEpubScope();
         if (value) RetireFileTreeDirectoryLoads();

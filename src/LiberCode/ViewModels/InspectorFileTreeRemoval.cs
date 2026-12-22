@@ -181,15 +181,19 @@ public sealed partial class MainWindowViewModel
         if (addition is not null) return ApplyAddition(addition);
         if (removal is not { } plan || !folders.TryGetValue(plan.ParentRelativePath, out var parent) ||
             (uint)plan.ChildIndex >= (uint)parent.Nodes.Count ||
-            parent.Nodes[plan.ChildIndex] is not { IsDirectory: true } target ||
-            target.RelativePath != plan.SubtreeRelativePath) return false;
+            parent.Nodes[plan.ChildIndex] is not { } target ||
+            target.IsDirectory != plan.IsDirectory || target.RelativePath != plan.SubtreeRelativePath) return false;
+        if (!plan.IsDirectory && (IsFileContentSearchMode || IsImportedPreview)) return false;
 
         var first = visible.IndexOf(target);
         var length = 0;
         if (first >= 0)
         {
             length = 1;
-            while (first + length < visible.Count && visible[first + length].Depth > target.Depth) length++;
+            if (plan.IsDirectory)
+                while (first + length < visible.Count && visible[first + length].Depth > target.Depth) length++;
+            else if (first + length < visible.Count && visible[first + length].Depth > target.Depth)
+                return false; // A leaf cannot own a visible subtree.
         }
 
         RetireDecoration();

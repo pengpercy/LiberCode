@@ -56,7 +56,8 @@ public sealed partial class ProviderSetup
         catch (Exception error) when (IsPiProbeFailure(error)) { return default; }
     }
 
-    private static async Task<JsonElement> ReadPiNativeStateAsync(RpcProcess rpc, ProviderLineReader output, CancellationToken ct)
+    private static async Task<JsonElement> ReadPiNativeStateAsync(RpcProcess rpc, ProviderLineReader output, CancellationToken ct,
+        Func<JsonElement, bool>? acceptFrame = null)
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
         deadline.CancelAfter(TimeSpan.FromSeconds(5));
@@ -67,6 +68,7 @@ public sealed partial class ProviderSetup
             while (await output.ReadAsync(deadline.Token) is { } line)
             {
                 var frame = Json(line);
+                if (acceptFrame is not null && !acceptFrame(frame)) return default;
                 if (Text(frame, "id") != id || Text(frame, "type") != "response" || Text(frame, "command") != "get_state") continue;
                 return Field(frame, "success").ValueKind == JsonValueKind.True ? Field(frame, "data") : default;
             }

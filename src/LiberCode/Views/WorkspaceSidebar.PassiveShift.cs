@@ -18,6 +18,14 @@ public partial class WorkspaceSidebar
     private long? _sidebarOwnInputAt;
     private IPointer? _sidebarBlockedPointer;
 
+    // At most two actual neighboring rows, never a collection-wide geometry scan.
+    // Receipts belong to the deliberate pointer aim, not intermediate layout.
+    // A small passive handoff uses the previous position of that exact mounted
+    // row in the same list; absent/ambiguous geometry keeps the old guard.
+    private sealed record SidebarNeighbor(string Thread, ItemsControl List, Button Row, double Top, double Height);
+    private SidebarNeighbor? _sidebarAboveAim;
+    private SidebarNeighbor? _sidebarBelowAim;
+
     private void InitializePassiveSidebarShift()
     {
         AddHandler(PointerMovedEvent, TrackSidebarMouseAim, RoutingStrategies.Tunnel, handledEventsToo: true);
@@ -41,14 +49,59 @@ public partial class WorkspaceSidebar
         _sidebarPointerAim = null;
         _sidebarAimRow = null;
         _sidebarShiftTarget = null;
+        _sidebarAboveAim = _sidebarBelowAim = null;
     }
 
     private static Button? NativeConversationRow(Visual? visual) => visual?.GetSelfAndVisualAncestors()
         .OfType<Button>().FirstOrDefault(button => button.IsEffectivelyVisible &&
             button.Classes.Contains("threadRow") && button.DataContext is ThreadRow);
 
-    private string? SidebarRowAt(Point point) => (NativeConversationRow(this.InputHitTest(point) as Visual)?.DataContext as ThreadRow)
-        ?.Thread.ThreadId;
+    private Button? SidebarRowAt(Point point) => NativeConversationRow(this.InputHitTest(point) as Visual);
+
+    private SidebarNeighbor? ReadSidebarNeighbor(Button? button)
+    {
+        if (button?.DataContext is not ThreadRow row || !RecentThreadScroll.IsVisualAncestorOf(button) ||
+            !button.IsEffectivelyVisible || button.Bounds.Height <= 0 ||
+            button.TranslatePoint(new Point(0, 0), this) is not { } top ||
+            button.GetVisualAncestors().OfType<ItemsControl>().FirstOrDefault() is not { } list ||
+            !double.IsFinite(top.Y) || !double.IsFinite(button.Bounds.Height)) return null;
+        return new(row.Thread.ThreadId, list, button, top.Y, button.Bounds.Height);
+    }
+
+    private void CaptureSidebarNeighbors(Button? button, Point point)
+    {
+        _sidebarAboveAim = _sidebarBelowAim = null;
+        if (ReadSidebarNeighbor(button) is not { } row) return;
+        // Only look across the small, ordinary inter-row gap. A header, another
+        // list, or an unmounted neighbor deliberately supplies no tolerance.
+        if (point.Y - row.Top < row.Height / 2)
+            _sidebarAboveAim = Probe(row.Top, -1);
+        if (row.Top + row.Height - point.Y < row.Height / 2)
+            _sidebarBelowAim = Probe(row.Top + row.Height, 1);
+
+        SidebarNeighbor? Probe(double edge, int direction)
+        {
+            for (var distance = 1; distance <= 8; distance++)
+            {
+                var hit = SidebarRowAt(new Point(point.X, edge + direction * distance));
+                if (hit is null || ReferenceEquals(hit, button)) continue;
+                var neighbor = ReadSidebarNeighbor(hit);
+                return neighbor is not null && neighbor.Thread != row.Thread &&
+                    ReferenceEquals(neighbor.List, row.List) ? neighbor : null;
+            }
+            return null;
+        }
+    }
+
+    private bool IsSmallSidebarHandoff(Button? button)
+    {
+        if (ReadSidebarNeighbor(button) is not { } current) return false;
+        var previous = _sidebarAboveAim?.Thread == current.Thread ? _sidebarAboveAim :
+            _sidebarBelowAim?.Thread == current.Thread ? _sidebarBelowAim : null;
+        return previous is not null && ReferenceEquals(previous.List, current.List) &&
+            ReferenceEquals(previous.Row, current.Row) &&
+            Math.Abs(current.Top - previous.Top) * 2 < Math.Min(previous.Height, current.Height);
+    }
 
     private void TrackSidebarMouseAim(object? sender, PointerEventArgs args)
     {
@@ -56,7 +109,9 @@ public partial class WorkspaceSidebar
         var point = args.GetPosition(this);
         if (_sidebarPointerAim is { } anchor && IsStationary(anchor, point)) return;
         _sidebarPointerAim = point;
-        _sidebarAimRow = SidebarRowAt(point);
+        var row = SidebarRowAt(point);
+        _sidebarAimRow = (row?.DataContext as ThreadRow)?.Thread.ThreadId;
+        CaptureSidebarNeighbors(row, point);
         _sidebarShiftTarget = null; // An intentional reposition is free to act immediately.
     }
 
@@ -85,12 +140,13 @@ public partial class WorkspaceSidebar
     {
         _sidebarOwnInputAt = _sidebarShiftClock.GetTimestamp();
         _sidebarShiftTarget = null;
+        _sidebarAboveAim = _sidebarBelowAim = null;
     }
 
     private void RefreshSidebarAimAfterLayout()
     {
         if (_sidebarPointerAim is not { } point || _dragStart is not null || _dragging is not null) return;
-        RefreshSidebarAim(SidebarRowAt(point));
+        RefreshSidebarAim((SidebarRowAt(point)?.DataContext as ThreadRow)?.Thread.ThreadId);
     }
 
     private void RefreshSidebarAim(string? current)
@@ -104,6 +160,9 @@ public partial class WorkspaceSidebar
             _sidebarShiftAt = now;
         }
         _sidebarAimRow = current;
+        // Do not replace the neighbor receipt during passive layouts. An
+        // intermediate arrange may not realize the original neighbor and a
+        // completed arrange already describes the new positions.
     }
 
     private bool DropsPassivelyShiftedPress(PointerPressedEventArgs args, ThreadRow row)
@@ -112,10 +171,16 @@ public partial class WorkspaceSidebar
             args.GetCurrentPoint(this).Properties.PointerUpdateKind != PointerUpdateKind.LeftButtonPressed)
             return false;
         var point = args.GetPosition(this);
+        var button = SidebarRowAt(point);
+        if ((button?.DataContext as ThreadRow)?.Thread.ThreadId != row.Thread.ThreadId ||
+            !ReferenceEquals(button, NativeConversationRow(args.Source as Visual))) button = null;
         if (args.KeyModifiers == KeyModifiers.None && _sidebarPointerAim is { } anchor && IsStationary(anchor, point))
         {
+            // The routed press remains authoritative for the existing guard.
+            // A tolerance requires a matching actual hit compared with the
+            // original deliberate aim's geometry, never a transient layout.
             RefreshSidebarAim(row.Thread.ThreadId);
-            if (_sidebarShiftTarget == row.Thread.ThreadId &&
+            if (_sidebarShiftTarget == row.Thread.ThreadId && !IsSmallSidebarHandoff(button) &&
                 _sidebarShiftClock.GetElapsedTime(_sidebarShiftAt, _sidebarShiftClock.GetTimestamp()) < SidebarShiftWindow)
             {
                 _sidebarBlockedPointer = args.Pointer;
@@ -128,6 +193,7 @@ public partial class WorkspaceSidebar
         ObserveOwnSidebarInput();
         _sidebarPointerAim = point;
         _sidebarAimRow = row.Thread.ThreadId;
+        CaptureSidebarNeighbors(button, point);
         return false;
     }
 

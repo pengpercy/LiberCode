@@ -12,7 +12,7 @@ namespace LiberCode.ChatUi.Smoke;
 
 internal static partial class ChatControlChecks
 {
-    internal static void NativeCloneShorthand(bool padded)
+    internal static void NativeCloneShorthand(bool padded, bool localDestinationNames = false)
     {
         // T3 projects.test.ts:17–24. Never supply a destination: even on the old
         // implementation, source validation cannot proceed to the filesystem or Git.
@@ -45,6 +45,12 @@ internal static partial class ChatControlChecks
                 if (change.Property == Control.IsVisibleProperty && cancel.IsVisible) attempts++;
             };
 
+            if (localDestinationNames)
+            {
+                CheckLocalDestinationNames();
+                return;
+            }
+
             var input = padded ? "  pingdotgg/t3code  " : "imputnet/helium";
             var expected = padded ? "https://github.com/pingdotgg/t3code.git" : "https://github.com/imputnet/helium.git";
             source.Text = input;
@@ -72,7 +78,120 @@ internal static partial class ChatControlChecks
             source.Text = "group/subgroup/project";
             Submit();
             RequireRejected("group/subgroup/project", 4);
-            if (!padded) CheckCloneDestinationPicker();
+            if (!padded)
+            {
+                CheckCloneDestinationPicker();
+                CheckBrowserCloneReview();
+            }
+
+            void CheckLocalDestinationNames()
+            {
+                // Frozen projects.test.ts:64–91, literal local path names only.
+                // The picker only edits the draft. Never press Submit in this selector.
+                var browse = palette.FindControl<Button>("BrowseCloneDestination")!;
+                var folder = Directory.CreateTempSubdirectory("libercode-clone-local-name-picker-");
+                try
+                {
+                    var sources = folder.CreateSubdirectory("sources");
+                    var parent = folder.CreateSubdirectory("checkout").FullName;
+                    var number = sources.CreateSubdirectory("firmware#2.git").FullName;
+                    var spaced = sources.CreateSubdirectory("Project With Space.git").FullName;
+                    var named = folder.CreateSubdirectory("firmware#2").FullName;
+                    var selection = typeof(WorkspaceFlyout).GetProperty("CloneDestinationChooser", hidden)!;
+                    var picked = parent;
+                    var calls = 0;
+                    selection.SetValue(palette, (Func<FolderPickerOpenOptions, Task<IReadOnlyList<IStorageFolder>>>)(async options =>
+                    {
+                        Require(!options.AllowMultiple && !string.IsNullOrWhiteSpace(options.Title),
+                            "the actual folder picker owns a single local selection");
+                        calls++;
+                        var item = await window!.StorageProvider.TryGetFolderFromPathAsync(new Uri(picked));
+                        Require(item is not null, "the storage adapter supplies a real local directory");
+                        return [item!];
+                    }));
+
+                    Pick(number, parent, 1);
+                    Console.WriteLine("native clone local name preflight: real folder picker returned local parent for literal firmware#2.git; no clone");
+                    if (destination.Text == "" && error.IsEffectivelyVisible &&
+                        (error.Text is "请输入仓库地址并选择本地目标文件夹。" or "Enter a repository address and choose a local destination folder."))
+                        Console.WriteLine("native clone local name old outcome: actual picker refused the literal local basename");
+                    Require(destination.Text == Path.Combine(parent, "firmware#2") && !error.IsEffectivelyVisible,
+                        "native clone local name red: physical Browse must suggest the literal firmware#2 leaf");
+                    Pick(spaced, parent, 2);
+                    Require(destination.Text == Path.Combine(parent, "Project With Space") && !error.IsEffectivelyVisible,
+                        "physical Browse suggests the exact local leaf with interior spaces");
+                    Pick(number, named, 3);
+                    Require(destination.Text == named + Path.DirectorySeparatorChar && error.IsEffectivelyVisible &&
+                        (error.Text is "请选择尚不存在的本地目标文件夹。" or "Choose a local destination folder that does not yet exist."),
+                        "already named local directory never nests again and keeps existing no-overwrite warning");
+                    checkWorkspace();
+                    Require(Directory.EnumerateFileSystemEntries(sources.FullName).Order().SequenceEqual(new[] { number, spaced }.Order()) &&
+                        !Directory.EnumerateFileSystemEntries(parent).Any() && !Directory.EnumerateFileSystemEntries(named).Any() &&
+                        !Directory.EnumerateFileSystemEntries(number).Any() && !Directory.EnumerateFileSystemEntries(spaced).Any(),
+                        "picker never opens the source repositories or creates any destination/staging path");
+                    Console.WriteLine("Native clone local destination names: exact literal hash and space leaves, existing-directory warning, no clone.");
+
+                    void Pick(string localSource, string target, int expectedCalls)
+                    {
+                        picked = target;
+                        source.Text = localSource;
+                        destination.Text = "";
+                        Press(browse);
+                        WaitFor(() => calls == expectedCalls && browse.IsEnabled && submit.IsEnabled,
+                            "physical Browse returns the real local folder and retires the picker");
+                        Require(source.Text == localSource && destination.IsEnabled && !cancel.IsEffectivelyVisible && attempts == 0 &&
+                            vm.IsAddProjectOpen && !Directory.EnumerateFileSystemEntries(parent).Any(),
+                            "the actual picker preserves the editable source and cannot launch a clone");
+                        checkWorkspace();
+                    }
+                }
+                finally { folder.Delete(recursive: true); }
+            }
+
+            void CheckBrowserCloneReview()
+            {
+                destination.Text = "";
+                var before = attempts;
+                // Keep the destination missing even on the old version. Clicking
+                // can hit source validation but cannot start Git or create a checkout.
+                source.Text = "https://github.com/pingdotgg/t3code/tree/main";
+                Press(submit);
+                Require(source.Text == "https://github.com/pingdotgg/t3code.git",
+                    "native clone browser route old red: the known GitHub page must become a repository address for review");
+                Require(attempts == before && !cancel.IsVisible && !error.IsVisible && destination.Text == "" &&
+                    (hint.Text is "请核对仓库地址，再点击克隆。" or "Check the repository URL, then click Clone."),
+                    "reviewing the derived remote URL cannot start any clone or use the previous selected directory");
+                source.Text = "https://gitlab.com/gitlab-org/gitlab-runner/-/tree/main";
+                Require(string.IsNullOrEmpty(hint.Text), "editing a suggested browser URL clears its review notice");
+                Press(submit);
+                Require(source.Text == "https://gitlab.com/gitlab-org/gitlab-runner.git" && attempts == before && !cancel.IsVisible,
+                    "the known GitLab page has its own repository route and remains in review");
+                source.Text = "https://github.com/pingdotgg/t3code/tree/release.git";
+                Press(submit);
+                Require(source.Text == "https://github.com/pingdotgg/t3code.git" && attempts == before,
+                    "a branch named release.git is never mistaken for the repository");
+                source.Text = "https://gitlab.com/fixture/other/subgroup/repo/-/blob/main/docs/file.txt";
+                Press(submit);
+                Require(source.Text == "https://gitlab.com/fixture/other/subgroup/repo.git" && attempts == before,
+                    "a GitLab file page retains the nested group path and removes only the browser route");
+                var suggest = typeof(GitProjectClone).GetMethod("SuggestRepositoryUrlFromBrowser")!;
+                foreach (var value in new[]
+                {
+                    "https://alice:example@github.com/team/repo/tree/main",
+                    "https://github.example.test/team/repo/tree/main",
+                    "https://gitlab.com/acme/tools/src/branch/worker.git",
+                    "https://github.com/owner/repo.git",
+                    "http://github.com/team/repo/tree/main",
+                    "https://github.com/owner%2Frepo/project/tree/main",
+                    "https://github.com/team/old/../repo/tree/main",
+                    "https://github.com/team/old/%2e%2e/repo/tree/main",
+                    @"https://github.com/team\repo/tree/main"
+                })
+                    Require(suggest.Invoke(null, [value]) is null,
+                        "a candidate outside known credential-free browser routes is not silently rewritten");
+                checkWorkspace();
+                Console.WriteLine("Native clone browser review: GitHub and GitLab page routes narrowed to editable repository addresses, no clone.");
+            }
 
             void CheckCloneDestinationPicker()
             {

@@ -150,7 +150,7 @@ public sealed partial class MainWindowViewModel
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(DetailsBranchDisplay), nameof(DetailsLocalBranchMismatch), nameof(HasDetailsLocalBranchMismatch),
-        nameof(DetailsPrimaryPublicationLabel), nameof(DisplayedDetailsBranchPullRequest), nameof(HasDisplayedDetailsBranchPullRequest))]
+        nameof(DetailsPrimaryPublicationLabel), nameof(DetailsCanInvokePrimaryPublication), nameof(DisplayedDetailsBranchPullRequest), nameof(HasDisplayedDetailsBranchPullRequest))]
     private string _detailsBranchName = "main";
     partial void OnDetailsBranchNameChanged(string value) => NotifyDetailsBranchCreation();
 
@@ -178,7 +178,8 @@ public sealed partial class MainWindowViewModel
     public bool HasDetailsTrackingStatus => DetailsTrackingStatusLabel.Length != 0;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(DetailsCanPush), nameof(DetailsPushDisabledReason), nameof(DetailsCanInvokePrimaryPublication))]
+    [NotifyPropertyChangedFor(nameof(DetailsCanPush), nameof(DetailsPushDisabledReason), nameof(DetailsCanInvokePrimaryPublication),
+        nameof(DetailsPrimaryPublicationLabel))]
     private bool _detailsBranchBehindUpstream;
 
     [ObservableProperty]
@@ -188,7 +189,7 @@ public sealed partial class MainWindowViewModel
     [ObservableProperty, NotifyPropertyChangedFor(nameof(DetailsPrimaryPublicationLabel))]
     private bool _detailsCleanAhead;
 
-    internal bool DetailsOfferPushOnly => DetailsCleanAhead &&
+    internal bool DetailsOfferPushOnly => DetailsOfferTrackedDefaultPush || DetailsCleanAhead &&
         CurrentDetailsBranchPullRequest is { } pr && pr.HeadRefName == DetailsBranchName &&
         string.Equals(pr.State, "OPEN", StringComparison.OrdinalIgnoreCase);
 
@@ -202,6 +203,7 @@ public sealed partial class MainWindowViewModel
         OnPropertyChanged(nameof(DetailsPrimaryPublicationLabel));
         OnPropertyChanged(nameof(DetailsCanPush));
         OnPropertyChanged(nameof(DetailsPushDisabledReason));
+        OnPropertyChanged(nameof(DetailsCanInvokePrimaryPublication));
     }
 
     partial void OnCurrentDetailsBranchPullRequestChanged(PullRequestItemViewModel? value)
@@ -218,24 +220,44 @@ public sealed partial class MainWindowViewModel
         draft.Snapshot.Branch == DetailsBranchName && CurrentDetailsBranchPullRequest is null;
     public bool DetailsCanPush => DetailsPublicationReady && !DetailsBranchBehindUpstream && _syncedDraft is null;
     private GitDefaultPublication? _defaultPublication;
+    private sealed record TrackedDefaultPushOwner(ProjectOption Project, string? ThreadId, long Visit, string Checkout);
+    private TrackedDefaultPushOwner? _trackedDefaultPushOwner;
+
+    private bool OwnsTrackedDefaultPush(GitDefaultPublication? receipt) =>
+        receipt is { PushExisting: true } && ReferenceEquals(receipt, _defaultPublication) &&
+        _trackedDefaultPushOwner is { } owner && !IsOrchestrationClosing && !IsStaticPreview && !IsImportedPreview &&
+        CurrentProject is { IsRemote: false, IsArchived: false } project && ReferenceEquals(owner.Project, project) &&
+        ActiveThread?.ThreadId == owner.ThreadId && ComposerDraftVisit == owner.Visit &&
+        ProjectWorkspace.PathComparer.Equals(owner.Checkout, InspectorWorkingDirectory) &&
+        DetailsBranchName == receipt.Snapshot.Branch;
+
+    private bool DetailsOfferTrackedDefaultPush => DetailsCanPush && OwnsTrackedDefaultPush(_defaultPublication);
+
     public bool DetailsCanInvokePrimaryPublication => DetailsPublicationReady && (DetailsOfferLocalCommit ||
-        !DetailsBranchBehindUpstream && (_defaultPublication is null || _defaultPublication.HasChanges == true));
+        !DetailsBranchBehindUpstream && (_defaultPublication is null || _defaultPublication.HasChanges == true ||
+            DetailsOfferTrackedDefaultPush));
     public string? DetailsPushDisabledReason => DetailsCanPush ? null : !DetailsPublicationReady ?
         GitPublicationText("请先重新打开分支列表，确认当前分支。", "Reopen the branch picker to verify the current branch.") :
         DetailsBranchBehindUpstream ? GitPublicationText(
         "分支落后于上游。推送前请先拉取或变基。", "Branch is behind upstream. Pull or rebase before pushing.") :
         GitPublicationText("没有可推送的本地提交。", "No local commits to push.");
     public string DetailsPrimaryPublicationLabel => DetailsOfferDraftPreview ? UiText.T("预览拉取请求草稿") :
-        DetailsOfferLocalCommit || _defaultPublication is { HasChanges: not true }
-        ? GitPublicationText("提交", "Commit")
-        : DetailsOfferPushOnly ? GitPublicationText("推送", "Push") : UiText.T("提交并推送");
+        DetailsOfferLocalCommit ? GitPublicationText("提交", "Commit") :
+        DetailsOfferTrackedDefaultPush ? GitPublicationText("推送", "Push") :
+        _defaultPublication is { HasChanges: not true } ? GitPublicationText("提交", "Commit") :
+        DetailsOfferPushOnly ? GitPublicationText("推送", "Push") : UiText.T("提交并推送");
 
     private void ApplyDetailsPublicationActions(GitTrackingBranchStatus? tracking, bool hasLocalChanges, bool cleanAhead,
         GitDefaultPublication? defaultPublication = null)
     {
-        if (_defaultPublication != defaultPublication)
+        var pushOwner = defaultPublication is { PushExisting: true } &&
+            CurrentProject is { IsRemote: false, IsArchived: false } project
+            ? new TrackedDefaultPushOwner(project, ActiveThread?.ThreadId, ComposerDraftVisit, InspectorWorkingDirectory)
+            : null;
+        if (_defaultPublication != defaultPublication || _trackedDefaultPushOwner != pushOwner)
         {
             _defaultPublication = defaultPublication;
+            _trackedDefaultPushOwner = pushOwner;
             OnPropertyChanged(nameof(DetailsPrimaryPublicationLabel));
             OnPropertyChanged(nameof(DetailsCanInvokePrimaryPublication));
         }
@@ -366,6 +388,13 @@ public sealed partial class MainWindowViewModel
     {
         SetSyncedDraft(null);
         RefreshDetailsGitFeedbackScope(reloadIfOpen: false);
+        // A conversation visit can change even when its checkout is shared.
+        // The previous owner's default push offer must no longer be actionable.
+        if (_defaultPublication is { PushExisting: true })
+        {
+            OnPropertyChanged(nameof(DetailsPrimaryPublicationLabel));
+            OnPropertyChanged(nameof(DetailsCanInvokePrimaryPublication));
+        }
         var version = ++_detailsRefreshVersion;
         DetailsRecordedBranchTotals = "";
         ClearDetailsOccupancyOnCheckoutChange();
@@ -485,7 +514,11 @@ public sealed partial class MainWindowViewModel
             // Reuse the branch observation needed by the PR lookup, without
             // waiting for a hosting request before exposing the local action.
             var synced = trackingBranch is { Ahead: 0, Behind: 0 };
-            var shipping = synced ? await Read(ct => _gitWorkspace.ObserveShippingBranchAsync(root, branch, ct)) : null;
+            // The divergence label only avoids an extra read for feature branches.
+            // ObserveShippingBranchAsync must still prove the actual remote HEAD.
+            var possibleDefaultAhead = cleanAhead && trackingBranch?.Label == repositoryDefault?.Label;
+            var shipping = synced || possibleDefaultAhead
+                ? await Read(ct => _gitWorkspace.ObserveShippingBranchAsync(root, branch, ct)) : null;
             var defaultPublication = await Read(ct => GitQuickPublication.ObserveDefaultPublicationAsync(root, shipping, trackingBranch, ct));
             var missingCounts = !summary.IsAvailable || summary.CountsIncomplete;
             if (recoverRename is not null && await Read(ct => _gitWorkspace.GetCurrentBranchAsync(root, ct)) != branch) return;
@@ -503,7 +536,8 @@ public sealed partial class MainWindowViewModel
                     CurrentDetailsBranchPullRequest = null;
                     if (canUpdateWorktree) ApplyDetailsWorktreeBranches(worktreeBranches, branch);
                     ApplyDetailsBranchSnapshot(branch, branches, trackingBranch, defaultDelta, repositoryDefault);
-                    ApplyDetailsPublicationActions(trackingBranch, summary.HasChanges, cleanAhead, defaultPublication);
+                    ApplyDetailsPublicationActions(trackingBranch, summary.HasChanges, cleanAhead,
+                        defaultPublication is { PushExisting: true } && owner is null ? null : defaultPublication);
                     DetailsDetachedCommit = detached ? observed?.Snapshot.HeadObjectId : null;
                     recoverRename?.Invoke(branch);
                 }
@@ -514,7 +548,7 @@ public sealed partial class MainWindowViewModel
             // Hosted PR enrichment must not hold the local refresh queue open.
             localFinished?.TrySetResult();
             if (detached) return;
-            if (!synced) shipping = await Read(ct => _gitWorkspace.ObserveShippingBranchAsync(root, branch, ct));
+            if (!synced && shipping is null) shipping = await Read(ct => _gitWorkspace.ObserveShippingBranchAsync(root, branch, ct));
             if (shipping is not { CanLookUpBranchPullRequest: true })
             {
                 Dispatcher.UIThread.Post(() =>
@@ -604,7 +638,8 @@ public sealed partial class MainWindowViewModel
             var behindWithLocalChanges = upstream?.Behind > 0 &&
                 (await Read(ct => _gitWorkspace.ReadWorkspaceChangeSummaryAsync(root, ct))).HasChanges;
             var cleanAhead = await Read(ct => _gitWorkspace.IsCleanAheadForPushAsync(root, branch, upstream, ct));
-            var shipping = upstream is { Ahead: 0, Behind: 0 }
+            var possibleDefaultAhead = cleanAhead && upstream?.Label == repositoryDefault?.Label;
+            var shipping = upstream is { Ahead: 0, Behind: 0 } || possibleDefaultAhead
                 ? await Read(ct => _gitWorkspace.ObserveShippingBranchAsync(root, branch, ct)) : null;
             var defaultPublication = await Read(ct => GitQuickPublication.ObserveDefaultPublicationAsync(root, shipping, upstream, ct));
             if (recoverRename is not null && await Read(ct => _gitWorkspace.GetCurrentBranchAsync(root, ct)) != branch) return;
@@ -614,7 +649,8 @@ public sealed partial class MainWindowViewModel
             {
                 if (canUpdateWorktree) ApplyDetailsWorktreeBranches(worktreeBranches, branch);
                 ApplyDetailsBranchSnapshot(branch, branches, upstream, defaultDelta, repositoryDefault);
-                ApplyDetailsPublicationActions(upstream, behindWithLocalChanges, cleanAhead, defaultPublication);
+                ApplyDetailsPublicationActions(upstream, behindWithLocalChanges, cleanAhead,
+                    defaultPublication is { PushExisting: true } && visit != ComposerDraftVisit ? null : defaultPublication);
                 recoverRename?.Invoke(branch);
                 SetDetailsRemoteBranches(root, remoteBranches);
                 ShowDetailsLocalBranchOccupancy(root, occupancy);
@@ -1109,18 +1145,22 @@ public sealed partial class MainWindowViewModel
     private bool _detailsPublicationPending;
 
     internal async Task PublishDetailsAsync(bool includeCommit, Func<GitQuickPublicationPlan, Task<bool>> confirm,
-        Func<bool> viewIsCurrent)
+        Func<bool> viewIsCurrent, bool fromPrimary = false)
     {
         if (DetailsPublicationBlocked || IsStaticPreview || CurrentProject is not { IsRemote: false, Location.Length: > 0 } ||
             !viewIsCurrent() || !Directory.Exists(InspectorWorkingDirectory)) return;
         var checkout = InspectorWorkingDirectory;
         var checkoutThread = ActiveThread?.ThreadId;
         var project = CurrentProject;
-        var observed = includeCommit ? _defaultPublication : null;
+        var trackedDefaultPush = fromPrimary && !includeCommit && _defaultPublication is { PushExisting: true };
+        var observed = includeCommit || trackedDefaultPush ? _defaultPublication : null;
         var visit = _composerDraftVisit;
-        if (includeCommit && !DetailsCanInvokePrimaryPublication) return;
+        if ((includeCommit || fromPrimary) && !DetailsCanInvokePrimaryPublication ||
+            fromPrimary && !includeCommit && !DetailsOfferPushOnly ||
+            trackedDefaultPush && !OwnsTrackedDefaultPush(observed)) return;
         bool MatchesView() => viewIsCurrent() && ReferenceEquals(CurrentProject, project) &&
-            (!includeCommit || visit == _composerDraftVisit && ReferenceEquals(observed, _defaultPublication)) &&
+            (!(includeCommit || trackedDefaultPush) || visit == _composerDraftVisit && ReferenceEquals(observed, _defaultPublication)) &&
+            (!trackedDefaultPush || OwnsTrackedDefaultPush(observed)) &&
             checkoutThread == ActiveThread?.ThreadId && LiberCode.Core.Projects.ProjectMachine.Local.SamePath(checkout, InspectorWorkingDirectory);
 
         async Task<bool> MatchesDefaultAsync(GitQuickPublicationPlan plan)
@@ -1131,8 +1171,17 @@ public sealed partial class MainWindowViewModel
             try
             {
                 if (observed.Matches(plan) && DetailsBranchName == observed.Snapshot.Branch &&
-                    await _gitWorkspace.ObserveShippingBranchAsync(checkout, observed.Snapshot.Branch, timeout.Token) == observed.Snapshot)
-                    return MatchesView();
+                    await _gitWorkspace.ObserveShippingBranchAsync(checkout, observed.Snapshot.Branch, timeout.Token)
+                        is { } current && current == observed.Snapshot)
+                {
+                    // A clean-default primary is only permission to review the
+                    // existing commit. Refuse a changed clean status, endpoint or
+                    // tracking route both before and after explicit confirmation.
+                    if (!trackedDefaultPush ||
+                        await GitQuickPublication.ObserveDefaultPublicationAsync(checkout, current, current.Tracking, timeout.Token)
+                            is { PushExisting: true } fresh && fresh.Matches(plan))
+                        return MatchesView();
+                }
             }
             catch (Exception error) when (error is OperationCanceledException or IOException or System.ComponentModel.Win32Exception)
             {

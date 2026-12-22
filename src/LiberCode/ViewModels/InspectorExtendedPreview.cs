@@ -9,7 +9,7 @@ public sealed partial class MainWindowViewModel
     private enum ExtendedInspectorFormat { Notebook, Rtf, Ods, Xlsx, Odt, Docx, Odp, Epub, Archive }
     private sealed record ExtendedInspectorContent(string Text, StyledTextDocument? Styled = null,
         LocalArchivePreview? Archive = null, InspectorDocxMediaPreview? DocxMedia = null, XlsxPreviewReader.Workbook? Xlsx = null,
-        EpubBookPreview? Epub = null);
+        EpubBookPreview? Epub = null, XlsxSheetPreview? XlsxFirst = null);
 
     public sealed record InspectorDocxMediaPreview(IReadOnlyList<DocxEmbeddedPngPreview> Images, bool HasOmissions)
     {
@@ -82,8 +82,9 @@ public sealed partial class MainWindowViewModel
             return await Task.Run(() =>
             {
                 var workbook = XlsxPreviewReader.Open(bytes);
-                return new ExtendedInspectorContent(RenderXlsxSheet(workbook.ReadFirst()),
-                    Xlsx: workbook.Choices.Count > 1 ? workbook : null);
+                var first = workbook.ReadFirst();
+                return new ExtendedInspectorContent(RenderXlsxSheet(first),
+                    Xlsx: workbook, XlsxFirst: first);
             });
         if (format == ExtendedInspectorFormat.Odt)
         {

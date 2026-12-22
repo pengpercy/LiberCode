@@ -4,7 +4,13 @@ using System.Xml.Linq;
 
 namespace LiberCode.Core.Preview;
 
-public sealed record XlsxSheetPreview(string Name, IReadOnlyList<IReadOnlyList<string>> Rows, bool Truncated);
+public sealed record XlsxSheetPreview(string Name, IReadOnlyList<IReadOnlyList<string>> Rows, bool Truncated)
+{
+    public XlsxSheetNavigation? Navigation { get; init; }
+    public string ValueAt(XlsxGridCell cell) =>
+        cell.Row > 0 && cell.Row <= Rows.Count && cell.Column > 0 && cell.Column <= Rows[cell.Row - 1].Count
+            ? Rows[cell.Row - 1][cell.Column - 1] : "";
+}
 
 /// <summary>Display-only first worksheet of an already authorized, bounded XLSX snapshot.</summary>
 public static class XlsxPreviewReader
@@ -168,9 +174,15 @@ public static class XlsxPreviewReader
         const string prefix = "worksheets/sheet";
         var local = target.StartsWith("/xl/", StringComparison.Ordinal) ? target[4..] : target;
         if (!local.StartsWith(prefix, StringComparison.Ordinal) || !local.EndsWith(".xml", StringComparison.Ordinal) ||
-            local.Length <= prefix.Length + 4 || local.Length > prefix.Length + 13)
+            local.Length <= prefix.Length + 4 || local.Length > prefix.Length + 14)
             return null;
-        foreach (var digit in local.AsSpan(prefix.Length, local.Length - prefix.Length - 4))
+        // Admit the literal worksheet spelling "sheet 1.xml" in the existing
+        // package directory, not URI decoding or a general relationship path.
+        // Preserve the exact member name and the original nine-digit bound.
+        var digits = local.AsSpan(prefix.Length, local.Length - prefix.Length - 4);
+        if (digits[0] == ' ') digits = digits[1..];
+        if (digits.Length is < 1 or > 9) return null;
+        foreach (var digit in digits)
             if (!char.IsAsciiDigit(digit)) return null;
         return "xl/" + local;
     }
@@ -234,7 +246,11 @@ public static class XlsxPreviewReader
             rows.Add(values.AsReadOnly());
             lastRow = rowNumber;
         }
-        return new(name, rows.AsReadOnly(), truncated);
+        return new(name, rows.AsReadOnly(), truncated)
+        {
+            // Never present a truncated prefix as a complete selectable/copyable cell.
+            Navigation = truncated ? null : XlsxSheetNavigation.Read(sheet, Main, rows, token)
+        };
 
         string StringAt(string value)
         {

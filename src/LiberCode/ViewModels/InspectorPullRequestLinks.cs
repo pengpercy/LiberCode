@@ -34,6 +34,9 @@ public sealed partial class MainWindowViewModel
 
     partial void OnPullRequestQueryChanged(string value)
     {
+        // A user editing the temporarily visible list supersedes a waiting
+        // exact reopen, even if they later put the original query back.
+        RetireReopeningPullRequest();
         PrNumberLookupPreview = "";
         _pullRequestNumberLookupOwner = IsPullRequestListVisible && !_showingOfflinePullRequestList
             ? CurrentPullRequestNumberLookupOwner() : null;

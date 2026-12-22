@@ -296,6 +296,8 @@ public sealed partial class MainWindowViewModel
         InvalidateComposerVoice();
         CancelCitationComment();
         _composerDraftVisit++;
+        CancelLocalIssueThreadPicker();
+        ResetInspectorHtml();
         ResetInspectorWorkbook();
         ResetInspectorEpub();
         if (_sidebarBulkUnpin is not null) SetSidebarBulkUnpin(null);

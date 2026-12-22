@@ -11,6 +11,9 @@
         </Style>
         <Style Selector="Button.panel-drop-before"><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" /><Setter Property="BorderThickness" Value="2,0,0,0" /></Style>
         <Style Selector="Button.panel-drop-after"><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" /><Setter Property="BorderThickness" Value="0,0,2,0" /></Style>
+        <Style Selector="Button.xlsxGridCell.selected">
+            <Setter Property="Background" Value="{DynamicResource AccentSelectionBrush}" />
+        </Style>
         <Style Selector="Button.inspector-file-tab.selected">
             <Setter Property="Background" Value="{DynamicResource AccentSelectionBrush}" />
         </Style>
@@ -954,6 +957,9 @@
                                            Classes="muted" FontSize="10.5" IsVisible="{Binding HasInspectorImageNaturalDimensions}" />
                             </StackPanel>
                             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="3">
+                                <Button x:Name="InspectorXlsxGridToggle" Classes="ghost" MinHeight="24" Padding="8,0"
+                                        Content="{Binding InspectorXlsxGridToggleLabel}" AutomationProperties.Name="{Binding InspectorXlsxGridToggleLabel}"
+                                        IsVisible="{Binding HasInspectorXlsxGrid}" Command="{Binding ToggleInspectorXlsxGridCommand}" />
                                 <Button Name="InspectorDocxSectionsOpen" Classes="ghost" MinHeight="24" Padding="8,0"
                                         Content="{local:UiString '分段阅读'}" AutomationProperties.Name="{local:UiString '分段阅读 DOCX'}"
                                         IsVisible="{Binding CanOpenDocxSections}" Click="OpenDocxSections" />
@@ -1173,8 +1179,29 @@
                                                                Text="{local:UiString '部分嵌入图片无法预览。'}" />
                                                 </StackPanel>
                                             </StackPanel>
-                                            <ItemsControl x:Name="FileLines" ItemsSource="{Binding InspectorFileLines}"
-                                                          IsVisible="{Binding !HasInspectorStyledDocument}">
+                                            <StackPanel IsVisible="{Binding IsInspectorXlsxGridVisible}" Spacing="6" Margin="6">
+                                                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                                                    <TextBlock x:Name="InspectorXlsxSelectedCellAddress" Classes="mono"
+                                                               Text="{Binding #InspectorXlsxGrid.SelectedAddress}" VerticalAlignment="Center" />
+                                                    <TextBlock x:Name="InspectorXlsxSelectedCellValue" Grid.Column="1"
+                                                               Text="{Binding #InspectorXlsxGrid.SelectedValue}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                                    <Button x:Name="InspectorXlsxCopyCell" Grid.Column="2" Classes="ghost"
+                                                            Content="{local:UiString '复制'}" AutomationProperties.Name="{local:UiString '复制'}"
+                                                            Click="CopyInspectorXlsxCell" IsEnabled="{Binding #InspectorXlsxGrid.CanCopyCell}" />
+                                                </Grid>
+                                                <local:InspectorXlsxGrid x:Name="InspectorXlsxGrid" Sheet="{Binding InspectorXlsxGridSheet}" />
+                                            </StackPanel>
+                                            <StackPanel IsVisible="{Binding HasInspectorHtmlDocument}" Spacing="4">
+                                                <TextBlock Classes="muted" Margin="6,4" Text="{local:UiString '静态 HTML 表格预览（保留原始源码）'}" />
+                                                <local:InspectorStaticHtml x:Name="InspectorHtmlStaticPreview" Document="{Binding InspectorHtmlDocument}" />
+                                            </StackPanel>
+                                            <ItemsControl x:Name="FileLines" ItemsSource="{Binding InspectorFileLines}">
+                                                <ItemsControl.IsVisible>
+                                                    <MultiBinding Converter="{x:Static converters:BoolConverters.And}">
+                                                        <Binding Path="!HasInspectorStyledDocument" />
+                                                        <Binding Path="!IsInspectorXlsxGridVisible" />
+                                                    </MultiBinding>
+                                                </ItemsControl.IsVisible>
                                                 <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:InspectorFileLine">
                                                     <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="37,22,*" MinHeight="20" Background="Transparent">
                                                         <Border Grid.ColumnSpan="3" Background="{DynamicResource SelectedRowBrush}" IsVisible="{Binding IsTarget}" />
@@ -1745,7 +1772,29 @@
                             <TextBox Classes="compact" MaxLength="128" Text="{Binding LocalIssueKey, Mode=TwoWay}"
                                      PlaceholderText="{local:UiString '精确 Issue 编号'}" />
                             <Button Content="{local:UiString '查找相关会话'}" Command="{Binding FindLocalIssueThreadsCommand}" />
-                            <Button Content="{local:UiString '关联当前会话'}" Command="{Binding LinkActiveThreadToLocalIssueCommand}" />
+                            <Button x:Name="LocalIssueAssociationButton" Content="{Binding LocalIssueAssociationLabel}"
+                                    AutomationProperties.Name="{Binding LocalIssueAssociationLabel}" Command="{Binding LinkActiveThreadToLocalIssueCommand}" />
+                            <StackPanel IsVisible="{Binding IsLocalIssueThreadPickerOpen}" Spacing="5">
+                                <TextBox x:Name="LocalIssueThreadPickerSearch" Classes="compact" MaxLength="160"
+                                         Text="{Binding LocalIssueThreadPickerQuery, Mode=TwoWay}"
+                                         PlaceholderText="{local:UiString '搜索会话标题'}" AutomationProperties.Name="{local:UiString '搜索会话标题'}"
+                                         KeyDown="LocalIssueThreadPickerSearchKeyDown" />
+                                <TextBlock Text="{local:UiString '没有匹配的本机会话。'}" Classes="muted"
+                                           IsVisible="{Binding !LocalIssuePickerCandidates.Count}" />
+                                <ScrollViewer MaxHeight="200" VerticalScrollBarVisibility="Auto">
+                                    <ItemsControl x:Name="LocalIssueThreadPickerResults" ItemsSource="{Binding LocalIssuePickerCandidates}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:LocalIssuePickerCandidate">
+                                                <Button Classes="ghost row" HorizontalAlignment="Stretch"
+                                                        Content="{Binding Title}" AutomationProperties.Name="{Binding Title}"
+                                                        Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).SelectLocalIssuePickerThreadCommand}"
+                                                        CommandParameter="{Binding}" />
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </ScrollViewer>
+                                <Button Classes="ghost" Content="{local:UiString '取消'}" Command="{Binding CancelLocalIssueThreadPickerCommand}" />
+                            </StackPanel>
                             <Button Content="{local:UiString '取消当前会话关联'}" Command="{Binding UnlinkActiveThreadFromLocalIssueCommand}" />
                             <TextBlock Text="{Binding LocalIssueFeedback}" Classes="muted" TextWrapping="Wrap" />
                             <ItemsControl ItemsSource="{Binding LocalIssueThreads}">

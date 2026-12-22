@@ -78,6 +78,7 @@ internal static partial class ChatControlChecks
                 """.ReplaceLineEndings("\n") + "\n");
             File.SetUnixFileMode(binary, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
             using var store = new SqliteOrchestrationEngine(Path.Combine(root.FullName, "workspace.sqlite"));
+            store.WriteSetting("providers.enableUpdateChecks", "false");
             var selection = new ModelSelection("fixture-codex-file-approval", ProviderDriverKind.Codex, "fixture-model", "");
             var provider = new ProviderInstanceInfo(selection.InstanceId, selection.Driver, "Offline Codex", "", true, true,
                 [new(selection.ModelId, "Fixture model", selection.Driver, [], "")],
