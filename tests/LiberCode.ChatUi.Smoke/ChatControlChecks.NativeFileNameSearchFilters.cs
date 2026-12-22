@@ -49,6 +49,14 @@ internal static partial class ChatControlChecks
                 Settled();
                 Require(Results().SequenceEqual(["index.ts", "src/nested.ts"]),
                     "native filename extension filter red: a physical *.ts query selects both admitted source paths");
+                Type("*.{ts,md}");
+                Settled();
+                Require(Results().SequenceEqual(["index.ts", "other.md", "src/nested.ts"]),
+                    "native filename extension braces red: one bounded brace group matches either literal suffix");
+                Type("*.{ts}");
+                Settled();
+                Require(Results().SequenceEqual(["index.ts", "src/nested.ts"]),
+                    "a single brace suffix matches exactly the same file types");
                 Type("*.ts !/src/");
                 Settled();
                 Require(Results().SequenceEqual(["index.ts"]), "the actual folder exclusion keeps only the root TypeScript file");

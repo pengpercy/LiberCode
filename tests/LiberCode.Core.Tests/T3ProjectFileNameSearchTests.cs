@@ -46,6 +46,10 @@ public sealed class T3ProjectFileNameSearchTests
     [InlineData("*.ts !/src/", "src.ts", true)]
     [InlineData("*.ts !/src/", "src-other/file.ts", true)]
     [InlineData("*.ts !/src/", "pkg/file.txt", false)]
+    [InlineData("*.{ts,tsx}", "src/page.TSX", true)]
+    [InlineData("*.{ts}", "file.ts", true)]
+    [InlineData("*.{ts,tsx}", "file.md", false)]
+    [InlineData("*.{ts,tsx} !/src/", "src/file.tsx", false)]
     public void FilterOnlyExpressionsMatchExtensionsAndWholeAncestorNames(string query, string file, bool expected)
     {
         var search = new ProjectFileNameSearch(query);
@@ -55,7 +59,12 @@ public sealed class T3ProjectFileNameSearchTests
     }
 
     [Theory]
-    [InlineData("*.{ts,js}")]
+    [InlineData("*.{ts,}")]
+    [InlineData("*.{ts,{js}}")]
+    [InlineData("*.{ts,../html}")]
+    [InlineData("src/{main}.ts")]
+    [InlineData("foo{bar}.ts")]
+    [InlineData("game/[id]")]
     [InlineData("*.ts !/../")]
     [InlineData("*.ts !/nested/src/")]
     [InlineData("look *.ts")]

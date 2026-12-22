@@ -36,10 +36,18 @@ public sealed class ProjectFileNameSearch
         var excluded = new List<string>();
         foreach (var token in tokens)
         {
-            if (token.StartsWith("*.", StringComparison.Ordinal) && token.Length is > 2 and <= 26 &&
-                token.AsSpan(2).ToString().All(char.IsAsciiLetterOrDigit))
+            if (token.StartsWith("*.", StringComparison.Ordinal) && ValidLiteralExtension(token[2..]))
             {
                 suffixes.Add(token[1..]);
+                continue;
+            }
+            if (token.StartsWith("*.{", StringComparison.Ordinal) && token.EndsWith('}'))
+            {
+                // Ordinary extension alternatives only, not a file path
+                // pattern, recursive brace expansion, or a regex.
+                var options = token[3..^1].Split(',');
+                if (options.Length is 0 or > 8 || !options.All(ValidLiteralExtension)) return false;
+                foreach (var option in options) suffixes.Add("." + option);
                 continue;
             }
             if (token.StartsWith("!/", StringComparison.Ordinal) && token.EndsWith('/') && token.Length is > 3 and <= 66)
@@ -58,6 +66,9 @@ public sealed class ProjectFileNameSearch
         folders = excluded.ToArray();
         return true;
     }
+
+    private static bool ValidLiteralExtension(string extension) =>
+        extension.Length is > 0 and <= 24 && extension.All(char.IsAsciiLetterOrDigit);
 
     public bool MatchesFilteredRelativeFile(string relative)
     {
