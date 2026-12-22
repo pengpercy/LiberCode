@@ -198,9 +198,13 @@ public partial class RightPanelTabs : UserControl
         InspectorPreviewSurface.IsKeyboardFocusWithin && InspectorPreviewAddress.IsEffectivelyVisible &&
         InspectorPreviewAddress.IsEffectivelyEnabled ? InspectorPreviewAddress : null;
 
-    internal bool TryFocusFileTreeSearch() =>
-        FileTreeSearchField.IsEffectivelyVisible && FileTreeSearchField.IsEffectivelyEnabled &&
-        FileTreeSearchField.Focus();
+    internal bool TryFocusFileTreeSearch()
+    {
+        if (_workspace is not { IsRightPanelOpen: true, IsFilesTab: true } workspace ||
+            !ReferenceEquals(DataContext, workspace)) return false;
+        var search = workspace.IsFileContentSearchMode ? FilesContentSearchField : FileTreeSearchField;
+        return search.IsEffectivelyVisible && search.IsEffectivelyEnabled && search.Focus();
+    }
 
     private void RouteFilenameSearchNavigation(object? sender, KeyEventArgs args)
     {

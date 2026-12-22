@@ -378,6 +378,22 @@ internal static partial class ChatControlChecks
                             "left/same.ts，第 2 行" }) ||
                         names.SequenceEqual(new[] { "left/same.ts, line 1", "left/same.ts, line 2" }),
                         "native file result line automation old red: two results from one file need distinct visible-line names");
+                    var resultsBeforeFind = vm.FileContentSearchResults;
+                    var sourceBeforeFind = vm.ActiveInspectorFile;
+                    var threadBeforeFind = vm.ActiveThread?.ThreadId;
+                    Require(capWholeWord.Focus() && capWholeWord.IsFocused && !query.IsFocused &&
+                        query.IsEffectivelyVisible && Visible<TextBox>("FileTreeSearchField") is null,
+                        "Find starts on a real Files toggle with the current Contents field visible and the filename field hidden");
+                    var primary = OperatingSystem.IsMacOS() ? RawInputModifiers.Meta : RawInputModifiers.Control;
+                    window.KeyPress(Key.F, primary, PhysicalKey.F, "f");
+                    window.KeyRelease(Key.F, primary, PhysicalKey.F, "f");
+                    Pump(100);
+                    Require(query.IsFocused,
+                        "native Files Contents Find focus old red: primary+F must focus the visible owned Contents query");
+                    Require(vm.IsFileContentSearchMode && query.Text == "groupprobe" && !vm.IsThreadFindOpen &&
+                        ReferenceEquals(resultsBeforeFind, vm.FileContentSearchResults) &&
+                        sourceBeforeFind == vm.ActiveInspectorFile && threadBeforeFind == vm.ActiveThread?.ThreadId,
+                        "focus alone keeps the same query, result list, source, thread and search mode");
                     WaitFor(() => Headers().Length == 2,
                         "native project content group headers red: each exact file path has a mounted returned-row count");
                     var headers = Headers();
