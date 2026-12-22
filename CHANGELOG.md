@@ -1,5 +1,65 @@
 # Changelog
 
+## 0.1.60
+
+### 中文
+
+#### 侧栏分组、时间线与历史导航
+
+- 支持从侧栏命名分组直接发起限定作用域的本地会话。
+- 会话时间线已滚动到顶部时，继续向上滚轮可自动加载更早的本地历史记录。
+- 支持中键点击在主窗格中直接打开精确对应的本地历史子会话。
+- 通过无障碍通道播报所属前台运行的启动与完成状态，并向自动化/无障碍工具暴露已收到会话折叠控件的展开与收起操作。
+- 项目选择器按可见菜单顺序移动键盘焦点。
+
+#### 检查器、EPUB 预览、Files 搜索与克隆
+
+- 只读 EPUB 预览支持按章节选择单个 spine 章节阅读。
+- Files 文件名搜索支持按精确本地目录前缀过滤，并支持按 `Tab` 键补全目录前缀。
+- Files 内容搜索按「路径 + 行号」清晰命名结果项，支持按主查找快捷键聚焦当前活动搜索框，并在结果过期后重试当前查询。
+- 显式请求定位的本地 diff 新增行自动居中展示；原生目录选择器支持自动建议克隆目标路径。
+
+#### Markdown 渲染、输入框与模型选择器
+
+- 已完成回复支持渲染纯文本多行 Setext 标题与独立 Markdown 分割线，并向无障碍工具暴露渲染后的原生 Markdown 标题。
+- 复制折行的纯文本 Markdown 表格选区时保持各列单元格对齐。
+- 在输入框中键入带语言标识的代码块围栏后按 `Enter` 自动补全闭合围栏。
+- 在输入框中明确说明不兼容的已保存 Claude 与 Codex 模型版本原因；模型选择器支持在推理强度与速度控件间顺畅切换焦点。
+
+#### 内置终端
+
+- 内置终端跨自动折行与文本选区保持宽字符表情符号完整不撕裂。
+- 切换回会话时自动恢复其所属的检查器终端状态。
+
+### English
+
+#### Sidebar groups, timeline, and history navigation
+
+- Start scoped local conversations directly from sidebar named groups.
+- Load earlier local conversation history on an upward mouse wheel scroll when already at the top of the timeline.
+- Open an exact local historical child conversation in the main pane with middle click.
+- Announce owned foreground run start and completion accessibly, and expose expand/collapse automation on received conversation disclosures.
+- Move project picker keyboard focus in visible menu order.
+
+#### Inspector, EPUB preview, Files search, and clone
+
+- Select individual spine chapters in read-only EPUB previews.
+- Filter Files names under an exact local directory prefix and complete scoped directory prefixes with `Tab`.
+- Name Files content search results by path and line, focus the active Files search field on the primary Find shortcut, and retry the current query after its result becomes stale.
+- Center explicitly requested local diff additions in view, and suggest a clone destination path from the native folder chooser.
+
+#### Markdown rendering, composer, and model picker
+
+- Render plain multiline Setext headings and standalone Markdown dividers in completed replies, and expose rendered Markdown headings to accessibility tools.
+- Copy wrapped plain Markdown table selections with aligned cells.
+- Complete typed language code fences automatically on composer `Enter`.
+- Explain incompatible saved Claude and Codex model versions in the composer, and move model picker focus cleanly between reasoning and speed controls.
+
+#### Integrated terminal
+
+- Keep wide terminal emoticons intact across automatic line wraps and text selection.
+- Restore the owned inspector terminal when returning to a conversation.
+
 ## 0.1.59
 
 ### 中文
