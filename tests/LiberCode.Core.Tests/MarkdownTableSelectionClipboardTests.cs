@@ -33,6 +33,38 @@ public sealed class MarkdownTableSelectionClipboardTests
     }
 
     [Fact]
+    public void CompleteFrozenTableExportsAllRowsWithOriginalColumnAlignment()
+    {
+        var copy = MarkdownTableSelectionClipboard.SerializeCompleteTable(
+            [["Name", "Role", "Score"], ["Alice", "Engineer", "10"], ["Bob", "Designer", "20"]],
+            ["---", ":---:", "---:"]);
+        Assert.True(copy.HasValue);
+        Assert.Equal("| Name | Role | Score |\n| --- | :---: | ---: |\n| Alice | Engineer | 10 |\n| Bob | Designer | 20 |", copy.Value.Text);
+        var table = XElement.Parse(copy.Value.Html);
+        var header = Assert.Single(table.Element("thead")!.Elements("tr"));
+        var body = table.Element("tbody")!.Elements("tr").ToArray();
+        Assert.Equal(new[] { "Name", "Role", "Score" }, header.Elements("th").Select(cell => cell.Value));
+        Assert.Equal(2, body.Length);
+        Assert.Equal(new[] { "Alice", "Engineer", "10", "Bob", "Designer", "20" },
+            body.SelectMany(row => row.Elements("td")).Select(cell => cell.Value));
+        Assert.All(new[] { header }.Concat(body), row =>
+            Assert.Equal(new[] { "left", "center", "right" }, row.Elements().Select(cell => (string?)cell.Attribute("align"))));
+    }
+
+    [Fact]
+    public void FullTableRejectsRaggedOrComplexRowsAndCapsTotalCellsAndText()
+    {
+        Assert.Null(MarkdownTableSelectionClipboard.SerializeCompleteTable([["a", "b"], ["c"]], []));
+        Assert.Null(MarkdownTableSelectionClipboard.SerializeCompleteTable([["a", "b"], ["c", ""]], []));
+        Assert.Null(MarkdownTableSelectionClipboard.SerializeCompleteTable([["a", "b"], ["c", "$x$"]], []));
+        Assert.Null(MarkdownTableSelectionClipboard.SerializeCompleteTable(
+            Enumerable.Range(0, 33).Select(_ => (IReadOnlyList<string>)new[] { "left", "right" }).ToArray(), []));
+        var eightKi = new string('x', 8192);
+        Assert.Null(MarkdownTableSelectionClipboard.SerializeCompleteTable(
+            [[eightKi, eightKi], [eightKi, eightKi + "x"]], []));
+    }
+
+    [Fact]
     public void OneCellAndOverBudgetSelectionFallBackRatherThanFakingARichTable()
     {
         Assert.Null(MarkdownTableSelectionClipboard.SerializeRow(["one"], ["---"]));

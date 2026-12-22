@@ -373,7 +373,7 @@ public sealed partial class FindTextBlock : SelectableTextBlock
     internal async void CopySelection()
     {
         if (!IsEffectivelyVisible || TopLevel.GetTopLevel(this) is not { Clipboard: { } clipboard } owner) return;
-        if ((TryGetRichListClipboard() ?? SelectionOwner?.TryBuildRichTableRowSelection(this)) is { } rich)
+        if ((TryGetRichListClipboard() ?? SelectionOwner?.TryBuildRichTableSelection(this)) is { } rich)
         {
             if (!await WindowClipboardWrites.For(owner).TryCopyTextAsync(rich.Text,
                     value => MarkdownBody.WriteHtmlTableClipboardAsync(clipboard, rich.Html, value)))

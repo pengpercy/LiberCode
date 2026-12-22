@@ -4,28 +4,52 @@ namespace LiberCode.Core.Orchestration;
 
 public static class MarkdownTableSelectionClipboard
 {
-    public static (string Text, string Html)? SerializeRow(IReadOnlyList<string> cells, IReadOnlyList<string> separators, bool isHeader = false)
+    public static (string Text, string Html)? SerializeRow(IReadOnlyList<string> cells, IReadOnlyList<string> separators, bool isHeader = false) =>
+        SerializeRows([cells], separators, isHeader);
+
+    public static (string Text, string Html)? SerializeCompleteTable(
+        IReadOnlyList<IReadOnlyList<string>> rows, IReadOnlyList<string> separators) =>
+        rows.Count >= 2 ? SerializeRows(rows, separators, isHeader: true) : null;
+
+    private static (string Text, string Html)? SerializeRows(IReadOnlyList<IReadOnlyList<string>> rows,
+        IReadOnlyList<string> separators, bool isHeader)
     {
-        if (cells.Count is < 2 or > 64) return null;
+        if (rows.Count == 0 || rows[0].Count is < 2 or > 64 || rows.Count > 64 / rows[0].Count) return null;
+        var columns = rows[0].Count;
         var lengthBudget = 32 * 1024;
-        var values = new string[cells.Count];
-        var rules = new string[cells.Count];
-        for (var i = 0; i < cells.Count; i++)
+        var values = new string[rows.Count][];
+        var rules = new string[columns];
+        for (var i = 0; i < columns; i++)
         {
-            // Keep this native subset in the grammar our transcript can read
-            // back exactly; complex syntax falls back to original plain copy.
-            if (cells[i] is not { Length: > 0 } cell || cell.Length > lengthBudget ||
-                cell.AsSpan().IndexOfAny(@"\`[]<>&$") >= 0 || cell.Any(char.IsControl)) return null;
-            var normalized = MarkdownTableCsv.NormalizeVisibleCell(cell);
-            if (!string.Equals(normalized, cell, StringComparison.Ordinal)) return null;
-            lengthBudget -= cell.Length;
-            values[i] = normalized;
             var separator = i < separators.Count ? separators[i].Trim() : "";
             rules[i] = separator.EndsWith(':') ? separator.StartsWith(':') ? ":---:" : "---:" : "---";
         }
-        var markdown = "| " + string.Join(" | ", values.Select(EscapeMarkdownCell)) + " |\n| " +
-            string.Join(" | ", rules) + " |";
-        return (markdown, MarkdownTableHtml.Serialize([values], rules, firstRowIsHeader: isHeader).Html);
+        for (var r = 0; r < rows.Count; r++)
+        {
+            var source = rows[r];
+            if (source.Count != columns) return null;
+            var row = values[r] = new string[columns];
+            for (var c = 0; c < columns; c++)
+            {
+                // Keep this native subset in the grammar our transcript reads
+                // back exactly. Rich/ambiguous syntax takes the existing plain path.
+                if (source[c] is not { Length: > 0 } cell || cell.Length > lengthBudget ||
+                    cell.AsSpan().IndexOfAny(@"\`[]<>&$") >= 0 || cell.Any(char.IsControl)) return null;
+                var normalized = MarkdownTableCsv.NormalizeVisibleCell(cell);
+                if (!string.Equals(normalized, cell, StringComparison.Ordinal)) return null;
+                lengthBudget -= cell.Length;
+                row[c] = normalized;
+            }
+        }
+
+        var markdown = new StringBuilder();
+        for (var r = 0; r < values.Length; r++)
+        {
+            if (r != 0) markdown.Append('\n');
+            markdown.Append("| ").AppendJoin(" | ", values[r].Select(EscapeMarkdownCell)).Append(" |");
+            if (r == 0) markdown.Append("\n| ").AppendJoin(" | ", rules).Append(" |");
+        }
+        return (markdown.ToString(), MarkdownTableHtml.Serialize(values, rules, firstRowIsHeader: isHeader).Html);
     }
 
     private static string EscapeMarkdownCell(string value)

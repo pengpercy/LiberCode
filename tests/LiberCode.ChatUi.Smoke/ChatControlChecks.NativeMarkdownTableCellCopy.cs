@@ -64,6 +64,42 @@ internal static partial class ChatControlChecks
             Copy();
             Require(clipboard.TryGetTextAsync().GetAwaiter().GetResult() == "Alice" && ReadHtml() is null && surface.SourceText == source,
                 "one-cell boundary copies only plain data without modifying the assistant table");
+            CheckCompleteTable();
+
+            void CheckCompleteTable()
+            {
+                const string allText = "| Name | Role | Score |\n| --- | :---: | ---: |\n| Alice | Engineer | 10 |\n| Bob | Designer | 20 |";
+                var expectedLabels = new[] { "Name", "Role", "Score", "Alice", "Engineer", "10", "Bob", "Designer", "20" };
+                var visible = Cells();
+                var ordered = expectedLabels.Select(label => visible.Single(cell => (cell.Text ?? cell.Inlines?.Text) == label)).ToArray();
+                Pump(520);
+                clipboard.SetTextAsync(sentinel).GetAwaiter().GetResult();
+                Drag(Position(ordered[0], 0), Position(ordered[^1], expectedLabels[^1].Length));
+                Require(ordered[0].IsFocused && ordered.Select(cell => cell.SelectedText).SequenceEqual(expectedLabels) &&
+                    clipboard.TryGetTextAsync().GetAwaiter().GetResult() == sentinel,
+                    "physical range selects each of the nine actual table cells without copying by itself");
+                Copy();
+                var copied = clipboard.TryGetTextAsync().GetAwaiter().GetResult();
+                Require(!string.IsNullOrEmpty(copied) && copied != sentinel, "native Copy produced actual text before the rich table check");
+                var payload = ReadHtml();
+                Require(copied == allText && payload is not null,
+                    "native complete table rich copy red: a physical whole-table range exports all chosen rows and column alignment");
+                var root = XElement.Parse("<fragment>" + payload + "</fragment>", LoadOptions.PreserveWhitespace);
+                var table = root.Elements().Single(element => element.Name.LocalName == "table");
+                var headline = table.Element("thead")?.Elements("tr").SingleOrDefault();
+                var body = table.Element("tbody")?.Elements("tr").ToArray();
+                Require(headline is not null && body is { Length: 2 } &&
+                    headline.Elements().Count() == 3 && headline.Elements().All(cell => cell.Name.LocalName == "th") &&
+                    body.All(row => row.Elements().Count() == 3 && row.Elements().All(cell => cell.Name.LocalName == "td")),
+                    "HTML has one real header row and exactly two complete body rows");
+                var rendered = new[] { headline! }.Concat(body!).ToArray();
+                var alignment = new[] { "left", "center", "right" };
+                Require(table.Descendants("tr").Count() == 3 &&
+                    rendered.SelectMany(row => row.Elements()).Select(cell => cell.Value).SequenceEqual(expectedLabels) &&
+                    rendered.All(row => row.Elements().Select(cell => (string?)cell.Attribute("align")).SequenceEqual(alignment)) &&
+                    surface.SourceText == source,
+                    "exact rows and column alignment are copied without modifying source or adding other cells");
+            }
 
             Point Position(FindTextBlock block, int offset)
             {
