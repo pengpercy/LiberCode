@@ -2131,6 +2131,11 @@ if (only == "native-inspector-surface-keys")
     ChatControlChecks.NativeInspectorSurfaceKeys();
     return 0;
 }
+if (only == "native-inspector-tab-paging")
+{
+    ChatControlChecks.NativeInspectorTabPaging();
+    return 0;
+}
 if (only == "native-inspector-add-keys")
 {
     ChatControlChecks.NativeInspectorAddKeys();

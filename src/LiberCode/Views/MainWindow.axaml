@@ -187,7 +187,13 @@
             <Grid x:Name="TrailingToolbar" Grid.Column="2" ColumnDefinitions="*,Auto,Auto">
                 <StackPanel Grid.Column="0" Classes="windowControls" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" Margin="8,0,6,0"
                             IsVisible="{Binding IsRightPanelOpen}" chrome:WindowDecorationProperties.ElementRole="User">
-                    <ScrollViewer HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled" MaxWidth="460">
+                    <Button x:Name="InspectorTabPageLeft" Classes="ghost tool" Width="24" Height="24"
+                            IsVisible="False" IsEnabled="False" Focusable="False" Click="PageInspectorTabs"
+                            ToolTip.Tip="{local:UiString '向左翻看检查器页签'}" AutomationProperties.Name="{local:UiString '向左翻看检查器页签'}">
+                        <local:SymbolIcon Classes="icon xs" IconKey="LeftIcon" />
+                    </Button>
+                    <ScrollViewer x:Name="InspectorTabScroll" ScrollChanged="OnInspectorTabScrollChanged"
+                                  HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled" ClipToBounds="True" MaxWidth="460">
                         <ItemsControl ItemsSource="{Binding InspectorTabs}">
                             <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="4" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                             <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:InspectorTab">
@@ -220,6 +226,11 @@
                             </DataTemplate></ItemsControl.ItemTemplate>
                         </ItemsControl>
                     </ScrollViewer>
+                    <Button x:Name="InspectorTabPageRight" Classes="ghost tool" Width="24" Height="24"
+                            IsVisible="False" IsEnabled="False" Focusable="False" Click="PageInspectorTabs"
+                            ToolTip.Tip="{local:UiString '向右翻看检查器页签'}" AutomationProperties.Name="{local:UiString '向右翻看检查器页签'}">
+                        <local:SymbolIcon Classes="icon xs" IconKey="RightIcon" />
+                    </Button>
                     <Button x:Name="AddPanelButton" Classes="ghost tool" Width="26" Height="26"
                             ToolTip.Tip="{local:UiString '打开面板'}" AutomationProperties.Name="{local:UiString '打开面板'}">
                         <local:SymbolIcon Classes="icon" IconKey="PlusIcon" Width="12" Height="12" />
