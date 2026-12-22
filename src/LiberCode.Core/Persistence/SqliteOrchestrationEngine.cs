@@ -673,12 +673,18 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
                 DELETE FROM managed_worktrees WHERE project_id = $id;
                 DELETE FROM app_settings WHERE key IN ('project.location:' || $id, 'project.icon:' || $id, 'project.settings:' || $id, 'guest.local-project:' || $id, 'project.promoted-from:' || $id);
                 DELETE FROM app_settings WHERE substr(key, 1, length($offlinePrScope)) = $offlinePrScope;
+                DELETE FROM app_settings WHERE key >= $sidebarGroupDraftScope AND key < $sidebarGroupDraftEnd;
                 """;
             var id = cmd.Parameters.Add("$id", SqliteType.Text);
             var offlinePrScope = cmd.Parameters.Add("$offlinePrScope", SqliteType.Text);
+            var sidebarGroupDraftScope = cmd.Parameters.Add("$sidebarGroupDraftScope", SqliteType.Text);
+            var sidebarGroupDraftEnd = cmd.Parameters.Add("$sidebarGroupDraftEnd", SqliteType.Text);
             foreach (var projectId in projectIds)
             {
                 id.Value = projectId;
+                var groupDraftPrefix = SidebarGroupDraftPrefix(projectId);
+                sidebarGroupDraftScope.Value = groupDraftPrefix;
+                sidebarGroupDraftEnd.Value = groupDraftPrefix[..^1] + ";";
                 offlinePrScope.Value = OfflinePullRequestScope(projectId);
                 cmd.ExecuteNonQuery();
             }

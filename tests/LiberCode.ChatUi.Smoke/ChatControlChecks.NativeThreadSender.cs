@@ -1,6 +1,8 @@
 using System.Reflection;
 using Avalonia;
 using Avalonia.Automation;
+using Avalonia.Automation.Peers;
+using Avalonia.Automation.Provider;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.VisualTree;
@@ -58,14 +60,18 @@ internal static partial class ChatControlChecks
             Require(label.TextLayout.TextLines.Count == 1 && label.Text!.Contains(source.Title, StringComparison.Ordinal) &&
                 !label.Text.Contains("backfill", StringComparison.Ordinal) && AutomationProperties.GetName(card) == label.Text &&
                 Body("Ordinary user prompt") is not null, "the accessible one-line label omits the body and ordinary prompts stay visible");
+            var semanticStates = new List<ExpandCollapseState?>();
+            semanticStates.Add(ReadDisclosureState(card));
             Click(window, card);
             WaitFor(() => Card(message)?.IsChecked == true && Body(message) is not null && OpenSender() is not null,
                 "expanding the native peer card reveals the original body and source action");
+            semanticStates.Add(ReadDisclosureState(Card(message)!));
             Click(window, OpenSender()!);
             WaitFor(() => vm.SideThread?.ThreadId == source.ThreadId && vm.ActiveThread?.ThreadId == owner.ThreadId,
                 "the exact sender opens in the side pane, not the earlier same-title conversation");
             Click(window, Card(message)!);
             WaitFor(() => Body(message) is null && OpenSender() is null, "the same disclosure closes without navigating");
+            semanticStates.Add(ReadDisclosureState(Card(message)!));
             Click(window, Card("Unreachable review")!);
             WaitFor(() => Body("Unreachable review") is not null && OpenSender() is null,
                 "a missing local sender is readable but cannot open the same-title decoy");
@@ -74,11 +80,31 @@ internal static partial class ChatControlChecks
             timeline.FindControl<TextBox>("ThreadFindField")!.Text = needle;
             WaitFor(() => vm.ThreadFindCount == "1/1" && Card(report)?.IsChecked == true &&
                 Body(report)?.FindQuery == needle && VisibleMatch(), "a real deep Find result expands the peer, highlights it and scrolls it into view");
+            semanticStates.Add(ReadDisclosureState(Card(report)!));
             vm.CloseThreadFindCommand.Execute(null);
             WaitFor(() => Card(report)?.IsChecked == false && Body(report) is null && Card("Unreachable review")?.IsChecked == true,
                 "closing Find restores only the automatically expanded card");
             Require(vm.ActiveThread?.ThreadId == owner.ThreadId && engine.GetThread(owner.ThreadId)!.Turns.Count == 4 &&
                 engine.GetThread(source.ThreadId)!.Turns.Count == 0, "no search, disclosure or side-pane operation sends a message");
+            semanticStates.Add(ReadDisclosureState(Card(report)!));
+            Require(semanticStates.SequenceEqual(new ExpandCollapseState?[]
+                { ExpandCollapseState.Collapsed, ExpandCollapseState.Expanded, ExpandCollapseState.Collapsed,
+                  ExpandCollapseState.Expanded, ExpandCollapseState.Collapsed }),
+                "native agent disclosure automation old red: exact real folded/expanded/Find lifecycle lacks accessible expansion state");
+            var disabledSourceCard = Card("Unreachable review")!;
+            var automation = (IExpandCollapseProvider)ControlAutomationPeer.CreatePeerForElement(disabledSourceCard)!;
+            Require(!automation.ShowsMenu, "the received message disclosure does not expose a menu");
+            automation.Collapse();
+            WaitFor(() => Card("Unreachable review")?.IsChecked == false && Body("Unreachable review") is null,
+                "the accessibility action collapses the same original view-model binding");
+            automation.Expand();
+            WaitFor(() => Card("Unreachable review")?.IsChecked == true && Body("Unreachable review") is not null &&
+                OpenSender() is null && vm.ActiveThread?.ThreadId == owner.ThreadId &&
+                engine.GetThread(owner.ThreadId)!.Turns.Count == 4,
+                "the accessibility action expands only the original text and does not open a sender or dispatch");
+
+            static ExpandCollapseState? ReadDisclosureState(ToggleButton button) =>
+                (ControlAutomationPeer.CreatePeerForElement(button) as IExpandCollapseProvider)?.ExpandCollapseState;
 
             bool VisibleMatch()
             {

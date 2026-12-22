@@ -183,8 +183,31 @@ public partial class Composer
             ApplyMarkdownEdit(exit.Start, exit.End, exit.Replacement, target, target);
             return true;
         }
+        if (caret == text.Length && IsStandaloneTypedLanguageFence(text))
+        {
+            var newLine = MessageInput.NewLine;
+            var close = newLine + newLine + text[..3];
+            if (text.Length + close.Length <= ComposerSubmissionValidator.ProviderTurnLimit)
+            {
+                var inside = caret + newLine.Length;
+                ApplyMarkdownEdit(caret, caret, close, inside, inside);
+                return true;
+            }
+        }
         if (MarkdownCodeIndentation.NewLine(text, caret, MessageInput.NewLine) is not { } insert) return false;
         ApplyMarkdownEdit(caret, caret, insert, caret + insert.Length, caret + insert.Length);
+        return true;
+    }
+
+    // This path is an editor newline, not a send gesture. Only a fresh
+    // plain one-line draft can be auto-completed; existing fenced text,
+    // selections, richer info strings and prefixes retain their normal edit.
+    private static bool IsStandaloneTypedLanguageFence(string text)
+    {
+        if (text.Length is < 4 or > 35 || text[0] is not ('`' or '~') || text[1] != text[0] || text[2] != text[0] ||
+            !char.IsAsciiLetterOrDigit(text[3])) return false;
+        foreach (var unit in text.AsSpan(4))
+            if (!char.IsAsciiLetterOrDigit(unit) && unit is not ('_' or '+' or '-' or '#' or '.')) return false;
         return true;
     }
 

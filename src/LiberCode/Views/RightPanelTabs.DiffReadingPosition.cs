@@ -115,11 +115,15 @@ public partial class RightPanelTabs
                 ProjectWorkspace.PathComparer.Equals(path, candidate)).Take(2).ToArray();
             if (matches is [{ IsShown: true } target])
             {
-                TryRevealDiffHeader(owner, route.Value, target);
-                return; // Still pending if the matching header hasn't been arranged.
+                if (owner.DeferredDiffAddition is { } addition)
+                    TryRevealDiffAddition(owner, route.Value, memory, frame, target, addition.Receipt, addition.Number);
+                else
+                    TryRevealDiffHeader(owner, route.Value, target);
+                return; // Pending if the requested native body or header isn't arranged.
             }
             owner.CancelDeferredDiffReveal();
         }
+        _pendingDiffAddition = null;
         if (_diffReadingRestored)
         {
             _restoredDiffReadingFrame = frame;

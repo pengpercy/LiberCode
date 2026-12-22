@@ -196,17 +196,65 @@ public sealed class NativeStartupInputGateTests
         Assert.Equal(expected, result);
     }
 
-    private sealed class PasteSink(Action<ReadOnlyMemory<byte>>? beforeWrite = null) : ITerminalPtyTransport
+    [Fact]
+    public async Task ARejectedSecondPasteChunkNeverLeaksIntoAReplacementEndpoint()
+    {
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        var enteredSecond = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseSecond = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var attempted = new ConcurrentQueue<string>();
+        using var oldSink = new PasteSink(duringWrite: async (bytes, token) =>
+        {
+            var frame = Encoding.UTF8.GetString(bytes.Span);
+            attempted.Enqueue(frame);
+            if (frame.Length != 0 && frame[0] == 'b')
+            {
+                enteredSecond.TrySetResult();
+                await releaseSecond.Task.WaitAsync(token);
+                throw new IOException("Inert endpoint rejects the held second paste chunk.");
+            }
+        });
+        using var replacementSink = new PasteSink();
+        var plan = ControlledSshPtyPlan.Prepare(Environment.ProcessPath!, AppContext.BaseDirectory,
+            "offline-fixture", "/fixture", registered: true)!;
+        const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
+        var constructor = typeof(InteractivePtySession).GetConstructor(hidden, null,
+            [typeof(string), typeof(ControlledSshPtyPlan), typeof(ITerminalPtyTransport), typeof(byte[]), typeof(VtScreenBuffer)], null)!;
+        InteractivePtySession Endpoint(PasteSink sink) =>
+            (InteractivePtySession)constructor.Invoke(["same-display-id", plan, sink, Array.Empty<byte>(), new VtScreenBuffer(80, 24)]);
+        using var original = Endpoint(oldSink);
+        using var replacement = Endpoint(replacementSink);
+        var first = new string('a', 65536);
+        var second = new string('b', 65536);
+        var third = new string('c', 8928);
+        var paste = original.TryWritePasteWithResultAsync(first + second + third, bracketed: true, deadline.Token);
+        try
+        {
+            await enteredSecond.Task.WaitAsync(deadline.Token);
+            Assert.False(paste.IsCompleted);
+            Assert.Equal(["\u001b[200~", first], oldSink.Frames.ToArray().Select(Encoding.UTF8.GetString).ToArray());
+            Assert.Empty(replacementSink.Frames);
+            await replacement.WriteBytesAsync("after"u8.ToArray(), deadline.Token).WaitAsync(deadline.Token);
+        }
+        finally { releaseSecond.TrySetResult(); }
+        Assert.Equal(TerminalUserInputResult.DeliveryUncertain, await paste.WaitAsync(deadline.Token));
+        Assert.Equal(["\u001b[200~", first, second, "\u001b[201~"], attempted.ToArray());
+        Assert.Equal(["\u001b[200~", first, "\u001b[201~"], oldSink.Frames.ToArray().Select(Encoding.UTF8.GetString).ToArray());
+        Assert.Equal(["after"], replacementSink.Frames.ToArray().Select(Encoding.UTF8.GetString).ToArray());
+    }
+
+    private sealed class PasteSink(Action<ReadOnlyMemory<byte>>? beforeWrite = null,
+        Func<ReadOnlyMemory<byte>, CancellationToken, ValueTask>? duringWrite = null) : ITerminalPtyTransport
     {
         private readonly TaskCompletionSource<int?> _exit = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public ConcurrentQueue<byte[]> Frames { get; } = new();
         public Stream Output => Stream.Null;
         public Task<int?> Completion => _exit.Task;
-        public ValueTask WriteAsync(ReadOnlyMemory<byte> data, CancellationToken cancellationToken)
+        public async ValueTask WriteAsync(ReadOnlyMemory<byte> data, CancellationToken cancellationToken)
         {
             beforeWrite?.Invoke(data);
+            if (duringWrite is not null) await duringWrite(data, cancellationToken);
             Frames.Enqueue(data.ToArray());
-            return ValueTask.CompletedTask;
         }
         public void Resize(int columns, int rows) { }
         public void Dispose() => _exit.TrySetResult(null);

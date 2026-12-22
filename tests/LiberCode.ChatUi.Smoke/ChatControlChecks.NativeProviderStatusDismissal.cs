@@ -36,7 +36,12 @@ internal static partial class ChatControlChecks
             var other = selected with { InstanceId = "offline-claude-banner-b" };
             var instance = Provider(selected);
             var sibling = Provider(other);
+            var codexPick = new ModelSelection("offline-codex-model-requirement", ProviderDriverKind.Codex, "offline-codex-model", "");
+            var codex = Provider(codexPick) with { IsAuthenticated = true, Models = [],
+                ModelUpdateRequirements = [new(codexPick.ModelId, "opaque fixture model label", "0.155.0")] };
             var parent = store.CreateThread(project, "Fixture", "Local banner parent", selected);
+            var codexThread = store.CreateThread(project, "Fixture", "Local Codex version witness", codexPick);
+            store.WriteComposerDraft(codexThread.ThreadId, "Preserve Codex draft");
             var neighbor = store.CreateThread(project, "Fixture", "Local banner sibling", other);
             var child = store.CreateLocalSideChat(parent.ThreadId, parent.ProjectId, "Local banner child", selected,
                 parent.RuntimeMode, parent.InteractionMode)!;
@@ -120,6 +125,90 @@ internal static partial class ChatControlChecks
                     !window.GetVisualDescendants().OfType<TextBlock>().Any(text => text.IsEffectivelyVisible &&
                         text.Text?.Contains(opaque, StringComparison.Ordinal) == true), "unknown provider detail never reaches chat UI");
                 Console.WriteLine("Native provider dismissal accepted: shared physical dismiss, sibling isolation, same-health changed detail restored, no CLI or turn.");
+
+                // Keep the exact saved model, but introduce a trusted local
+                // detection result where the installed CLI is too old for it.
+                var unsupported = instance with
+                {
+                    IsAuthenticated = true,
+                    Models = [],
+                    ModelUpdateRequirements = [new(selected.ModelId, opaque, "2.0.0")],
+                };
+                AcceptCompatibility(unsupported, "1.0.0");
+                WaitFor(() => registered.Any(row => row.Instance.InstanceId == selected.InstanceId && row.Health == ProviderHealth.Ready &&
+                    row.Version == "1.0.0" && row.Instance.IsAuthenticated &&
+                    row.Instance.ModelUpdateRequirements?.SingleOrDefault()?.MinimumVersion == "2.0.0") &&
+                    vm.ActiveThread?.Selection == selected && vm.SideThread?.Selection == selected &&
+                    peer.GetThread(parent.ThreadId)?.Selection == selected && peer.GetThread(child.ThreadId)?.Selection == selected &&
+                    UnchangedDraftsAndTurns(),
+                    "the owned editors still select the exact persisted model after an accepted healthy local compatibility result");
+                Pump(110);
+                Require(Visible(mainBanner!, dismissMain!) && Visible(sideBanner!, dismissSide!) &&
+                    SameVisibleDiagnostic(mainBanner!, sideBanner!) &&
+                    Diagnostic(mainBanner!).Contains("2.0.0", StringComparison.Ordinal) &&
+                    !Diagnostic(mainBanner!).Contains(opaque, StringComparison.Ordinal),
+                    "native selected model compatibility old red: a healthy local provider's exact older version needs a passive model notice");
+                PhysicalClick(dismissMain!);
+                WaitFor(() => !mainBanner!.IsEffectivelyVisible && !sideBanner!.IsEffectivelyVisible,
+                    "a physical dismiss hides the exact repeated version warning in both owned editors");
+                AcceptCompatibility(unsupported, "1.0.0");
+                Pump(100);
+                Require(!mainBanner!.IsEffectivelyVisible && !sideBanner!.IsEffectivelyVisible,
+                    "the same version and compatibility policy stay dismissed");
+                AcceptCompatibility(unsupported, "1.0.1");
+                WaitFor(() => Visible(mainBanner!, dismissMain!) && Visible(sideBanner!, dismissSide!) &&
+                    Diagnostic(mainBanner!).Contains("1.0.1", StringComparison.Ordinal),
+                    "a different observed installed version is a new local compatibility warning");
+                var retiredNotice = vm.MainProviderStatusNotice!;
+                PhysicalClick(dismissSide!);
+                WaitFor(() => !mainBanner!.IsEffectivelyVisible && !sideBanner!.IsEffectivelyVisible,
+                    "the real side dismissal suppresses that exact version");
+                AcceptCompatibility(unsupported with { ModelUpdateRequirements = [] }, "1.0.1");
+                Pump(100);
+                Require(!mainBanner!.IsEffectivelyVisible && !sideBanner!.IsEffectivelyVisible,
+                    "policy relaxation does not create any compatibility message");
+                AcceptCompatibility(unsupported, "1.0.1");
+                WaitFor(() => Visible(mainBanner!, dismissMain!) && Visible(sideBanner!, dismissSide!),
+                    "restoring the actual old policy after relaxation does not replay the retired dismissal");
+                vm.DismissComposerProviderStatusCommand.Execute(retiredNotice);
+                Pump(100);
+                Require(Visible(mainBanner!, dismissMain!) && Visible(sideBanner!, dismissSide!),
+                    "a delayed command from the vanished observation cannot dismiss the renewed same-version notice");
+                AcceptCompatibility(unsupported, "2.0");
+                WaitFor(() => !mainBanner!.IsEffectivelyVisible && !sideBanner!.IsEffectivelyVisible,
+                    "an imprecise two-component installed version never manufactures a compatibility warning");
+
+                AcceptCompatibility(unsupported with { Models = instance.Models }, "1.0.1");
+                WaitFor(() => !mainBanner!.IsEffectivelyVisible && !sideBanner!.IsEffectivelyVisible && UnchangedDraftsAndTurns(),
+                    "a present exact model overrides stale requirement metadata without sending or changing draft ownership");
+
+                AcceptCompatibility(codex, "0.150.0");
+                SelectRow(codexThread.ThreadId);
+                WaitFor(() => registered.Any(row => row.Instance.InstanceId == codexPick.InstanceId &&
+                    row.Health == ProviderHealth.Ready && row.Version == "0.150.0" &&
+                    row.Instance.ModelUpdateRequirements?.SingleOrDefault()?.MinimumVersion == "0.155.0") &&
+                    vm.ActiveThread?.ThreadId == codexThread.ThreadId && vm.ActiveThread?.Selection == codexPick &&
+                    peer.GetThread(codexThread.ThreadId)?.Selection == codexPick && main.Text == "Preserve Codex draft",
+                    "the real native main editor retains its exact persisted affected Codex model and owned input");
+                Require(Visible(mainBanner!, dismissMain!) && Diagnostic(mainBanner!).Contains("Codex CLI", StringComparison.Ordinal) &&
+                    Diagnostic(mainBanner!).Contains("0.150.0", StringComparison.Ordinal) &&
+                    Diagnostic(mainBanner!).Contains("0.155.0", StringComparison.Ordinal) &&
+                    !Diagnostic(mainBanner!).Contains("opaque fixture model label", StringComparison.Ordinal),
+                    "native codex selected model compatibility old red: healthy local Codex needs a model-scoped passive version notice");
+                PhysicalClick(dismissMain!);
+                AcceptCompatibility(codex, "0.150.0");
+                Pump(110);
+                Require(!mainBanner!.IsEffectivelyVisible, "the identical Codex verdict stays dismissed");
+                AcceptCompatibility(codex, "0.151.0");
+                WaitFor(() => Visible(mainBanner!, dismissMain!) && Diagnostic(mainBanner!).Contains("0.151.0", StringComparison.Ordinal),
+                    "a changed observed Codex version updates and reopens the notice");
+                AcceptCompatibility(codex, "0.155.0");
+                WaitFor(() => !mainBanner!.IsEffectivelyVisible && peer.GetThread(codexThread.ThreadId)?.Turns.Count == 0 &&
+                    peer.ReadComposerDraft(codexThread.ThreadId) == "Preserve Codex draft" && peer.ReadComposerQueue().Count == 0,
+                    "an installed version meeting the minimum suppresses stale model-gate metadata without sending");
+
+                void AcceptCompatibility(ProviderInstanceInfo provider, string installedVersion) =>
+                    replace.Invoke(vm.Settings, [new SettingsProvider(provider, ProviderHealth.Ready, Version: installedVersion), false]);
 
                 void OpenOwnedSide() => vm.OpenRelatedThreadCommand.Execute(vm.Threads.Single(t => t.ThreadId == child.ThreadId));
                 void SelectRow(string id)

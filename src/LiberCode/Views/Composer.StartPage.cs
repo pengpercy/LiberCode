@@ -118,12 +118,16 @@ public partial class Composer
             else if (key.Key is Key.Enter or Key.Down)
             {
                 key.Handled = true;
-                var eligible = rows.Where(pair => pair.Value.IsVisible && pair.Value.IsEnabled && Matches(pair.Key))
+                var eligible = menu.Items.OfType<MenuItem>().Where(item =>
+                    item.IsEffectivelyVisible && item.IsEffectivelyEnabled &&
+                    item.DataContext is ProjectOption project && Matches(project) &&
+                    ReferenceEquals(rows.GetValueOrDefault(project), item))
                     .Take(2).ToArray();
-                if (key.Key == Key.Enter && Query().Length > 0 && eligible.Length == 1)
-                    await SelectProjectAsync(eligible[0].Key, eligible[0].Value);
+                if (key.Key == Key.Enter && Query().Length > 0 && eligible.Length == 1 &&
+                    eligible[0].DataContext is ProjectOption selection)
+                    await SelectProjectAsync(selection, eligible[0]);
                 else if (key.Key == Key.Down && eligible.Length != 0)
-                    eligible[0].Value.Focus();
+                    eligible[0].Focus();
             }
         }, RoutingStrategies.Tunnel);
 
@@ -269,6 +273,18 @@ public partial class Composer
             var advanced = new MenuItem { Header = UiText.T("更多新建选项…") };
             advanced.Click += (_, _) => { if (Current()) workspace.OpenNewThreadCommand.Execute(null); };
             menu.Items.Add(advanced);
+            if (source is not null && workspace.HasRecoverableSidebarGroupDrafts(source))
+            {
+                var recover = new MenuItem { Name = "RecoverDraftProjectGroupedDrafts", Header = UiText.T("恢复分组草稿…") };
+                recover.Click += async (_, _) =>
+                {
+                    if (!Current() || workspace.ComposerDraftVisit != sourceVisit ||
+                        TopLevel.GetTopLevel(this) is not Window { IsVisible: true } owner) return;
+                    await LiberCode.Controls.PreviewDialog.RecoverSidebarGroupDraftsAsync(owner, source.Name,
+                        workspace.ReadRecoverableSidebarGroupDrafts(source));
+                };
+                menu.Items.Add(recover);
+            }
         }
         menu.Opening += (_, opening) =>
         {

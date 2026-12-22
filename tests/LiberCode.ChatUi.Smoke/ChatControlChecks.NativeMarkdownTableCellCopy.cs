@@ -65,6 +65,38 @@ internal static partial class ChatControlChecks
             Require(clipboard.TryGetTextAsync().GetAwaiter().GetResult() == "Alice" && ReadHtml() is null && surface.SourceText == source,
                 "one-cell boundary copies only plain data without modifying the assistant table");
             CheckCompleteTable();
+            CheckWrappedRows();
+
+            void CheckWrappedRows()
+            {
+                const string expectedText = "|  | Engineer | 10 |\n| --- | :---: | ---: |\n| Bob | Designer | 20 |";
+                var labels = new[] { "Engineer", "10", "Bob", "Designer", "20" };
+                var actual = Cells();
+                var selected = labels.Select(label => actual.Single(cell => (cell.Text ?? cell.Inlines?.Text) == label)).ToArray();
+                Pump(520);
+                clipboard.SetTextAsync(sentinel).GetAwaiter().GetResult();
+                Drag(Position(selected[0], 0), Position(selected[^1], labels[^1].Length));
+                Require(selected[0].IsFocused && selected.Select(cell => cell.SelectedText).SequenceEqual(labels) &&
+                    actual.Except(selected).All(cell => string.IsNullOrEmpty(cell.SelectedText)) &&
+                    clipboard.TryGetTextAsync().GetAwaiter().GetResult() == sentinel,
+                    "a physical cross-row range selects exactly five values and does not copy before Ctrl+C");
+                Copy();
+                var copied = clipboard.TryGetTextAsync().GetAwaiter().GetResult();
+                var payload = ReadHtml();
+                Require(!string.IsNullOrEmpty(copied) && copied != sentinel, "native Copy reached the selected cells");
+                Require(copied == expectedText && payload is not null,
+                    "native table cross-row copy old red: the physically selected cells need an aligned table with an empty leading cell");
+                var root = XElement.Parse("<fragment>" + payload + "</fragment>", LoadOptions.PreserveWhitespace);
+                var table = root.Elements().Single(element => element.Name.LocalName == "table");
+                var rows = table.Descendants("tr").ToArray();
+                var columns = new[] { "left", "center", "right" };
+                Require(rows.Length == 2 && rows.All(row => row.Elements().Count() == 3) &&
+                    rows.All(row => row.Elements().Select(cell => (string?)cell.Attribute("align")).SequenceEqual(columns)) &&
+                    rows.SelectMany(row => row.Elements()).Select(cell => cell.Value)
+                        .SequenceEqual(new[] { "", "Engineer", "10", "Bob", "Designer", "20" }) &&
+                    table.Element("thead") is null && surface.SourceText == source,
+                    "the actual clipboard has only the selected data, one blank alignment cell, no invented header and unchanged source");
+            }
 
             void CheckCompleteTable()
             {

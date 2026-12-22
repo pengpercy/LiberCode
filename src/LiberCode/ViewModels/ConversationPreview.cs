@@ -475,8 +475,12 @@ public sealed partial class MainWindowViewModel
             _preparingProviderExecutions[id] = selection;
             RefreshProviderRuntimePicker(id);
             var preparedRoute = RequireExecutionRoute(thread, selection);
+            if (submission.RequiredLocalCheckout is { } originalCheckout &&
+                !MatchesRequiredLocalCheckout(thread, selection, originalCheckout, preparedRoute.Provider))
+                throw new InvalidOperationException(UiText.T("原本机检出目录或提供方已变化，未发送消息。"));
             model.SetLivePauseLabel("正在准备工作区…");
-            var preparedWorkspace = await RestoreWorktreeBeforeTurnAsync(thread, token, submission.SuppressAutomaticWorkspaceRestore);
+            var preparedWorkspace = await RestoreWorktreeBeforeTurnAsync(thread, token,
+                submission.SuppressAutomaticWorkspaceRestore || submission.RequiredLocalCheckout is not null);
             model.SetLivePauseLabel(null);
             if (!OwnsProviderRun(id, run)) return ThreadStatus.Interrupted;
             RequireOriginalResumeVisit();
@@ -810,7 +814,7 @@ public sealed partial class MainWindowViewModel
                 }
             }
             var machine = ProviderSetup.ProjectMachineFor(launch.Remote?.Host);
-            var additionalDirectories = !externallyTriggeredSchedule &&
+            var additionalDirectories = !externallyTriggeredSchedule && submission.RequiredLocalCheckout is null &&
                 PersistentEngine?.ReadManagedWorktree(directory) is { } workspace && workspace.Host == machine.Host
                 ? workspace.Checkouts.Select(checkout => checkout.Path)
                     .Where(path => !machine.Contains(directory, path) && machine.Contains(workspace.Root, path)).Distinct().ToArray()
@@ -901,6 +905,10 @@ public sealed partial class MainWindowViewModel
                         System.Data.Common.DbException) { return false; }
                 });
             }
+            if (submission.RequiredLocalCheckout is { } exactCheckout &&
+                (launch.Remote is not null || directory != exactCheckout ||
+                    !MatchesRequiredLocalCheckout(thread, selection, exactCheckout, provider)))
+                throw new InvalidOperationException(UiText.T("原本机检出目录或提供方已变化，未发送消息。"));
             var request = new ProviderTurnRequest(launch.Remote?.Directory ?? directory, input, selection,
                 thread.RuntimeMode, thread.InteractionMode, launch, provider.Configuration,
                 usingCursorSdk ? _providerSetup.CursorSessionDirectory(id, scope) :
@@ -964,6 +972,10 @@ public sealed partial class MainWindowViewModel
             { NativeSessionScope = sessionScope };
             _preparingProviderExecutions.Remove(id);
             RefreshProviderRuntimePicker(id);
+            if (launch.Remote is null && preparedWorkspace.Host is null && inbound is null && delegatedTask is null && !submission.IsAgentWake &&
+                submission.ScheduledPrompt is null && thread.LocalSideChatParentId is null && thread.ImportedConversation is null &&
+                PersistentEngine is not null && !IsScheduledWorker && !token.IsCancellationRequested && OwnsProviderRun(id, run))
+                ForegroundThreadActivityRequested?.Invoke(this, id, turn.TurnId, null);
             providerClock.Start();
             var parkedEdit = launch.Remote is null && inbound is null && delegatedTask is null ? submission.ParkedQueueEdit : null;
             var parkedRunAccepted = false;
@@ -1557,6 +1569,11 @@ public sealed partial class MainWindowViewModel
         if (!OwnsProviderRun(id, run)) return ThreadStatus.Interrupted;
         RecordBackgroundAnnouncementSettlement(id, turn.TurnId,
             didPersistSettlement && PersistentEngine is not null ? finished.Execution : null, completedAt);
+        ForegroundThreadActivityRequested?.Invoke(this, id, turn.TurnId,
+            didPersistSettlement && PersistentEngine is not null && !token.IsCancellationRequested &&
+            providerClock.ProviderCompleted && finished.Execution is
+                { Started: true, Status: ThreadStatus.Completed } ownedCompletion &&
+            ownedCompletion.ApplicationRunId == turn.TurnId && !HasRunningAgentChildren(id));
         model.StopLiveActivity();
         checklistPreview?.Accept(finished.Execution is { Status: ThreadStatus.Completed } persisted
             ? persisted.ClaudeChecklistReplaces : null);
@@ -1687,6 +1704,22 @@ public sealed partial class MainWindowViewModel
             observed.Phase is ThreadWorkspacePhase.Restoring or ThreadWorkspacePhase.Setup or ThreadWorkspacePhase.RecoveryFailed;
     }
 
+    private bool MatchesRequiredLocalCheckout(ThreadRecord thread, ModelSelection selection, string checkout,
+        ProviderInstanceInfo? provider)
+    {
+        if (provider is null || provider.InstanceId != selection.InstanceId || provider.Driver != ProviderDriverKind.Codex ||
+            !string.IsNullOrEmpty(provider.Configuration?.RemoteHost) || thread.RuntimeMode != RuntimeMode.ApprovalRequired ||
+            thread.InteractionMode != InteractionMode.Default || PersistentEngine is not { } store || !Directory.Exists(checkout))
+            return false;
+        try
+        {
+            var config = ProjectConfiguration.Read(store.ReadSetting(ProjectConfiguration.SettingKey(thread.ProjectId)));
+            return !config.Archived && string.IsNullOrEmpty(config.RemoteHost) && !config.IsProviderDisabled(selection.InstanceId) &&
+                string.Equals(checkout, store.ReadSetting("project.location:" + thread.ProjectId), StringComparison.Ordinal);
+        }
+        catch (System.Data.Common.DbException) { return false; }
+    }
+
     private void TryRunNextQueuedPrompt(string threadId, bool manualStart = false)
     {
         if (IsOrchestrationClosing || !manualStart && UsageLimitBlocksAutomaticWork(threadId) ||
@@ -1701,6 +1734,14 @@ public sealed partial class MainWindowViewModel
             // A receipt is claimed before removing it from the visible queue and
             // before any external work. Started or cancelled receipts are not replayed.
             if (prompt.NeedsReview || prompt.NeedsContentReview) return;
+            if (prompt.Submission.RequiredLocalCheckout is { } checkout && !MatchesRequiredLocalCheckout(nextThread,
+                prompt.Selection, checkout, Providers.FirstOrDefault(provider =>
+                    provider.Driver == prompt.Selection.Driver && provider.InstanceId == prompt.Selection.InstanceId)))
+            {
+                if (manualStart && ActiveThread?.ThreadId == threadId)
+                    AttachmentFeedback = UiText.T("原本机检出目录或提供方已变化，未发送消息。");
+                return;
+            }
             if (IsProjectProviderDisabled(nextThread.ProjectId, prompt.Selection.InstanceId))
             {
                 if (!prompt.RequiresManualStart)

@@ -744,6 +744,10 @@
                         <TextBlock x:Name="FilesContentSearchStatus" Classes="muted"
                                    IsVisible="{Binding !!FileContentSearchStatus}" Text="{Binding FileContentSearchStatus}"
                                    TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+                        <Button x:Name="RetryFilesContentSearch" Classes="ghost" HorizontalAlignment="Left"
+                                IsVisible="{Binding CanRetryStaleProjectContentSearch}"
+                                Command="{Binding RetryStaleProjectContentSearchCommand}"
+                                Content="{local:UiString '重试'}" />
                     </StackPanel>
                     <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto" IsVisible="{Binding IsFileContentSearchMode}">
                         <ItemsControl x:Name="FilesContentSearchRows" ItemsSource="{Binding FileContentSearchResults}" Margin="4,4,4,8">
@@ -756,7 +760,8 @@
                                         TextTrimming="CharacterEllipsis" IsHitTestVisible="False" />
                                     <Button x:Name="FilesContentSearchResult" Classes="ghost" Margin="0,1"
                                             HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
-                                            AutomationProperties.Name="{Binding RelativePath}" ToolTip.Tip="{Binding RelativePath}"
+                                            AutomationProperties.Name="{Binding Converter={x:Static local:ProjectContentSnippetText.ResultAccessibleName}}"
+                                            ToolTip.Tip="{Binding RelativePath}"
                                             Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).OpenFileContentSearchResultCommand}"
                                             CommandParameter="{Binding}">
                                         <StackPanel Spacing="2">
@@ -874,6 +879,13 @@
                         </ScrollViewer>
                     <Border BorderBrush="{DynamicResource ToolbarDividerBrush}" BorderThickness="0,0,0,1" Padding="8,6">
                         <Grid ColumnDefinitions="Auto,*,Auto,Auto" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="6">
+                            <ComboBox x:Name="InspectorEpubChapterChoice" Grid.Row="3" Grid.ColumnSpan="4"
+                                      Margin="0,6,0,0" MaxWidth="360" MaxDropDownHeight="240" HorizontalAlignment="Left"
+                                      IsVisible="{Binding HasInspectorEpubChoices}" ItemsSource="{Binding InspectorEpubChoices}"
+                                      SelectedItem="{Binding SelectedInspectorEpubChapter, Mode=TwoWay}"
+                                      SelectionChanged="SelectInspectorEpubChapter"
+                                      AutomationProperties.Name="{local:UiString '章节'}"
+                                      ToolTip.Tip="{local:UiString '章节'}" />
                             <ComboBox x:Name="InspectorXlsxSheetChoice" Grid.Row="3" Grid.ColumnSpan="4"
                                       Margin="0,6,0,0" MaxWidth="360" MaxDropDownHeight="240" HorizontalAlignment="Left"
                                       IsVisible="{Binding HasInspectorWorkbookChoices}"

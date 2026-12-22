@@ -183,6 +183,7 @@ public sealed partial class MainWindowViewModel
     partial void OnIsViewingInspectorFileChanged(bool value)
     {
         RefreshInspectorWorkbookScope();
+        RefreshInspectorEpubScope();
         if (value) RetireFileTreeDirectoryLoads();
         ++_fileTreeRevealViewEpoch;
         RetireFilenameKeyboardSearch();
@@ -216,6 +217,14 @@ public sealed partial class MainWindowViewModel
         }
 
         var query = new ProjectFileNameSearch(value);
+        if (query.RejectedScopedDirectoryPrefix || IsStaticPreview && query.HasScopedDirectoryPrefix)
+        {
+            VisibleFileTreeNodes.Clear();
+            SelectFileTreeNode(null);
+            RetireFilenameKeyboardSearch();
+            FileTreeSearchStatus = UiText.T("没有匹配的文件。");
+            return;
+        }
         var root = InspectorWorkingDirectory;
         if (IsStaticPreview)
         {
@@ -473,7 +482,8 @@ public sealed partial class MainWindowViewModel
         {
             if (token.IsCancellationRequested || !_fileSearchOwner.IsCurrent(version)) return;
             var (directory, prefix, depth) = previouslyVisible.TryDequeue(out var earlier) ? earlier : pending.Dequeue();
-            var parentMatches = !query.HasFilePathFilters && prefix.Length != 0 && query.Matches(prefix);
+            var parentMatches = !query.HasFilePathFilters && !query.HasScopedDirectoryPrefix &&
+                prefix.Length != 0 && query.Matches(prefix);
             try
             {
                 // Skip reparse points for traversal so a project path query
@@ -494,7 +504,9 @@ public sealed partial class MainWindowViewModel
                     // sparse. Explicit path mode only relaxes that display
                     // filter for admitted files, never traversal or directory
                     // filtering, root ownership, budgets, or open authority.
-                    var matches = query.HasFilePathFilters
+                    var matches = query.HasScopedDirectoryPrefix
+                        ? !isDirectory && query.MatchesScopedRelativeFile(relative)
+                        : query.HasFilePathFilters
                         ? !isDirectory && query.MatchesFilteredRelativeFile(relative)
                         : query.Matches(name) ||
                             (!parentMatches || includeAncestorMatches && !isDirectory) && query.Matches(relative);
@@ -518,7 +530,8 @@ public sealed partial class MainWindowViewModel
                         }
                         ++count;
                     }
-                    if (isDirectory && depth < maximumDepth && (attributes & FileAttributes.ReparsePoint) == 0)
+                    if (isDirectory && depth < maximumDepth && (attributes & FileAttributes.ReparsePoint) == 0 &&
+                        query.CanScanDirectoryForScopedPrefix(relative))
                     {
                         // A same-owner refresh prioritizes bounded directory
                         // hints, never stale rows or an unchecked open path.

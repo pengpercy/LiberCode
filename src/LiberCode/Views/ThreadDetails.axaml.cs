@@ -358,6 +358,14 @@ public partial class ThreadDetails : UserControl
         workspace.OpenAgentRun(row, inMainPane: false);
     }
 
+    private async void OpenAgentRunInMain(object? sender, RoutedEventArgs args)
+    {
+        if (sender is AgentRunButton { DataContext: AgentRunRow { Task: { IsNative: false, IsActive: false } } row }
+            && DataContext is MainWindowViewModel
+                { IsOverlayOpen: false, IsSettingsOpen: false, IsModelPickerOpen: false } workspace)
+            await workspace.OpenHistoricalChildInMainAsync(row);
+    }
+
     private void AgentRunMenu(object? sender, ContextRequestedEventArgs args)
     {
         if (sender is not Button { DataContext: AgentRunRow row } button || DataContext is not MainWindowViewModel workspace)

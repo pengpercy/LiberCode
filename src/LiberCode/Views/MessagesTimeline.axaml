@@ -242,12 +242,12 @@
                                                     </Grid>
                                                 </Button>
                                                 <Grid IsVisible="{Binding HasThreadSender}" ColumnDefinitions="*,Auto" ColumnSpacing="6">
-                                                    <ToggleButton x:Name="ThreadSenderDisclosure" Classes="ghost" Padding="0,1"
+                                                    <local:SenderDisclosureButton x:Name="ThreadSenderDisclosure" Classes="ghost" Padding="0,1"
                                                                   IsChecked="{Binding IsUserMessageDisclosureOpen, Mode=TwoWay}"
                                                                   AutomationProperties.Name="{Binding ThreadSenderLabel}">
                                                         <TextBlock Text="{Binding ThreadSenderLabel}" Classes="muted" FontSize="11"
                                                                    MaxLines="1" TextTrimming="CharacterEllipsis" />
-                                                    </ToggleButton>
+                                                    </local:SenderDisclosureButton>
                                                     <Button x:Name="OpenThreadSender" Grid.Column="1" Classes="ghost" Padding="0,1"
                                                             Click="OpenMessageSender" Content="{local:UiString '在侧聊中打开'}"
                                                             AutomationProperties.Name="{local:UiString '在侧聊中打开'}">
@@ -419,7 +419,7 @@
                                             <local:CitationResponseTarget x:Name="SearchAssistantMessage" CornerRadius="5"
                                                                           IsTabStop="False" IsVisible="{Binding HasAssistantText}"
                                                     Classes.activeSearchMatch="{Binding IsAssistantSearchMatch}">
-                                                <local:MarkdownBody x:Name="SettledAssistantMessage" Classes="chatMessageBody assistantMarkdownDirection mainTranscriptSelection" EnableWebReferenceLinks="True" OpenChatLinksExternally="True" RouteConversationIssueLinks="True" OfferCodexArtifactTemplates="True" Turn="{Binding}" SourceText="{Binding AssistantDisplayMarkdown}" PreviewMarkdownFences="True" FontSize="{DynamicResource WorkspaceProseFontSize}"
+                                                <local:MarkdownBody x:Name="SettledAssistantMessage" EnablePlainThematicDividers="True" EnablePlainEqualsHeadings="True" Classes="chatMessageBody assistantMarkdownDirection mainTranscriptSelection" EnableWebReferenceLinks="True" OpenChatLinksExternally="True" RouteConversationIssueLinks="True" OfferCodexArtifactTemplates="True" Turn="{Binding}" SourceText="{Binding AssistantDisplayMarkdown}" PreviewMarkdownFences="True" FontSize="{DynamicResource WorkspaceProseFontSize}"
                                                                     ModelProviders="{Binding $parent[views:MessagesTimeline].((vm:MainWindowViewModel)DataContext).SessionProviders}"
                                                                     FindQuery="{Binding $parent[views:MessagesTimeline].((vm:MainWindowViewModel)DataContext).ThreadFindHighlightQuery}" />
                                             </local:CitationResponseTarget>

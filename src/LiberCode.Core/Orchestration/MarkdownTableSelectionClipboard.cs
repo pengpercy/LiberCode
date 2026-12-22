@@ -11,8 +11,13 @@ public static class MarkdownTableSelectionClipboard
         IReadOnlyList<IReadOnlyList<string>> rows, IReadOnlyList<string> separators) =>
         rows.Count >= 2 ? SerializeRows(rows, separators, isHeader: true) : null;
 
+    public static (string Text, string Html)? SerializeWrappedDataRows(
+        IReadOnlyList<IReadOnlyList<string>> rows, IReadOnlyList<string> separators) =>
+        rows.Count >= 2 && rows[0].Count > 0 && rows[0][0] == "" && rows[0][^1] != ""
+            ? SerializeRows(rows, separators, isHeader: false, allowLeadingPlaceholders: true) : null;
+
     private static (string Text, string Html)? SerializeRows(IReadOnlyList<IReadOnlyList<string>> rows,
-        IReadOnlyList<string> separators, bool isHeader)
+        IReadOnlyList<string> separators, bool isHeader, bool allowLeadingPlaceholders = false)
     {
         if (rows.Count == 0 || rows[0].Count is < 2 or > 64 || rows.Count > 64 / rows[0].Count) return null;
         var columns = rows[0].Count;
@@ -29,8 +34,15 @@ public static class MarkdownTableSelectionClipboard
             var source = rows[r];
             if (source.Count != columns) return null;
             var row = values[r] = new string[columns];
+            var allowPlaceholder = allowLeadingPlaceholders && r == 0;
             for (var c = 0; c < columns; c++)
             {
+                if (allowPlaceholder && source[c] == "")
+                {
+                    row[c] = "";
+                    continue;
+                }
+                allowPlaceholder = false;
                 // Keep this native subset in the grammar our transcript reads
                 // back exactly. Rich/ambiguous syntax takes the existing plain path.
                 if (source[c] is not { Length: > 0 } cell || cell.Length > lengthBudget ||

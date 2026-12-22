@@ -12,6 +12,9 @@ public sealed record StoredComposerPrompt(Guid Id, string ThreadId, string Text,
     string? ReplyTurnId = null, ComposerQueueAttachment[]? Attachments = null, bool ReviewCommandOnRestart = false,
     bool SuppressStagedComposerModel = false, bool FreshContext = false)
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? RequiredLocalCheckout { get; init; }
+
     public static bool RequiresCommandReview(string text) => text.StartsWith('/') ||
         text.Any(character => char.GetUnicodeCategory(character) == System.Globalization.UnicodeCategory.CurrencySymbol);
 }
@@ -268,7 +271,8 @@ public sealed partial class SqliteOrchestrationEngine
                     return ComposerQueueClaim.ChangedSinceSnapshot;
                 if (rows.GetBoolean(4)) return ComposerQueueClaim.BlockedByPriorClaim;
                 if (previousPromptIds is not null &&
-                    (prompt.FreshContext || prompt.ReplyTurnId is not null || prompt.Attachments is { Length: > 0 } ||
+                    (prompt.RequiredLocalCheckout is not null || prompt.FreshContext || prompt.ReplyTurnId is not null ||
+                     prompt.Attachments is { Length: > 0 } ||
                      prompt.ReviewCommandOnRestart || prompt.Text.Length > 32_000 || string.IsNullOrWhiteSpace(prompt.Text) ||
                      StoredComposerPrompt.RequiresCommandReview(prompt.Text.TrimStart())))
                     return ComposerQueueClaim.Unavailable;
@@ -411,6 +415,9 @@ public sealed partial class SqliteOrchestrationEngine
             !SameComposerPromptContent(stored, expected))
             return false;
 
+        if (stored.RequiredLocalCheckout is not null &&
+            (StoredComposerPrompt.RequiresCommandReview(text.TrimStart()) || selection is not null && selection != stored.Selection))
+            return false;
         if (removed.Length == 0 && stored.Text == text && (selection is null || stored.Selection == selection)) return true;
         var updated = stored with
         {
@@ -492,12 +499,14 @@ public sealed partial class SqliteOrchestrationEngine
         stored.Text == expected.Text && stored.Selection == expected.Selection &&
         stored.RuntimeCeiling == expected.RuntimeCeiling && stored.InteractionCeiling == expected.InteractionCeiling &&
         stored.FreshContext == expected.FreshContext && stored.ReplyTurnId == expected.ReplyTurnId &&
+        stored.RequiredLocalCheckout == expected.RequiredLocalCheckout &&
         (stored.Attachments ?? []).SequenceEqual(expected.Attachments ?? []);
 
     /// <summary>Recovers a parked edit only for a still-claimed exact queue submission, never over another draft.</summary>
     public bool TryRecoverStartedQueueEdit(StoredComposerPrompt expected, string body)
     {
-        if (expected.Id == Guid.Empty || expected.ReplyTurnId is not null || expected.Attachments is { Length: > 0 } ||
+        if (expected.Id == Guid.Empty || expected.RequiredLocalCheckout is not null ||
+            expected.ReplyTurnId is not null || expected.Attachments is { Length: > 0 } ||
             string.IsNullOrWhiteSpace(body) || body == expected.Text || StoredComposerPrompt.RequiresCommandReview(body.TrimStart()) ||
             !ComposerSubmissionValidator.ValidateProviderTurn(body).CanDispatch)
             return false;
@@ -614,7 +623,8 @@ public sealed partial class SqliteOrchestrationEngine
         {
             // Treat the view as an identity/claim snapshot only. Recovery
             // moves the transaction's durable text, reply and file descriptors.
-            if (!rows.Read() || DecodeComposerPrompt(rows.GetString(1), focused.ThreadId, focused.Id) is not { } durable)
+            if (!rows.Read() || DecodeComposerPrompt(rows.GetString(1), focused.ThreadId, focused.Id) is not { } durable ||
+                durable.RequiredLocalCheckout is not null)
                 return false;
             order = rows.GetInt64(0);
             captured = durable;

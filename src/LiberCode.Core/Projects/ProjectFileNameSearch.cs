@@ -5,12 +5,17 @@ namespace LiberCode.Core.Projects;
 /// <summary>Matches names and relative paths already admitted by the native file tree.</summary>
 public sealed class ProjectFileNameSearch
 {
+    private const int MaximumScopedQueryLength = 512;
     private readonly string _literal;
     private readonly Rune[] _query;
     private readonly string[] _extensions = [];
     private readonly string[] _excludedFolders = [];
+    private readonly string? _scopedDirectory;
+    private readonly string? _scopedFilenamePrefix;
 
     public bool HasFilePathFilters => _extensions.Length != 0;
+    public bool HasScopedDirectoryPrefix => _scopedDirectory is not null;
+    public bool RejectedScopedDirectoryPrefix { get; }
 
     public ProjectFileNameSearch(string query)
     {
@@ -20,8 +25,84 @@ public sealed class ProjectFileNameSearch
             _extensions = extensions;
             _excludedFolders = folders;
         }
+        else if (LooksLikeScopedPath(_literal))
+        {
+            if (TryReadScopedPrefix(_literal, out var directory, out var prefix))
+            {
+                _scopedDirectory = directory;
+                _scopedFilenamePrefix = prefix;
+            }
+            else RejectedScopedDirectoryPrefix = true;
+        }
         _query = _literal.EnumerateRunes().Where(rune => !Rune.IsWhiteSpace(rune))
             .Select(Rune.ToUpperInvariant).ToArray();
+    }
+
+    private static bool LooksLikeScopedPath(string value) =>
+        value.Contains('/') || value.StartsWith('\\') || value == ".." ||
+        value.Length >= 3 && char.IsAsciiLetter(value[0]) && value[1] == ':' && value[2] == '\\';
+
+    private static bool TryReadScopedPrefix(string value, out string directory, out string prefix)
+    {
+        directory = prefix = "";
+        if (value.Length is 0 or > MaximumScopedQueryLength || value[0] is '/' or '~' ||
+            value.Any(c => char.IsControl(c) || c is '\\' or ':' or '*' or '?')) return false;
+        var split = value.LastIndexOf('/');
+        if (split <= 0) return false;
+        var directories = value[..split].Split('/');
+        if (directories.Length > 32 || !directories.All(ValidPart)) return false;
+        var tail = value[(split + 1)..];
+        if (tail.Length > 0 && !ValidPart(tail)) return false;
+        directory = value[..split];
+        prefix = tail;
+        return true;
+
+        static bool ValidPart(string part) => part.Length is > 0 and <= 128 &&
+            part is not ("." or "..") && part.AsSpan().Trim().Length == part.Length;
+    }
+
+    // This operates only on relative entries already admitted by the filename
+    // scanner. It never resolves the user query as a filesystem path.
+    public bool CanScanDirectoryForScopedPrefix(string relative) =>
+        _scopedDirectory is not { } directory || directory.Equals(relative, StringComparison.Ordinal) ||
+        directory.Length > relative.Length && directory[relative.Length] == '/' &&
+        directory.StartsWith(relative, StringComparison.Ordinal);
+
+    public bool MatchesScopedRelativeFile(string relative)
+    {
+        if (_scopedDirectory is null || _scopedFilenamePrefix is null) return false;
+        var split = relative.LastIndexOf('/');
+        return split >= 0 && relative.AsSpan(0, split).Equals(_scopedDirectory, StringComparison.Ordinal) &&
+            relative.AsSpan(split + 1).StartsWith(_scopedFilenamePrefix, StringComparison.OrdinalIgnoreCase);
+    }
+
+    public string? CompleteScopedFilename(IReadOnlyList<string> admittedRelativeFiles)
+    {
+        if (_scopedDirectory is not { } directory || _scopedFilenamePrefix is not { Length: > 0 } prefix ||
+            admittedRelativeFiles.Count is 0 or > 256 || !prefix.All(IsCompletionChar))
+            return null;
+        string? first = null;
+        var common = 0;
+        foreach (var relative in admittedRelativeFiles)
+        {
+            if (!MatchesScopedRelativeFile(relative)) return null;
+            var leaf = relative[(relative.LastIndexOf('/') + 1)..];
+            if (leaf.Length > 128 || !leaf.All(IsCompletionChar)) return null;
+            if (first is null) { first = leaf; common = leaf.Length; }
+            else
+            {
+                common = Math.Min(common, leaf.Length);
+                var i = 0;
+                while (i < common && first[i] == leaf[i]) i++;
+                common = i;
+            }
+            // A casing-only change is not completion and leaves ordinary Tab alone.
+            if (common <= prefix.Length) return null;
+        }
+        return directory.Length + 1 + common <= MaximumScopedQueryLength
+            ? directory + "/" + first![..common] : null;
+
+        static bool IsCompletionChar(char ch) => char.IsAsciiLetterOrDigit(ch) || ch is '.' or '_' or '-';
     }
 
     // Only a bounded, unambiguous filter-only expression gains syntax here.

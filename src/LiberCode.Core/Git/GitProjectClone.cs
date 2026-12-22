@@ -31,6 +31,33 @@ public static class GitProjectClone
         return "https://github.com/" + value + (hasSuffix ? "" : ".git");
     }
 
+    // A lexical, editable destination suggestion only. This never opens the
+    // repository, creates a directory or changes RunAsync's destination policy.
+    public static string? SuggestPickedDestination(string? input, string? pickedFolder)
+    {
+        if (string.IsNullOrWhiteSpace(input) || string.IsNullOrEmpty(pickedFolder)) return null;
+        try
+        {
+            var value = ExpandGitHubShorthand(input) ?? input.Trim();
+            if (!TrySource(value, out var normalized, out var local) || !IsLocalAbsolute(pickedFolder)) return null;
+            var leaf = local ? Path.GetFileName(Path.TrimEndingDirectorySeparator(normalized)) :
+                Path.GetFileName(new Uri(normalized, UriKind.Absolute).AbsolutePath.TrimEnd('/'));
+            if (leaf.EndsWith(".git", StringComparison.OrdinalIgnoreCase)) leaf = leaf[..^4];
+            if (leaf.Length is < 1 or > 128 || !char.IsAsciiLetterOrDigit(leaf[0]) || leaf[^1] == '.' ||
+                leaf.Any(ch => !char.IsAsciiLetterOrDigit(ch) && ch is not ('.' or '_' or '-')))
+                return null;
+            var folder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(pickedFolder));
+            var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+            return string.Equals(Path.GetFileName(folder), leaf, comparison)
+                ? folder + Path.DirectorySeparatorChar
+                : Path.Combine(folder, leaf);
+        }
+        catch (Exception error) when (error is ArgumentException or NotSupportedException or FormatException)
+        {
+            return null;
+        }
+    }
+
     public static async Task<GitProjectCloneResult> RunAsync(string source, string destination,
         IProgress<GitCloneProgress> progress, CancellationToken token)
     {

@@ -16,6 +16,40 @@ public partial class MainWindow
     private ITimer? _backgroundAnnouncementTimer;
     private long _backgroundAnnouncementRevision;
     private long _lastBackgroundAnnouncementActivity;
+    private (string Thread, string Run, long Visit, bool Finished)? _foregroundThreadActivity;
+
+    private void ClearForegroundThreadActivity()
+    {
+        _foregroundThreadActivity = null;
+        ForegroundThreadActivityRegion.Clear();
+    }
+
+    private void AnnounceForegroundThreadActivity(MainWindowViewModel owner, string thread, string run, bool? completed)
+    {
+        // A notification represents an exact turn seen start in this visible visit,
+        // not a thread snapshot or a transport's message text.
+        var mayAnnounce = OwnsBackgroundAnnouncements(owner) && !owner.IsImportedPreview &&
+            !owner.IsStaticPreview && !owner.IsProjectDraftOpen && owner.IsAssistantProgressHostOpen &&
+            owner.Settings.AnnounceAssistantProgress && owner.ActiveThread?.ThreadId == thread;
+        if (completed is null)
+        {
+            if (!mayAnnounce) return;
+            var current = (Thread: thread, Run: run, Visit: owner.ComposerDraftVisit, Finished: false);
+            if (_foregroundThreadActivity is { } seen && seen.Thread == thread && seen.Run == run) return;
+            _foregroundThreadActivity = current;
+            ForegroundThreadActivityRegion.Announce(UiText.T("运行中"));
+            return;
+        }
+        if (_foregroundThreadActivity is not { Finished: false } started || started.Thread != thread || started.Run != run) return;
+        if (completed == true && mayAnnounce && started.Visit == owner.ComposerDraftVisit)
+        {
+            // Retain ownership while the accessible name is exposed, so navigation
+            // can clear it without emitting another announcement.
+            _foregroundThreadActivity = (started.Thread, started.Run, started.Visit, true);
+            ForegroundThreadActivityRegion.Announce(UiText.T("已完成"));
+        }
+        else ClearForegroundThreadActivity();
+    }
 
     private bool OwnsBackgroundAnnouncements(MainWindowViewModel owner) =>
         ReferenceEquals(_workspace, owner) && IsActive && IsVisible && WindowState != WindowState.Minimized &&

@@ -83,6 +83,17 @@ public sealed partial class MainWindowViewModel
         SetFilenameKeyboardActiveRow(search.Rows.Count == 0 ? null : search.Rows[search.Index]);
     }
 
+    internal string? CompleteCurrentScopedFilenameSearch(string query, Func<bool> ownsEditor)
+    {
+        if (_filenameKeyboard is not { Loading: false, Opening: false } search || !OwnsFilenameKeyboard(search) ||
+            search.Project.IsArchived || search.Project.IsRemote ||
+            search.Query != query || FileTreeSearchQuery != query || query != query.Trim() ||
+            FileTreeSearchFailed || FileTreeSearchHasMoreMatches || search.Rows.Any(row => !VisibleFileTreeNodes.Contains(row)) ||
+            !ownsEditor()) return null;
+        return new ProjectFileNameSearch(query).CompleteScopedFilename(search.Rows.Select(row =>
+            row.RelativePath.Replace(Path.DirectorySeparatorChar, '/')).ToArray());
+    }
+
     internal bool TryNavigateFilenameSearch(string query, int direction, Func<bool> ownsEditor)
     {
         if (_filenameKeyboard is not { } search || !OwnsFilenameKeyboard(search) || search.Query != query)

@@ -9,9 +9,9 @@ namespace LiberCode.Views;
 
 public partial class MainWindow
 {
-    // A null target remembers an explicit editor/inspector preference. An open
+    // A null target remembers an explicit editor or nonterminal inspector preference. An open
     // drawer with no preference is only a candidate for the next explicit visit.
-    private sealed record DrawerFocus(WeakReference<TerminalTab>? Target, bool OpenOnly = false);
+    private sealed record DrawerFocus(WeakReference<TerminalTab>? Target, bool OpenOnly = false, bool InspectorPane = false);
     private readonly Dictionary<string, DrawerFocus> _drawerFocusByThread = new(StringComparer.Ordinal);
     private string? _drawerFocusThread;
     private long _drawerFocusRevision;
@@ -98,6 +98,10 @@ public partial class MainWindow
         if (_workspace.IsTerminalOpen && target is TerminalCanvas { Session: { } tab } canvas &&
             Terminal.IsVisualAncestorOf(canvas))
             _drawerFocusByThread[id] = new(Target: new(tab));
+        else if (target is TerminalCanvas { Session: { } inspectorTab } inspectorCanvas &&
+            Inspector.IsVisualAncestorOf(inspectorCanvas) && _workspace.IsRightPanelOpen &&
+            _workspace.IsInspectorTerminal && _workspace.OwnsInspectorCycleTerminal(inspectorTab))
+            _drawerFocusByThread[id] = new(Target: new(inspectorTab), InspectorPane: true);
         else if (target == ChatComposer || target == Inspector || ChatComposer.IsVisualAncestorOf(target) ||
             Inspector.IsVisualAncestorOf(target))
         {
@@ -128,6 +132,20 @@ public partial class MainWindow
             if (revision != _drawerFocusRevision || !ReferenceEquals(_workspace, workspace) ||
                 workspace.ActiveThread?.ThreadId != id ||
                 workspace.IsOverlayOpen || workspace.IsModelPickerOpen || DeleteConversationOverlay.IsVisible) return;
+
+            if (preference.InspectorPane)
+            {
+                // Sidebar return restores only the original visible, still-owned local pane.
+                if (!IsActive || !IsVisible || workspace.IsSettingsOpen || DetailsPopup.IsOpen ||
+                    _commandPalette is { IsVisible: true } || !workspace.IsRightPanelOpen ||
+                    !workspace.IsInspectorTerminal || !saved.TryGetTarget(out var inspectorTab) ||
+                    !workspace.OwnsInspectorCycleTerminal(inspectorTab)) return;
+                var pane = Inspector.GetVisualDescendants().OfType<TerminalCanvas>().FirstOrDefault(candidate =>
+                    candidate.IsEffectivelyVisible && candidate.IsEffectivelyEnabled && candidate.Bounds.Width > 0 &&
+                    candidate.Bounds.Height > 0 && ReferenceEquals(candidate.Session, inspectorTab));
+                pane?.Focus();
+                return;
+            }
 
             if (workspace.IsTerminalOpen && saved.TryGetTarget(out var tab) &&
                 (ReferenceEquals(workspace.ActiveTerminal, tab) || ReferenceEquals(workspace.SecondaryTerminal, tab)))

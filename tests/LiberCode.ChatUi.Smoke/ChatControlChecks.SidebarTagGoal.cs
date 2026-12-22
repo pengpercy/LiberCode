@@ -409,6 +409,7 @@ internal static partial class ChatControlChecks
 
     internal static void SidebarTagGoal()
     {
+        NativeSidebarGroupDraft();
         NativeSidebarActiveGroupDissolve();
         NativeSidebarActiveGroups();
         LocalThreadCommands();

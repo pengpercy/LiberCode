@@ -67,6 +67,18 @@ public partial class WorkspaceSidebar
                 OwnsHeader() && workspace.RenameSidebarActiveGroup(section, receipt, name));
         });
         rename.Name = "SidebarRenameActiveGroup";
+        if (workspace.CaptureSidebarGroupDraftStart(section, receipt) is { } start)
+        {
+            var opened = false;
+            var create = Add(popup, "在此分组中新建会话", async () =>
+            {
+                if (opened || !OwnsHeader() || workspace.CaptureSidebarGroupDraftStart(section, receipt) is not { } current ||
+                    current.GroupId != start.GroupId || !ReferenceEquals(current.Store, start.Store)) return;
+                opened = true;
+                await PreviewDialog.StartSidebarGroupDraftAsync(owner, workspace, current);
+            });
+            create.Name = "SidebarNewConversationInActiveGroup";
+        }
         var dissolve = Add(popup, "解散会话分组…", async () =>
         {
             if (!OwnsHeader() || section.FoldKey is not { } key || section.Name is not { } name) return;
@@ -85,12 +97,23 @@ public partial class WorkspaceSidebar
     {
         if (!ReferenceEquals(rowButton.DataContext, row) ||
             TopLevel.GetTopLevel(this) is not Window owner ||
-            workspace.CaptureSidebarActiveGroupMenu(row) is not { } group) return;
+            !rowButton.IsEffectivelyVisible) return;
+        var group = workspace.CaptureSidebarActiveGroupMenu(row);
         var epoch = _sidebarActiveGroupMenuEpoch;
         bool OwnsRow() => epoch == _sidebarActiveGroupMenuEpoch && ReferenceEquals(Workspace, workspace) &&
             owner.IsVisible && rowButton.IsAttachedToVisualTree() &&
             rowButton.IsEffectivelyVisible && ReferenceEquals(rowButton.DataContext, row) &&
             ReferenceEquals(TopLevel.GetTopLevel(this), owner);
+        if (workspace.HasRecoverableSidebarGroupDrafts(row.Project))
+        {
+            Add(menu, "恢复分组草稿…", async () =>
+            {
+                if (!OwnsRow()) return;
+                await PreviewDialog.RecoverSidebarGroupDraftsAsync(owner, row.Project.Name,
+                    workspace.ReadRecoverableSidebarGroupDrafts(row.Project));
+            }).Name = "SidebarRecoverGroupedDrafts";
+        }
+        if (group is null) return;
         if (!group.State.Enabled)
         {
             Add(menu, "启用会话分组（实验）", () =>

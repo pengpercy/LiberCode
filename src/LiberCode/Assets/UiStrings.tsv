@@ -2666,3 +2666,26 @@ DOCX 分段纯文本	DOCX plain-text sections
 无法按段读取此 DOCX 快照。	This DOCX snapshot could not be read in sections.
 快照没有可显示的正文段落。	This snapshot has no body paragraphs to display.
 纯文本快照（不含 Word 版式）：第 {0}–{1} 段，共 {2} 段	Plain-text snapshot (no Word layout): paragraphs {0}–{1} of {2}
+在此分组中新建会话	New conversation in this group
+恢复分组草稿…	Recover group drafts…
+恢复分组草稿	Recover group drafts
+草稿 {0}	Draft {0}
+已保存的分组草稿	Saved group draft
+项目：{0}。这里是当前工作副本已保存的分组草稿。可复制文本，不会自动发送。	Project: {0}. These drafts are saved for this checkout. You can copy the text; it will not be sent.
+保存并关闭	Save and close
+输入发给该分组中新会话的第一条消息	Write the first message for a new conversation in this group
+分组草稿	Group draft
+当前工作副本 · 需批准 · {0}	Current checkout · Requires approval · {0}
+没有可用模型。可以先保存纯文本草稿。	No model is available. You can still save a plain-text draft.
+丢弃未保存的修改并关闭	Discard unsaved changes and close
+分组或草稿已在别处变更。未覆盖原草稿，可复制当前文本后再关闭。	The group or draft changed elsewhere. The saved draft was not replaced. You can copy this text before closing.
+未能发送。草稿已保留；请重新打开分组后再试。	Could not send. The draft was kept. Reopen the group to try again.
+原本机检出目录或提供方已变化，未发送消息。	The local checkout or provider changed. The message was not sent.
+组内首条消息的检出目录和权限已锁定，不能移回普通草稿。	The group’s first message is bound to its original checkout and permissions and cannot be moved to a regular draft.
+当前模型需要新版 Claude CLI（已安装 v{0}，最低 v{1}）。	The selected model needs a newer Claude CLI (installed v{0}; minimum v{1}).
+{0}，第 {1} 行	{0}, line {1}
+当前模型需要新版 Codex CLI（已安装 v{0}，最低 v{1}）。	The selected model needs a newer Codex CLI (installed v{0}; minimum v{1}).
+选择克隆目标文件夹	Choose a clone destination folder
+请输入仓库地址并选择本地目标文件夹。	Enter a repository address and choose a local destination folder.
+章节	Chapters
+全部章节	All chapters

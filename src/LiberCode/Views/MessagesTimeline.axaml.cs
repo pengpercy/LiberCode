@@ -71,7 +71,7 @@ public partial class MessagesTimeline : UserControl
     private int[] _minimapRows = [];
     private long _rebuildMinimapVisit = -1;
     private long _syncVisit = -1;
-    private (long Visit, object Identity)? _earlierPrefetchRequest;
+    private (long Visit, object Identity, bool AtTop)? _earlierPrefetchRequest;
     private (long Visit, object Identity)? _newerPrefetchRequest;
     private int _jumpRevision;
     private int _findNavigationRevision;
@@ -1299,15 +1299,15 @@ public partial class MessagesTimeline : UserControl
         args.Handled = true;
     }
 
-    private void QueueEarlierHistoryPrefetch()
+    private void QueueEarlierHistoryPrefetch(bool atTop = false)
     {
         var visit = _follow.Visit;
-        if (_earlierPrefetchRequest?.Visit == visit || !MayPrefetchEarlier(visit) ||
+        if (_earlierPrefetchRequest?.Visit == visit || !MayPrefetchEarlier(visit, atTop) ||
             _workspace is not { } workspace || workspace.ActiveTurns.FirstOrDefault() is not { } leading)
             return;
 
         var identity = new object();
-        _earlierPrefetchRequest = (visit, identity);
+        _earlierPrefetchRequest = (visit, identity, atTop);
         var revision = _scrollRevision;
         var requestedOffset = MessageScroll.Offset.Y;
         // ScrollChanged can arrive during arrange. Project at most one page
@@ -1316,7 +1316,8 @@ public partial class MessagesTimeline : UserControl
         {
             if (!ReferenceEquals(_earlierPrefetchRequest?.Identity, identity)) return;
             _earlierPrefetchRequest = null;
-            if (revision != _scrollRevision || MessageScroll.Offset.Y > requestedOffset + 0.5 || !MayPrefetchEarlier(visit) ||
+            if (revision != _scrollRevision || MessageScroll.Offset.Y > requestedOffset + 0.5 ||
+                !MayPrefetchEarlier(visit, atTop) ||
                 !ReferenceEquals(workspace, _workspace) ||
                 !ReferenceEquals(leading, workspace.ActiveTurns.FirstOrDefault())) return;
 
@@ -1391,20 +1392,37 @@ public partial class MessagesTimeline : UserControl
             maximum - MessageScroll.Offset.Y <= Math.Min(Math.Max(700, 1.25 * viewport), 0.65 * maximum);
     }
 
-    private bool MayPrefetchEarlier(long visit)
+    private bool MayPrefetchEarlier(long visit, bool atTop)
     {
         if (!OwnsViewport(visit) || _workspace is not { HasEarlierHistory: true, HasNewerHistory: false } || _scrollAnimating ||
             _jumpIndex is not null || _workDisclosureAnchor is not null || _follow.Mode != TimelineFollowMode.FreeScrolling)
             return false;
-        return NearEarlierHistoryBoundary();
+        return atTop ? IsRestingAtEarlierBoundary() : NearEarlierHistoryBoundary();
+    }
+
+    private bool IsRestingAtEarlierBoundary() =>
+        MessageScroll.Viewport.Height > 0 && MessageScroll.ScrollBarMaximum.Y > 0 && MessageScroll.Offset.Y == 0;
+
+    private bool TryPrefetchOnWheelAtTop()
+    {
+        var visit = _follow.Visit;
+        if (!IsRestingAtEarlierBoundary() || _scrollAnimating || _jumpIndex is not null || !OwnsViewport(visit) ||
+            _workspace is not { HasEarlierHistory: true, HasNewerHistory: false }) return false;
+        // Clamped wheels do not raise ScrollChanged. One explicit burst may
+        // request the page, but passive offsets and repeated queued events cannot.
+        if (_earlierPrefetchRequest is { AtTop: true } pending && pending.Visit == visit) return true;
+        ReleaseForNavigation();
+        _earlierPrefetchRequest = null;
+        QueueEarlierHistoryPrefetch(atTop: true);
+        return _earlierPrefetchRequest is { AtTop: true };
     }
 
     private bool NearEarlierHistoryBoundary()
     {
         var maximum = MessageScroll.ScrollBarMaximum.Y;
         var viewport = MessageScroll.Viewport.Height;
-        // Stay away from the top wall (where the manual button still works) and
-        // avoid prefetching on short timelines while still near the live end.
+        // A passive position at the top wall is not a gesture; its explicit
+        // wheel has a separate admission path. Avoid short live-tail lists.
         return viewport > 0 && maximum > 0 && MessageScroll.Offset.Y > 0 &&
             MessageScroll.Offset.Y <= Math.Min(Math.Max(700, 1.25 * viewport), 0.65 * maximum);
     }
@@ -1459,7 +1477,15 @@ public partial class MessagesTimeline : UserControl
             NestedScrollOwnsWheel(args.Source, args.Delta.Y)) return;
 
         if (args.Delta.Y < 0) _earlierPrefetchRequest = null;
-        else _newerPrefetchRequest = null;
+        else
+        {
+            _newerPrefetchRequest = null;
+            if (TryPrefetchOnWheelAtTop())
+            {
+                args.Handled = true;
+                return;
+            }
+        }
         // Precise trackpads already send a stream of small movements with native inertia.
         if (args.Delta.Y != Math.Truncate(args.Delta.Y) || DesktopWindowChrome.PrefersReducedMotion())
         {

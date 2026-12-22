@@ -169,6 +169,12 @@ public partial class ProviderModelPicker : UserControl
 
     private Button[] EffortButtons() => OptionButtons<Button>(EffortRows);
 
+    private Button[] SpeedButtons() => OptionButtons<Button>(SpeedRows)
+        .Where(button => button.Focusable && button.DataContext is PickerSpeed).ToArray();
+
+    private bool CanMoveBetweenEffortAndSpeed => DataContext is MainWindowViewModel
+        { IsModelPickerOpen: true, IsPermissionsPopoverOpen: false };
+
     private void OpenProviders(object? sender, RoutedEventArgs args)
         => ShowProviderSettings(null);
 
@@ -327,6 +333,14 @@ public partial class ProviderModelPicker : UserControl
             if (HandleEffortKey(args)) args.Handled = true;
             return;
         }
+        if (CanMoveBetweenEffortAndSpeed && focused is not null && SpeedRows.IsVisualAncestorOf(focused) &&
+            modifiers == KeyModifiers.None && args.Key == Key.Up && SpeedButtons().Any(button => button.IsFocused) &&
+            EffortButtons().LastOrDefault(button => button.Focusable) is { } last && last.Focus())
+        {
+            last.BringIntoView();
+            args.Handled = true;
+            return;
+        }
         if (!ModelSearchField.IsFocused) return;
 
         if (workspace.ShowPickerProviders &&
@@ -379,7 +393,24 @@ public partial class ProviderModelPicker : UserControl
         if (args.KeyModifiers == KeyModifiers.None)
         {
             if (args.Key == Key.Left) { FocusSearch(); return true; }
-            if (args.Key is Key.Up or Key.Down) { MoveFocus(EffortButtons(), args.Key == Key.Down); return true; }
+            if (args.Key is Key.Up or Key.Down)
+            {
+                var effort = EffortButtons();
+                if (args.Key == Key.Down && CanMoveBetweenEffortAndSpeed &&
+                    effort.LastOrDefault(button => button.Focusable) is { IsFocused: true })
+                {
+                    var speeds = SpeedButtons();
+                    var speed = speeds.FirstOrDefault(button => button.DataContext is PickerSpeed { IsSelected: true }) ??
+                        speeds.FirstOrDefault();
+                    if (speed?.Focus() == true)
+                    {
+                        speed.BringIntoView();
+                        return true;
+                    }
+                }
+                MoveFocus(effort, args.Key == Key.Down);
+                return true;
+            }
         }
         if (args.KeyModifiers is not (KeyModifiers.None or KeyModifiers.Shift) || args.Key < Key.A || args.Key > Key.Z) return false;
         var rows = EffortButtons();

@@ -17,6 +17,7 @@ public sealed partial class MainWindowViewModel
     private readonly ConditionalWeakTable<ComposerProviderQuestion, string> _backgroundQuestionIds = new();
 
     internal event Action<MainWindowViewModel, string, bool>? BackgroundAnnouncementRequested;
+    internal event Action<MainWindowViewModel, string, string, bool?>? ForegroundThreadActivityRequested;
 
     private void RecordBackgroundAnnouncementSettlement(string threadId, string runId, TurnExecutionInfo? execution,
         DateTimeOffset completedAt)

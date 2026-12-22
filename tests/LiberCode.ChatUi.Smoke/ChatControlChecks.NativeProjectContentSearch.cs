@@ -2,6 +2,7 @@ using System.Collections;
 using System.Reflection;
 using Avalonia;
 using Avalonia.Automation;
+using Avalonia.Automation.Peers;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
 using Avalonia.Controls.Primitives;
@@ -253,7 +254,44 @@ internal static partial class ChatControlChecks
                         File.ReadAllBytes(nulPath).AsSpan().SequenceEqual(nulBytes) &&
                         database.GetThread(thread.ThreadId)!.Turns.Count == 0 && database.ReadComposerQueue().Count == 0,
                         "the stale raw digest cannot open a preview, overwrite source bytes, or trigger a turn");
-                    Console.WriteLine("W1120 native Files legacy: literal and whole-word regex ranges, read-only navigation, raw-stale refusal.");
+                    var retry = Visible<Button>("RetryFilesContentSearch");
+                    Require(retry is { IsEffectivelyEnabled: true },
+                        "native stale Files search retry old red: stale result refusal needs an explicit Retry that keeps the current search");
+                    Activate(retry!);
+                    WaitFor(() => work.GetValue(vm) is null && Snapshot().SequenceEqual(expected) &&
+                        Visible<Button>("RetryFilesContentSearch") is null && !Buttons().Contains(stale),
+                        "fresh real search consumes Retry and mounts newly admitted rows, never the stale row");
+                    Require(Visible<TextBox>("FilesContentSearchField")?.Text == "needle" && caseToggle.IsChecked == true &&
+                        wordToggle.IsChecked == true && regexToggle.IsChecked == true && !vm.IsFileViewerVisible,
+                        "explicit retry preserves exact query/options and does not open files automatically");
+                    Activate(Buttons().Single(button => Read(button.DataContext, "LineNumber") is 2));
+                    WaitFor(() => vm.IsFileViewerVisible && vm.ActiveInspectorFile is { LineRange: "2", Column: 7 } fresh &&
+                        fresh.FullPath == legacy && vm.InspectorFileLines.Any(line =>
+                            line is { Number: 2, IsTarget: true, Text: "caf�� needle needle" }),
+                        "only a click on the newly verified result opens the fresh source at the original exact UTF-16 range");
+                    Require(!vm.CanStartInspectorTextEdit && File.ReadAllBytes(legacy).AsSpan().SequenceEqual(mutated) &&
+                        File.ReadAllBytes(nulPath).AsSpan().SequenceEqual(nulBytes) &&
+                        database.GetThread(thread.ThreadId)!.Turns.Count == 0 && database.ReadComposerQueue().Count == 0,
+                        "retry and fresh read-only navigation have no source or conversation side effect");
+                    var freshClose = inspector.GetVisualDescendants().OfType<Button>().Single(button => button.IsEffectivelyVisible &&
+                        ReferenceEquals(button.Command, vm.CloseFileCommand) &&
+                        ReferenceEquals(button.CommandParameter, vm.ActiveInspectorFile));
+                    Activate(freshClose);
+                    WaitFor(() => !vm.IsFileViewerVisible && Visible<TextBox>("FilesContentSearchField") is not null,
+                        "fresh preview closes back to Contents");
+                    SearchLegacy("needl");
+                    SearchLegacy("needle");
+                    WaitFor(() => Snapshot().SequenceEqual(expected), "a second mounted scan captures the current file");
+                    var staleAgain = Buttons().Single(button => Read(button.DataContext, "LineNumber") is 1);
+                    File.WriteAllBytes(legacy, legacyBytes);
+                    Activate(staleAgain);
+                    WaitFor(() => Visible<Button>("RetryFilesContentSearch") is not null,
+                        "the next genuinely stale result exposes its own receipt");
+                    SearchLegacy("ordinaryprobe");
+                    Require(Visible<Button>("RetryFilesContentSearch") is null &&
+                        Snapshot().SequenceEqual(["notes.md:1:0-13"]) && !vm.IsFileViewerVisible,
+                        "typing a different exact query retires the stale retry and keeps its ordinary results");
+                    Console.WriteLine("W1120 native Files legacy: literal and whole-word regex ranges, read-only navigation, raw-stale refusal and exact scoped retry.");
                     return;
 
                     void SearchLegacy(string text)
@@ -366,6 +404,33 @@ internal static partial class ChatControlChecks
                     WaitFor(() => Snapshot().SequenceEqual(["left/same.ts:1:0-10,12-22",
                         "left/same.ts:2:0-10", "right/same.ts:2:0-10"]) && Buttons().Length == 3,
                         "the physical query returns ordered rows from two different files sharing a basename");
+                    var accessibleGroupResults = Buttons().Where(button =>
+                        Read(button.DataContext, "RelativePath") is "left/same.ts").ToArray();
+                    Require(accessibleGroupResults.Length == 2 &&
+                        accessibleGroupResults.Select(button => Read(button.DataContext, "LineNumber")).SequenceEqual(new object[] { 1, 2 }),
+                        "two real actionable buttons in the same path report different actual line numbers");
+                    var names = accessibleGroupResults.Select(button =>
+                        ControlAutomationPeer.CreatePeerForElement(button)?.GetName()).ToArray();
+                    Require(names.SequenceEqual(new[] { "left/same.ts，第 1 行",
+                            "left/same.ts，第 2 行" }) ||
+                        names.SequenceEqual(new[] { "left/same.ts, line 1", "left/same.ts, line 2" }),
+                        "native file result line automation old red: two results from one file need distinct visible-line names");
+                    var resultsBeforeFind = vm.FileContentSearchResults;
+                    var sourceBeforeFind = vm.ActiveInspectorFile;
+                    var threadBeforeFind = vm.ActiveThread?.ThreadId;
+                    Require(capWholeWord.Focus() && capWholeWord.IsFocused && !query.IsFocused &&
+                        query.IsEffectivelyVisible && Visible<TextBox>("FileTreeSearchField") is null,
+                        "Find starts on a real Files toggle with the current Contents field visible and the filename field hidden");
+                    var primary = OperatingSystem.IsMacOS() ? RawInputModifiers.Meta : RawInputModifiers.Control;
+                    window.KeyPress(Key.F, primary, PhysicalKey.F, "f");
+                    window.KeyRelease(Key.F, primary, PhysicalKey.F, "f");
+                    Pump(100);
+                    Require(query.IsFocused,
+                        "native Files Contents Find focus old red: primary+F must focus the visible owned Contents query");
+                    Require(vm.IsFileContentSearchMode && query.Text == "groupprobe" && !vm.IsThreadFindOpen &&
+                        ReferenceEquals(resultsBeforeFind, vm.FileContentSearchResults) &&
+                        sourceBeforeFind == vm.ActiveInspectorFile && threadBeforeFind == vm.ActiveThread?.ThreadId,
+                        "focus alone keeps the same query, result list, source, thread and search mode");
                     WaitFor(() => Headers().Length == 2,
                         "native project content group headers red: each exact file path has a mounted returned-row count");
                     var headers = Headers();

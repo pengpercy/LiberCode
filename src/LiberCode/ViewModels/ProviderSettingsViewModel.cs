@@ -487,6 +487,26 @@ public sealed partial class SettingsViewModel
         return detail is null ? null : (row.Instance.IsAuthenticated, detail);
     }
 
+    internal (string Installed, string Required)? GetLocalModelCompatibility(string instanceId, ProviderDriverKind driver, string modelId)
+    {
+        var row = _allProviders.FirstOrDefault(item => item.Instance.InstanceId == instanceId);
+        if (driver is not (ProviderDriverKind.Codex or ProviderDriverKind.Claude) ||
+            row is not { Health: ProviderHealth.Ready, Instance.IsAvailable: true,
+                Instance.IsAuthenticated: true, Version.Length: > 0 and <= 32 } ||
+            row.Instance.Driver != driver ||
+            !string.IsNullOrEmpty(row.Instance.Configuration?.RemoteHost) ||
+            row.Instance.Models.Any(item => item.Id == modelId) ||
+            row.Instance.ModelUpdateRequirements is not { Count: > 0 and <= 256 } requirements ||
+            !System.Version.TryParse(row.Version, out var installed) || installed.Build < 0 || installed.Revision >= 0)
+            return null;
+        var matches = requirements.Where(item => item.Slug == modelId).Take(2).ToArray();
+        if (matches is not [{ MinimumVersion.Length: > 0 and <= 32 } match] ||
+            !System.Version.TryParse(match.MinimumVersion, out var required) || required.Build < 0 || required.Revision >= 0 ||
+            installed >= required)
+            return null;
+        return (installed.ToString(), required.ToString());
+    }
+
     private void SyncProviders(IReadOnlyList<SettingsProvider> rows)
     {
         _allProviders.Clear();

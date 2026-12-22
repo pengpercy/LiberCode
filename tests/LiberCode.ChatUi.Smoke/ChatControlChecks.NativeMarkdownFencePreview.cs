@@ -1,4 +1,5 @@
 using System.Reflection;
+using Avalonia.Automation.Peers;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
 using Avalonia.Controls.Primitives;
@@ -63,6 +64,13 @@ internal static partial class ChatControlChecks
                 var wrap = card.GetVisualDescendants().OfType<ToggleButton>().Single(item => item.Classes.Contains("markdownCodeWrap"));
                 Require(toggle is { IsEffectivelyVisible: true } && SourceVisible() && !RenderedVisible(),
                     "the settled Markdown fence shows native source and an explicit render toggle");
+                if (verifyExact)
+                {
+                    var sourceBlock = card.GetVisualDescendants().OfType<FindTextBlock>().Single(item =>
+                        item.Classes.Contains("markdownCodeText") && item.IsEffectivelyVisible);
+                    Require(ControlAutomationPeer.CreatePeerForElement(sourceBlock)?.GetHeadingLevel() is not (>= 1 and <= 6),
+                        "the actual visible literal Markdown source is not an accessibility heading");
+                }
                 Click(window, wrap);
                 Require(wrap.IsChecked == true, "existing source wrap is independently selected");
                 Click(window, toggle!);
@@ -76,6 +84,16 @@ internal static partial class ChatControlChecks
                     Require(runs.Any(run => run.Text == "Release notes") &&
                         runs.Any(run => run.Text == "ready" && run.FontWeight == FontWeight.SemiBold),
                         "the actual native renderer presents the heading and strong emphasis");
+                    var heading = rendered.GetVisualDescendants().OfType<FindTextBlock>().Single(text =>
+                        text.IsEffectivelyVisible && (text.Text ?? text.Inlines?.Text) == "Release notes");
+                    var headingPeer = ControlAutomationPeer.CreatePeerForElement(heading);
+                    Require(headingPeer is not null && headingPeer.GetHeadingLevel() == 1 &&
+                        headingPeer.GetName() == "Release notes",
+                        "native markdown fence heading automation old red: the actual rendered heading needs level one and its visible name");
+                    var prose = rendered.GetVisualDescendants().OfType<FindTextBlock>().Single(text =>
+                        text.IsEffectivelyVisible && text.Inlines?.OfType<Run>().Any(run => run.Text == "ready") == true);
+                    Require(ControlAutomationPeer.CreatePeerForElement(prose)?.GetHeadingLevel() is not (>= 1 and <= 6),
+                        "actual rendered prose is not an accessibility heading");
                 }
                 else
                     Require(!rendered.GetVisualDescendants().Any(item => item is Image || item is Button),

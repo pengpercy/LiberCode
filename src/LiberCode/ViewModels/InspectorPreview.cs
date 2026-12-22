@@ -197,7 +197,9 @@ public sealed partial class MainWindowViewModel
     {
         get
         {
-            var target = ActiveInspectorFile?.LineRange?.TrimStart('L') ?? "";
+            // EPUB chapter numbers are synthetic and begin again in each selection.
+            var target = _selectedInspectorEpubChapter is { Ordinal: >= 0 }
+                ? "" : ActiveInspectorFile?.LineRange?.TrimStart('L') ?? "";
             var end = target.IndexOfAny(['–', '-', ':']);
             if (end >= 0)
                 target = target[..end];
@@ -217,6 +219,7 @@ public sealed partial class MainWindowViewModel
     partial void OnIsRightPanelOpenChanged(bool value)
     {
         RefreshInspectorWorkbookScope();
+        RefreshInspectorEpubScope();
         ObserveRetainedInspectorSplit();
         ClearClosedOwnedFileTab();
         UpdateHiddenDiffHunkVisibility(value);
@@ -263,6 +266,7 @@ public sealed partial class MainWindowViewModel
     partial void OnActiveRightPanelTabChanged(string value)
     {
         RefreshInspectorWorkbookScope();
+        RefreshInspectorEpubScope();
         ObserveRetainedInspectorSplit();
         if (value != "Files") ClearClosedOwnedFileTab();
         OnPropertyChanged(nameof(SideProviderStatusNotice));

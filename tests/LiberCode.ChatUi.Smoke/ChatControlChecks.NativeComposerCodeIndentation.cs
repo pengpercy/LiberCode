@@ -83,6 +83,36 @@ internal static partial class ChatControlChecks
                 Pump(90);
                 Require(textbox.Text == "  regular prose" + textbox.NewLine,
                     "a bare indented paragraph keeps the native unindented line break");
+
+                var incompleteOpeners = new List<string>();
+                foreach (var (opener, fence) in new[] { ("```ts", "```"), ("~~~py", "~~~") })
+                {
+                    vm.ComposerText = opener;
+                    Pump(100);
+                    Require(textbox.Text == opener && textbox.Focus(), "the actual text editor owns the exact unclosed literal language opener");
+                    textbox.CaretIndex = textbox.SelectionStart = textbox.SelectionEnd = opener.Length;
+                    window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+                    window.KeyRelease(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+                    Pump(100);
+                    var materialized = opener + textbox.NewLine + textbox.NewLine + fence;
+                    var anchor = opener.Length + textbox.NewLine.Length;
+                    Require(store.GetThread(other.ThreadId)?.Turns.Count == 0 && store.ReadComposerQueue().Count == 0,
+                        "physical plain Enter performed one unsent text edit only");
+                    if (textbox.Text != materialized || vm.ComposerText != materialized || textbox.CaretIndex != anchor ||
+                        textbox.SelectionStart != anchor || textbox.SelectionEnd != anchor)
+                    {
+                        incompleteOpeners.Add(opener);
+                        continue;
+                    }
+                    window.KeyPress(Key.Z, undo, PhysicalKey.Z, null);
+                    window.KeyRelease(Key.Z, undo, PhysicalKey.Z, null);
+                    Pump(100);
+                    Require(textbox.Text == opener && vm.ComposerText == opener,
+                        "one actual Undo removes the generated blank line and closer without changing the language opener");
+                }
+                Require(incompleteOpeners.Count == 0,
+                    "native composer fence opener old red: missing matching closing fence and empty caret line for " +
+                    string.Join(", ", incompleteOpeners));
             }
             finally
             {

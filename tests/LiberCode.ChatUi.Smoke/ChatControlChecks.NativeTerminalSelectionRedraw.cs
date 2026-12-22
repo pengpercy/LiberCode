@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Text;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
@@ -6,6 +7,7 @@ using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Input.Raw;
 using LiberCode.Controls;
+using LiberCode.Core.Terminal;
 using LiberCode.ViewModels;
 
 namespace LiberCode.ChatUi.Smoke;
@@ -70,6 +72,38 @@ internal static partial class ChatControlChecks
                 "the changed selection has no mouse anchor from the native paint, before Copy");
             Console.WriteLine("Native terminal selection redraw accepted: unchanged redraw retained the selection; changed redraw cleared both anchors and preserved the fresh clipboard sentinel.");
 
+            // Inert terminal bytes only: no PTY, shell, transport, program, or network.
+            tab.ScreenBuffer.FeedText("\x1b[2J\x1b[H");
+            var columns = tab.ScreenBuffer.GetSnapshot(0).Columns;
+            tab.ScreenBuffer.FeedText(new string('q', columns - 1));
+            var emoji = Encoding.UTF8.GetBytes("🙂");
+            tab.ScreenBuffer.Feed(emoji.AsSpan(0, 2));
+            Pump(70);
+            var before = tab.ScreenBuffer.GetSnapshot(0);
+            Require(before.CursorRow == 0 && before.CursorCol == columns - 1 &&
+                before.Lines[0][columns - 1].Char == ' ' && ReferenceEquals(canvas.Session, tab),
+                "one column remains and a split partial UTF-8 scalar has not advanced the cursor");
+            tab.ScreenBuffer.Feed(emoji.AsSpan(2));
+            tab.ScreenBuffer.FeedText("Z");
+            Pump(100);
+            var wrapped = tab.ScreenBuffer.GetSnapshot(0);
+            Require(wrapped.CursorRow == 1 && wrapped.CursorCol == 3 &&
+                wrapped.Lines[0][columns - 1].Char == ' ' &&
+                wrapped.Lines[1][1].Flags.HasFlag(TerminalCellFlags.WideContinuation) &&
+                wrapped.Lines[1][2].Char == 'Z',
+                "native terminal scalar wrap old red: one complete double-wide scalar belongs on the next row");
+            var wrapStart = Cell(0, 1);
+            var wrapEnd = Cell(2, 1);
+            window.MouseMove(wrapStart);
+            window.MouseDown(wrapStart, MouseButton.Left, RawInputModifiers.None);
+            window.MouseMove(wrapEnd, RawInputModifiers.LeftMouseButton);
+            window.MouseUp(wrapEnd, MouseButton.Left, RawInputModifiers.None);
+            Require(Anchored() && canvas.IsFocused && ReferenceEquals(canvas.Session, tab),
+                "an actual pointer drag owns the visible wrapped glyph and its adjacent ASCII cell");
+            Write("clipboard unchanged before wrapped glyph Copy");
+            Copy();
+            Require(Read() == "🙂Z", "native selection Copy returns the complete scalar, not one UTF-16 unit");
+
             bool ExactRowPrefix(string expected)
             {
                 var cells = tab.ScreenBuffer.GetSnapshot(0).Lines[0];
@@ -102,11 +136,11 @@ internal static partial class ChatControlChecks
                 Pump(70);
             }
 
-            Point Cell(int col)
+            Point Cell(int col, int row = 0)
             {
                 var width = (double)typeof(TerminalCanvas).GetField("_cellWidth", hidden)!.GetValue(canvas)!;
                 var height = (double)typeof(TerminalCanvas).GetField("_cellHeight", hidden)!.GetValue(canvas)!;
-                var local = new Point(14 + (col + 0.5) * width, 10 + 0.5 * height);
+                var local = new Point(14 + (col + 0.5) * width, 10 + (row + 0.5) * height);
                 return canvas.TranslatePoint(local, window) ?? throw new InvalidOperationException("Terminal canvas is not mounted.");
             }
         }

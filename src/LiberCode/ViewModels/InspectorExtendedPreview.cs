@@ -1,4 +1,5 @@
 using System.Text;
+using LiberCode.Contracts;
 using LiberCode.Core.Preview;
 
 namespace LiberCode.ViewModels;
@@ -7,7 +8,8 @@ public sealed partial class MainWindowViewModel
 {
     private enum ExtendedInspectorFormat { Notebook, Rtf, Ods, Xlsx, Odt, Docx, Odp, Epub, Archive }
     private sealed record ExtendedInspectorContent(string Text, StyledTextDocument? Styled = null,
-        LocalArchivePreview? Archive = null, InspectorDocxMediaPreview? DocxMedia = null, XlsxPreviewReader.Workbook? Xlsx = null);
+        LocalArchivePreview? Archive = null, InspectorDocxMediaPreview? DocxMedia = null, XlsxPreviewReader.Workbook? Xlsx = null,
+        EpubBookPreview? Epub = null);
 
     public sealed record InspectorDocxMediaPreview(IReadOnlyList<DocxEmbeddedPngPreview> Images, bool HasOmissions)
     {
@@ -104,7 +106,7 @@ public sealed partial class MainWindowViewModel
         {
             using var archive = new MemoryStream(bytes, writable: false);
             var book = EpubPreviewReader.Read(archive);
-            return new(RenderNumberedDocument("EPUB", EpubText(book)));
+            return new(RenderNumberedDocument("EPUB", EpubText(book)), Epub: book.Chapters.Count > 1 ? book : null);
         }
         return new(RenderNotebookPreview(SavedNotebookPreview.Parse(bytes)));
     }
@@ -189,13 +191,120 @@ public sealed partial class MainWindowViewModel
         }
     }
 
+    public sealed record InspectorEpubChoice(int Ordinal, string Name)
+    {
+        public override string ToString() => Name;
+    }
+
+    private sealed record InspectorEpub(EpubBookPreview Book, InlineFileReference File, string ProjectId,
+        string Root, int Request, long Visit, string WholeText, IReadOnlyList<InspectorEpubChoice> Choices);
+    private InspectorEpub? _inspectorEpub;
+    private InspectorEpubChoice? _selectedInspectorEpubChapter;
+    private bool _updatingEpubChoices;
+
+    public bool HasInspectorEpubChoices => _selectedInspectorEpubChapter is not null;
+    public IReadOnlyList<InspectorEpubChoice> InspectorEpubChoices =>
+        HasInspectorEpubChoices && _inspectorEpub is { } owner ? owner.Choices : [];
+    public InspectorEpubChoice? SelectedInspectorEpubChapter
+    {
+        get => _selectedInspectorEpubChapter;
+        set
+        {
+            if (_updatingEpubChoices || value is null || ReferenceEquals(value, _selectedInspectorEpubChapter) ||
+                _inspectorEpub is not { } owner || !IsMountedInspectorEpub(owner) ||
+                !owner.Choices.Any(choice => ReferenceEquals(choice, value))) return;
+            _selectedInspectorEpubChapter = value;
+            OnPropertyChanged(nameof(SelectedInspectorEpubChapter));
+            if (!IsMountedInspectorEpub(owner) || !ReferenceEquals(_selectedInspectorEpubChapter, value)) return;
+            var text = value.Ordinal < 0 ? owner.WholeText : RenderNumberedDocument("EPUB",
+                ChapterText(owner.Book.Chapters[value.Ordinal], owner.Book.Truncated));
+            PublishInspectorEpubText(text);
+        }
+    }
+
+    private bool OwnsInspectorEpub(InspectorEpub owner) =>
+        !IsStaticPreview && !IsImportedPreview && !IsOrchestrationClosing &&
+        CurrentProject is { IsRemote: false, IsArchived: false } project && project.Id == owner.ProjectId &&
+        owner.Request == _fileRequest && owner.Visit == ComposerDraftVisit &&
+        ReferenceEquals(ActiveInspectorFile, owner.File) && InspectorWorkingDirectory == owner.Root;
+
+    private bool IsMountedInspectorEpub(InspectorEpub owner) =>
+        ReferenceEquals(_inspectorEpub, owner) && OwnsInspectorEpub(owner) &&
+        IsRightPanelOpen && IsFilesTab && IsFileViewerVisible && !IsInspectorTextEditing;
+
+    private void InstallInspectorEpub(EpubBookPreview book, InlineFileReference file, string projectId,
+        string root, int request, long visit, string wholeText)
+    {
+        var choices = new List<InspectorEpubChoice>(book.Chapters.Count + 1) { new(-1, UiText.T("全部章节")) };
+        foreach (var (chapter, ordinal) in book.Chapters.Select((chapter, ordinal) => (chapter, ordinal)))
+        {
+            var label = new string(chapter.Title.Take(100).Where(ch => !char.IsControl(ch)).ToArray()).Trim();
+            if (label.Length > 0 && char.IsHighSurrogate(label[^1])) label = label[..^1];
+            choices.Add(new(ordinal, label.Length == 0 ? (ordinal + 1).ToString() : $"{ordinal + 1}. {label}"));
+        }
+        var owner = new InspectorEpub(book, file, projectId, root, request, visit, wholeText, choices);
+        if (!OwnsInspectorEpub(owner)) return;
+        _inspectorEpub = owner;
+        RefreshInspectorEpubScope();
+    }
+
+    private void ResetInspectorEpub()
+    {
+        _inspectorEpub = null;
+        SetInspectorEpubChoice(null);
+    }
+
+    private void RefreshInspectorEpubScope()
+    {
+        if (_inspectorEpub is not { } owner) return;
+        if (!OwnsInspectorEpub(owner))
+        {
+            ResetInspectorEpub();
+            return;
+        }
+        if (!IsMountedInspectorEpub(owner))
+        {
+            if (!HasInspectorEpubChoices) return;
+            SetInspectorEpubChoice(null);
+            if (ReferenceEquals(_inspectorEpub, owner) && OwnsInspectorEpub(owner))
+                PublishInspectorEpubText(owner.WholeText);
+        }
+        else if (!HasInspectorEpubChoices)
+            SetInspectorEpubChoice(owner.Choices[0]);
+    }
+
+    private void SetInspectorEpubChoice(InspectorEpubChoice? choice)
+    {
+        if (ReferenceEquals(_selectedInspectorEpubChapter, choice)) return;
+        _selectedInspectorEpubChapter = choice;
+        _updatingEpubChoices = true;
+        try
+        {
+            OnPropertyChanged(nameof(InspectorEpubChoices));
+            OnPropertyChanged(nameof(SelectedInspectorEpubChapter));
+            OnPropertyChanged(nameof(HasInspectorEpubChoices));
+        }
+        finally { _updatingEpubChoices = false; }
+    }
+
+    private void PublishInspectorEpubText(string text)
+    {
+        _liveFileText = text;
+        OnPropertyChanged(nameof(InspectorFileText));
+        OnPropertyChanged(nameof(InspectorFileLines));
+    }
+
+    private static IEnumerable<string> ChapterText(EpubChapterPreview chapter, bool bookTruncated = false)
+    {
+        if (!string.IsNullOrWhiteSpace(chapter.Title)) yield return chapter.Title;
+        yield return chapter.Text;
+        if (bookTruncated) yield return "…";
+    }
+
     private static IEnumerable<string> EpubText(EpubBookPreview book)
     {
         foreach (var chapter in book.Chapters)
-        {
-            if (!string.IsNullOrWhiteSpace(chapter.Title)) yield return chapter.Title;
-            yield return chapter.Text;
-        }
+            foreach (var line in ChapterText(chapter)) yield return line;
         if (book.Truncated) yield return "…";
     }
 

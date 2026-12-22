@@ -1314,6 +1314,11 @@ public sealed partial class MainWindowViewModel
             OpenQueuedPromptEditor(thread.ThreadId, prompt);
             return;
         }
+        if (prompt.Submission.RequiredLocalCheckout is not null)
+        {
+            AttachmentFeedback = UiText.T("组内首条消息的检出目录和权限已锁定，不能移回普通草稿。");
+            return;
+        }
         // Retrieving an uncertain delivery is not permission to enqueue
         // (and later auto-send) the unrelated text already in the composer.
         if (prompt.NeedsReview && (!string.IsNullOrEmpty(ComposerText) || Attachments.Count > 0 || ReplyDraft is not null))

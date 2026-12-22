@@ -39,7 +39,7 @@ public sealed partial class MainWindowViewModel
                 ? new(route, projection.CompareRef) : null
         : null;
 
-    private sealed record DiffReveal(DiffReadingScope Scope, long Visit, int Navigation, int Request, string Path);
+    private sealed record DiffReveal(DiffReadingScope Scope, long Visit, int Navigation, int Request, string Path, string? Addition);
     private DiffReveal? _deferredDiffReveal;
 
     // Survive an unmounted inspector and the tracked-only projection, but never
@@ -51,6 +51,19 @@ public sealed partial class MainWindowViewModel
 
     internal string? DeferredDiffPath => CurrentDeferredDiffReveal is { } pending &&
         DiffEntryStillCurrent() && !IsDiffLoading ? pending.Path : null;
+
+    internal (object Receipt, string Number)? DeferredDiffAddition =>
+        CurrentDeferredDiffReveal is { Addition: { } number } pending && DiffEntryStillCurrent() && !IsDiffLoading
+            ? (pending, number) : null;
+
+    private static string? SingleAddedDiffLine(string? range)
+    {
+        if (range is not { Length: >= 2 and <= 10 } || range[0] != 'L' ||
+            !int.TryParse(range.AsSpan(1), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture,
+                out var line) || line <= 0)
+            return null;
+        return line.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    }
 
     internal bool CancelDeferredDiffReveal()
     {
