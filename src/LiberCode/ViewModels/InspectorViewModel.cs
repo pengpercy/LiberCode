@@ -677,6 +677,7 @@ public sealed partial class MainWindowViewModel
 
     private void ReloadInspectorFilePreview(InlineFileReference? value)
     {
+        ResetInspectorHtml();
         ResetInspectorWorkbook();
         ResetInspectorEpub();
         StopInspectorDocxWatch();
@@ -737,7 +738,8 @@ public sealed partial class MainWindowViewModel
             var roots = InspectorLocalPreviewRoots(root);
             var format = GetExtendedInspectorFormat(value.FullPath);
             var projectId = (format == ExtendedInspectorFormat.Docx && CanObserveInspectorDocx() ||
-                format is ExtendedInspectorFormat.Xlsx or ExtendedInspectorFormat.Epub) ? CurrentProject?.Id : null;
+                format is ExtendedInspectorFormat.Xlsx or ExtendedInspectorFormat.Epub ||
+                PreviewFileFormat.LiteralKind(value.FullPath) == PreviewFileKind.Html) ? CurrentProject?.Id : null;
             var visit = ComposerDraftVisit;
             _ = Task.Run(() => LoadInspectorFileAsync(root, value, request, roots, projectId, visit));
         }
@@ -761,6 +763,7 @@ public sealed partial class MainWindowViewModel
         XlsxPreviewReader.Workbook? workbook = null;
         XlsxSheetPreview? workbookFirst = null;
         EpubBookPreview? epub = null;
+        StaticHtmlDocument? html = null;
         string text = "";
         var delimitedSummary = "";
         var canEditText = false;
@@ -819,6 +822,9 @@ public sealed partial class MainWindowViewModel
                     }
                     if (preview.Digest is { } digest && modified == File.GetLastWriteTimeUtc(full))
                         review = new(new(full, identity, preview.Bytes, modified), digest);
+                    if (review is not null && projectId is not null && selectableSource is not null &&
+                        preview.IsUtf8 && PreviewFileFormat.LiteralKind(full) == PreviewFileKind.Html)
+                        html = StaticHtmlDocument.Parse(selectableSource);
                     if (markdown && sourceViewportReady &&
                         preview is { IsUtf8: true, Bytes: > 0 and <= ReadOnlyMarkdownPreview.MaximumBytes } &&
                         (preview.Truncated || !FitsEditableMarkdownPreview(preview.Text)) &&
@@ -846,6 +852,8 @@ public sealed partial class MainWindowViewModel
             _liveFileText = text;
             InspectorSelectableSource = selectableSource;
             _reviewSnapshot = review;
+            if (html is not null && projectId is not null && selectableSource is not null)
+                InstallInspectorHtml(html, file, projectId, root, selectableSource, request, visit);
             InspectorSourceViewportReady = sourceViewportReady;
             CaptureObservedInspectorSource(file, request, review, observeUtf8, observeUtf8Bom, selectableSource);
             UpdateSourceLineReviewAfterLoad();

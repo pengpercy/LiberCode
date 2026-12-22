@@ -3766,6 +3766,16 @@ if (only == "native-docx-literal-header-part")
     ChatControlChecks.NativeDocxLiteralHeaderPart();
     return 0;
 }
+if (only == "native-html-static-table")
+{
+    ChatControlChecks.NativeHtmlStaticTable();
+    return 0;
+}
+if (only == "native-html-static-table-safety")
+{
+    ChatControlChecks.NativeHtmlStaticTableSafety();
+    return 0;
+}
 if (only == "native-docx-files-preview")
 {
     ChatControlChecks.NativeDocxFilesPreview();

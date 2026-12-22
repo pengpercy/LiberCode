@@ -376,6 +376,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         {
             InvalidatePullRequestNumberLookup();
             ++_sidebarArchiveSelectionVersion;
+            ResetInspectorHtml();
             NotifyDetailsEditorScopeChanged();
             CloseWorkspaceTextCreation();
             OnPropertyChanged(nameof(CanCreateWorkspaceText));

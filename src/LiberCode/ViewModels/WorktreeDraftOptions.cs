@@ -289,6 +289,7 @@ public sealed partial class MainWindowViewModel
     partial void OnDraftProjectChanged(ProjectOption? value)
     {
         RefreshConversationStart();
+        ResetInspectorHtml();
         NotifyDetailsEditorScopeChanged();
         RefreshWorkspaceTextCreationScope();
         RefreshDetailsGitFeedbackScope();

@@ -1191,6 +1191,10 @@
                                                 </Grid>
                                                 <local:InspectorXlsxGrid x:Name="InspectorXlsxGrid" Sheet="{Binding InspectorXlsxGridSheet}" />
                                             </StackPanel>
+                                            <StackPanel IsVisible="{Binding HasInspectorHtmlDocument}" Spacing="4">
+                                                <TextBlock Classes="muted" Margin="6,4" Text="{local:UiString '静态 HTML 表格预览（保留原始源码）'}" />
+                                                <local:InspectorStaticHtml x:Name="InspectorHtmlStaticPreview" Document="{Binding InspectorHtmlDocument}" />
+                                            </StackPanel>
                                             <ItemsControl x:Name="FileLines" ItemsSource="{Binding InspectorFileLines}">
                                                 <ItemsControl.IsVisible>
                                                     <MultiBinding Converter="{x:Static converters:BoolConverters.And}">
