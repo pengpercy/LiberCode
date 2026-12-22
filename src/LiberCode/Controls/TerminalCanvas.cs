@@ -913,19 +913,26 @@ public sealed partial class TerminalCanvas : Control
             return;
         }
 
-        // Native scrollback owns Shift+PageUp/PageDown only while the primary
-        // screen has history. Alternate-screen applications keep the terminal
-        // key sequence unchanged.
-        if (mods == KeyModifiers.Shift && e.Key is Key.PageUp or Key.PageDown)
+        // Exact paging / history endpoint gestures are only local when the
+        // primary screen has history; full-screen applications still receive CSI.
+        var pageHistory = mods == KeyModifiers.Shift && e.Key is Key.PageUp or Key.PageDown;
+        var endpointModifiers = KeyModifiers.Shift |
+            (OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control);
+        var jumpHistory = mods == endpointModifiers && e.Key is Key.Home or Key.End;
+        if (pageHistory || jumpHistory)
         {
             var terminal = _boundSession;
             var maxScroll = terminal.ScreenBuffer.ScrollbackCount;
             if (maxScroll > 0)
             {
-                var page = Math.Max(1, terminal.ScreenBuffer.GetSnapshot(0).Rows);
-                _scrollOffset = Math.Clamp(
-                    _scrollOffset + (e.Key == Key.PageUp ? page : -page),
-                    0, maxScroll);
+                if (jumpHistory)
+                    _scrollOffset = e.Key == Key.Home ? maxScroll : 0;
+                else
+                {
+                    var page = Math.Max(1, terminal.ScreenBuffer.GetSnapshot(0).Rows);
+                    _scrollOffset = Math.Clamp(
+                        _scrollOffset + (e.Key == Key.PageUp ? page : -page), 0, maxScroll);
+                }
                 CancelPrintedWebPress();
                 ClearCompilerHover();
                 ClearTerminalSelection();

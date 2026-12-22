@@ -55,6 +55,13 @@ internal static partial class ChatControlChecks
             for (var i = 0; i < (history - 1) / page + 1; i++)
                 KeyInput(Key.PageDown, PhysicalKey.PageDown, RawInputModifiers.Shift);
             Require(Offset(a) == 0 && sinkA.Text.Length == 0, "Repeated paging clamps at the live viewport.");
+            var historyJump = RawInputModifiers.Control | RawInputModifiers.Shift;
+            KeyInput(Key.Home, PhysicalKey.Home, historyJump);
+            Require(Offset(a) == history && Offset(b) == 0 && sinkA.Text.Length == 0 && sinkB.Text.Length == 0,
+                "native terminal history endpoint red: Ctrl+Shift+Home goes to the oldest local row without sending CSI");
+            KeyInput(Key.End, PhysicalKey.End, historyJump);
+            Require(Offset(a) == 0 && Offset(b) == 0 && sinkA.Text.Length == 0 && sinkB.Text.Length == 0,
+                "Ctrl+Shift+End returns only the focused terminal to the live viewport");
             KeyInput(Key.PageUp, PhysicalKey.PageUp, RawInputModifiers.None);
             WaitFor(() => sinkA.Text.Length != 0, "Unmodified PageUp reaches the terminal.");
             Require(sinkA.Text == "\u001b[5~", "Unmodified PageUp preserves CSI.");
@@ -68,7 +75,23 @@ internal static partial class ChatControlChecks
             WaitFor(() => sinkA.Text.Length >= 12, "Alternate screen receives the existing PageDown CSI.");
             Require(Offset(a) == 0 && sinkA.Text == "\u001b[5~\u001b[5~\u001b[6~" && sinkB.Text.Length == 0,
                 "Alternate screen and sibling pane remain independent.");
-            Console.WriteLine("Terminal Shift paging: full primary pages, clamps, ordinary and extra-modifier CSI, alternate screen and sibling.");
+            KeyInput(Key.Home, PhysicalKey.Home, historyJump);
+            KeyInput(Key.End, PhysicalKey.End, historyJump);
+            WaitFor(() => sinkA.Text.EndsWith("\u001b[H\u001b[F", StringComparison.Ordinal),
+                "Alternate screen retains both modified endpoint CSI frames.");
+            Require(Offset(a) == 0 && sinkB.Text.Length == 0,
+                "No local endpoint jump is applied in the alternate screen.");
+            first.ScreenBuffer.FeedText("\u001b[?1049l");
+            Pump(80);
+            var alternateFrames = sinkA.Text;
+            KeyInput(Key.Home, PhysicalKey.Home, RawInputModifiers.None);
+            KeyInput(Key.End, PhysicalKey.End, RawInputModifiers.None);
+            KeyInput(Key.Home, PhysicalKey.Home, historyJump | RawInputModifiers.Alt);
+            WaitFor(() => sinkA.Text == alternateFrames + "\u001b[H\u001b[F\u001b[H",
+                "Ordinary and extra-modified endpoint keys still reach the terminal.");
+            Require(Offset(a) == 0 && sinkB.Text.Length == 0,
+                "Ordinary endpoint input does not change either pane's viewport.");
+            Console.WriteLine("Terminal Shift paging and endpoints: full primary pages, clamps, ordinary and extra-modifier CSI, alternate screen and sibling.");
         }
         finally { window.Close(); }
 
