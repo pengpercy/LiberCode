@@ -31,6 +31,50 @@ public static class GitProjectClone
         return "https://github.com/" + value + (hasSuffix ? "" : ".git");
     }
 
+    // Known browser routes are suggestions for explicit review, not new
+    // sources, credentials or schemes accepted by the clone process.
+    public static string? SuggestRepositoryUrlFromBrowser(string? input)
+    {
+        if (string.IsNullOrWhiteSpace(input)) return null;
+        var value = input.Trim();
+        const string scheme = "https://";
+        // Admit the literal browser route, not a path that Uri may turn into
+        // one by normalizing a dot segment, an escape or a backslash.
+        if (!value.StartsWith(scheme, StringComparison.OrdinalIgnoreCase) ||
+            value.Contains('%') || value.Contains((char)0x5c))
+            return null;
+        var pathStart = value.IndexOf('/', scheme.Length);
+        if (pathStart < 0) return null;
+        var rawPath = value[pathStart..];
+        if (!TrySource(value, out var normalized, out var local) || local ||
+            !Uri.TryCreate(normalized, UriKind.Absolute, out var url) ||
+            !string.Equals(url.AbsolutePath, rawPath, StringComparison.Ordinal) ||
+            rawPath.Contains("//", StringComparison.Ordinal))
+            return null;
+
+        var segments = rawPath.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        int repositoryEnd;
+        if (url.Host.Equals("github.com", StringComparison.OrdinalIgnoreCase))
+        {
+            if (segments.Length < 4 || segments[2] is not ("tree" or "blob")) return null;
+            repositoryEnd = 2;
+        }
+        else if (url.Host.Equals("gitlab.com", StringComparison.OrdinalIgnoreCase))
+        {
+            repositoryEnd = Array.IndexOf(segments, "-");
+            if (repositoryEnd < 2 || repositoryEnd + 2 >= segments.Length ||
+                segments[repositoryEnd + 1] is not ("tree" or "blob")) return null;
+        }
+        else return null;
+
+        var repository = segments[..repositoryEnd];
+        if (repository.Any(segment => segment.Length is < 1 or > 128 || segment is "." or ".." ||
+            segment.Any(ch => !char.IsAsciiLetterOrDigit(ch) && ch is not ('.' or '_' or '-')))) return null;
+        var path = string.Join('/', repository);
+        return "https://" + url.Host + "/" + path +
+            (path.EndsWith(".git", StringComparison.Ordinal) ? "" : ".git");
+    }
+
     // A lexical, editable destination suggestion only. This never opens the
     // repository, creates a directory or changes RunAsync's destination policy.
     public static string? SuggestPickedDestination(string? input, string? pickedFolder)
@@ -38,7 +82,7 @@ public static class GitProjectClone
         if (string.IsNullOrWhiteSpace(input) || string.IsNullOrEmpty(pickedFolder)) return null;
         try
         {
-            var value = ExpandGitHubShorthand(input) ?? input.Trim();
+            var value = ExpandGitHubShorthand(input) ?? SuggestRepositoryUrlFromBrowser(input) ?? input.Trim();
             if (!TrySource(value, out var normalized, out var local) || !IsLocalAbsolute(pickedFolder)) return null;
             var leaf = local ? Path.GetFileName(Path.TrimEndingDirectorySeparator(normalized)) :
                 Path.GetFileName(new Uri(normalized, UriKind.Absolute).AbsolutePath.TrimEnd('/'));

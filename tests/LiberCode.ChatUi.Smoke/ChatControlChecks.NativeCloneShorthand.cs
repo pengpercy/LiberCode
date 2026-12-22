@@ -72,7 +72,56 @@ internal static partial class ChatControlChecks
             source.Text = "group/subgroup/project";
             Submit();
             RequireRejected("group/subgroup/project", 4);
-            if (!padded) CheckCloneDestinationPicker();
+            if (!padded)
+            {
+                CheckCloneDestinationPicker();
+                CheckBrowserCloneReview();
+            }
+
+            void CheckBrowserCloneReview()
+            {
+                destination.Text = "";
+                var before = attempts;
+                // Keep the destination missing even on the old version. Clicking
+                // can hit source validation but cannot start Git or create a checkout.
+                source.Text = "https://github.com/pingdotgg/t3code/tree/main";
+                Press(submit);
+                Require(source.Text == "https://github.com/pingdotgg/t3code.git",
+                    "native clone browser route old red: the known GitHub page must become a repository address for review");
+                Require(attempts == before && !cancel.IsVisible && !error.IsVisible && destination.Text == "" &&
+                    (hint.Text is "请核对仓库地址，再点击克隆。" or "Check the repository URL, then click Clone."),
+                    "reviewing the derived remote URL cannot start any clone or use the previous selected directory");
+                source.Text = "https://gitlab.com/gitlab-org/gitlab-runner/-/tree/main";
+                Require(string.IsNullOrEmpty(hint.Text), "editing a suggested browser URL clears its review notice");
+                Press(submit);
+                Require(source.Text == "https://gitlab.com/gitlab-org/gitlab-runner.git" && attempts == before && !cancel.IsVisible,
+                    "the known GitLab page has its own repository route and remains in review");
+                source.Text = "https://github.com/pingdotgg/t3code/tree/release.git";
+                Press(submit);
+                Require(source.Text == "https://github.com/pingdotgg/t3code.git" && attempts == before,
+                    "a branch named release.git is never mistaken for the repository");
+                source.Text = "https://gitlab.com/fixture/other/subgroup/repo/-/blob/main/docs/file.txt";
+                Press(submit);
+                Require(source.Text == "https://gitlab.com/fixture/other/subgroup/repo.git" && attempts == before,
+                    "a GitLab file page retains the nested group path and removes only the browser route");
+                var suggest = typeof(GitProjectClone).GetMethod("SuggestRepositoryUrlFromBrowser")!;
+                foreach (var value in new[]
+                {
+                    "https://alice:example@github.com/team/repo/tree/main",
+                    "https://github.example.test/team/repo/tree/main",
+                    "https://gitlab.com/acme/tools/src/branch/worker.git",
+                    "https://github.com/owner/repo.git",
+                    "http://github.com/team/repo/tree/main",
+                    "https://github.com/owner%2Frepo/project/tree/main",
+                    "https://github.com/team/old/../repo/tree/main",
+                    "https://github.com/team/old/%2e%2e/repo/tree/main",
+                    @"https://github.com/team\repo/tree/main"
+                })
+                    Require(suggest.Invoke(null, [value]) is null,
+                        "a candidate outside known credential-free browser routes is not silently rewritten");
+                checkWorkspace();
+                Console.WriteLine("Native clone browser review: GitHub and GitLab page routes narrowed to editable repository addresses, no clone.");
+            }
 
             void CheckCloneDestinationPicker()
             {
