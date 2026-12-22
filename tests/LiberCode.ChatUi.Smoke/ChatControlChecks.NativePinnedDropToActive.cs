@@ -311,5 +311,6 @@ internal static partial class ChatControlChecks
             Environment.SetEnvironmentVariable("PATH", path);
             fixture.Delete(recursive: true);
         }
+        NativeEmptySidebarPinDrop();
     }
 }

@@ -68,6 +68,9 @@ public partial class WorkspaceSidebar : UserControl
     public WorkspaceSidebar()
     {
         InitializeComponent();
+        DragDrop.SetAllowDrop(PinnedDragLabel, true);
+        PinnedDragLabel.AddHandler(DragDrop.DragOverEvent, DragOverFirstPin);
+        PinnedDragLabel.AddHandler(DragDrop.DropEvent, DropFirstPin);
         NewConversationButton.AddHandler(PointerReleasedEvent, CaptureNewConversationRelease, RoutingStrategies.Tunnel);
         SizeChanged += (_, _) => FitShelfViewports();
         PropertyChanged += (_, change) =>
@@ -752,6 +755,16 @@ public partial class WorkspaceSidebar : UserControl
             _activeSettledOrigin = null;
             _rowDrag = null;
         }
+        // The native platform loop can outlast detach and remount of this same
+        // sidebar. An Active-to-empty-pin grant belongs only to its visual visit.
+        if (_firstPinDrag is not null)
+        {
+            _firstPinDrag = null;
+            _rowDrag = null;
+            _dragStart = null;
+            _draftPress = null;
+            PinnedDragLabel.IsVisible = false;
+        }
         // Native transport can complete after this same sidebar is remounted.
         // An old Settled press/receipt must not survive a visual visit.
         if (_dragging?.IsSettled == true || _draftPress is { } press &&
@@ -1039,10 +1052,12 @@ public partial class WorkspaceSidebar : UserControl
         {
             if (press is null || !ReferenceEquals(Workspace, press.Owner) || press.Source != row.Thread.ThreadId) return;
             _pinDragOrigin = press.Owner.CapturePinDrag(row);
+            _firstPinDrag = _activeSettledOrigin is null && press.Matches(Workspace, row.Thread.ThreadId)
+                ? press.Owner.CaptureFirstSidebarPin(row) : null;
             if (row.Thread.IsSettled && _pinDragOrigin is null) return;
             var token = !row.Thread.IsSettled && press.Context is not null && press.Matches(Workspace, row.Thread.ThreadId) &&
                 press.Owner.DraftThreadReference(row.Thread) is not null ? Guid.NewGuid().ToString("N") : null;
-            var pinToken = _pinDragOrigin is null ? null : Guid.NewGuid().ToString("N");
+            var pinToken = _pinDragOrigin is null && _firstPinDrag is null ? null : Guid.NewGuid().ToString("N");
             _rowDrag = new(press, token, pinToken);
             if (token is not null) transfer.Add(DataTransferItem.Create(DraftGrantFormat, token));
             if (pinToken is not null) transfer.Add(DataTransferItem.Create(PinDropGrantFormat, pinToken));
@@ -1063,6 +1078,7 @@ public partial class WorkspaceSidebar : UserControl
             ClearSettledDropPreview();
             ClearPinDropPreview();
             _pinDragOrigin = null;
+            _firstPinDrag = null;
             _rowDrag = null;
             _dragging = null;
             PinnedDragLabel.IsVisible = false;
