@@ -20,6 +20,7 @@ internal static partial class ChatControlChecks
         const string project = "composer-list-continuation-fixture";
         const string key = "client.composer.continueMarkdownLists";
         const string list = "1. item";
+        const string bullet = "- foo";
         const string plain = "ordinary body";
         var root = Directory.CreateTempSubdirectory("lc-composer-list-continuation-");
         try
@@ -27,6 +28,7 @@ internal static partial class ChatControlChecks
             var database = Path.Combine(root.FullName, "fixture.db");
             string listThread;
             string plainThread;
+            string bulletThread;
             using (var setup = new SqliteOrchestrationEngine(database))
             {
                 setup.WriteSetting("providers.enableUpdateChecks", "false");
@@ -35,6 +37,8 @@ internal static partial class ChatControlChecks
                 setup.WriteSetting("project.location:" + project, root.FullName);
                 listThread = setup.CreateThread(project, "Fixture", "Ordered draft", Selection).ThreadId;
                 plainThread = setup.CreateThread(project, "Fixture", "Ordinary draft", Selection).ThreadId;
+                bulletThread = setup.CreateThread(project, "Fixture", "Bullet draft", Selection).ThreadId;
+                setup.WriteComposerDraft(bulletThread, bullet);
                 setup.WriteComposerDraft(listThread, list);
                 setup.WriteComposerDraft(plainThread, plain);
                 Require(setup.ReadSetting(key) is null, "a new fixture has no persisted preference");
@@ -50,6 +54,7 @@ internal static partial class ChatControlChecks
             void ResetList()
             {
                 using var store = SqliteOrchestrationEngine.OpenCurrentSchema(database);
+                store.WriteComposerDraft(bulletThread, bullet);
                 store.WriteComposerDraft(listThread, list);
                 store.WriteComposerDraft(plainThread, plain);
             }
@@ -96,6 +101,24 @@ internal static partial class ChatControlChecks
                         "ordered body/caret and SQLite agree under the persisted preference");
 
                     var sidebar = window.FindControl<WorkspaceSidebar>("Sidebar")!;
+                    Button? bulletRow = null;
+                    WaitFor(() => (bulletRow = sidebar.GetVisualDescendants().OfType<Button>().SingleOrDefault(button =>
+                        button.IsEffectivelyVisible && button.DataContext is ThreadRow item && item.Thread.ThreadId == bulletThread))
+                        is { Bounds.Height: > 0 }, "the owned ordinary bullet draft has a real sidebar row");
+                    Click(window, bulletRow!);
+                    WaitFor(() => vm.ActiveThread?.ThreadId == bulletThread && input.Text == bullet,
+                        "the real sidebar click mounts the exact stored bullet");
+                    FocusEnd(bullet);
+                    ShiftEnter();
+                    WaitFor(() => input.Text?.StartsWith(bullet + newline, StringComparison.Ordinal) == true,
+                        "physical Shift+Enter adds a line without sending the bullet draft");
+                    typeof(MainWindowViewModel).GetMethod("FlushComposerTextDraft",
+                        BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(vm, null);
+                    var expectedBullet = bullet + newline + (enabled ? "- " : "");
+                    Require(Exact(expectedBullet) && observer.ReadComposerDraft(bulletThread) == expectedBullet &&
+                        observer.GetThread(bulletThread)!.Turns.Count == 0 && observer.ReadComposerQueue().Count == 0,
+                        "native composer Shift+Enter bullet red: the enabled preference continues an ordinary bullet without sending");
+
                     Button? row = null;
                     WaitFor(() => (row = sidebar.GetVisualDescendants().OfType<Button>().SingleOrDefault(button =>
                         button.IsEffectivelyVisible && button.DataContext is ThreadRow item && item.Thread.ThreadId == plainThread))

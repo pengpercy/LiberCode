@@ -516,7 +516,7 @@ public partial class Composer : UserControl
             case ComposerEnterAction.NativeEditor when !imeOwnsKey && args.KeyModifiers == KeyModifiers.None &&
                 !workspace.IsComposerMenuOpen && (TryIndentCodeNewline() || TryContinueMarkdownBulletNewline()):
             case ComposerEnterAction.NativeEditor when !imeOwnsKey && args.KeyModifiers == KeyModifiers.Shift &&
-                !workspace.IsComposerMenuOpen && TryContinueMarkdownBulletNewline(onlyOrderedProse: true):
+                !workspace.IsComposerMenuOpen && TryContinueMarkdownBulletNewline(onlyNonTaskLists: true):
                 args.Handled = true;
                 break;
             case ComposerEnterAction.AcceptSuggestion when suggestion is not null:
