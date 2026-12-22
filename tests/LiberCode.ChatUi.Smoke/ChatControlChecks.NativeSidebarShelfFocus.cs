@@ -108,7 +108,9 @@ internal static partial class ChatControlChecks
     private static void NativeSidebarSnoozedShelf()
     {
         var seed = new InMemoryOrchestrationEngine().CreateThread("local", "Fixture", "Active", Selection);
-        var active = seed with { ThreadId = "active" };
+        // This fixture measures the visible viewport, not sorting for equal activity timestamps.
+        // Keep the asserted row first when the two snoozed rows return to Recent.
+        var active = seed with { ThreadId = "active", LastActivityAt = seed.LastActivityAt?.AddSeconds(1) };
         var later = seed with { ThreadId = "later", Title = "Wakes later" };
         var sooner = seed with { ThreadId = "sooner", Title = "Wakes sooner" };
         var settled = seed with { ThreadId = "settled", Title = "Settled", IsSettled = true };

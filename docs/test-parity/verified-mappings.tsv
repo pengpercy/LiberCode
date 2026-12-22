@@ -1547,7 +1547,7 @@ f5ebcccccfe10a3b	apps/web/src/lib/imageCompression.test.ts	333	partial_verified	
 0b31d2a2dfb0db43	apps/web/src/lib/sideChatPane.test.ts	13	partial_verified	native-side-pane-destination	原生已打开父会话时保留主栏并选中侧栏；不验证从子路由推断父会话。
 9676adbcbbb37b80	apps/web/src/lib/sideChatPane.test.ts	30	partial_verified	native-side-pane-destination	原生同一工作区明确打开关联项，不等价 T3 跨环境和主侧栏意图矩阵。
 a452e6a14339ce99	apps/web/src/lib/sidebarTree.browser.test.ts	37	verified	ChatControlChecks.NativeSidebarRowFocus	真实原生侧栏按上下和 Home/End 只移动当前会话行焦点、不激活，首尾夹紧、Tab 顺序保留，Enter 才触发原草稿保护路径。
-bc67b5727a6a5409	apps/web/src/lib/sidebarTree.browser.test.ts	58	partial_verified	ChatControlChecks.NativeSidebarShelfFocus	原生运行中和已完成会话组支持右键展开并移焦到首行、左键回到父组并折叠，不切当前会话；不等同于网页项目树。
+bc67b5727a6a5409	apps/web/src/lib/sidebarTree.browser.test.ts	58	partial_verified	ChatControlChecks.NativeSidebarShelfFocus; ChatControlChecks.NativeSidebarActiveGroupKeys	Linux 原生运行中、已推迟、已完成和命名 Active 会话组支持方向键展开、进入首个可见会话、返回父组和折叠；命名组折叠持久化，不切换会话或改写草稿与分组。不涵盖网页项目树或其他平台原生行为。
 d2a5a70f4ba289a0	apps/web/src/lib/sidebarTree.browser.test.ts	82	partial_verified	native-sidebar-refresh-focus	外部编辑器取得焦点后原生侧栏刷新不会抢焦点，未复刻非焦点空白点击和网页 DOM 观察。
 ab93bcff23a0077f	apps/web/src/lib/softwareKeyboard.test.ts	29	platform_specific		浏览器 VirtualKeyboard API 事件和取消订阅。
 81802e0783ca849a	apps/web/src/lib/softwareKeyboard.test.ts	46	platform_specific		浏览器 VisualViewport 回退以及 overlaysContent。

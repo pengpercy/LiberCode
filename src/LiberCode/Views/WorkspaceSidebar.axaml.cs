@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Shapes;
 using Avalonia.Controls.Presenters;
 using Avalonia.Threading;
@@ -372,6 +373,40 @@ public partial class WorkspaceSidebar : UserControl
 
         if (args.Key is Key.Left or Key.Right)
         {
+            // Find the nearest rendered named group, never infer parentage from a thread ID or status.
+            // The unnamed Active projection has no keyboard parent.
+            var activeSectionPanel = (current as ToggleButton)?.Name == "SidebarActiveGroupDisclosure"
+                ? current.GetVisualParent() as StackPanel
+                : IsRow(current) ? current.GetVisualAncestors().OfType<StackPanel>().FirstOrDefault(panel =>
+                    panel.Children.OfType<ToggleButton>().Any(toggle => toggle.Name == "SidebarActiveGroupDisclosure"))
+                : null;
+            var activeHeader = activeSectionPanel?.Children.OfType<ToggleButton>().FirstOrDefault(toggle =>
+                toggle.Name == "SidebarActiveGroupDisclosure" && toggle.IsEffectivelyVisible &&
+                toggle.IsEffectivelyEnabled && toggle.Focusable &&
+                toggle.DataContext is SidebarActiveGroupSection { FoldKey: not null });
+            if (activeHeader?.DataContext is SidebarActiveGroupSection section)
+            {
+                if (!workspace.SidebarActiveGroupSections.Any(latest => ReferenceEquals(latest, section))) return;
+                var expandActive = args.Key == Key.Right;
+                if (current != activeHeader && (expandActive || section.IsCollapsed || !OwnsActiveRow(current))) return;
+
+                bool OwnsActiveRow(Button row) => row.DataContext is ThreadRow candidate &&
+                    section.Rows.Any(member => ReferenceEquals(member, candidate));
+                args.Handled = true;
+                CancelRouteReveal();
+                if (current != activeHeader)
+                    activeHeader.Focus(NavigationMethod.Directional);
+                else if (section.IsCollapsed == expandActive)
+                    ToggleSidebarGroupDisclosure(activeHeader, args);
+                else if (expandActive && activeSectionPanel!.Children.OfType<ItemsControl>().SingleOrDefault()
+                    ?.GetVisualDescendants().OfType<Button>().FirstOrDefault(row => CanFocusRow(row) && OwnsActiveRow(row)) is { } activeFirst)
+                {
+                    activeFirst.BringIntoView();
+                    activeFirst.Focus(NavigationMethod.Directional);
+                }
+                return;
+            }
+
             // Pair by actual container, not thread state: a running row may be pinned outside its shelf.
             var running = current == RunningShelfHeader || IsRow(current) && RunningShelfRows.IsVisualAncestorOf(current);
             var snoozed = current == SnoozedShelfHeader || IsRow(current) && SnoozedShelfRows.IsVisualAncestorOf(current);

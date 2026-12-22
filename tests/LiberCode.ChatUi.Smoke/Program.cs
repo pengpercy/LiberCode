@@ -2982,6 +2982,11 @@ if (only == "native-host-pressure")
     ChatControlChecks.HostPressureWarning();
     return 0;
 }
+if (only == "native-sidebar-active-group-keys")
+{
+    ChatControlChecks.NativeSidebarActiveGroupKeys();
+    return 0;
+}
 if (only == "native-sidebar-shelf-focus")
 {
     ChatControlChecks.NativeSidebarShelfFocus();
