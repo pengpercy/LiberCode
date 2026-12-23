@@ -955,6 +955,16 @@ if (only == "native-side-chat-inheritance")
     ChatControlChecks.SideChatInheritance();
     return 0;
 }
+if (only == "native-queue-footer-busy")
+{
+    ChatControlChecks.NativeQueueFooterBusy();
+    return 0;
+}
+if (only == "native-queue-footer-cancellation")
+{
+    ChatControlChecks.NativeQueueFooterCancellation();
+    return 0;
+}
 if (only == "native-queue-bubble")
 {
     ChatControlChecks.NativeQueueBubble();

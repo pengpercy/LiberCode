@@ -21,6 +21,9 @@ public sealed partial class MainWindowViewModel
         if (e.PropertyName is nameof(ComposerText) or nameof(ReplyDraft)) NotifyQueueShortcut();
         if (e.PropertyName == nameof(IsEditingQueuedPrompt)) OnPropertyChanged(nameof(EditingQueuedPrompt));
         if (e.PropertyName is nameof(IsEditingQueuedPrompt) or nameof(QueuedPrompts)) NotifyQueueProjection();
+        if (e.PropertyName is nameof(ActiveThread) or nameof(ComposerDraftVisit) or nameof(IsActiveThreadRunning)
+            or nameof(IsActiveThreadSettling) or nameof(IsEditingQueuedPrompt) or nameof(QueuedPrompts))
+            RunQueuedPromptCommand.NotifyCanExecuteChanged();
         if (e.PropertyName is nameof(CanSteer) or nameof(ActiveThread) or nameof(ComposerDraftVisit)
             or nameof(IsEditingQueuedPrompt) or nameof(QueuedPrompts) or nameof(IsAttachmentImporting)
             or nameof(IsComposerMenuOpen) or nameof(IsMultiModel) or nameof(HasPendingPreviewAction)
