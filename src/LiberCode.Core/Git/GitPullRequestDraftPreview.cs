@@ -40,11 +40,22 @@ public sealed partial class GitWorkspaceService
             var body = "";
             if (entry.Length != 0)
             {
-                var fields = entry.Split('\t');
-                if (fields is not [var metadata, ".github/pull_request_template.md\0"] ||
-                    metadata.Split(' ') is not ["100644" or "100755", "blob", var objectId] || !IsFullObjectId(objectId) ||
-                    objectId.Length != input.BaseOid.Length) return null;
-                var source = await ReadAsync(input.Root, 64 * 1024, "cat-file", "blob", objectId);
+                var fixedEntry = ParseTemplateEntry(entry, template, input.BaseOid);
+                if (fixedEntry is not { } selected) return null;
+                if (selected.Mode == "120000")
+                {
+                    // Exclude the committed link without even reading its blob.
+                    // The only alternative is this exact ordinary root template
+                    // in the same immutable base, never a resolved target.
+                    const string rootTemplate = "pull_request_template.md";
+                    var rootEntry = await ReadAsync(input.Root, 1024, "--literal-pathspecs", "ls-tree",
+                        "-z", input.BaseOid, "--", rootTemplate);
+                    if (rootEntry is null ||
+                        ParseTemplateEntry(rootEntry, rootTemplate, input.BaseOid) is not { } rootSelected ||
+                        rootSelected.Mode is not ("100644" or "100755")) return null;
+                    selected = rootSelected;
+                }
+                var source = await ReadAsync(input.Root, 64 * 1024, "cat-file", "blob", selected.ObjectId);
                 if (source is null || source.Contains('\0')) return null;
                 body = source;
             }
@@ -62,6 +73,16 @@ public sealed partial class GitWorkspaceService
         catch (OperationCanceledException) when (!token.IsCancellationRequested) { return null; }
         catch (Exception error) when (error is InvalidDataException or IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or
                                       ArgumentException or NotSupportedException) { return null; }
+
+        static (string Mode, string ObjectId)? ParseTemplateEntry(string entry, string path, string baseOid)
+        {
+            var fields = entry.Split('\t');
+            if (fields is not [var metadata, var exactPath] || exactPath != path + "\0" ||
+                metadata.Split(' ') is not [var mode, "blob", var objectId] ||
+                mode is not ("100644" or "100755" or "120000") ||
+                !IsFullObjectId(objectId) || objectId.Length != baseOid.Length) return null;
+            return (mode, objectId);
+        }
 
         async Task<string?> ReadDirectoryTemplateAsync(string root, string baseOid)
         {
