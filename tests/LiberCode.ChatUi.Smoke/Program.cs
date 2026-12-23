@@ -1498,6 +1498,11 @@ if (only == "native-xlsx-grid-selection")
     await ChatControlChecks.NativeXlsxGridSelection();
     return 0;
 }
+if (only == "native-odt-png-output")
+{
+    ChatControlChecks.NativeOdtPngOutput();
+    return 0;
+}
 if (only == "native-epub-png-output")
 {
     ChatControlChecks.NativeEpubPngOutput();

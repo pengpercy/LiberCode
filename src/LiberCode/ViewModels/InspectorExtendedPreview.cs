@@ -12,7 +12,7 @@ public sealed partial class MainWindowViewModel
     private enum ExtendedInspectorFormat { Notebook, Rtf, Ods, Xlsx, Odt, Docx, Odp, Epub, Archive }
     private sealed record ExtendedInspectorContent(string Text, StyledTextDocument? Styled = null,
         LocalArchivePreview? Archive = null, InspectorDocxMediaPreview? DocxMedia = null, XlsxPreviewReader.Workbook? Xlsx = null,
-        EpubBookPreview? Epub = null, XlsxSheetPreview? XlsxFirst = null, OdsWorkbookPreview? Ods = null, SavedNotebookDocument? Notebook = null);
+        EpubBookPreview? Epub = null, XlsxSheetPreview? XlsxFirst = null, OdsWorkbookPreview? Ods = null, SavedNotebookDocument? Notebook = null, OdtDocumentPreview? Odt = null);
 
     public sealed record InspectorDocxMediaPreview(IReadOnlyList<DocxEmbeddedPngPreview> Images, bool HasOmissions)
     {
@@ -93,8 +93,15 @@ public sealed partial class MainWindowViewModel
         if (format == ExtendedInspectorFormat.Odt)
         {
             using var archive = new MemoryStream(bytes, writable: false);
-            var rich = BoundStyledDisplay(ProjectOdtPreview(OdtPreviewReader.Read(archive)));
-            return new(string.Concat(rich.Runs.Select(item => item.Text)), rich);
+            var document = OdtPreviewReader.Read(archive);
+            var fullRich = ProjectOdtPreview(document);
+            var rich = BoundStyledDisplay(fullRich);
+            // Never show an image whose surrounding text did not survive the
+            // existing native rich display budget.
+            if (document.Images.Count != 0 && !fullRich.Runs.SequenceEqual(rich.Runs))
+                document = document with { Images = [], HasOmittedImages = true };
+            return new(string.Concat(rich.Runs.Select(item => item.Text)), rich,
+                Odt: document.Images.Count != 0 || document.HasOmittedImages ? document : null);
         }
         if (format == ExtendedInspectorFormat.Docx)
             return await Task.Run(() =>

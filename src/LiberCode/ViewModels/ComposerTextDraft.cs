@@ -300,6 +300,7 @@ public sealed partial class MainWindowViewModel
         ResetInspectorHtml();
         ResetInspectorWorkbook();
         ResetInspectorEpub();
+        ResetInspectorOdt();
         if (_sidebarBulkUnpin is not null) SetSidebarBulkUnpin(null);
         RefreshProjectContentSearchScope();
         ResetVisibleContents(clearQuery: true);

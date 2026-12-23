@@ -128,6 +128,7 @@ public sealed partial class MainWindowViewModel
         StopInspectorDocxWatch();
         InspectorDocxMedia = null;
         ResetInspectorNotebook();
+        ResetInspectorOdt();
         ResetInspectorEpub();
         ResetObservedInspectorSource();
         var hostFailures = BackgroundCancellation.Request(_hostLifetime);
