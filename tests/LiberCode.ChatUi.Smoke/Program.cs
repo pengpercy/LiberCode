@@ -3902,6 +3902,11 @@ if (only == "native-notebook-png-output")
     ChatControlChecks.NativeNotebookPngOutput();
     return 0;
 }
+if (only == "native-docx-oversized-simple-body")
+{
+    ChatControlChecks.NativeDocxOversizedSimpleBody();
+    return 0;
+}
 if (only == "native-docx-embedded-images")
 {
     ChatControlChecks.NativeDocxEmbeddedImages();

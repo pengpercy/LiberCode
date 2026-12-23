@@ -52,6 +52,23 @@ public sealed record DocxDocumentPreview(IReadOnlyList<DocxPreviewLine> Lines)
         token.ThrowIfCancellationRequested();
         var archive = LocalArchivePreview.Open("document.zip", copy.ToArray());
         var files = archive.Entries.Where(entry => !entry.Directory).ToDictionary(entry => entry.Path, StringComparer.Ordinal);
+        // The ordinary rich reader retains its original XML/DOM budget.
+        // Only an otherwise verified, oversized, standalone body may opt into
+        // the separate narrow streaming plain-text projection.
+        const string documentPart = "word/document.xml";
+        if (files.TryGetValue(documentPart, out var main) && main.Size > MaximumXmlBytes)
+        {
+            if (archive.Entries.Count != 1 || main.Size > DocxOversizedSimpleBody.MaximumBytes ||
+                archive.ReadEntry(documentPart, out var xml, token) != LocalArchiveEntryResult.Available)
+                throw Invalid();
+            var simple = DocxOversizedSimpleBody.Read(xml, MaximumLines, MaximumTextCharacters,
+                MaximumBodyParagraphCharacters, token);
+            return new(simple.Lines)
+            {
+                HasTruncatedBody = simple.Truncated,
+                RetainedParts = Array.AsReadOnly(new[] { documentPart })
+            };
+        }
         var retained = new HashSet<string>(StringComparer.Ordinal);
         var inputBytes = 0;
         var lines = new List<DocxPreviewLine>();
