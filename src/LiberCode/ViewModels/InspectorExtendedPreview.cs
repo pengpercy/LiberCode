@@ -9,7 +9,7 @@ public sealed record InspectorEpubMediaPreview(IReadOnlyList<InspectorEpubImage>
 
 public sealed partial class MainWindowViewModel
 {
-    private enum ExtendedInspectorFormat { Notebook, Rtf, Ods, Xlsx, Odt, Docx, Odp, Epub, Archive }
+    private enum ExtendedInspectorFormat { Notebook, Rtf, Ods, Xlsx, Odt, Docx, Odp, Pptx, Epub, Archive }
     private sealed record ExtendedInspectorContent(string Text, StyledTextDocument? Styled = null,
         LocalArchivePreview? Archive = null, InspectorDocxMediaPreview? DocxMedia = null, XlsxPreviewReader.Workbook? Xlsx = null,
         EpubBookPreview? Epub = null, XlsxSheetPreview? XlsxFirst = null, OdsWorkbookPreview? Ods = null, SavedNotebookDocument? Notebook = null, OdtDocumentPreview? Odt = null);
@@ -42,6 +42,7 @@ public sealed partial class MainWindowViewModel
             PreviewFileKind.Odt => ExtendedInspectorFormat.Odt,
             PreviewFileKind.Docx => ExtendedInspectorFormat.Docx,
             PreviewFileKind.Odp => ExtendedInspectorFormat.Odp,
+            PreviewFileKind.Pptx => ExtendedInspectorFormat.Pptx,
             PreviewFileKind.Epub => ExtendedInspectorFormat.Epub,
             PreviewFileKind.Archive when Path.GetExtension(path).ToLowerInvariant() is ".zip" or ".tar" or ".gz" or ".tgz" => ExtendedInspectorFormat.Archive,
             _ => null
@@ -61,6 +62,7 @@ public sealed partial class MainWindowViewModel
             ExtendedInspectorFormat.Odt => OdtPreviewReader.MaximumArchiveBytes,
             ExtendedInspectorFormat.Docx => DocxDocumentPreview.MaximumArchiveBytes,
             ExtendedInspectorFormat.Odp => OdpPreviewReader.MaximumArchiveBytes,
+            ExtendedInspectorFormat.Pptx => PptxSlideTextReader.MaximumArchiveBytes,
             ExtendedInspectorFormat.Epub => EpubPreviewReader.MaximumArchiveBytes,
             ExtendedInspectorFormat.Archive => LocalArchivePreview.MaximumArchiveBytes,
             _ => SavedNotebookPreview.MaximumBytes
@@ -114,6 +116,9 @@ public sealed partial class MainWindowViewModel
             using var archive = new MemoryStream(bytes, writable: false);
             return new(RenderNumberedDocument("OpenDocument Presentation", PresentationText(OdpPreviewReader.Read(archive))));
         }
+        if (format == ExtendedInspectorFormat.Pptx)
+            return new(RenderNumberedDocument(UiText.T("PowerPoint 演示文稿（文本预览）"),
+                PptxText(PptxSlideTextReader.Read(bytes))));
         if (format == ExtendedInspectorFormat.Epub)
         {
             using var archive = new MemoryStream(bytes, writable: false);
@@ -194,6 +199,15 @@ public sealed partial class MainWindowViewModel
         }
         if (document.Truncated) runs.Add(new("…", DocumentTextMarks.None));
         return new(runs);
+    }
+
+    private static IEnumerable<string> PptxText(PptxPresentationText presentation)
+    {
+        foreach (var (slide, index) in presentation.Slides.Select((slide, index) => (slide, index)))
+        {
+            yield return string.Format(System.Globalization.CultureInfo.CurrentCulture, UiText.T("幻灯片 {0}"), index + 1);
+            foreach (var paragraph in slide.Paragraphs) yield return paragraph;
+        }
     }
 
     private static IEnumerable<string> PresentationText(OdpPresentationPreview presentation)

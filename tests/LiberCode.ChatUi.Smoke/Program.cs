@@ -1523,6 +1523,16 @@ if (only == "native-xlsx-grid-selection")
     await ChatControlChecks.NativeXlsxGridSelection();
     return 0;
 }
+if (only == "native-pptx-slide-text")
+{
+    ChatControlChecks.NativePptxSlideText();
+    return 0;
+}
+if (only == "native-pptx-slide-refusal")
+{
+    ChatControlChecks.NativePptxSlideRefusal();
+    return 0;
+}
 if (only == "native-odt-png-output")
 {
     ChatControlChecks.NativeOdtPngOutput();

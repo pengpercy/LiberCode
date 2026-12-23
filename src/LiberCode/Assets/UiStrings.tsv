@@ -2705,3 +2705,5 @@ DOCX 分段纯文本	DOCX plain-text sections
 本机扫描会读取普通仓库的本地 origin 配置用于分组，不会联系远端。	Local scans read ordinary repositories’ local origin configuration for grouping, without contacting remotes.
 其他文件夹	Other folders
 静态 HTML 表格预览（保留原始源码）	Static HTML table preview (original source retained)
+PowerPoint 演示文稿（文本预览）	PowerPoint Presentation (text preview)
+幻灯片 {0}	Slide {0}
