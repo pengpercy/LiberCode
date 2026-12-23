@@ -293,7 +293,8 @@ public static class OdsPreviewReader
     }
 
     // Strict coordinate-related subset. Unknown/hidden/merged/external or
-    // repeated structured data keeps the existing text preview; it is not
+    // repeated structured data keeps the existing text preview; ordinary direct
+    // row/cell repeats use only the complete bounded cached expansion. It is not
     // silently projected to potentially misleading spreadsheet addresses.
     private static bool OrdinaryGridElement(XmlReader xml, Node node, Node parent)
     {
@@ -313,16 +314,27 @@ public static class OdsPreviewReader
         }
 
         bool One(string name) => xml.GetAttribute(name, Table) is null or "1";
+        bool BoundedRepeat(string name, int bound)
+        {
+            // The text reader's permissive fallback remains unchanged. A grid
+            // needs an exact coordinate count, not a guessed or clipped repeat.
+            var raw = xml.GetAttribute(name, Table);
+            if (raw is null) return true;
+            return raw.Length is > 0 and <= 10 && raw[0] != '0' &&
+                raw.All(char.IsAsciiDigit) &&
+                int.TryParse(raw, NumberStyles.None, CultureInfo.InvariantCulture, out var repeat) &&
+                repeat > 0 && repeat <= bound;
+        }
         bool Visible() => xml.GetAttribute("visibility", Table) is null or "visible";
         return node switch
         {
             Node.Sheet => OrdinaryAttributes((Table, "name"), (Table, "visibility")) && Visible(),
             Node.Row => parent == Node.Sheet && OrdinaryAttributes((Table, "visibility"),
-                (Table, "number-rows-repeated")) && Visible() && One("number-rows-repeated"),
+                (Table, "number-rows-repeated")) && Visible() && BoundedRepeat("number-rows-repeated", MaximumRows),
             Node.Cell => xml.LocalName == "table-cell" && OrdinaryAttributes(
                 (Table, "number-columns-repeated"), (Office, "value-type"), (Office, "value"),
                 (Office, "boolean-value"), (Office, "date-value"), (Office, "time-value"),
-                (Office, "string-value"), (Office, "currency")) && One("number-columns-repeated"),
+                (Office, "string-value"), (Office, "currency")) && BoundedRepeat("number-columns-repeated", MaximumColumns),
             Node.Paragraph => OrdinaryAttributes(),
             Node.Inline => xml.LocalName != "a" && OrdinaryAttributes((Text, "c")),
             Node.Ignore => parent == Node.Sheet && xml.NamespaceURI == Table &&

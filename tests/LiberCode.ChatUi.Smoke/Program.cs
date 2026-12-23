@@ -1507,6 +1507,11 @@ if (only == "native-explicit-compaction-followup")
     ChatControlChecks.NativeExplicitCompactionFollowUp();
     return 0;
 }
+if (only == "native-ods-repeated-grid")
+{
+    await ChatControlChecks.NativeOdsRepeatedGrid();
+    return 0;
+}
 if (only == "native-ods-readonly-grid")
 {
     await ChatControlChecks.NativeOdsReadOnlyGrid();

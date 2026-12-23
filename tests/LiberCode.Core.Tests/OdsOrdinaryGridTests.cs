@@ -52,8 +52,6 @@ public sealed class OdsOrdinaryGridTests
     [InlineData("", "", "<table:table-row table:visibility=\"collapse\"><table:table-cell><text:p>Visible</text:p></table:table-cell></table:table-row>")]
     [InlineData("", "", "<table:table-row><table:table-cell table:number-columns-spanned=\"2\"><text:p>Visible</text:p></table:table-cell><table:covered-table-cell/></table:table-row>")]
     [InlineData("", "", "<table:table-row><table:table-cell><text:p>Visible</text:p></table:table-cell><table:covered-table-cell/></table:table-row>")]
-    [InlineData("", "", "<table:table-row table:number-rows-repeated=\"2\"><table:table-cell><text:p>Visible</text:p></table:table-cell></table:table-row>")]
-    [InlineData("", "", "<table:table-row><table:table-cell table:number-columns-repeated=\"2\"><text:p>Visible</text:p></table:table-cell></table:table-row>")]
     [InlineData("", "", "<table:table-row><table:table-cell table:formula=\"of:=1+1\" office:value-type=\"string\" office:string-value=\"Visible\"/></table:table-row>")]
     [InlineData("", "", "<table:table-row><table:table-cell><text:p><text:a xlink:href=\"https://fixture.invalid/inert\">Visible</text:a></text:p></table:table-cell></table:table-row>")]
     [InlineData("", "", "<table:table-row-group><table:table-row><table:table-cell><text:p>Visible</text:p></table:table-cell></table:table-row></table:table-row-group>")]
@@ -68,6 +66,29 @@ public sealed class OdsOrdinaryGridTests
         Assert.Contains("Visible", result.Sheets[0].Rows.SelectMany(values => values));
         Assert.Equal("Visible", result.Sheets[1].Rows[0][0]);
         Assert.Empty(result.GridSheets);
+        Assert.Equal(before, archive.ToArray());
+    }
+
+    [Theory]
+    [InlineData("", "", "<table:table-row table:number-rows-repeated=\"2\"><table:table-cell><text:p>Visible</text:p></table:table-cell></table:table-row>")]
+    [InlineData("", "", "<table:table-row><table:table-cell table:number-columns-repeated=\"2\"><text:p>Visible</text:p></table:table-cell></table:table-row>")]
+    public void CompleteOrdinaryRepeatsExposeTheExistingCachedCoordinates(string attributes, string prefix, string row)
+    {
+        using var archive = Package($"<table:table table:name=\"Ordinary check\"{attributes}>{prefix}{row}</table:table>" +
+            Sheet("Another", VisibleRow));
+        var before = archive.ToArray();
+        var result = OdsPreviewReader.Read(archive);
+        Assert.False(result.Truncated);
+        Assert.Equal(2, result.GridSheets.Count);
+        var first = result.GridSheets[0];
+        Assert.Same(result.Sheets[0].Rows, first.Rows);
+        Assert.Equal("Visible", first.ValueAt(new(1, 1)));
+        Assert.Equal("Visible", result.GridSheets[1].ValueAt(new(1, 1)));
+        var navigation = Assert.IsType<XlsxSheetNavigation>(first.Navigation);
+        var rowRepeat = row.Contains("number-rows-repeated", StringComparison.Ordinal);
+        Assert.Equal(rowRepeat ? 2 : 1, navigation.RowCount);
+        Assert.Equal(rowRepeat ? 1 : 2, navigation.ColumnCount);
+        Assert.Equal("Visible", first.ValueAt(rowRepeat ? new(2, 1) : new(1, 2)));
         Assert.Equal(before, archive.ToArray());
     }
 
