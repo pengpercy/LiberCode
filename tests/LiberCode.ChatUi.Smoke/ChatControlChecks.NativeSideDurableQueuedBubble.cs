@@ -98,11 +98,30 @@ internal static partial class ChatControlChecks
                 Console.WriteLine("native side queued old outcome: exact own durable busy follow-up has no visible pending side bubble");
             Require(VisiblePending(first) && !VisiblePending(other),
                 "native side queued red: actual side pane must show only its own durable busy follow-up as pending");
+            var retired = vm.SideQueuedFollowUps.Single(row => row.RunId == firstReceipt.RunId);
+            // Re-run the existing draft restoration path for the identical
+            // current context: this advances the actual visit without changing
+            // child, project, draft text, or any durable queued receipt.
+            type.GetMethod("RestoreComposerDraftFields", hidden)!.Invoke(vm, [parent.ThreadId]);
+            WaitFor(() => VisiblePending(first) && Immutable(), "the same-child renewed visit restores the unchanged draft and pending row");
+            var renewed = vm.SideQueuedFollowUps.Single(row => row.RunId == firstReceipt.RunId);
+            Require(!ReferenceEquals(retired, renewed) && retired == renewed,
+                "an identical projection in a renewed visit gets a fresh row identity");
+            vm.RemoveSideQueuedFollowUpCommand.Execute(retired);
+            Require(Read(firstReceipt.RunId) == firstReceipt && Immutable(),
+                "a retired row from the identical previous visit cannot remove its still-queued receipt");
             Open(peer);
             WaitFor(() => VisiblePending(other) && !VisiblePending(first),
                 "switching the real side pane shows only the peer's own pending follow-up");
+            vm.RemoveSideQueuedFollowUpCommand.Execute(renewed);
+            Require(Read(firstReceipt.RunId) == firstReceipt && Read(peerReceipt.RunId) == peerReceipt && Immutable(),
+                "a retired first-child row cannot remove either conversation while the peer owns the pane");
             Open(child);
             WaitFor(() => VisiblePending(first) && !VisiblePending(other), "return restores only the exact child's pending receipt");
+            vm.RemoveSideQueuedFollowUpCommand.Execute(renewed);
+            Require(Read(firstReceipt.RunId) == firstReceipt && Read(peerReceipt.RunId) == peerReceipt && Immutable(),
+                "returning to an identical first-child receipt does not re-authorize a retired row");
+            Console.WriteLine("native side removal owner accepted: renewed visit and peer roundtrip invalidate retired rows");
             // Exercise the existing exact-target mailbox cancellation/removal
             // path directly; do not add an action, start a provider or fake steer.
             cancelDeliveries.Invoke(vm, [child.ThreadId]);

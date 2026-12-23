@@ -127,6 +127,20 @@ public sealed class ThreadMailbox
                 ? current with { Status = ThreadStatus.Cancelled } : current);
     }
 
+    // Side-pane removal has stronger owner admission than generic cancellation.
+    // No in-memory/non-persistent fallback can manufacture a scoped receipt.
+    public bool TryCancelOwnedLocalSideFollowUp(string parentId, string projectId, string childId,
+        LocalSideQueuedFollowUp expected)
+    {
+        lock (_gate)
+        {
+            if (_store?.TryCancelOwnedLocalSideFollowUp(parentId, projectId, childId, expected) != true)
+                return false;
+            SignalChange();
+            return true;
+        }
+    }
+
     public void Promote(string runId)
     {
         lock (_gate)

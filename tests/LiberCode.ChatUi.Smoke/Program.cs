@@ -945,6 +945,11 @@ if (only == "native-side-model-picker")
     ChatControlChecks.NativeSideModelPicker();
     return 0;
 }
+if (only == "native-side-queued-remove")
+{
+    ChatControlChecks.NativeSideQueuedRemove();
+    return 0;
+}
 if (only == "native-side-durable-queued-bubble")
 {
     ChatControlChecks.NativeSideDurableQueuedBubble();

@@ -2003,8 +2003,18 @@
                                                 <StackPanel Spacing="3" Margin="12,8">
                                                     <TextBlock Text="{Binding Message}" TextWrapping="Wrap" FontSize="13"
                                                                Foreground="{DynamicResource SecondaryTextBrush}" />
-                                                    <TextBlock Text="{local:UiString '已排队'}" Classes="muted" FontSize="11"
-                                                               HorizontalAlignment="Right" />
+                                                    <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
+                                                        <TextBlock Text="{local:UiString '已排队'}" Classes="muted" FontSize="11"
+                                                                   VerticalAlignment="Center" />
+                                                        <Button x:Name="SideQueuedPromptRemove" Classes="ghost tool"
+                                                                Width="24" Height="24"
+                                                                ToolTip.Tip="{local:UiString '移除排队消息'}"
+                                                                AutomationProperties.Name="{local:UiString '移除排队消息'}"
+                                                                Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).RemoveSideQueuedFollowUpCommand}"
+                                                                CommandParameter="{Binding}">
+                                                            <local:SymbolIcon Classes="icon xs" IconKey="CloseIcon" />
+                                                        </Button>
+                                                    </StackPanel>
                                                 </StackPanel>
                                             </Grid>
                                         </Grid>

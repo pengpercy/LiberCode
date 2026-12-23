@@ -86,18 +86,113 @@ public sealed class LocalSideQueuedFollowUpPreviewTests : IDisposable
         Assert.All(_reader.ListThreads(), row => Assert.Empty(row.Turns));
     }
 
+    private bool Remove(LocalSideQueuedFollowUp row, ThreadRecord? sender = null,
+        string project = "p", ThreadRecord? child = null) =>
+        _mailbox.TryCancelOwnedLocalSideFollowUp((sender ?? _parent).ThreadId, project,
+            (child ?? _child).ThreadId, row);
+
+    [Fact]
+    public async Task OwnedRemovalCommitsOnlyExactReceiptAndWakesItsWaiter()
+    {
+        var first = Accept("first", 1);
+        var second = Accept("second", 2);
+        var peer = Accept("peer", 3, target: _peer);
+        var expected = Read().Rows[0];
+        Assert.Equal(first.RunId, expected.RunId);
+        Assert.False(Remove(expected, sender: _other));
+        Assert.False(Remove(expected, project: "other"));
+        Assert.False(Remove(expected, child: _peer));
+        Assert.False(Remove(expected, child: _parent));
+        Assert.False(Remove(expected with { RunId = peer.RunId }));
+        Assert.Equal(first, _mailbox.Get(first.RunId));
+        var waiter = _mailbox.WaitAsync(_child.ThreadId, first.RunId, TimeSpan.FromSeconds(3), default);
+        Assert.True(Remove(expected));
+        Assert.False(Remove(expected));
+        var completion = await waiter;
+        Assert.False(completion.TimedOut);
+        Assert.Equal(first with { Status = ThreadStatus.Cancelled }, completion.Delivery);
+        Assert.Equal(first with { Status = ThreadStatus.Cancelled }, _reader.ReadThreadDelivery(first.RunId));
+        Assert.Equal(second, _reader.ReadThreadDelivery(second.RunId));
+        Assert.Equal(peer, _reader.ReadThreadDelivery(peer.RunId));
+        Assert.Equal(second.RunId, Assert.Single(Read().Rows).RunId);
+        Assert.Equal(peer.RunId, Assert.Single(Read(_peer).Rows).RunId);
+        Assert.Empty(_reader.ReadComposerQueue());
+        Assert.All(_reader.ListThreads(), thread => Assert.Empty(thread.Turns));
+    }
+
+    [Fact]
+    public void ClaimedReceiptCannotBeRemovedByItsStaleObservedRow()
+    {
+        var receipt = Accept("owned", 1);
+        var expected = Assert.Single(Read().Rows);
+        Assert.True(_mailbox.TryStart(receipt.RunId));
+        Assert.False(Remove(expected));
+        Assert.Equal(receipt with { Status = ThreadStatus.Starting }, _reader.ReadThreadDelivery(receipt.RunId));
+        Assert.Empty(Read().Rows);
+    }
+
+    [Fact]
+    public async Task IndependentMailboxClaimAndOwnedRemovalHaveExactlyOneWinner()
+    {
+        var receipt = Accept("race", 1);
+        var expected = Assert.Single(Read().Rows);
+        var competing = new ThreadMailbox(_reader);
+        var claim = Task.Run(() => competing.TryStart(receipt.RunId));
+        var remove = Task.Run(() => Remove(expected));
+        await Task.WhenAll(claim, remove);
+        Assert.NotEqual(claim.Result, remove.Result);
+        var status = claim.Result ? ThreadStatus.Starting : ThreadStatus.Cancelled;
+        Assert.Equal(receipt with { Status = status }, _reader.ReadThreadDelivery(receipt.RunId));
+        Assert.Empty(Read().Rows);
+    }
+
+    [Fact]
+    public void StaleClippedBodyAndChangedMessageIdOrDeliveryFlagsAreRefused()
+    {
+        var prefix = new string('a', 4096);
+        var receipt = Accept(prefix + " original", 1);
+        var expected = Assert.Single(Read().Rows);
+        void Change(Func<ThreadDelivery, ThreadDelivery> update) =>
+            _store.MutateThreadDelivery(receipt.RunId, current => update(current!));
+
+        Change(current => current with { Message = prefix + " changed tail" });
+        var current = Assert.Single(Read().Rows);
+        Assert.Equal(expected.Message, current.Message);
+        Assert.NotEqual(expected, current);
+        Assert.False(Remove(expected));
+        Change(row => row with { MessageId = "another-message" });
+        Assert.False(Remove(current));
+        var changedId = Assert.Single(Read().Rows);
+        Change(row => row with { EnforceLimits = true });
+        Assert.False(Remove(changedId));
+        Change(row => row with { EnforceLimits = false, FreshContext = true });
+        Assert.False(Remove(changedId));
+        Change(row => row with { FreshContext = false, Delivery = "restarted" });
+        Assert.False(Remove(changedId));
+        Change(row => row with { Delivery = "queued", SenderThreadId = _other.ThreadId });
+        Assert.False(Remove(changedId));
+        Change(row => row with { SenderThreadId = _parent.ThreadId, ThreadId = _peer.ThreadId });
+        Assert.False(Remove(changedId));
+        Change(row => row with { ThreadId = _child.ThreadId });
+        Assert.Equal(changedId, Assert.Single(Read().Rows));
+        Assert.True(Remove(changedId));
+        Assert.Equal(receipt with { Status = ThreadStatus.Cancelled, MessageId = "another-message", Message = prefix + " changed tail" },
+            _reader.ReadThreadDelivery(receipt.RunId));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void ArchivedParentOrChildRetiresPreviewWithoutCancellingReceipt(bool parent)
     {
         var row = Accept("untouched", 1);
-        Assert.Single(Read().Rows);
+        var expected = Assert.Single(Read().Rows);
         var id = parent ? _parent.ThreadId : _child.ThreadId;
         var ui = _store.ReadThreadUiStates().GetValueOrDefault(id) ??
             new ThreadUiState(false, false, false, null, true, null, null, null);
         _store.WriteThreadUiStates([KeyValuePair.Create(id, ui with { IsArchived = true })]);
         Assert.Empty(Read().Rows);
+        Assert.False(Remove(expected));
         Assert.Equal(row, _mailbox.Get(row.RunId));
     }
 
@@ -105,11 +200,13 @@ public sealed class LocalSideQueuedFollowUpPreviewTests : IDisposable
     public void RemoteOrArchivedProjectRetiresPreviewWithoutCancellingReceipt()
     {
         var row = Accept("untouched", 1);
-        Assert.Single(Read().Rows);
+        var expected = Assert.Single(Read().Rows);
         _store.WriteSetting("project.settings:p", """{"remoteHost":"synthetic-remote"}""");
         Assert.Empty(Read().Rows);
+        Assert.False(Remove(expected));
         _store.WriteSetting("project.settings:p", """{"archived":true}""");
         Assert.Empty(Read().Rows);
+        Assert.False(Remove(expected));
         Assert.Equal(row, _mailbox.Get(row.RunId));
     }
 
@@ -121,7 +218,7 @@ public sealed class LocalSideQueuedFollowUpPreviewTests : IDisposable
     public void ImportedOrDelegatedParentOrChildRetiresPreview(bool parent, bool delegated)
     {
         var row = Accept("untouched", 1);
-        Assert.Single(Read().Rows);
+        var expected = Assert.Single(Read().Rows);
         var thread = parent ? _parent : _child;
         // Private synthetic fixture, not a real import or delegation execution.
         using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
@@ -139,6 +236,7 @@ public sealed class LocalSideQueuedFollowUpPreviewTests : IDisposable
         }
         Assert.Equal(1, command.ExecuteNonQuery());
         Assert.Empty(Read().Rows);
+        Assert.False(Remove(expected));
         Assert.Equal(row, _mailbox.Get(row.RunId));
     }
 
