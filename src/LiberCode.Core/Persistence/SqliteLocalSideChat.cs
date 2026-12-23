@@ -4,6 +4,12 @@ using Microsoft.Data.Sqlite;
 
 namespace LiberCode.Core.Persistence;
 
+public sealed record LocalSideQueuedFollowUp(string RunId, string Message);
+public sealed record LocalSideQueuedFollowUpPreview(IReadOnlyList<LocalSideQueuedFollowUp> Rows, bool HasMore)
+{
+    public static LocalSideQueuedFollowUpPreview Empty { get; } = new([], false);
+}
+
 public sealed partial class SqliteOrchestrationEngine
 {
     /// <summary>Rechecks only the two already loaded rows before a local side-pane reveal.</summary>
@@ -41,6 +47,68 @@ public sealed partial class SqliteOrchestrationEngine
         read.Parameters.AddWithValue("$project", projectId);
         read.Parameters.AddWithValue("$child", childId);
         return read.ExecuteScalar() is 2L;
+    }
+
+    /// <summary>Reads only the exact local parent's unclaimed follow-ups to its side child.
+    /// This projection does not claim, edit, cancel or dispatch a receipt.</summary>
+    public LocalSideQueuedFollowUpPreview ReadLocalSideQueuedFollowUps(string parentId, string projectId, string childId)
+    {
+        const int maximumRows = 32;
+        const int maximumPreview = 4096;
+        using var connection = OpenSchemaReader(DatabasePath);
+        using var snapshot = connection.BeginTransaction(deferred: true);
+        if (!CanRevealLocalSideChat(connection, snapshot, parentId, projectId, childId))
+            return LocalSideQueuedFollowUpPreview.Empty;
+
+        // Reuse the existing target expression index. The owner check and
+        // bounded receipt projection share one read snapshot.
+        using var command = connection.CreateCommand();
+        command.Transaction = snapshot;
+        command.CommandTimeout = 1;
+        command.CommandText = """
+            SELECT CASE WHEN length(CAST(run_id AS BLOB)) <= 1024 THEN run_id END,
+                   CASE WHEN length(CAST(json_extract(payload_json,'$.message') AS BLOB)) <= 400000
+                        THEN json_extract(payload_json,'$.message') END
+            FROM thread_deliveries
+            WHERE json_valid(payload_json)
+              AND json_extract(payload_json,'$.threadId') = $child
+              AND json_extract(payload_json,'$.senderThreadId') = $parent
+              AND json_extract(payload_json,'$.status') = $queued
+              AND json_extract(payload_json,'$.delivery') = 'queued'
+              AND json_extract(payload_json,'$.enforceLimits') = 0
+              AND json_extract(payload_json,'$.freshContext') = 0
+              AND json_extract(payload_json,'$.runId') = run_id
+              AND json_type(payload_json,'$.queueOrder') = 'integer'
+              AND json_type(payload_json,'$.message') = 'text'
+              AND NOT EXISTS (SELECT 1 FROM threads
+                WHERE thread_id IN ($parent,$child) AND CASE WHEN json_valid(payload_json)
+                  THEN json_extract(payload_json,'$.importedConversation') IS NOT NULL ELSE 1 END)
+            ORDER BY json_extract(payload_json,'$.queueOrder'), rowid
+            LIMIT $limit;
+            """;
+        command.Parameters.AddWithValue("$parent", parentId);
+        command.Parameters.AddWithValue("$child", childId);
+        command.Parameters.AddWithValue("$queued", (int)ThreadStatus.Queued);
+        command.Parameters.AddWithValue("$limit", maximumRows + 1);
+        using var reader = command.ExecuteReader();
+        var rows = new List<LocalSideQueuedFollowUp>(maximumRows);
+        while (reader.Read())
+        {
+            if (rows.Count == maximumRows) return new(rows.ToArray(), true);
+            if (reader.IsDBNull(0) || reader.IsDBNull(1)) return LocalSideQueuedFollowUpPreview.Empty;
+            var runId = reader.GetString(0);
+            var text = reader.GetString(1);
+            if (runId.Length is 0 or > 256 || text.Length is 0 or > 100_000 || string.IsNullOrWhiteSpace(text))
+                return LocalSideQueuedFollowUpPreview.Empty;
+            if (text.Length > maximumPreview)
+            {
+                var end = maximumPreview - 1;
+                if (char.IsHighSurrogate(text[end - 1])) end--;
+                text = text[..end] + "…";
+            }
+            rows.Add(new(runId, text));
+        }
+        return rows.Count == 0 ? LocalSideQueuedFollowUpPreview.Empty : new(rows.ToArray(), false);
     }
 
     /// <summary>Changes only an idle local side conversation's next selection.</summary>

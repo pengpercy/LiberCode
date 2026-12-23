@@ -131,6 +131,7 @@ public sealed partial class MainWindowViewModel
         }
         else queue.Add(prompt);
         if (ActiveThread?.ThreadId == delivery.ThreadId) NotifyQueue();
+        NotifySideQueuedFollowUps(delivery.ThreadId);
     }
 
     private void RestoreThreadMailbox()
@@ -170,6 +171,7 @@ public sealed partial class MainWindowViewModel
         if (_queues.TryGetValue(threadId, out var queue))
             foreach (var prompt in queue.Where(item => item.Submission.ThreadDelivery is not null).ToArray())
                 queue.Remove(prompt);
+        NotifySideQueuedFollowUps(threadId);
     }
 
     private static void EnsureDeliveryAdapter(ThreadRecord target, ProviderInstanceInfo provider, bool enforceLimits)

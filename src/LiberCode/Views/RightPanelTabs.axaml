@@ -1990,6 +1990,29 @@
 
                         <StackPanel Spacing="10" IsVisible="{Binding !IsImportedPreview}">
                             <local:MarkdownBody Classes="sideTranscriptSelection" OpenChatLinksExternally="True" SourceText="{Binding SideThreadPreview}" IsVisible="{Binding !!SideThreadPreview}" />
+                            <ItemsControl ItemsSource="{Binding SideQueuedFollowUps}" IsVisible="{Binding HasSideQueuedFollowUps}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate><StackPanel Spacing="8" /></ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="persistence:LocalSideQueuedFollowUp">
+                                        <Grid x:Name="SideQueuedPromptRow" ColumnDefinitions="*,4*" AutomationProperties.Name="{local:UiString '已排队'}">
+                                            <Grid Grid.Column="1" HorizontalAlignment="Right">
+                                                <Rectangle Stroke="{DynamicResource SecondaryTextBrush}" Opacity="0.4" StrokeThickness="1"
+                                                           StrokeDashArray="3,3" RadiusX="16" RadiusY="16" IsHitTestVisible="False" />
+                                                <StackPanel Spacing="3" Margin="12,8">
+                                                    <TextBlock Text="{Binding Message}" TextWrapping="Wrap" FontSize="13"
+                                                               Foreground="{DynamicResource SecondaryTextBrush}" />
+                                                    <TextBlock Text="{local:UiString '已排队'}" Classes="muted" FontSize="11"
+                                                               HorizontalAlignment="Right" />
+                                                </StackPanel>
+                                            </Grid>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <TextBlock Text="{local:UiString '更多排队消息未显示'}" Classes="muted" FontSize="12" HorizontalAlignment="Right"
+                                       IsVisible="{Binding HasMoreSideQueuedFollowUps}" />
                         </StackPanel>
                     </StackPanel>
                 </ScrollViewer>

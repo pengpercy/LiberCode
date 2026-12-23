@@ -1775,6 +1775,7 @@ public sealed partial class MainWindowViewModel
                 ? TakeParkedQueuedEditForDispatch(threadId, prompt) : null;
             queue.RemoveAt(0);
             NotifyQueue();
+            NotifySideQueuedFollowUps(threadId);
             // The winning window may already be sending this turn. Do not
             // advance to the next queued turn on this competing window.
             if (claimedByAnotherWindow)

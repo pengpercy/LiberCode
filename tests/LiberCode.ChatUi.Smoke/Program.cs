@@ -945,6 +945,11 @@ if (only == "native-side-model-picker")
     ChatControlChecks.NativeSideModelPicker();
     return 0;
 }
+if (only == "native-side-durable-queued-bubble")
+{
+    ChatControlChecks.NativeSideDurableQueuedBubble();
+    return 0;
+}
 if (only == "native-side-chat-inheritance")
 {
     ChatControlChecks.SideChatInheritance();

@@ -280,6 +280,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
                 QueueDetailsLinkedPullRequestRefresh();
         };
         PropertyChanged += OnQueueGuidePropertyChanged;
+        PropertyChanged += OnSideQueuedFollowUpScopeChanged;
         Attachments.CollectionChanged += (_, _) =>
         {
             AdoptComposerDraftMetadataChange();
