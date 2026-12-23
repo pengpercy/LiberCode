@@ -1482,6 +1482,11 @@ if (only == "native-clone-local-destination-names")
     ChatControlChecks.NativeCloneShorthand(padded: false, localDestinationNames: true);
     return 0;
 }
+if (only == "native-azure-clone-review")
+{
+    ChatControlChecks.NativeAzureCloneReview();
+    return 0;
+}
 if (only is "native-clone-shorthand" or "native-clone-shorthand-trim")
 {
     ChatControlChecks.NativeCloneShorthand(padded: only == "native-clone-shorthand-trim");

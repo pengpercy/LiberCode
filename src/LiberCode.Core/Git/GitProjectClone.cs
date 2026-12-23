@@ -75,6 +75,25 @@ public static class GitProjectClone
             (path.EndsWith(".git", StringComparison.Ordinal) ? "" : ".git");
     }
 
+    // A literal Azure SCP address is only an editable HTTPS suggestion. It
+    // does not authorize SSH, credentials, arbitrary endpoint rewrites or Git.
+    public static string? SuggestHttpsFromAzureScp(string? input)
+    {
+        const string prefix = "git@ssh.dev.azure.com:v3/";
+        if (input is null || input.Length > prefix.Length + 3 * 128 + 2 ||
+            !input.StartsWith(prefix, StringComparison.Ordinal)) return null;
+
+        var segments = input[prefix.Length..].Split('/');
+        if (segments.Length != 3 || segments.Any(segment =>
+            segment.Length is < 1 or > 128 || !char.IsAsciiLetterOrDigit(segment[0]) ||
+            segment[^1] == '.' || segment.Any(ch => !char.IsAsciiLetterOrDigit(ch) &&
+                ch is not ('.' or '_' or '-')))) return null;
+
+        var suggestion = $"https://dev.azure.com/{segments[0]}/{segments[1]}/_git/{segments[2]}";
+        return TrySource(suggestion, out var source, out var local) && !local &&
+            string.Equals(source, suggestion, StringComparison.Ordinal) ? suggestion : null;
+    }
+
     // A lexical, editable destination suggestion only. This never opens the
     // repository, creates a directory or changes RunAsync's destination policy.
     public static string? SuggestPickedDestination(string? input, string? pickedFolder)

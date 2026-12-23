@@ -281,12 +281,14 @@ public partial class WorkspaceFlyout : UserControl
         // the current fields afresh, through the ordinary source and destination checks.
         var shorthand = GitProjectClone.ExpandGitHubShorthand(CloneRepositoryInput.Text);
         var page = shorthand is null ? GitProjectClone.SuggestRepositoryUrlFromBrowser(CloneRepositoryInput.Text) : null;
-        if ((shorthand ?? page) is { } url && url.Length <= CloneRepositoryInput.MaxLength)
+        var azure = shorthand is null && page is null ?
+            GitProjectClone.SuggestHttpsFromAzureScp(CloneRepositoryInput.Text) : null;
+        if ((shorthand ?? page ?? azure) is { } url && url.Length <= CloneRepositoryInput.MaxLength)
         {
             CloneRepositoryInput.Text = url;
             CloneRepositoryInput.CaretIndex = 0;
             CloneRepositoryError.IsVisible = false;
-            CloneRepositoryProgress.Text = UiText.T(page is null ? CloneReviewHint : CloneBrowserReviewHint);
+            CloneRepositoryProgress.Text = UiText.T(shorthand is null ? CloneBrowserReviewHint : CloneReviewHint);
             CloneRepositoryInput.Focus();
             return;
         }
