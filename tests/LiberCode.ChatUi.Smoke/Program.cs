@@ -2302,6 +2302,11 @@ if (only == "native-codex-artifact-template-draft")
     ChatControlChecks.NativeCodexArtifactTemplateDraft();
     return 0;
 }
+if (only == "native-draft-ink-curve-physical")
+{
+    ChatControlChecks.NativeDraftInkCurvePhysical();
+    return 0;
+}
 if (only == "native-draft-image-undo")
 {
     ChatControlChecks.NativeDraftImageUndo();
@@ -2321,6 +2326,11 @@ if (only == "native-draft-image-text-overlap")
 if (only == "native-draft-image-ink")
 {
     ChatControlChecks.NativeDraftImageInk();
+    return 0;
+}
+if (only == "native-draft-ink-curve")
+{
+    ChatControlChecks.NativeDraftInkCurve();
     return 0;
 }
 if (only == "native-viewed-images")
