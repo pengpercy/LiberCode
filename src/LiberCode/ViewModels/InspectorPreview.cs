@@ -224,6 +224,7 @@ public sealed partial class MainWindowViewModel
     partial void OnIsRightPanelOpenChanged(bool value)
     {
         if (!value) CancelLocalIssueThreadPicker();
+        RefreshInspectorArchiveRasterScope();
         RefreshInspectorSvgScope();
         RefreshInspectorHtmlScope();
         RefreshInspectorWorkbookScope();
@@ -280,6 +281,7 @@ public sealed partial class MainWindowViewModel
     partial void OnActiveRightPanelTabChanged(string value)
     {
         if (value != "Linked") CancelLocalIssueThreadPicker();
+        RefreshInspectorArchiveRasterScope();
         RefreshInspectorSvgScope();
         RefreshInspectorHtmlScope();
         RefreshInspectorWorkbookScope();

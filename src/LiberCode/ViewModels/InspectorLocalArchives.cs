@@ -1,3 +1,4 @@
+using Avalonia.Media.Imaging;
 using System.Text;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -17,6 +18,7 @@ public sealed partial class MainWindowViewModel
     private string _inspectorArchiveFolder = "";
     private LocalZipTree? _zipTree;
     private CancellationTokenSource? _zipEntryRead;
+    private long _archiveEntrySelectionEpoch;
     private readonly SemaphoreSlim _zipEntryReadSlot = new(1, 1);
     private readonly HashSet<string> _collapsedZipFolders = new(StringComparer.Ordinal);
     [ObservableProperty] private string _inspectorArchiveFilter = "";
@@ -74,14 +76,16 @@ public sealed partial class MainWindowViewModel
     }
 
 
-    private void SetInspectorArchive(LocalArchivePreview? value)
+    private void SetInspectorArchive(LocalArchivePreview? value, ArchiveRasterScope? rasterScope = null)
     {
+        ResetInspectorArchiveRasterScope();
         SelectedInspectorArchiveEntry = null;
         InspectorArchiveEntryText = InspectorArchiveEntryStatus = "";
         _zipTree = null;
         _collapsedZipFolders.Clear();
         InspectorArchiveFilter = "";
         InspectorArchive = value;
+        if (rasterScope is not null && OwnsArchiveRasterScope(rasterScope)) _archiveRasterScope = rasterScope;
         if (value is { IsZip: true }) _zipTree = new(value);
         OnPropertyChanged(nameof(IsInspectorCompactZip));
         SetInspectorArchiveFolder("");
@@ -89,10 +93,17 @@ public sealed partial class MainWindowViewModel
 
     partial void OnSelectedInspectorArchiveEntryChanged(LocalArchiveEntry? value)
     {
+        var epoch = ++_archiveEntrySelectionEpoch;
         var previous = _zipEntryRead;
         _zipEntryRead = null;
         previous?.Cancel();
-        InspectorArchiveEntryText = InspectorArchiveEntryStatus = "";
+        RetireInspectorArchiveImage();
+        bool CurrentSelection() => epoch == _archiveEntrySelectionEpoch && ReferenceEquals(SelectedInspectorArchiveEntry, value);
+        if (!CurrentSelection()) return;
+        InspectorArchiveEntryStatus = "";
+        if (!CurrentSelection()) return;
+        InspectorArchiveEntryText = "";
+        if (!CurrentSelection()) return;
         if (InspectorArchive is not { } archive || value is null
             || !archive.Entries.Any(entry => ReferenceEquals(entry, value))) return;
 
@@ -107,6 +118,9 @@ public sealed partial class MainWindowViewModel
 
     private async Task LoadSelectedZipMemberAsync(LocalArchivePreview archive, LocalArchiveEntry entry)
     {
+        var rasterScope = _archiveRasterScope is { } scope && IsMountedArchiveRasterScope(scope) &&
+            ArchiveMemberPngPreview.IsPngMember(entry) && entry.Size is > 0 and <= ArchiveMemberPngPreview.MaximumBytes ? scope : null;
+        Bitmap? image = null;
         using var work = CancellationTokenSource.CreateLinkedTokenSource(_hostLifetime.Token);
         _zipEntryRead = work;
         var ct = work.Token;
@@ -122,19 +136,35 @@ public sealed partial class MainWindowViewModel
                 preview = await Task.Run(() =>
                 {
                     var result = archive.ReadEntry(entry.Path, out var data, ct);
+                    if (rasterScope is not null && result == LocalArchiveEntryResult.Available)
+                    {
+                        ct.ThrowIfCancellationRequested();
+                        image = DecodeArchiveMemberPng(entry, data, ct);
+                    }
                     return (result, data);
                 }, ct);
             }
             finally { _zipEntryReadSlot.Release(); }
             if (!Current()) return;
             ct.ThrowIfCancellationRequested();
+            if (image is not null && rasterScope is not null && IsMountedArchiveRasterScope(rasterScope))
+            {
+                _archiveRasterImage = new(rasterScope, entry, image);
+                image = null; // Installed owner now owns retirement, including synchronous reentry.
+                NotifyInspectorArchiveImage();
+                return;
+            }
             ShowInspectorArchiveEntry(preview.Result, preview.Data);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
             if (Current()) InspectorArchiveEntryStatus = UiText.T("归档条目无法预览。");
         }
-        finally { if (ReferenceEquals(work, _zipEntryRead)) _zipEntryRead = null; }
+        finally
+        {
+            image?.Dispose();
+            if (ReferenceEquals(work, _zipEntryRead)) _zipEntryRead = null;
+        }
     }
 
     private void ShowInspectorArchiveEntry(LocalArchiveEntryResult outcome, ReadOnlyMemory<byte> data)

@@ -754,7 +754,7 @@ public sealed partial class MainWindowViewModel
             var roots = InspectorLocalPreviewRoots(root);
             var format = GetExtendedInspectorFormat(value.FullPath);
             var projectId = (format == ExtendedInspectorFormat.Docx && CanObserveInspectorDocx() ||
-                format is ExtendedInspectorFormat.Xlsx or ExtendedInspectorFormat.Ods or ExtendedInspectorFormat.Epub or ExtendedInspectorFormat.Notebook or ExtendedInspectorFormat.Odt ||
+                format is ExtendedInspectorFormat.Xlsx or ExtendedInspectorFormat.Ods or ExtendedInspectorFormat.Epub or ExtendedInspectorFormat.Notebook or ExtendedInspectorFormat.Odt or ExtendedInspectorFormat.Archive ||
                 PreviewFileFormat.LiteralKind(value.FullPath) == PreviewFileKind.Html ||
                 IsInspectorSvgPath(value.FullPath) || DelimitedPreviewReader.DelimiterFor(value.FullPath) is not null) ? CurrentProject?.Id : null;
             var visit = ComposerDraftVisit;
@@ -900,7 +900,8 @@ public sealed partial class MainWindowViewModel
                 _inspectorDocxSelection = docxSelection;
                 RefreshInspectorDocxWatch();
             }
-            SetInspectorArchive(archive);
+            SetInspectorArchive(archive, archive is { IsZip: true } && projectId is not null
+                ? new(archive, file, projectId, root, request, visit) : null);
             if (workbook is not null && workbookFirst is not null && projectId is not null)
                 InstallInspectorWorkbook(workbook, workbookFirst, file, projectId, root, request, visit, text);
             if (odsWorkbook is not null && projectId is not null)

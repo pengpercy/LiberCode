@@ -1155,6 +1155,9 @@
                                                     </Button>
                                                 </DataTemplate></ListBox.ItemTemplate>
                                             </ListBox>
+                                            <Image x:Name="InspectorArchiveEntryImage" Source="{Binding InspectorArchiveEntryImage}"
+                                                   IsVisible="{Binding HasInspectorArchiveEntryImage}" MaxHeight="360"
+                                                   Stretch="Uniform" HorizontalAlignment="Left" />
                                             <TextBlock x:Name="InspectorArchiveEntryStatus" Text="{Binding InspectorArchiveEntryStatus}" TextWrapping="Wrap" />
                                             <SelectableTextBlock x:Name="InspectorArchiveEntryText" Text="{Binding InspectorArchiveEntryText}" TextWrapping="Wrap" />
                                         </StackPanel>

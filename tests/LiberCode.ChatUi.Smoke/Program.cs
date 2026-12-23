@@ -1818,6 +1818,16 @@ if (only == "native-draft-svg-retry")
     ChatControlChecks.NativeDraftSvgRetry();
     return 0;
 }
+if (only == "native-zip-member-png-scope")
+{
+    ChatControlChecks.NativeZipMemberPngScope();
+    return 0;
+}
+if (only == "native-zip-member-png")
+{
+    ChatControlChecks.NativeZipMemberPng();
+    return 0;
+}
 if (only == "native-zip-compact-tree")
 {
     ChatControlChecks.NativeZipCompactTree();
