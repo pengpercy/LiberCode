@@ -30,6 +30,13 @@ public sealed partial class MainWindowViewModel
         return new(project.Id, project.Location, provider.InstanceId, _composerDraftVisit);
     }
 
+    internal bool OwnsLocalComposerFolderDrop(ComposerImport import, LocalAttachmentPathOwner owner) =>
+        OperatingSystem.IsLinux() && CaptureLocalAttachmentPathOwner(import) == owner && !IsViewingNativeAgent &&
+        !IsImportedPreview && ActiveThread is { LocalSideChatParentId: null, IsBorrowedWorktree: false, ImportedConversation: null } thread &&
+        thread.ProjectId == owner.ProjectId && _threadUiStates.GetValueOrDefault(thread.ThreadId)?.WorktreePath is null &&
+        ComposerDirectory(thread) == owner.Root && CurrentProject is { } project && project.Id == owner.ProjectId &&
+        project.Location == owner.Root && project.Configuration.Workspace != "worktree";
+
     internal bool CanPasteOwnedNamedLinks(ComposerImport import) =>
         ReferenceEquals(_composerImport, import) && !import.Token.IsCancellationRequested &&
         !IsStaticPreview && !IsScheduledWorker && !IsOrchestrationClosing && CanWriteMainConversation &&

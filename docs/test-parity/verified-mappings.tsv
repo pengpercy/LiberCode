@@ -760,7 +760,7 @@ f6f4a6f53d6ff055	apps/web/src/components/chat/draftHeroTransition.test.ts	91	gap
 5e29ca0d45ec5493	apps/web/src/components/chat/externalLinkContextMenu.test.ts	6	partial_verified	ChatWebUrlsTests; ChatBrowserLink.cs	原生显式 HTTPS 保持链接目标，不验证 T3 链接右键菜单。
 77a4f0de0e5ec3d3	apps/web/src/components/chat/externalLinkContextMenu.test.ts	15	partial_verified	ChatWebUrlsTests; AppLinkClassificationTests	原生只识别 HTTP(S) 的链接，浏览器菜单级输入和冻结参数未逐项执行。
 a0c06d0c3c48569d	apps/web/src/components/chat/folderDrop.test.ts	22	gap_confirmed	-	本机附件入口无网页与宿主、已关联远程及子系统组合的拖放路由。
-646c9e6f9a66822a	apps/web/src/components/chat/folderDrop.test.ts	98	gap_confirmed	-	原生不支持按环境权限将拖入目录回填成路径的矩阵。
+646c9e6f9a66822a	apps/web/src/components/chat/folderDrop.test.ts	98	partial_verified	LocalComposerFolderDropTests; native-composer-folder-drop; native-composer-folder-drop-boundaries	Linux 原生明确拖入单个普通本机项目内目录，仅限既有本机 Codex Full Access 主会话，精确转义路径替换当前选区并一次撤销；审批、越根及软链接拒绝，普通文件、混合与位图入口保持，原文件及草稿归属不变。不枚举目录、不发送；未覆盖 WSL、跨平台、远端及 T3 全权限矩阵。
 91ff0380009cd18b	apps/web/src/components/chat/markdownRenderer.test.tsx	22	gap_confirmed		原生使用单独受限链接/图片处理，无 HTML 和统一 URL 属性回调。
 be84369fc43f6768	apps/web/src/components/chat/markdownRenderer.test.tsx	31	partial_verified	markdown	同一已挂载控件重复绑定等同源文本及刷新搜索不重建；非跨挂载 React HTML 元素缓存。
 979b89e5ef966a90	apps/web/src/components/chat/markdownStreamBlocks.test.ts	26	partial_verified	native-markdown-stream-blocks	原生每个输入前缀与完整重绘的安全子集一致，没有验证 HTML、数学与链接解析。

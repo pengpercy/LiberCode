@@ -2528,6 +2528,16 @@ if (only == "native-attachment-send-edits")
     ChatControlChecks.NativeAttachmentSendEdits();
     return 0;
 }
+if (only == "native-composer-folder-drop-boundaries")
+{
+    ChatControlChecks.NativeComposerFolderDropBoundaries();
+    return 0;
+}
+if (only == "native-composer-folder-drop")
+{
+    ChatControlChecks.NativeComposerFolderDrop();
+    return 0;
+}
 if (only == "native-attachment-oversize-local-path")
 {
     ChatControlChecks.NativeOversizedAttachmentLocalPath();

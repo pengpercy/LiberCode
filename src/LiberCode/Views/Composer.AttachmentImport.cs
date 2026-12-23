@@ -352,7 +352,7 @@ public partial class Composer
         if (DataContext is not MainWindowViewModel workspace || workspace.BeginComposerImport() is not { } import) return;
         args.Handled = true;
         var pathEdit = CaptureAttachmentPathEdit(workspace, import);
-        try { await DropDataAsync(workspace, import, args.DataTransfer, pathEdit); }
+        try { await DropDataAsync(workspace, import, args, pathEdit); }
         catch (OperationCanceledException) when (import.Token.IsCancellationRequested) { }
         catch (Exception ex) when (IsAttachmentError(ex)) { ReportAttachmentError(workspace, import.Context, ex); }
         finally { workspace.EndComposerImport(import); }
@@ -360,10 +360,28 @@ public partial class Composer
     }
 
     private async Task DropDataAsync(MainWindowViewModel workspace, MainWindowViewModel.ComposerImport import,
-        IDataTransfer data, AttachmentPathEdit? pathEdit)
+        DragEventArgs args, AttachmentPathEdit? pathEdit)
     {
+        var data = args.DataTransfer;
         // A native drag can advertise both formats for one file. Prefer its original bytes and name.
         var files = data.TryGetFiles();
+        // Only the sole native folder transfer is new. File+bitmap, bitmap-only,
+        // mixed storage items and clipboard transfers keep their existing routes.
+        if (files is [IStorageFolder folder] && data.Formats.Count() == 1 && data.Formats.Contains(DataFormat.File))
+        {
+            // A source may observe the returned effect before asynchronous metadata
+            // completes. Never advertise Move for an inert path insertion.
+            var canCopy = (args.DragEffects & DragDropEffects.Copy) != 0 && pathEdit is not null &&
+                OwnsAttachmentPathEdit(workspace, import, pathEdit) && workspace.OwnsLocalComposerFolderDrop(import, pathEdit.Owner);
+            args.DragEffects = canCopy ? DragDropEffects.Copy : DragDropEffects.None;
+            try
+            {
+                if (canCopy && !await InsertExplicitLocalFolderDropAsync(workspace, import, folder, pathEdit))
+                    args.DragEffects = DragDropEffects.None;
+            }
+            finally { folder.Dispose(); }
+            return;
+        }
         if (files?.OfType<IStorageFile>().Any() == true)
         {
             await AttachFilesAsync(workspace, import, files, pathEdit);
@@ -375,6 +393,40 @@ public partial class Composer
         using var image = data.TryGetBitmap();
         if (image is not null)
             await AttachBitmapAsync(workspace, import, image, "拖入的图片.png");
+    }
+
+    private async Task<bool> InsertExplicitLocalFolderDropAsync(MainWindowViewModel workspace,
+        MainWindowViewModel.ComposerImport import, IStorageFolder folder, AttachmentPathEdit? edit)
+    {
+        // Recheck the exact active ordinary checkout before metadata or editor work.
+        if (edit is null || !OwnsAttachmentPathEdit(workspace, import, edit) ||
+            !workspace.OwnsLocalComposerFolderDrop(import, edit.Owner) || !folder.Path.IsFile ||
+            folder.TryGetLocalPath() is not { Length: > 0 and <= 4096 } path) return false;
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(import.Token);
+        deadline.CancelAfter(TimeSpan.FromSeconds(3));
+        var token = deadline.Token;
+        var pending = Task.Run(() => LocalComposerFolderDrop.TryReadLink(edit.Owner.Root, path, token), token);
+        string? link;
+        try { link = await pending.WaitAsync(token); }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            // A metadata call may finish after a deadline; observe any late fault,
+            // and never apply its result to the UI or retain the storage item.
+            _ = pending.ContinueWith(static task => { _ = task.Exception; }, CancellationToken.None,
+                TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+            return false;
+        }
+        if (link is null || deadline.IsCancellationRequested || !OwnsAttachmentPathEdit(workspace, import, edit) ||
+            !workspace.OwnsLocalComposerFolderDrop(import, edit.Owner)) return false;
+        var start = Math.Min(edit.Start, edit.End);
+        var end = Math.Max(edit.Start, edit.End);
+        if (start < 0 || end > edit.Text.Length) return false;
+        if (end < edit.Text.Length && edit.Text[end] == ' ') end++;
+        var replacement = (start > 0 && !char.IsWhiteSpace(edit.Text[start - 1]) ? " " : "") + link + " ";
+        if ((long)edit.Text.Length - (end - start) + replacement.Length > ComposerSubmissionValidator.ProviderTurnLimit) return false;
+        var caret = start + replacement.Length;
+        ApplyMarkdownEdit(start, end, replacement, caret, caret);
+        return true;
     }
 
     private sealed record AttachmentPathEdit(MainWindowViewModel.LocalAttachmentPathOwner Owner,
