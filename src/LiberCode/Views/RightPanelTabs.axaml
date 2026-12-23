@@ -1208,6 +1208,21 @@
                                                                Text="{local:UiString '部分嵌入图片无法预览。'}" />
                                                 </StackPanel>
                                             </StackPanel>
+                                            <StackPanel IsVisible="{Binding HasInspectorSqlitePreview}" Spacing="6" Margin="6">
+                                                <TextBlock Classes="muted" TextWrapping="Wrap"
+                                                           Text="{local:UiString 'SQLite 只读快照。每表最多显示 32 行，计数最多 200，单元格文本最多 256 字符。'}" />
+                                                <ComboBox x:Name="InspectorSqliteTableChoice" IsVisible="{Binding HasInspectorSqliteTables}"
+                                                          ItemsSource="{Binding InspectorSqliteChoices}" SelectedItem="{Binding SelectedInspectorSqliteChoice, Mode=TwoWay}"
+                                                          HorizontalAlignment="Stretch" AutomationProperties.Name="{local:UiString '数据表'}" />
+                                                <TextBlock IsVisible="{Binding !HasInspectorSqliteTables}" Text="{local:UiString '无可预览的数据表'}" />
+                                                <TextBlock IsVisible="{Binding HasInspectorSqliteDataRows}" Text="{Binding #InspectorSqliteGrid.SelectedValue}" TextWrapping="Wrap" />
+                                                <StackPanel IsVisible="{Binding IsInspectorSqliteEmptyTable}" Spacing="4">
+                                                    <TextBlock x:Name="InspectorSqliteEmptyHeaders" Text="{Binding InspectorSqliteEmptyHeaders}" TextWrapping="Wrap" />
+                                                    <TextBlock Classes="muted" Text="{local:UiString '此表没有数据行。'}" />
+                                                </StackPanel>
+                                                <local:InspectorXlsxGrid x:Name="InspectorSqliteGrid" FirstRowAsHeader="True" IsVisible="{Binding HasInspectorSqliteDataRows}"
+                                                                         Sheet="{Binding InspectorSqliteGridSheet}" />
+                                            </StackPanel>
                                             <StackPanel IsVisible="{Binding IsInspectorDelimitedGridVisible}" Spacing="6" Margin="6">
                                                 <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
                                                     <TextBlock Classes="mono" Text="{Binding #InspectorDelimitedGrid.SelectedAddress}" />
@@ -1276,6 +1291,7 @@
                                                         <Binding Path="!HasInspectorStyledDocument" />
                                                         <Binding Path="!IsInspectorXlsxGridVisible" />
                                                         <Binding Path="!IsInspectorDelimitedGridVisible" />
+                                                        <Binding Path="!HasInspectorSqlitePreview" />
                                                     </MultiBinding>
                                                 </ItemsControl.IsVisible>
                                                 <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:InspectorFileLine">

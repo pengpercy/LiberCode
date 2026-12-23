@@ -2708,3 +2708,8 @@ DOCX 分段纯文本	DOCX plain-text sections
 静态 HTML 表格预览（保留原始源码）	Static HTML table preview (original source retained)
 PowerPoint 演示文稿（文本预览）	PowerPoint Presentation (text preview)
 幻灯片 {0}	Slide {0}
+无法预览此 SQLite 快照。仅支持没有日志或 WAL 附属文件的完整本地数据库。	Cannot preview this SQLite snapshot. Only complete local databases without journal or WAL sidecar files are supported.
+SQLite 只读快照。每表最多显示 32 行，计数最多 200，单元格文本最多 256 字符。	Read-only SQLite snapshot. Up to 32 rows per table, counts capped at 200, and cell text capped at 256 characters.
+行（单数）	row
+行（复数）	rows
+此表没有数据行。	This table has no data rows.

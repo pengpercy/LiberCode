@@ -1838,6 +1838,16 @@ if (only == "native-archive-normalized-paths")
     ChatControlChecks.NativeArchiveNormalizedPaths();
     return 0;
 }
+if (only == "native-workspace-sqlite-scope")
+{
+    ChatControlChecks.NativeWorkspaceSqliteScope();
+    return 0;
+}
+if (only == "native-workspace-sqlite-preview")
+{
+    ChatControlChecks.NativeWorkspaceSqlitePreview();
+    return 0;
+}
 if (only == "native-sqlite-attachment-preview")
 {
     ChatControlChecks.NativeSqliteAttachmentPreview();

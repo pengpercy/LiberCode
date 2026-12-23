@@ -689,6 +689,7 @@ public sealed partial class MainWindowViewModel
 
     private void ReloadInspectorFilePreview(InlineFileReference? value)
     {
+        ResetInspectorSqlite();
         ResetInspectorSvg();
         ResetInspectorHtml();
         ResetInspectorWorkbook();
@@ -754,7 +755,7 @@ public sealed partial class MainWindowViewModel
             var roots = InspectorLocalPreviewRoots(root);
             var format = GetExtendedInspectorFormat(value.FullPath);
             var projectId = (format == ExtendedInspectorFormat.Docx && CanObserveInspectorDocx() ||
-                format is ExtendedInspectorFormat.Xlsx or ExtendedInspectorFormat.Ods or ExtendedInspectorFormat.Epub or ExtendedInspectorFormat.Notebook or ExtendedInspectorFormat.Odt or ExtendedInspectorFormat.Archive ||
+                format is ExtendedInspectorFormat.Xlsx or ExtendedInspectorFormat.Ods or ExtendedInspectorFormat.Epub or ExtendedInspectorFormat.Notebook or ExtendedInspectorFormat.Odt or ExtendedInspectorFormat.Archive or ExtendedInspectorFormat.Sqlite ||
                 PreviewFileFormat.LiteralKind(value.FullPath) == PreviewFileKind.Html ||
                 IsInspectorSvgPath(value.FullPath) || DelimitedPreviewReader.DelimiterFor(value.FullPath) is not null) ? CurrentProject?.Id : null;
             var visit = ComposerDraftVisit;
@@ -778,6 +779,7 @@ public sealed partial class MainWindowViewModel
         PixelSize? imageNaturalSize = null;
         StyledTextDocument? richText = null;
         LocalArchivePreview? archive = null;
+        IReadOnlyList<WorkspaceSqliteTablePreview>? sqlite = null;
         XlsxPreviewReader.Workbook? workbook = null;
         XlsxSheetPreview? workbookFirst = null;
         OdsWorkbookPreview? odsWorkbook = null;
@@ -819,6 +821,7 @@ public sealed partial class MainWindowViewModel
                     catch (OperationCanceledException) when (start.IsCancellationRequested) { }
                 }
                 content ??= await LoadExtendedInspectorPreviewAsync(full, root, allowedRoots, format);
+                sqlite = content.Sqlite;
                 (text, richText, archive, docxMedia, workbook, epub, workbookFirst, odsWorkbook, notebook, odt) =
                     (content.Text, content.Styled, content.Archive, content.DocxMedia, content.Xlsx, content.Epub, content.XlsxFirst, content.Ods, content.Notebook, content.Odt);
             }
@@ -900,6 +903,8 @@ public sealed partial class MainWindowViewModel
                 _inspectorDocxSelection = docxSelection;
                 RefreshInspectorDocxWatch();
             }
+            if (sqlite is not null && projectId is not null)
+                InstallInspectorSqlite(sqlite, file, projectId, root, request, visit);
             SetInspectorArchive(archive, archive is { IsZip: true } && projectId is not null
                 ? new(archive, file, projectId, root, request, visit) : null);
             if (workbook is not null && workbookFirst is not null && projectId is not null)

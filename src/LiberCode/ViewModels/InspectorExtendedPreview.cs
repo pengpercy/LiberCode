@@ -9,10 +9,10 @@ public sealed record InspectorEpubMediaPreview(IReadOnlyList<InspectorEpubImage>
 
 public sealed partial class MainWindowViewModel
 {
-    private enum ExtendedInspectorFormat { Notebook, Rtf, Ods, Xlsx, Odt, Docx, Odp, Pptx, Epub, Archive }
+    private enum ExtendedInspectorFormat { Notebook, Rtf, Ods, Xlsx, Odt, Docx, Odp, Pptx, Epub, Archive, Sqlite }
     private sealed record ExtendedInspectorContent(string Text, StyledTextDocument? Styled = null,
         LocalArchivePreview? Archive = null, InspectorDocxMediaPreview? DocxMedia = null, XlsxPreviewReader.Workbook? Xlsx = null,
-        EpubBookPreview? Epub = null, XlsxSheetPreview? XlsxFirst = null, OdsWorkbookPreview? Ods = null, SavedNotebookDocument? Notebook = null, OdtDocumentPreview? Odt = null);
+        EpubBookPreview? Epub = null, XlsxSheetPreview? XlsxFirst = null, OdsWorkbookPreview? Ods = null, SavedNotebookDocument? Notebook = null, OdtDocumentPreview? Odt = null, IReadOnlyList<WorkspaceSqliteTablePreview>? Sqlite = null);
 
     public sealed record InspectorDocxMediaPreview(IReadOnlyList<DocxEmbeddedPngPreview> Images, bool HasOmissions)
     {
@@ -36,6 +36,7 @@ public sealed partial class MainWindowViewModel
         PreviewFileFormat.LiteralKind(path) switch
         {
             PreviewFileKind.Ipynb => ExtendedInspectorFormat.Notebook,
+            PreviewFileKind.Sqlite => ExtendedInspectorFormat.Sqlite,
             PreviewFileKind.Rtf => ExtendedInspectorFormat.Rtf,
             PreviewFileKind.Ods => ExtendedInspectorFormat.Ods,
             PreviewFileKind.Xlsx => ExtendedInspectorFormat.Xlsx,
@@ -53,6 +54,8 @@ public sealed partial class MainWindowViewModel
     private static async Task<ExtendedInspectorContent> LoadExtendedInspectorPreviewAsync(string full,
         string root, string[] roots, ExtendedInspectorFormat format)
     {
+        if (format == ExtendedInspectorFormat.Sqlite)
+            return await LoadWorkspaceSqliteSnapshotAsync(full, root);
         var unavailable = new ExtendedInspectorContent(UiText.T("无法读取当前项目文件"));
         var maximum = format switch
         {
