@@ -8,6 +8,12 @@ public sealed class DetailsBranchOccupancyConverter : IMultiValueConverter
 {
     public object Convert(IList<object?> values, Type targetType, object? parameter, CultureInfo culture)
     {
+        if (parameter is "WorktreePath" or "HasWorktreePath")
+        {
+            var path = values is [string pathBranch, BranchOccupancySnapshot pathSnapshot]
+                ? pathSnapshot.WorktreePaths.GetValueOrDefault(pathBranch) : null;
+            return parameter is "HasWorktreePath" ? path is not null : path ?? "";
+        }
         if (parameter is "HasThread")
             return values is [string name, BranchOccupancySnapshot snapshot] && snapshot.Targets.ContainsKey(name);
         var state = values is [string branch, IReadOnlyDictionary<string, DetailsBranchOccupancy> occupancy]

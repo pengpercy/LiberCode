@@ -1366,6 +1366,11 @@ if (only == "native-return-to-main-checkout")
     ChatControlChecks.NativeReturnToMainCheckout();
     return 0;
 }
+if (only == "native-worktree-branch-path")
+{
+    ChatControlChecks.NativeWorktreeBranchPath();
+    return 0;
+}
 if (only == "native-local-branch-occupancy")
 {
     ChatControlChecks.NativeBranchOccupancy();

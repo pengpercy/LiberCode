@@ -1,3 +1,6 @@
+using System.Buffers;
+using System.Globalization;
+using System.Text;
 using LiberCode.Contracts;
 using LiberCode.Core.Git;
 using LiberCode.Core.Projects;
@@ -10,6 +13,8 @@ internal sealed class BranchOccupancySnapshot : Dictionary<string, DetailsBranch
 {
     public GitWorktreeEntry? Source { get; set; }
     public Dictionary<string, (GitWorktreeEntry Checkout, string ThreadId, bool MainCheckout)> Targets { get; } = new(StringComparer.Ordinal);
+    // Display-only evidence. This map is deliberately never an action target.
+    public Dictionary<string, string> WorktreePaths { get; } = new(StringComparer.Ordinal);
 }
 
 public sealed partial class MainWindowViewModel
@@ -53,6 +58,16 @@ public sealed partial class MainWindowViewModel
                 ProjectMachine.Local.SamePath(checkout, worktree.Path) || branch == currentBranch) continue;
             result[branch] = DetailsBranchOccupancy.OtherCheckout;
         }
+        // Publish only an unambiguous, ordinary path from the existing verified
+        // registration list. Occupancy and thread-route authority are unchanged.
+        foreach (var group in listed.Where(item => item.Branch is not null).GroupBy(item => item.Branch!))
+        {
+            if (result.GetValueOrDefault(group.Key) != DetailsBranchOccupancy.OtherCheckout ||
+                group.Take(2).ToArray() is not [var entry] ||
+                !IsLiteralWorktreeDisplayPath(entry.Path))
+                continue;
+            result.WorktreePaths.Add(group.Key, entry.Path);
+        }
         if (PersistentEngine is null || ActiveThread is not { } active || !IsBranchThread(active) ||
             listed.Where(item => item.Branch == currentBranch && ProjectMachine.Local.SamePath(item.Path, checkout))
                 .Take(2).ToArray() is not [var source]) return result;
@@ -76,6 +91,22 @@ public sealed partial class MainWindowViewModel
             await _gitWorkspace.IsDefaultMainWorktreeAsync(project.Location, main, token))
             result.Targets.Add(defaultBranch, (main, mainOwner.ThreadId, true));
         return result;
+    }
+
+    private static bool IsLiteralWorktreeDisplayPath(string path)
+    {
+        if (!Path.IsPathFullyQualified(path)) return false;
+        var remaining = path.AsSpan();
+        while (!remaining.IsEmpty)
+        {
+            if (Rune.DecodeFromUtf16(remaining, out var rune, out var consumed) != OperationStatus.Done ||
+                rune.Value == 0xfffd ||
+                Rune.GetUnicodeCategory(rune) is UnicodeCategory.Control or UnicodeCategory.Format or
+                    UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator)
+                return false;
+            remaining = remaining[consumed..];
+        }
+        return true;
     }
 
     private ThreadRecord? UniqueMainCheckoutThread(string project, string branch)
