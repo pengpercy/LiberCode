@@ -9,9 +9,13 @@ public enum SavedNotebookCellKind { Raw, Markdown, Code }
 public enum SavedNotebookOutputKind { Text, HtmlSource }
 public sealed record SavedNotebookOutput(SavedNotebookOutputKind Kind, string Text);
 public sealed record SavedNotebookCell(SavedNotebookCellKind Kind, string Source, IReadOnlyList<SavedNotebookOutput> Outputs);
-public sealed record SavedNotebookDocument(string Language, IReadOnlyList<SavedNotebookCell> Cells);
+public sealed record SavedNotebookDocument(string Language, IReadOnlyList<SavedNotebookCell> Cells)
+{
+    public IReadOnlyList<SavedNotebookPlot> Plots { get; init; } = [];
+    public bool HasOmittedPlots { get; init; }
+}
 
-/// <summary>A bounded parser for already-saved Jupyter 4 data. No kernel, links, images, or renderer.</summary>
+/// <summary>A bounded parser for already-saved Jupyter 4 data. No kernel, links, active markup, or external resources.</summary>
 public static class SavedNotebookPreview
 {
     public const int MaximumBytes = 4 * 1024 * 1024;
@@ -23,7 +27,7 @@ public static class SavedNotebookPreview
 
     public static bool IsCandidate(string path) => Path.GetExtension(path).Equals(".ipynb", StringComparison.OrdinalIgnoreCase);
 
-    public static SavedNotebookDocument Parse(ReadOnlyMemory<byte> bytes)
+    public static SavedNotebookDocument Parse(ReadOnlyMemory<byte> bytes, CancellationToken token = default)
     {
         if (bytes.Length is 0 or > MaximumBytes) throw new InvalidDataException("notebook-size");
         if (bytes.Span.StartsWith(new byte[] { 0xEF, 0xBB, 0xBF })) bytes = bytes[3..];
@@ -44,9 +48,11 @@ public static class SavedNotebookPreview
         language = new string(language.Where(c => char.IsAsciiLetterOrDigit(c) || c is '+' or '#' or '-').Take(40).ToArray());
 
         var parsed = new List<SavedNotebookCell>(cells.GetArrayLength());
+        var pngs = new SavedNotebookPngs();
         var chars = 0;
         foreach (var cell in cells.EnumerateArray())
         {
+            token.ThrowIfCancellationRequested();
             var kind = String(Property(cell, "cell_type")) switch
             {
                 "markdown" => SavedNotebookCellKind.Markdown,
@@ -55,22 +61,26 @@ public static class SavedNotebookPreview
             };
             var source = Text(Property(cell, "source"));
             var outputs = new List<SavedNotebookOutput>();
-            ReadOutputs(Property(cell, "outputs"), outputs);
+            ReadOutputs(Property(cell, "outputs"), outputs, kind == SavedNotebookCellKind.Code ? pngs : null, parsed.Count + 1, token);
             chars += source.Length + outputs.Sum(output => output.Text.Length);
             if (chars > MaximumDocumentChars) throw new InvalidDataException("notebook-too-much-text");
             parsed.Add(new(kind, source, outputs.AsReadOnly()));
         }
-        return new(language.Length == 0 ? "text" : language, parsed.AsReadOnly());
+        return new(language.Length == 0 ? "text" : language, parsed.AsReadOnly()) { Plots = pngs.Plots, HasOmittedPlots = pngs.Omitted };
     }
 
-    private static void ReadOutputs(JsonElement items, List<SavedNotebookOutput> outputs)
+    private static void ReadOutputs(JsonElement items, List<SavedNotebookOutput> outputs, SavedNotebookPngs? pngs,
+        int cell, CancellationToken token)
     {
         if (items.ValueKind != JsonValueKind.Array) return;
         string? stream = null;
         var count = 0;
         var pending = new StringBuilder();
+        var index = 0;
         foreach (var item in items.EnumerateArray())
         {
+            token.ThrowIfCancellationRequested();
+            pngs?.Observe(item, cell, ++index, token);
             var type = String(Property(item, "output_type"));
             var name = String(Property(item, "name"));
             var chunk = Property(item, "text");

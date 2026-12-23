@@ -1195,6 +1195,25 @@
                                                 <TextBlock Classes="muted" Margin="6,4" Text="{local:UiString '静态 HTML 表格预览（保留原始源码）'}" />
                                                 <local:InspectorStaticHtml x:Name="InspectorHtmlStaticPreview" Document="{Binding InspectorHtmlDocument}" />
                                             </StackPanel>
+                                            <StackPanel>
+                                                <StackPanel Margin="10,4,10,10" Spacing="6" IsVisible="{Binding HasInspectorNotebookMedia}">
+                                                    <ItemsControl x:Name="InspectorNotebookSavedPlots" ItemsSource="{Binding InspectorNotebookMedia?.Plots}">
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate x:DataType="preview:SavedNotebookPlot">
+                                                                <StackPanel Margin="0,0,0,6" Spacing="3">
+                                                                    <TextBlock Text="{Binding Label}" Classes="muted mono" />
+                                                                    <local:InspectorDocxPngImage x:Name="DecodedNotebookPng" Preview="{Binding Image}" Stretch="Uniform"
+                                                                        MaxWidth="420" MaxHeight="260" HorizontalAlignment="Left" IsHitTestVisible="False"
+                                                                        AutomationProperties.Name="{Binding Label}" />
+                                                                    <TextBlock Classes="muted" TextWrapping="Wrap" IsVisible="{Binding #DecodedNotebookPng.IsDecodeUnavailable}"
+                                                                        Text="{local:UiString '嵌入图片无法解码。'}" />
+                                                                </StackPanel>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                    <TextBlock Classes="muted" TextWrapping="Wrap" IsVisible="{Binding InspectorNotebookMedia?.HasOmissions}"
+                                                        Text="{local:UiString '部分嵌入图片无法预览。'}" />
+                                                </StackPanel>
                                             <ItemsControl x:Name="FileLines" ItemsSource="{Binding InspectorFileLines}">
                                                 <ItemsControl.IsVisible>
                                                     <MultiBinding Converter="{x:Static converters:BoolConverters.And}">
@@ -1217,6 +1236,7 @@
                                                     </Grid>
                                                 </DataTemplate></ItemsControl.ItemTemplate>
                                             </ItemsControl>
+                                            </StackPanel>
                                         </Panel>
                                         </Panel>
                                     </Panel>

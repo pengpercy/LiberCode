@@ -9,7 +9,7 @@ public sealed partial class MainWindowViewModel
     private enum ExtendedInspectorFormat { Notebook, Rtf, Ods, Xlsx, Odt, Docx, Odp, Epub, Archive }
     private sealed record ExtendedInspectorContent(string Text, StyledTextDocument? Styled = null,
         LocalArchivePreview? Archive = null, InspectorDocxMediaPreview? DocxMedia = null, XlsxPreviewReader.Workbook? Xlsx = null,
-        EpubBookPreview? Epub = null, XlsxSheetPreview? XlsxFirst = null, OdsWorkbookPreview? Ods = null);
+        EpubBookPreview? Epub = null, XlsxSheetPreview? XlsxFirst = null, OdsWorkbookPreview? Ods = null, SavedNotebookDocument? Notebook = null);
 
     public sealed record InspectorDocxMediaPreview(IReadOnlyList<DocxEmbeddedPngPreview> Images, bool HasOmissions)
     {
@@ -110,7 +110,8 @@ public sealed partial class MainWindowViewModel
             var book = EpubPreviewReader.Read(archive);
             return new(RenderNumberedDocument("EPUB", EpubText(book)), Epub: book.Chapters.Count > 1 ? book : null);
         }
-        return new(RenderNotebookPreview(SavedNotebookPreview.Parse(bytes)));
+        var notebook = SavedNotebookPreview.Parse(bytes);
+        return new(RenderNotebookPreview(notebook), Notebook: notebook.Plots.Count != 0 || notebook.HasOmittedPlots ? notebook : null);
     }
 
     private static ExtendedInspectorContent ProjectDocxPreview(DocxDocumentPreview document)

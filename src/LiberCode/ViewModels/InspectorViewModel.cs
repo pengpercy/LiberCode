@@ -697,6 +697,7 @@ public sealed partial class MainWindowViewModel
         _inspectorDocxSelection = null;
         IsInspectorDocxPreviewStale = false;
         InspectorDocxMedia = null;
+        ResetInspectorNotebook();
         CanEditInspectorText = false;
         InspectorTextSaveStatus = "";
         InspectorCopyFeedback = "";
@@ -750,7 +751,7 @@ public sealed partial class MainWindowViewModel
             var roots = InspectorLocalPreviewRoots(root);
             var format = GetExtendedInspectorFormat(value.FullPath);
             var projectId = (format == ExtendedInspectorFormat.Docx && CanObserveInspectorDocx() ||
-                format is ExtendedInspectorFormat.Xlsx or ExtendedInspectorFormat.Ods or ExtendedInspectorFormat.Epub ||
+                format is ExtendedInspectorFormat.Xlsx or ExtendedInspectorFormat.Ods or ExtendedInspectorFormat.Epub or ExtendedInspectorFormat.Notebook ||
                 PreviewFileFormat.LiteralKind(value.FullPath) == PreviewFileKind.Html) ? CurrentProject?.Id : null;
             var visit = ComposerDraftVisit;
             _ = Task.Run(() => LoadInspectorFileAsync(root, value, request, roots, projectId, visit));
@@ -775,6 +776,7 @@ public sealed partial class MainWindowViewModel
         XlsxPreviewReader.Workbook? workbook = null;
         XlsxSheetPreview? workbookFirst = null;
         OdsWorkbookPreview? odsWorkbook = null;
+        SavedNotebookDocument? notebook = null;
         EpubBookPreview? epub = null;
         StaticHtmlDocument? html = null;
         string text = "";
@@ -810,8 +812,8 @@ public sealed partial class MainWindowViewModel
                     catch (OperationCanceledException) when (start.IsCancellationRequested) { }
                 }
                 content ??= await LoadExtendedInspectorPreviewAsync(full, root, allowedRoots, format);
-                (text, richText, archive, docxMedia, workbook, epub, workbookFirst, odsWorkbook) =
-                    (content.Text, content.Styled, content.Archive, content.DocxMedia, content.Xlsx, content.Epub, content.XlsxFirst, content.Ods);
+                (text, richText, archive, docxMedia, workbook, epub, workbookFirst, odsWorkbook, notebook) =
+                    (content.Text, content.Styled, content.Archive, content.DocxMedia, content.Xlsx, content.Epub, content.XlsxFirst, content.Ods, content.Notebook);
             }
             else if (await WorkspaceFilePreviewRoute.VerifyRegularFileAsync(full, root, allowedRoots) is { } identity)
             {
@@ -887,6 +889,8 @@ public sealed partial class MainWindowViewModel
                 InstallInspectorWorkbook(workbook, workbookFirst, file, projectId, root, request, visit, text);
             if (odsWorkbook is not null && projectId is not null)
                 InstallInspectorOdsWorkbook(odsWorkbook, file, projectId, root, request, visit);
+            if (notebook is not null && projectId is not null)
+                InstallInspectorNotebook(notebook, file, projectId, root, request, visit);
             if (epub is not null && projectId is not null)
                 InstallInspectorEpub(epub, file, projectId, root, request, visit, text);
             if (request != _fileRequest || !ReferenceEquals(ActiveInspectorFile, file))

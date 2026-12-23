@@ -81,8 +81,9 @@ internal static class DocxEmbeddedPngs
         return "word/" + target;
     }
 
-    private static bool TrySanitize(ReadOnlySpan<byte> bytes, int pixelBudget, int outputBudget,
-        CancellationToken token, out ReadOnlyMemory<byte> canonical, out int width, out int height)
+    internal static bool TrySanitize(ReadOnlySpan<byte> bytes, int pixelBudget, int outputBudget,
+        CancellationToken token, out ReadOnlyMemory<byte> canonical, out int width, out int height,
+        bool allowSignificantBits = false)
     {
         canonical = default;
         width = height = 0;
@@ -147,6 +148,18 @@ internal static class DocxEmbeddedPngs
                     length > 768 || length % 3 != 0 || color == 3 && length / 3 > (1u << depth)) return false;
                 paletteEntries = (int)length / 3;
                 palette = data;
+            }
+            else if (allowSignificantBits && type.SequenceEqual("sBIT"u8))
+            {
+                // Saved notebook PNGs commonly carry this fixed-size Skia
+                // metadata. Validate exactly once before PLTE/IDAT and strip
+                // it from the canonical output; DOCX policy stays unchanged.
+                var significantChannels = color == 3 ? 3 : channels;
+                var significantDepth = color == 3 ? 8 : depth;
+                if (paletteEntries != 0 || data.Length != significantChannels ||
+                    !fixedChunks.Add(BinaryPrimitives.ReadUInt32BigEndian(type))) return false;
+                foreach (var bit in data)
+                    if (bit == 0 || bit > significantDepth) return false;
             }
             else if (type.SequenceEqual("tRNS"u8))
             {

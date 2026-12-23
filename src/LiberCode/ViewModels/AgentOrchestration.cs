@@ -127,6 +127,7 @@ public sealed partial class MainWindowViewModel
         StopInspectorExternalTextWatch();
         StopInspectorDocxWatch();
         InspectorDocxMedia = null;
+        ResetInspectorNotebook();
         ResetObservedInspectorSource();
         var hostFailures = BackgroundCancellation.Request(_hostLifetime);
         _providerSetup.CloseCodexSkillsAppServer();

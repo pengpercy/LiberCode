@@ -158,6 +158,7 @@ public sealed partial class MainWindowViewModel
 
     private void RefreshInspectorWorkbookScope()
     {
+        RefreshInspectorNotebookScope();
         if (_inspectorOdsWorkbook is { } ods)
         {
             if (!OwnsInspectorOdsWorkbook(ods))

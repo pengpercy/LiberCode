@@ -3772,6 +3772,11 @@ if (only == "inspector-text-autosave")
     ChatControlChecks.InspectorExistingTextSave(autosave: true);
     return 0;
 }
+if (only == "native-notebook-png-output")
+{
+    ChatControlChecks.NativeNotebookPngOutput();
+    return 0;
+}
 if (only == "native-docx-embedded-images")
 {
     ChatControlChecks.NativeDocxEmbeddedImages();
