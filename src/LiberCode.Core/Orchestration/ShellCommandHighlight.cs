@@ -20,12 +20,12 @@ public static class ShellCommandHighlight
     {
         if (string.IsNullOrEmpty(source)) return [];
         var text = WithVisibleControls(source);
-        return TryPythonHereDocument(text) ?? Tokenize(text, escapeControls: false);
+        return TryHereDocument(text) ?? Tokenize(text, escapeControls: false);
     }
 
-    // Color a single, closed interpreter body as inert text. Markdown's internal
+    // Color a single, closed literal here-document body as inert text. Markdown's internal
     // shell lexer does not use this path, and no words are decoded or evaluated.
-    private static IReadOnlyList<ShellCommandToken>? TryPythonHereDocument(string text)
+    private static IReadOnlyList<ShellCommandToken>? TryHereDocument(string text)
     {
         if (text.Length > 8192) return null;
         var newline = text.IndexOf('\n');
@@ -37,11 +37,29 @@ public static class ShellCommandHighlight
         const string python = "python - <<'";
         var prefixLength = header.StartsWith(python3, StringComparison.Ordinal) ? python3.Length
             : header.StartsWith(python, StringComparison.Ordinal) ? python.Length : 0;
+        var language = "python";
+        const string cat = "cat > ";
+        const string redirect = " <<'";
+        const string kubectl = "kubectl apply -f - <<'";
+        if (prefixLength == 0 && header.StartsWith(cat, StringComparison.Ordinal))
+        {
+            var rest = header[cat.Length..];
+            var split = rest.IndexOf(redirect, StringComparison.Ordinal);
+            if (split <= 0 || !IsLiteralTypeScriptFilename(rest[..split])) return null;
+            prefixLength = cat.Length + split + redirect.Length;
+            language = "typescript";
+        }
+        else if (prefixLength == 0 && header.StartsWith(kubectl, StringComparison.Ordinal))
+        {
+            prefixLength = kubectl.Length;
+            language = "yaml";
+        }
         if (prefixLength == 0 || header.Length <= prefixLength + 1 || header[^1] != '\'') return null;
         var delimiter = header[prefixLength..^1];
         if (delimiter.Length > 32 || !char.IsAsciiLetter(delimiter[0]) && delimiter[0] != '_') return null;
         foreach (var ch in delimiter)
             if (!char.IsAsciiLetterOrDigit(ch) && ch != '_') return null;
+        if (language == "yaml" && !delimiter.Equals("YAML", StringComparison.OrdinalIgnoreCase)) return null;
 
         var bodyStart = newline + 1;
         for (var lineStart = bodyStart; lineStart < text.Length;)
@@ -53,7 +71,7 @@ public static class ShellCommandHighlight
             if (line.SequenceEqual(delimiter))
             {
                 if (lineStart == bodyStart || next >= 0 && next != remainder.Length - 1) return null;
-                return JoinPythonHereDocument(text, bodyStart, lineStart);
+                return JoinHereDocument(text, bodyStart, lineStart, language);
             }
             if (next < 0) break;
             lineStart += next + 1;
@@ -61,12 +79,31 @@ public static class ShellCommandHighlight
         return null;
     }
 
-    private static IReadOnlyList<ShellCommandToken>? JoinPythonHereDocument(string text, int start, int end)
+    // Intentionally lexical, not an OS path resolution: only straightforward
+    // relative ASCII spellings with the supported extension are recognized.
+    private static bool IsLiteralTypeScriptFilename(ReadOnlySpan<char> path)
+    {
+        if (!path.EndsWith(".ts", StringComparison.Ordinal)) return false;
+        for (var start = 0; start < path.Length;)
+        {
+            var remaining = path[start..];
+            var slash = remaining.IndexOf('/');
+            var segment = slash < 0 ? remaining : remaining[..slash];
+            if (segment.IsEmpty || segment.SequenceEqual(".") || segment.SequenceEqual("..")) return false;
+            foreach (var ch in segment)
+                if (!char.IsAsciiLetterOrDigit(ch) && ch is not ('.' or '_' or '-')) return false;
+            if (slash < 0) return true;
+            start += slash + 1;
+        }
+        return false;
+    }
+
+    private static IReadOnlyList<ShellCommandToken>? JoinHereDocument(string text, int start, int end, string language)
     {
         var body = text[start..end];
         var tokens = Tokenize(text[..start], escapeControls: false).ToList();
         var offset = 0;
-        foreach (var span in MarkdownCodeHighlight.Tokenize("python", body))
+        foreach (var span in MarkdownCodeHighlight.Tokenize(language, body))
         {
             if (span.Start < offset || span.Length <= 0 || span.Start > body.Length - span.Length) return null;
             if (span.Start > offset) tokens.Add(new(body[offset..span.Start], ShellCommandTokenKind.Plain));
