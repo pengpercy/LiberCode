@@ -360,7 +360,10 @@ public sealed partial class ScheduledTaskService(TimeProvider? clock = null, Tim
             ScheduleTriggerKind.Once => left.RunAt == right.RunAt,
             ScheduleTriggerKind.FixedTime => ParseTime(left.TimeOfDay) == ParseTime(right.TimeOfDay) &&
                 (left.WeekdayMask ?? 127) == (right.WeekdayMask ?? 127),
-            ScheduleTriggerKind.Interval => left.IntervalMs == right.IntervalMs,
+            ScheduleTriggerKind.Interval => left.IntervalMs is > 0 and var leftMs &&
+                right.IntervalMs is > 0 and var rightMs
+                    ? Math.Max(MinimumIntervalMs, leftMs) == Math.Max(MinimumIntervalMs, rightMs)
+                    : left.IntervalMs == right.IntervalMs,
             _ => true
         });
 
