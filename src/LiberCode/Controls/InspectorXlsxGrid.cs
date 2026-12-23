@@ -167,7 +167,8 @@ public sealed class InspectorXlsxGrid : UserControl
 
     private void OnGridKey(object? sender, KeyEventArgs args)
     {
-        if (args.Handled || args.KeyModifiers is not (KeyModifiers.None or KeyModifiers.Shift) || !IsEffectivelyVisible ||
+        if (args.Handled || (args.KeyModifiers != KeyModifiers.None && args.KeyModifiers != KeyModifiers.Shift &&
+            args.KeyModifiers != (KeyModifiers.Control | KeyModifiers.Shift)) || !IsEffectivelyVisible ||
             Sheet?.Navigation is not { } navigation || _selected is not { } current ||
             args.Source is not Visual source || !(ReferenceEquals(this, source) || this.IsVisualAncestorOf(source))) return;
         var delta = args.Key switch
@@ -177,6 +178,12 @@ public sealed class InspectorXlsxGrid : UserControl
             _ => (0, 0)
         };
         if (delta == (0, 0)) return;
+        if (args.KeyModifiers == (KeyModifiers.Control | KeyModifiers.Shift))
+        {
+            args.Handled = true;
+            SelectRange(navigation.ExtendToCachedEdge(current, delta.Item1, delta.Item2), takeFocus: true);
+            return;
+        }
         if (args.KeyModifiers == KeyModifiers.Shift)
         {
             args.Handled = true;
