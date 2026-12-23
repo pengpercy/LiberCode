@@ -35,7 +35,9 @@ public static class CommandActivityProgram
                     skippingRedirect = true;
                     continue;
             }
+            var rawWord = text;
             if (TakeWord(ref text) is not { } word) return null;
+            rawWord = rawWord[..(rawWord.Length - text.Length)];
             var wasCommand = wrapper == "command";
             if (wrapper is not null && word.StartsWith('-'))
             {
@@ -74,6 +76,12 @@ public static class CommandActivityProgram
                 wrapperName = name;
                 continue;
             }
+            // Only known literal process-launch envelopes are presentation
+            // hints. Preserve the existing wrapper name for uncertain syntax.
+            if (word == "timeout" && rawWord.SequenceEqual("timeout"))
+                return LiteralTimeoutProgram(text, depth) ?? name;
+            if (word == "script" && rawWord.SequenceEqual("script"))
+                return LiteralScriptProgram(text, depth) ?? name;
             if (stem is "sh" or "bash" or "zsh" or "dash" or "ksh" or "fish")
             {
                 for (var j = 0; j < 7 && TakeWord(ref text) is { } option; j++)
@@ -88,6 +96,82 @@ public static class CommandActivityProgram
             return stem is "command_execution" or "exec_command" or "shell_command" ? null : name;
         }
         return null;
+    }
+
+    private static string? LiteralTimeoutProgram(ReadOnlySpan<char> tail, int depth)
+    {
+        if (TakeLiteralToken(ref tail) is not { } duration || !IsLiteralDuration(duration.AsSpan()) ||
+            !IsLiteralCommand(tail)) return null;
+        return Extract(tail, depth + 1);
+    }
+
+    private static bool IsLiteralDuration(ReadOnlySpan<char> duration)
+    {
+        if (!duration.IsEmpty && duration[^1] is 's' or 'm' or 'h' or 'd') duration = duration[..^1];
+        if (duration.Length is 0 or > 9) return false;
+        var nonzero = false;
+        foreach (var ch in duration)
+        {
+            if (!char.IsAsciiDigit(ch)) return false;
+            nonzero |= ch != '0';
+        }
+        return nonzero;
+    }
+
+    private static string? LiteralScriptProgram(ReadOnlySpan<char> tail, int depth)
+    {
+        var flag = TakeLiteralToken(ref tail);
+        if (flag == "-q")
+        {
+            if (TakeLiteralToken(ref tail) != "-a" || TakeLiteralToken(ref tail) != "/dev/null" ||
+                !IsLiteralCommand(tail)) return null;
+            return Extract(tail, depth + 1);
+        }
+        if (flag != "-qec") return null;
+
+        var quoted = tail.TrimStart(" \t");
+        if (quoted.Length < 3 || quoted[0] is not ('\'' or '"')) return null;
+        var closing = quoted[1..].IndexOf(quoted[0]) + 1;
+        if (closing <= 1 || closing + 1 >= quoted.Length || quoted[closing + 1] is not (' ' or '\t'))
+            return null;
+        var body = quoted[1..closing];
+        var rest = quoted[(closing + 1)..];
+        if (TakeLiteralToken(ref rest) != "/dev/null" || !rest.Trim(" \t").IsEmpty ||
+            !IsLiteralScriptBody(body)) return null;
+        return Extract(body, depth + 1);
+    }
+
+    private static bool IsLiteralScriptBody(ReadOnlySpan<char> body)
+    {
+        var separator = body.IndexOf("&&", StringComparison.Ordinal);
+        if (separator < 0) return IsLiteralCommand(body);
+        var setup = body[..separator].Trim(" \t");
+        if (setup.Length < 4 || !setup.StartsWith("cd", StringComparison.Ordinal) || setup[2] is not (' ' or '\t'))
+            return false;
+        var directory = setup[2..].Trim(" \t");
+        return !directory.IsEmpty && directory[0] != '-' && directory.IndexOfAny(' ', '\t') < 0 &&
+            IsLiteralCommand(directory) && IsLiteralCommand(body[(separator + 2)..]);
+    }
+
+    // Bounded lexical whitelist; no quote interpretation, variable expansion,
+    // line continuation, globbing, redirection or additional shell operators.
+    private static bool IsLiteralCommand(ReadOnlySpan<char> tail)
+    {
+        if (tail.Trim(" \t").IsEmpty) return false;
+        foreach (var ch in tail)
+            if (!char.IsAsciiLetterOrDigit(ch) && ch is not (' ' or '\t' or '/' or '.' or '_' or '-' or '+'))
+                return false;
+        return true;
+    }
+
+    private static string? TakeLiteralToken(ref ReadOnlySpan<char> text)
+    {
+        var rest = text.TrimStart(" \t");
+        if (rest.IsEmpty) return null;
+        var end = rest.IndexOfAny(' ', '\t');
+        if (end < 0) end = rest.Length;
+        text = rest[end..];
+        return rest[..end].ToString();
     }
 
     private static bool CrossesLine(ReadOnlySpan<char> text, ReadOnlySpan<char> trimmed) =>
