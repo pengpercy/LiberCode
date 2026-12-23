@@ -96,4 +96,39 @@ public sealed class T3DelimitedPreviewTests
         for (var i = 0; i < expected.Length; i++)
             Assert.Equal(expected[i], actual.Rows[i]);
     }
+
+    [Fact]
+    public void CompleteDelimitedGridRetainsExactParsedHeaderAndCellValuesWithoutReparsing()
+    {
+        var csv = DelimitedPreviewReader.Parse("Name,Detail,Count\n\"Alpha, Beta\",\"quote \"\"yes\"\"\nsecond line\",7\nGamma,ordinary,9\n", ',');
+        var grid = Assert.IsType<XlsxSheetPreview>(csv.CreateReadOnlyGrid());
+        Assert.Same(csv.Rows, grid.Rows);
+        Assert.Equal("Name", grid.ValueAt(new(1, 1)));
+        Assert.Equal("Alpha, Beta", grid.ValueAt(new(2, 1)));
+        Assert.Equal("quote \"yes\"\nsecond line", grid.ValueAt(new(2, 2)));
+        Assert.Equal("9", grid.ValueAt(new(3, 3)));
+        Assert.NotNull(grid.Navigation);
+        var tsv = DelimitedPreviewReader.Parse("Item\tDescription\nWidget\t\"embedded\ttab\"\n", '\t');
+        var tabGrid = Assert.IsType<XlsxSheetPreview>(tsv.CreateReadOnlyGrid());
+        Assert.Equal("embedded\ttab", tabGrid.ValueAt(new(2, 2)));
+    }
+
+    [Fact]
+    public void DelimitedGridRefusesPartialAndNonRectangularInputsWithoutChangingTheirTextRows()
+    {
+        var partial = new[]
+        {
+            DelimitedPreviewReader.Parse("Name,Value\nItem,7\n", ',', inputComplete: false),
+            DelimitedPreviewReader.Parse("Name,Value\n" + string.Concat(Enumerable.Repeat("Item,7\n", 100)), ','),
+            DelimitedPreviewReader.Parse("Name,Value\nItem," + new string('x', 2001), ','),
+            DelimitedPreviewReader.Parse("Name,Value\nItem,\"unterminated", ','),
+            DelimitedPreviewReader.Parse("Name,Value\nItem,7,extra\n", ','),
+            DelimitedPreviewReader.Parse("Name,Value\n", ',')
+        };
+        foreach (var item in partial) Assert.Null(item.CreateReadOnlyGrid());
+        Assert.All(partial.Take(4), value => Assert.True(value.Truncated));
+        Assert.False(partial[4].Truncated);
+        Assert.Equal("extra", partial[4].Rows[1][2]);
+        Assert.Throws<InvalidDataException>(() => DelimitedPreviewReader.Parse("Name,Value\nItem,\0", ','));
+    }
 }

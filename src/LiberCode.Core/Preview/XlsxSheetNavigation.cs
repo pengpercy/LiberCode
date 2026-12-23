@@ -210,6 +210,24 @@ public sealed class XlsxSheetNavigation
         }
     }
 
+    /// <summary>Extends to the visible edge of the cached sheet, not an unbounded workbook or a single merge step.</summary>
+    public XlsxGridSelection ExtendToCachedEdge(XlsxGridSelection selection, int rows, int columns)
+    {
+        if (!Valid(selection) || Math.Abs((long)rows) + Math.Abs((long)columns) != 1) return selection;
+        var vertical = rows != 0;
+        var direction = vertical ? rows : columns;
+        var hidden = vertical ? _hiddenRows : _hiddenColumns;
+        // Start at the requested edge and walk inward only as far as its
+        // first visible coordinate. The orthogonal focus and anchor stay raw.
+        var edge = direction > 0 ? hidden.Length - 1 : 1;
+        if (Visible(hidden, edge, -direction, allowFallback: false) is not { } admitted) return selection;
+        var focus = vertical ? new XlsxGridCell(admitted, selection.Focus.Column)
+            : new XlsxGridCell(selection.Focus.Row, admitted);
+        // A jump does not apply ordinary Shift+Arrow's merge-step heuristic.
+        // Cover resolves the display rectangle without replacing this endpoint.
+        return new(selection.Anchor, focus);
+    }
+
     public XlsxGridCell? CollapseMove(XlsxGridSelection selection, int rows, int columns)
     {
         if (!Valid(selection) || Math.Abs((long)rows) + Math.Abs((long)columns) != 1) return null;
@@ -237,6 +255,14 @@ public sealed class XlsxSheetNavigation
             for (var i = requested; i > 0 && i < hidden.Length; i -= direction)
                 if (!hidden[i]) return i;
         return null;
+    }
+
+    internal static XlsxSheetNavigation? CreatePlain(IReadOnlyList<IReadOnlyList<string>> rows)
+    {
+        var columns = rows.Select(row => row.Count).DefaultIfEmpty().Max();
+        if (rows.Count is < 1 or > XlsxPreviewReader.MaximumRows ||
+            columns is < 1 or > XlsxPreviewReader.MaximumColumns) return null;
+        return new(new bool[rows.Count + 1], new bool[columns + 1], []);
     }
 
     internal static XlsxSheetNavigation? Read(XElement sheet, XNamespace ns,

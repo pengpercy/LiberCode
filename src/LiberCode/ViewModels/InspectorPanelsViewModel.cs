@@ -535,6 +535,7 @@ public sealed partial class MainWindowViewModel
         RetireHiddenDiffHunkReveal(discardNotes: true);
         ResetDiffHunkPanel();
         var request = ++_workspaceRequest;
+        QueueDetailsLinkedPullRequestRefresh();
         var root = InspectorWorkingDirectory;
         QueueStructuredDiff(root, request);
     }

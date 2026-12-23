@@ -19,8 +19,9 @@ public sealed partial class MarkdownBody
     private const int LocalFootnoteTextLimit = 8192;
     private sealed record LocalFootnoteBlock(FootnoteDefinition Note, int After, string? Literal);
 
-    private sealed class LocalFootnoteRender(Footnotes notes, string source, string[] lines)
+    private sealed class LocalFootnoteRender(Footnotes notes, string source, string[] lines, SettledFootnoteOwner? chatOwner = null)
     {
+        public SettledFootnoteOwner? ChatOwner { get; } = chatOwner;
         public Dictionary<int, LocalFootnoteBlock> Definitions { get; } = FootnoteBlocks(notes, source, lines);
 
         public ILookup<int, FootnoteReference> References { get; } = notes.References.ToLookup(note => note.Line);
@@ -88,7 +89,8 @@ public sealed partial class MarkdownBody
     }
 
     private bool CurrentFootnoteTarget(Control control, LocalFootnoteRender render) =>
-        ReferenceEquals(_localFootnotes, render) && OwnsLocalFootnotePreview?.Invoke() == true &&
+        ReferenceEquals(_localFootnotes, render) &&
+        (render.ChatOwner is { } owner ? OwnsSettledFootnote(owner) : OwnsLocalFootnotePreview?.Invoke() == true) &&
         control.IsEffectivelyVisible && ReferenceEquals(control.FindAncestorOfType<MarkdownBody>(), this);
 
     private Control LocalFootnoteDefinition(LocalFootnoteRender render, FootnoteDefinition note,

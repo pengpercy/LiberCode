@@ -153,13 +153,13 @@ public static class ThreadFind
             else if (IsTableStart(lines, row))
             {
                 var header = SplitCells(lines[row]);
-                foreach (var cell in header) yield return VisibleInline(cell, files, cancellation);
+                foreach (var cell in header) yield return VisibleInline(cell, files, cancellation, tableBreaks: true);
                 row += 2; // The alignment/separator row isn't rendered.
                 while (row < lines.Length && lines[row].Contains('|') && SplitCells(lines[row]) is { Length: > 0 } cells)
                 {
                     cancellation.ThrowIfCancellationRequested();
                     for (var column = 0; column < header.Length; column++)
-                        yield return column < cells.Length ? VisibleInline(cells[column], files, cancellation) : "";
+                        yield return column < cells.Length ? VisibleInline(cells[column], files, cancellation, tableBreaks: true) : "";
                     row++;
                 }
             }
@@ -206,23 +206,28 @@ public static class ThreadFind
     }
 
     private static string VisibleInline(string source, IReadOnlyList<InlineFileReference>? files, CancellationToken cancellation,
-        bool inert = false, WebReferenceLinks? webReferences = null)
+        bool inert = false, WebReferenceLinks? webReferences = null, bool tableBreaks = false)
     {
         if (source.AsSpan().IndexOfAny("`*[<~\\$") < 0 && !source.Contains(CodexCitationPrefix, StringComparison.Ordinal)) return source;
         var text = new StringBuilder(source.Length);
-        AppendVisibleInline(text, source, files, cancellation, inert, webReferences);
+        AppendVisibleInline(text, source, files, cancellation, inert, webReferences, tableBreaks);
         return text.ToString();
     }
 
     private static void AppendVisibleInline(StringBuilder text, string line, IReadOnlyList<InlineFileReference>? files,
-        CancellationToken cancellation, bool inert, WebReferenceLinks? webReferences)
+        CancellationToken cancellation, bool inert, WebReferenceLinks? webReferences, bool tableBreaks)
     {
         for (var i = 0; i < line.Length;)
         {
             cancellation.ThrowIfCancellationRequested();
             // Match the order used by the timeline renderer: never parse
             // nested Markdown inside displayed code, bold, or a link label.
-            if (ChatWebUrls.EndOfInertTag(line, i) is var tagEnd && tagEnd > i)
+            if (tableBreaks && TryReadTableLineBreak(line, i, out var breakEnd))
+            {
+                text.Append('\n');
+                i = breakEnd;
+            }
+            else if (ChatWebUrls.EndOfInertTag(line, i) is var tagEnd && tagEnd > i)
             {
                 text.Append(line, i, tagEnd - i);
                 i = tagEnd;

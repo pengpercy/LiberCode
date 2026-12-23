@@ -5,6 +5,8 @@ namespace LiberCode.Core.Orchestration;
 
 public enum ShellCommandTokenKind { Plain, Command, Keyword, Option, String, Variable, Operator, Comment, Number }
 public sealed record ShellCommandToken(string Text, ShellCommandTokenKind Kind);
+public enum ShellCommandDisplayLanguage { ShellScript, PowerShell }
+public sealed record ShellCommandPresentation(ShellCommandDisplayLanguage Language, IReadOnlyList<ShellCommandToken> Tokens);
 
 /// <summary>Bounded display lexing only. It never expands variables, unwraps scripts or evaluates a command.</summary>
 public static class ShellCommandHighlight
@@ -16,16 +18,90 @@ public static class ShellCommandHighlight
         "function", "select", "foreach", "switch", "break", "continue", "return", "exit", "try", "catch", "finally",
     };
 
-    public static IReadOnlyList<ShellCommandToken> Tokenize(string? source)
+    public static IReadOnlyList<ShellCommandToken> Tokenize(string? source) => Analyze(source).Tokens;
+
+    // The actual work-log display consumes these tokens. Classification is
+    // lexical only and never opens a path or interprets a command's effects.
+    // The separate internal Markdown Bash lexer keeps its ordinary mode.
+    public static ShellCommandPresentation Analyze(string? source)
     {
-        if (string.IsNullOrEmpty(source)) return [];
+        if (string.IsNullOrEmpty(source)) return new(ShellCommandDisplayLanguage.ShellScript, []);
         var text = WithVisibleControls(source);
-        return TryPythonHereDocument(text) ?? Tokenize(text, escapeControls: false);
+        if (IsLiteralPowerShellCall(source))
+            return new(ShellCommandDisplayLanguage.PowerShell, Tokenize(text, escapeControls: false, powerShell: true));
+        return new(ShellCommandDisplayLanguage.ShellScript, TryHereDocument(text) ?? Tokenize(text, escapeControls: false));
     }
 
-    // Color a single, closed interpreter body as inert text. Markdown's internal
+    private static bool IsLiteralPowerShellCall(string source)
+    {
+        // Only an explicit leading call operator and one bounded literal
+        // .ps1 path are admitted. In particular &> and &>> remain Bash.
+        if (source.Length > 8192 || source.Any(ch => char.IsWhiteSpace(ch) && !HorizontalSpace(ch) ||
+                char.IsControl(ch) && ch != '\t' || ch is >= '\u202a' and <= '\u202e' or >= '\u2066' and <= '\u2069'))
+            return false;
+        var index = 0;
+        while (index < source.Length && HorizontalSpace(source[index])) index++;
+        if (index == source.Length || source[index++] != '&') return false;
+        while (index < source.Length && HorizontalSpace(source[index])) index++;
+        if (index == source.Length) return false;
+        var quote = source[index] is '\'' or '"' ? source[index++] : '\0';
+        var start = index;
+        while (index < source.Length && (quote != '\0' ? source[index] != quote : !HorizontalSpace(source[index]))) index++;
+        var path = source.AsSpan(start, index - start);
+        if (quote != '\0' && (index == source.Length || source[index++] != quote)) return false;
+        if (index < source.Length && !HorizontalSpace(source[index])) return false;
+        if (path.Length is <= 4 or > 1024 || !path.EndsWith(".ps1", StringComparison.OrdinalIgnoreCase) ||
+            path.StartsWith("//", StringComparison.Ordinal) || path.StartsWith(@"\\", StringComparison.Ordinal))
+            return false;
+        var basename = path.LastIndexOfAny('/', '\\') + 1;
+        if (path.Length - basename <= 4) return false;
+        for (var i = 0; i < path.Length; i++)
+        {
+            var ch = path[i];
+            if (char.IsAsciiLetterOrDigit(ch) || ch is '.' or '_' or '-' or '/' or '\\' || quote != '\0' && ch == ' ') continue;
+            if (ch == ':' && i == 1 && char.IsAsciiLetter(path[0]) && path.Length > 2 && path[2] is '/' or '\\') continue;
+            return false;
+        }
+
+        // Avoid choosing a dialect for compound or ambiguous statements.
+        // For admitted calls the only new lexical rule is a closed,
+        // non-nested PowerShell block comment outside a quoted argument.
+        while (index < source.Length)
+        {
+            var ch = source[index];
+            if (HorizontalSpace(ch)) { index++; continue; }
+            if (ch == '<' && source.AsSpan(index).StartsWith("<#", StringComparison.Ordinal))
+            {
+                if (index == 0 || !HorizontalSpace(source[index - 1])) return false;
+                var end = source.IndexOf("#>", index + 2, StringComparison.Ordinal);
+                if (end < 0 || source.AsSpan(index + 2, end - index - 2).Contains("<#", StringComparison.Ordinal)) return false;
+                index = end + 2;
+                if (index < source.Length && !HorizontalSpace(source[index])) return false;
+                continue;
+            }
+            if (ch == '#' && (index == 0 || HorizontalSpace(source[index - 1]))) return true;
+            if (ch is '\'' or '"')
+            {
+                if (index > 0 && !HorizontalSpace(source[index - 1])) return false;
+                var end = source.IndexOf(ch, index + 1);
+                if (end < 0 || source.AsSpan(index + 1, end - index - 1).Contains('`') ||
+                    ch == '"' && source.AsSpan(index + 1, end - index - 1).Contains('\\')) return false;
+                index = end + 1;
+                // Escapes/concatenated quoted segments are left to the old lexer.
+                if (index < source.Length && !HorizontalSpace(source[index])) return false;
+                continue;
+            }
+            if (ch is ';' or '|' or '&' or '<' or '>' or '(' or ')' or '{' or '}' or '$' or '`' or '\\' or '=') return false;
+            index++;
+        }
+        return true;
+    }
+
+    private static bool HorizontalSpace(char value) => value is ' ' or '\t';
+
+    // Color a single, closed literal here-document body as inert text. Markdown's internal
     // shell lexer does not use this path, and no words are decoded or evaluated.
-    private static IReadOnlyList<ShellCommandToken>? TryPythonHereDocument(string text)
+    private static IReadOnlyList<ShellCommandToken>? TryHereDocument(string text)
     {
         if (text.Length > 8192) return null;
         var newline = text.IndexOf('\n');
@@ -37,11 +113,29 @@ public static class ShellCommandHighlight
         const string python = "python - <<'";
         var prefixLength = header.StartsWith(python3, StringComparison.Ordinal) ? python3.Length
             : header.StartsWith(python, StringComparison.Ordinal) ? python.Length : 0;
+        var language = "python";
+        const string cat = "cat > ";
+        const string redirect = " <<'";
+        const string kubectl = "kubectl apply -f - <<'";
+        if (prefixLength == 0 && header.StartsWith(cat, StringComparison.Ordinal))
+        {
+            var rest = header[cat.Length..];
+            var split = rest.IndexOf(redirect, StringComparison.Ordinal);
+            if (split <= 0 || !IsLiteralTypeScriptFilename(rest[..split])) return null;
+            prefixLength = cat.Length + split + redirect.Length;
+            language = "typescript";
+        }
+        else if (prefixLength == 0 && header.StartsWith(kubectl, StringComparison.Ordinal))
+        {
+            prefixLength = kubectl.Length;
+            language = "yaml";
+        }
         if (prefixLength == 0 || header.Length <= prefixLength + 1 || header[^1] != '\'') return null;
         var delimiter = header[prefixLength..^1];
         if (delimiter.Length > 32 || !char.IsAsciiLetter(delimiter[0]) && delimiter[0] != '_') return null;
         foreach (var ch in delimiter)
             if (!char.IsAsciiLetterOrDigit(ch) && ch != '_') return null;
+        if (language == "yaml" && !delimiter.Equals("YAML", StringComparison.OrdinalIgnoreCase)) return null;
 
         var bodyStart = newline + 1;
         for (var lineStart = bodyStart; lineStart < text.Length;)
@@ -53,7 +147,7 @@ public static class ShellCommandHighlight
             if (line.SequenceEqual(delimiter))
             {
                 if (lineStart == bodyStart || next >= 0 && next != remainder.Length - 1) return null;
-                return JoinPythonHereDocument(text, bodyStart, lineStart);
+                return JoinHereDocument(text, bodyStart, lineStart, language);
             }
             if (next < 0) break;
             lineStart += next + 1;
@@ -61,12 +155,31 @@ public static class ShellCommandHighlight
         return null;
     }
 
-    private static IReadOnlyList<ShellCommandToken>? JoinPythonHereDocument(string text, int start, int end)
+    // Intentionally lexical, not an OS path resolution: only straightforward
+    // relative ASCII spellings with the supported extension are recognized.
+    private static bool IsLiteralTypeScriptFilename(ReadOnlySpan<char> path)
+    {
+        if (!path.EndsWith(".ts", StringComparison.Ordinal)) return false;
+        for (var start = 0; start < path.Length;)
+        {
+            var remaining = path[start..];
+            var slash = remaining.IndexOf('/');
+            var segment = slash < 0 ? remaining : remaining[..slash];
+            if (segment.IsEmpty || segment.SequenceEqual(".") || segment.SequenceEqual("..")) return false;
+            foreach (var ch in segment)
+                if (!char.IsAsciiLetterOrDigit(ch) && ch is not ('.' or '_' or '-')) return false;
+            if (slash < 0) return true;
+            start += slash + 1;
+        }
+        return false;
+    }
+
+    private static IReadOnlyList<ShellCommandToken>? JoinHereDocument(string text, int start, int end, string language)
     {
         var body = text[start..end];
         var tokens = Tokenize(text[..start], escapeControls: false).ToList();
         var offset = 0;
-        foreach (var span in MarkdownCodeHighlight.Tokenize("python", body))
+        foreach (var span in MarkdownCodeHighlight.Tokenize(language, body))
         {
             if (span.Start < offset || span.Length <= 0 || span.Start > body.Length - span.Length) return null;
             if (span.Start > offset) tokens.Add(new(body[offset..span.Start], ShellCommandTokenKind.Plain));
@@ -90,7 +203,7 @@ public static class ShellCommandHighlight
         return tokens.Count <= MaximumTokens ? tokens.AsReadOnly() : null;
     }
 
-    internal static IReadOnlyList<ShellCommandToken> Tokenize(string? source, bool escapeControls)
+    internal static IReadOnlyList<ShellCommandToken> Tokenize(string? source, bool escapeControls, bool powerShell = false)
     {
         if (string.IsNullOrEmpty(source)) return [];
         var text = escapeControls ? WithVisibleControls(source) : source;
@@ -116,6 +229,12 @@ public static class ShellCommandHighlight
                     i++;
                 }
                 kind = ShellCommandTokenKind.Plain;
+            }
+            else if (powerShell && first == '<' && i < text.Length && text[i] == '#' &&
+                     text.IndexOf("#>", i + 1, StringComparison.Ordinal) is var close && close >= 0)
+            {
+                i = close + 2;
+                kind = ShellCommandTokenKind.Comment;
             }
             else if (first == '#')
             {

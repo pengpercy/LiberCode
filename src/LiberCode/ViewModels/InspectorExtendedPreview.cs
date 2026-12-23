@@ -4,12 +4,15 @@ using LiberCode.Core.Preview;
 
 namespace LiberCode.ViewModels;
 
+public sealed record InspectorEpubImage(string Label, DocxEmbeddedPngPreview Image);
+public sealed record InspectorEpubMediaPreview(IReadOnlyList<InspectorEpubImage> Images, bool HasOmissions);
+
 public sealed partial class MainWindowViewModel
 {
-    private enum ExtendedInspectorFormat { Notebook, Rtf, Ods, Xlsx, Odt, Docx, Odp, Epub, Archive }
+    private enum ExtendedInspectorFormat { Notebook, Rtf, Ods, Xlsx, Odt, Docx, Odp, Pptx, Epub, Archive, Sqlite }
     private sealed record ExtendedInspectorContent(string Text, StyledTextDocument? Styled = null,
         LocalArchivePreview? Archive = null, InspectorDocxMediaPreview? DocxMedia = null, XlsxPreviewReader.Workbook? Xlsx = null,
-        EpubBookPreview? Epub = null, XlsxSheetPreview? XlsxFirst = null);
+        EpubBookPreview? Epub = null, XlsxSheetPreview? XlsxFirst = null, OdsWorkbookPreview? Ods = null, SavedNotebookDocument? Notebook = null, OdtDocumentPreview? Odt = null, IReadOnlyList<WorkspaceSqliteTablePreview>? Sqlite = null);
 
     public sealed record InspectorDocxMediaPreview(IReadOnlyList<DocxEmbeddedPngPreview> Images, bool HasOmissions)
     {
@@ -33,12 +36,14 @@ public sealed partial class MainWindowViewModel
         PreviewFileFormat.LiteralKind(path) switch
         {
             PreviewFileKind.Ipynb => ExtendedInspectorFormat.Notebook,
+            PreviewFileKind.Sqlite => ExtendedInspectorFormat.Sqlite,
             PreviewFileKind.Rtf => ExtendedInspectorFormat.Rtf,
             PreviewFileKind.Ods => ExtendedInspectorFormat.Ods,
             PreviewFileKind.Xlsx => ExtendedInspectorFormat.Xlsx,
             PreviewFileKind.Odt => ExtendedInspectorFormat.Odt,
             PreviewFileKind.Docx => ExtendedInspectorFormat.Docx,
             PreviewFileKind.Odp => ExtendedInspectorFormat.Odp,
+            PreviewFileKind.Pptx => ExtendedInspectorFormat.Pptx,
             PreviewFileKind.Epub => ExtendedInspectorFormat.Epub,
             PreviewFileKind.Archive when Path.GetExtension(path).ToLowerInvariant() is ".zip" or ".tar" or ".gz" or ".tgz" => ExtendedInspectorFormat.Archive,
             _ => null
@@ -49,6 +54,8 @@ public sealed partial class MainWindowViewModel
     private static async Task<ExtendedInspectorContent> LoadExtendedInspectorPreviewAsync(string full,
         string root, string[] roots, ExtendedInspectorFormat format)
     {
+        if (format == ExtendedInspectorFormat.Sqlite)
+            return await LoadWorkspaceSqliteSnapshotAsync(full, root);
         var unavailable = new ExtendedInspectorContent(UiText.T("无法读取当前项目文件"));
         var maximum = format switch
         {
@@ -58,6 +65,7 @@ public sealed partial class MainWindowViewModel
             ExtendedInspectorFormat.Odt => OdtPreviewReader.MaximumArchiveBytes,
             ExtendedInspectorFormat.Docx => DocxDocumentPreview.MaximumArchiveBytes,
             ExtendedInspectorFormat.Odp => OdpPreviewReader.MaximumArchiveBytes,
+            ExtendedInspectorFormat.Pptx => PptxSlideTextReader.MaximumArchiveBytes,
             ExtendedInspectorFormat.Epub => EpubPreviewReader.MaximumArchiveBytes,
             ExtendedInspectorFormat.Archive => LocalArchivePreview.MaximumArchiveBytes,
             _ => SavedNotebookPreview.MaximumBytes
@@ -76,7 +84,8 @@ public sealed partial class MainWindowViewModel
         if (format == ExtendedInspectorFormat.Ods)
         {
             using var workbook = new MemoryStream(bytes, writable: false);
-            return new(RenderOdsPreview(OdsPreviewReader.Read(workbook)));
+            var preview = OdsPreviewReader.Read(workbook);
+            return new(RenderOdsPreview(preview), Ods: preview.GridSheets.Count != 0 ? preview : null);
         }
         if (format == ExtendedInspectorFormat.Xlsx)
             return await Task.Run(() =>
@@ -89,8 +98,15 @@ public sealed partial class MainWindowViewModel
         if (format == ExtendedInspectorFormat.Odt)
         {
             using var archive = new MemoryStream(bytes, writable: false);
-            var rich = BoundStyledDisplay(ProjectOdtPreview(OdtPreviewReader.Read(archive)));
-            return new(string.Concat(rich.Runs.Select(item => item.Text)), rich);
+            var document = OdtPreviewReader.Read(archive);
+            var fullRich = ProjectOdtPreview(document);
+            var rich = BoundStyledDisplay(fullRich);
+            // Never show an image whose surrounding text did not survive the
+            // existing native rich display budget.
+            if (document.Images.Count != 0 && !fullRich.Runs.SequenceEqual(rich.Runs))
+                document = document with { Images = [], HasOmittedImages = true };
+            return new(string.Concat(rich.Runs.Select(item => item.Text)), rich,
+                Odt: document.Images.Count != 0 || document.HasOmittedImages ? document : null);
         }
         if (format == ExtendedInspectorFormat.Docx)
             return await Task.Run(() =>
@@ -103,13 +119,18 @@ public sealed partial class MainWindowViewModel
             using var archive = new MemoryStream(bytes, writable: false);
             return new(RenderNumberedDocument("OpenDocument Presentation", PresentationText(OdpPreviewReader.Read(archive))));
         }
+        if (format == ExtendedInspectorFormat.Pptx)
+            return new(RenderNumberedDocument(UiText.T("PowerPoint 演示文稿（文本预览）"),
+                PptxText(PptxSlideTextReader.Read(bytes))));
         if (format == ExtendedInspectorFormat.Epub)
         {
             using var archive = new MemoryStream(bytes, writable: false);
             var book = EpubPreviewReader.Read(archive);
-            return new(RenderNumberedDocument("EPUB", EpubText(book)), Epub: book.Chapters.Count > 1 ? book : null);
+            return new(RenderNumberedDocument("EPUB", EpubText(book)), Epub: book.Chapters.Count > 1 ||
+                book.Chapters.Any(chapter => chapter.Images.Count != 0 || chapter.HasOmittedImages) ? book : null);
         }
-        return new(RenderNotebookPreview(SavedNotebookPreview.Parse(bytes)));
+        var notebook = SavedNotebookPreview.Parse(bytes);
+        return new(RenderNotebookPreview(notebook), Notebook: notebook.Plots.Count != 0 || notebook.HasOmittedPlots ? notebook : null);
     }
 
     private static ExtendedInspectorContent ProjectDocxPreview(DocxDocumentPreview document)
@@ -183,6 +204,15 @@ public sealed partial class MainWindowViewModel
         return new(runs);
     }
 
+    private static IEnumerable<string> PptxText(PptxPresentationText presentation)
+    {
+        foreach (var (slide, index) in presentation.Slides.Select((slide, index) => (slide, index)))
+        {
+            yield return string.Format(System.Globalization.CultureInfo.CurrentCulture, UiText.T("幻灯片 {0}"), index + 1);
+            foreach (var paragraph in slide.Paragraphs) yield return paragraph;
+        }
+    }
+
     private static IEnumerable<string> PresentationText(OdpPresentationPreview presentation)
     {
         foreach (var (page, index) in presentation.Pages.Select((page, index) => (page, index)))
@@ -203,6 +233,33 @@ public sealed partial class MainWindowViewModel
     private InspectorEpubChoice? _selectedInspectorEpubChapter;
     private bool _updatingEpubChoices;
 
+    public InspectorEpubMediaPreview? InspectorEpubMedia
+    {
+        get
+        {
+            if (_inspectorEpub is not { } owner || !IsMountedInspectorEpub(owner)) return null;
+            var selected = _selectedInspectorEpubChapter?.Ordinal ?? -1;
+            var images = new List<InspectorEpubImage>();
+            var omitted = false;
+            for (var ordinal = 0; ordinal < owner.Book.Chapters.Count; ordinal++)
+            {
+                if (selected >= 0 && selected != ordinal) continue;
+                var chapter = owner.Book.Chapters[ordinal];
+                omitted |= chapter.HasOmittedImages;
+                foreach (var image in chapter.Images)
+                    images.Add(new($"{ordinal + 1}. {UiText.T("嵌入图片")}", image));
+            }
+            return images.Count != 0 || omitted ? new(images.AsReadOnly(), omitted) : null;
+        }
+    }
+    public bool HasInspectorEpubMedia => InspectorEpubMedia is not null;
+
+    private void NotifyInspectorEpubMedia()
+    {
+        OnPropertyChanged(nameof(InspectorEpubMedia));
+        OnPropertyChanged(nameof(HasInspectorEpubMedia));
+    }
+
     public bool HasInspectorEpubChoices => _selectedInspectorEpubChapter is not null;
     public IReadOnlyList<InspectorEpubChoice> InspectorEpubChoices =>
         HasInspectorEpubChoices && _inspectorEpub is { } owner ? owner.Choices : [];
@@ -220,6 +277,7 @@ public sealed partial class MainWindowViewModel
             var text = value.Ordinal < 0 ? owner.WholeText : RenderNumberedDocument("EPUB",
                 ChapterText(owner.Book.Chapters[value.Ordinal], owner.Book.Truncated));
             PublishInspectorEpubText(text);
+            NotifyInspectorEpubMedia();
         }
     }
 
@@ -253,6 +311,7 @@ public sealed partial class MainWindowViewModel
     {
         _inspectorEpub = null;
         SetInspectorEpubChoice(null);
+        NotifyInspectorEpubMedia();
     }
 
     private void RefreshInspectorEpubScope()
@@ -265,13 +324,18 @@ public sealed partial class MainWindowViewModel
         }
         if (!IsMountedInspectorEpub(owner))
         {
-            if (!HasInspectorEpubChoices) return;
+            if (!HasInspectorEpubChoices)
+            {
+                NotifyInspectorEpubMedia();
+                return;
+            }
             SetInspectorEpubChoice(null);
             if (ReferenceEquals(_inspectorEpub, owner) && OwnsInspectorEpub(owner))
                 PublishInspectorEpubText(owner.WholeText);
         }
-        else if (!HasInspectorEpubChoices)
+        else if (!HasInspectorEpubChoices && owner.Book.Chapters.Count > 1)
             SetInspectorEpubChoice(owner.Choices[0]);
+        NotifyInspectorEpubMedia();
     }
 
     private void SetInspectorEpubChoice(InspectorEpubChoice? choice)

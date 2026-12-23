@@ -40,11 +40,22 @@ public sealed partial class GitWorkspaceService
             var body = "";
             if (entry.Length != 0)
             {
-                var fields = entry.Split('\t');
-                if (fields is not [var metadata, ".github/pull_request_template.md\0"] ||
-                    metadata.Split(' ') is not ["100644" or "100755", "blob", var objectId] || !IsFullObjectId(objectId) ||
-                    objectId.Length != input.BaseOid.Length) return null;
-                var source = await ReadAsync(input.Root, 64 * 1024, "cat-file", "blob", objectId);
+                var fixedEntry = ParseTemplateEntry(entry, template, input.BaseOid);
+                if (fixedEntry is not { } selected) return null;
+                if (selected.Mode == "120000")
+                {
+                    // Exclude the committed link without even reading its blob.
+                    // The only alternative is this exact ordinary root template
+                    // in the same immutable base, never a resolved target.
+                    const string rootTemplate = "pull_request_template.md";
+                    var rootEntry = await ReadAsync(input.Root, 1024, "--literal-pathspecs", "ls-tree",
+                        "-z", input.BaseOid, "--", rootTemplate);
+                    if (rootEntry is null ||
+                        ParseTemplateEntry(rootEntry, rootTemplate, input.BaseOid) is not { } rootSelected ||
+                        rootSelected.Mode is not ("100644" or "100755")) return null;
+                    selected = rootSelected;
+                }
+                var source = await ReadAsync(input.Root, 64 * 1024, "cat-file", "blob", selected.ObjectId);
                 if (source is null || source.Contains('\0')) return null;
                 body = source;
             }
@@ -63,6 +74,16 @@ public sealed partial class GitWorkspaceService
         catch (Exception error) when (error is InvalidDataException or IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or
                                       ArgumentException or NotSupportedException) { return null; }
 
+        static (string Mode, string ObjectId)? ParseTemplateEntry(string entry, string path, string baseOid)
+        {
+            var fields = entry.Split('\t');
+            if (fields is not [var metadata, var exactPath] || exactPath != path + "\0" ||
+                metadata.Split(' ') is not [var mode, "blob", var objectId] ||
+                mode is not ("100644" or "100755" or "120000") ||
+                !IsFullObjectId(objectId) || objectId.Length != baseOid.Length) return null;
+            return (mode, objectId);
+        }
+
         async Task<string?> ReadDirectoryTemplateAsync(string root, string baseOid)
         {
             const string directory = ".github/PULL_REQUEST_TEMPLATE";
@@ -75,7 +96,7 @@ public sealed partial class GitWorkspaceService
             var listing = await ReadAsync(root, listLimit, "--literal-pathspecs", "ls-tree",
                 "-r", "-z", "--full-tree", baseOid, "--", directory);
             if (listing is null) return null;
-            if (listing.Length == 0) return "";
+            if (listing.Length == 0) return await ReadMixedCaseDocsTemplateAsync(root, baseOid);
             if (!listing.EndsWith('\0')) return null;
             var candidates = new List<string>();
             var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -117,6 +138,68 @@ public sealed partial class GitWorkspaceService
             }
             return found ?? "";
         }
+
+        async Task<string?> ReadMixedCaseDocsTemplateAsync(string root, string baseOid)
+        {
+            const string docs = "docs";
+            const string name = "pull_request_template.md";
+            // Only a bounded, nonrecursive listing of an exact committed docs
+            // tree is admitted. Never enumerate the working directory, grep
+            // other blobs, traverse gitlinks, or read a symlink target.
+            var tree = await ReadAsync(root, 1024, "--literal-pathspecs", "ls-tree",
+                "-z", "--full-tree", baseOid, "--", docs);
+            if (tree is null) return null;
+            if (tree.Length == 0) return "";
+            var fields = tree.Split('\t');
+            if (fields is not [var metadata, "docs\0"] ||
+                metadata.Split(' ') is not [var mode, var type, var treeId] ||
+                !IsFullObjectId(treeId) || treeId.Length != baseOid.Length || !IsKnownTreeEntry(mode, type)) return null;
+            if (mode != "040000" || type != "tree") return "";
+
+            // No new precedence over the already recognized root template.
+            // Its existing fixed-link route above remains the only such route.
+            var rootEntry = await ReadAsync(root, 1024, "--literal-pathspecs", "ls-tree",
+                "-z", "--full-tree", baseOid, "--", name);
+            if (rootEntry is null) return null;
+            if (rootEntry.Length != 0) return "";
+
+            // 256 KiB admits large ordinary docs folders while bounding the
+            // full direct metadata even when unrelated long names dominate it.
+            var listing = await ReadAsync(root, 256 * 1024, "ls-tree", "-z", "--full-tree", treeId);
+            if (listing is null) return null;
+            if (listing.Length == 0) return "";
+            if (!listing.EndsWith('\0')) return null;
+
+            string? selected = null;
+            var found = false;
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var item in listing[..^1].Split('\0'))
+            {
+                ct.ThrowIfCancellationRequested();
+                var separator = item.IndexOf('\t');
+                if (separator <= 0 || separator == item.Length - 1 ||
+                    item[..separator].Split(' ') is not [var entryMode, var entryType, var objectId] ||
+                    !IsFullObjectId(objectId) || objectId.Length != baseOid.Length ||
+                    !IsKnownTreeEntry(entryMode, entryType)) return null;
+                var file = item[(separator + 1)..];
+                if (file is "." or ".." || file.Contains('/') || !seen.Add(file)) return null;
+                if (!file.All(char.IsAscii) || !file.Equals(name, StringComparison.OrdinalIgnoreCase)) continue;
+                if (found)
+                {
+                    selected = null; // Case-fold collisions never pick a winner.
+                    continue;
+                }
+                found = true;
+                if ((entryMode is "100644" or "100755") && entryType == "blob")
+                    selected = objectId;
+            }
+            if (selected is null) return "";
+            var source = await ReadAsync(root, 64 * 1024, "cat-file", "blob", selected);
+            return source is null || source.Contains('\0') ? null : source.Trim();
+        }
+
+        static bool IsKnownTreeEntry(string mode, string type) => (mode, type) is
+            ("100644" or "100755" or "120000", "blob") or ("040000", "tree") or ("160000", "commit");
 
         async Task<string?> ReadAsync(string root, int max, params string[] argv)
         {

@@ -6,8 +6,16 @@ using System.Xml;
 
 namespace LiberCode.Core.Preview;
 
-public sealed record OdsSheetPreview(string Name, IReadOnlyList<IReadOnlyList<string>> Rows, bool Truncated);
-public sealed record OdsWorkbookPreview(IReadOnlyList<OdsSheetPreview> Sheets, bool Truncated);
+public sealed record OdsSheetPreview(string Name, IReadOnlyList<IReadOnlyList<string>> Rows, bool Truncated)
+{
+    internal XlsxSheetPreview? OrdinaryGrid { get; init; }
+}
+
+public sealed record OdsWorkbookPreview(IReadOnlyList<OdsSheetPreview> Sheets, bool Truncated)
+{
+    /// <summary>Complete ordinary cached worksheets, or none when coordinates cannot be established.</summary>
+    public IReadOnlyList<XlsxSheetPreview> GridSheets { get; init; } = [];
+}
 
 /// <summary>Bounded display-only ODS extraction. Accepts a complete seekable ZIP stream; never extracts files.</summary>
 public static class OdsPreviewReader
@@ -123,7 +131,14 @@ public static class OdsPreviewReader
         internal readonly List<IReadOnlyList<string>> Rows = [];
         internal bool Truncated;
         internal bool PrefixExhausted;
-        internal OdsSheetPreview Snapshot() => new(name, Rows.AsReadOnly(), Truncated);
+        internal bool Ordinary = true;
+        internal OdsSheetPreview Snapshot()
+        {
+            var rows = Rows.AsReadOnly();
+            var grid = Ordinary && !Truncated && XlsxSheetNavigation.CreatePlain(rows) is { } navigation
+                ? new XlsxSheetPreview(name, rows, false) { Navigation = navigation } : null;
+            return new(name, rows, Truncated) { OrdinaryGrid = grid };
+        }
     }
 
     private sealed class Cell(int repeat, string fallback, bool covered)
@@ -145,6 +160,7 @@ public static class OdsPreviewReader
         var rowRepeat = 0;
         var characterBudget = MaximumPreviewCharacters;
         var sawWorkbook = false;
+        var ordinaryWorkbook = true;
         var truncated = false;
         while (xml.Read())
         {
@@ -156,6 +172,10 @@ public static class OdsPreviewReader
                 var parent = xml.Depth == 0 ? Node.Ignore : ancestors[xml.Depth - 1];
                 var node = Identify(xml, parent);
                 ancestors[xml.Depth] = node;
+                // The text reader continues to display its cached values for every
+                // supported document. Only complete ordinary coordinates get a grid.
+                if (parent == Node.Workbook && node != Node.Sheet) ordinaryWorkbook = false;
+                if (sheet is { Ordinary: true } && !OrdinaryGridElement(xml, node, parent)) sheet.Ordinary = false;
 
                 switch (node)
                 {
@@ -172,7 +192,11 @@ public static class OdsPreviewReader
                         var name = xml.GetAttribute("name", Table);
                         var oversized = name is { Length: > MaximumSheetNameCharacters };
                         sheet = new(string.IsNullOrEmpty(name) ? $"Sheet {sheets.Count + 1}" :
-                            name[..SafePrefixLength(name, MaximumSheetNameCharacters)]) { Truncated = oversized };
+                            name[..SafePrefixLength(name, MaximumSheetNameCharacters)])
+                        {
+                            Truncated = oversized,
+                            Ordinary = OrdinaryGridElement(xml, node, parent)
+                        };
                         break;
                     case Node.Row when sheet is not null:
                         if (sheet.Rows.Count == MaximumRows || sheet.PrefixExhausted)
@@ -217,7 +241,14 @@ public static class OdsPreviewReader
                 AppendText(xml.Value);
         }
         if (!sawWorkbook) throw InvalidWorkbook();
-        return new(sheets.AsReadOnly(), truncated || sheets.Any(value => value.Truncated));
+        var isTruncated = truncated || sheets.Any(value => value.Truncated);
+        return new(sheets.AsReadOnly(), isTruncated)
+        {
+            GridSheets = !isTruncated && ordinaryWorkbook && sheets.Count > 0 &&
+                sheets.All(value => value.OrdinaryGrid is not null) &&
+                sheets.Select(value => value.Name).Distinct(StringComparer.Ordinal).Count() == sheets.Count
+                    ? Array.AsReadOnly(sheets.Select(value => value.OrdinaryGrid!).ToArray()) : []
+        };
 
         void AppendText(string text)
         {
@@ -259,6 +290,59 @@ public static class OdsPreviewReader
                 sheet = null;
             }
         }
+    }
+
+    // Strict coordinate-related subset. Unknown/hidden/merged/external or
+    // repeated structured data keeps the existing text preview; ordinary direct
+    // row/cell repeats use only the complete bounded cached expansion. It is not
+    // silently projected to potentially misleading spreadsheet addresses.
+    private static bool OrdinaryGridElement(XmlReader xml, Node node, Node parent)
+    {
+        bool OrdinaryAttributes(params (string Namespace, string Name)[] allowed)
+        {
+            if (!xml.MoveToFirstAttribute()) return true;
+            var ordinary = true;
+            do
+            {
+                if (xml.NamespaceURI == "http://www.w3.org/2000/xmlns/" ||
+                    allowed.Contains((xml.NamespaceURI, xml.LocalName))) continue;
+                ordinary = false;
+                break;
+            } while (xml.MoveToNextAttribute());
+            xml.MoveToElement();
+            return ordinary;
+        }
+
+        bool One(string name) => xml.GetAttribute(name, Table) is null or "1";
+        bool BoundedRepeat(string name, int bound)
+        {
+            // The text reader's permissive fallback remains unchanged. A grid
+            // needs an exact coordinate count, not a guessed or clipped repeat.
+            var raw = xml.GetAttribute(name, Table);
+            if (raw is null) return true;
+            return raw.Length is > 0 and <= 10 && raw[0] != '0' &&
+                raw.All(char.IsAsciiDigit) &&
+                int.TryParse(raw, NumberStyles.None, CultureInfo.InvariantCulture, out var repeat) &&
+                repeat > 0 && repeat <= bound;
+        }
+        bool Visible() => xml.GetAttribute("visibility", Table) is null or "visible";
+        return node switch
+        {
+            Node.Sheet => OrdinaryAttributes((Table, "name"), (Table, "visibility")) && Visible(),
+            Node.Row => parent == Node.Sheet && OrdinaryAttributes((Table, "visibility"),
+                (Table, "number-rows-repeated")) && Visible() && BoundedRepeat("number-rows-repeated", MaximumRows),
+            Node.Cell => xml.LocalName == "table-cell" && OrdinaryAttributes(
+                (Table, "number-columns-repeated"), (Office, "value-type"), (Office, "value"),
+                (Office, "boolean-value"), (Office, "date-value"), (Office, "time-value"),
+                (Office, "string-value"), (Office, "currency")) && BoundedRepeat("number-columns-repeated", MaximumColumns),
+            Node.Paragraph => OrdinaryAttributes(),
+            Node.Inline => xml.LocalName != "a" && OrdinaryAttributes((Text, "c")),
+            Node.Ignore => parent == Node.Sheet && xml.NamespaceURI == Table &&
+                xml.LocalName == "table-column" && OrdinaryAttributes(
+                    (Table, "visibility"), (Table, "number-columns-repeated")) && Visible() &&
+                One("number-columns-repeated"),
+            _ => false
+        };
     }
 
     private static Node Identify(XmlReader reader, Node parent)

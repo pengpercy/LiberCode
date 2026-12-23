@@ -46,7 +46,7 @@ public static class LocalFileTreeAdditionPlan
         return addition;
     }
 
-    private static bool IsCompleteKnownTree(
+    internal static bool IsCompleteKnownTree(
         IReadOnlyDictionary<string, IReadOnlyList<LocalFileTreeEntry>> listings, string root)
     {
         var total = 0;

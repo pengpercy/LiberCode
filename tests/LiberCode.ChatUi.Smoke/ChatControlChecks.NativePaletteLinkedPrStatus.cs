@@ -44,8 +44,8 @@ internal static partial class ChatControlChecks
             var mergedRow = Snapshot("MERGED", isDraft: false);
             vm.InspectorRecentPullRequests.Add(mergedRow);
             var paletteType = typeof(MainWindow).Assembly.GetType("LiberCode.Views.WorkspaceCommandPalette", true)!;
-            var palette = (Window)paletteType.GetConstructors(hidden).Single(ctor => ctor.GetParameters().Length == 2)
-                .Invoke([vm, null]);
+            var palette = (Window)paletteType.GetConstructors(hidden).Single(ctor => ctor.GetParameters().Length == 3)
+                .Invoke([vm, null, null]);
             changeLanguage.Invoke(null, ["English"]);
             palette.Show();
             palette.Activate();

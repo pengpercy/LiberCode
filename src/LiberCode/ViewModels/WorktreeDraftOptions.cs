@@ -289,6 +289,9 @@ public sealed partial class MainWindowViewModel
     partial void OnDraftProjectChanged(ProjectOption? value)
     {
         RefreshConversationStart();
+        ResetInspectorSqlite();
+        ResetInspectorArchiveRasterScope();
+        ResetInspectorSvg();
         ResetInspectorHtml();
         NotifyDetailsEditorScopeChanged();
         RefreshWorkspaceTextCreationScope();

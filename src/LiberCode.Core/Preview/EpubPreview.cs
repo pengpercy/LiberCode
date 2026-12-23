@@ -18,10 +18,14 @@ public sealed record EpubBlockPreview(EpubBlockKind Kind, IReadOnlyList<EpubText
 {
     public string Text => string.Concat(Runs.Select(run => run.Text));
 }
-public sealed record EpubChapterPreview(string Title, string Text, IReadOnlyList<EpubBlockPreview> Blocks);
+public sealed record EpubChapterPreview(string Title, string Text, IReadOnlyList<EpubBlockPreview> Blocks)
+{
+    public IReadOnlyList<DocxEmbeddedPngPreview> Images { get; init; } = [];
+    public bool HasOmittedImages { get; init; }
+}
 public sealed record EpubBookPreview(IReadOnlyList<EpubChapterPreview> Chapters, bool Truncated);
 
-/// <summary>Bounded, data-only EPUB spine preview. Never opens URLs, extracts ZIP files, loads assets or renders markup.</summary>
+/// <summary>Bounded, data-only EPUB spine preview. Never opens URLs, extracts ZIP files or renders markup; only explicitly declared bounded canonical PNGs enter the native image projection.</summary>
 public static class EpubPreviewReader
 {
     public const int MaximumArchiveBytes = 16 * 1024 * 1024;
@@ -44,14 +48,28 @@ public static class EpubPreviewReader
     {
         ArgumentNullException.ThrowIfNull(input);
         token.ThrowIfCancellationRequested();
-        if (!input.CanRead || !input.CanSeek || input.Length is < 22 or > MaximumArchiveBytes)
-            throw InvalidBook();
-        VerifyZipDirectory(input, token);
+        if (!input.CanRead || !input.CanSeek) throw InvalidBook();
+        var length = input.Length;
+        if (length is < 22 or > MaximumArchiveBytes) throw InvalidBook();
+        // All text and optional image admission share one bounded immutable
+        // byte snapshot, never reopen a file or follow an external reference.
+        var snapshot = new byte[checked((int)length)];
         input.Position = 0;
+        for (var offset = 0; offset < snapshot.Length;)
+        {
+            token.ThrowIfCancellationRequested();
+            var count = input.Read(snapshot.AsSpan(offset, Math.Min(32 * 1024, snapshot.Length - offset)));
+            if (count == 0) throw InvalidBook();
+            offset += count;
+        }
+        if (input.ReadByte() != -1) throw InvalidBook();
+        using var snapshotStream = new MemoryStream(snapshot, writable: false);
+        VerifyZipDirectory(snapshotStream, token);
+        snapshotStream.Position = 0;
 
         try
         {
-            using var archive = new ZipArchive(input, ZipArchiveMode.Read, leaveOpen: true);
+            using var archive = new ZipArchive(snapshotStream, ZipArchiveMode.Read, leaveOpen: true);
             var entries = new Dictionary<string, ZipArchiveEntry>(StringComparer.Ordinal);
             foreach (var entry in archive.Entries)
             {
@@ -64,15 +82,15 @@ public static class EpubPreviewReader
             if (entries.ContainsKey("META-INF/license.lcpl") || entries.ContainsKey("META-INF/encryption.xml"))
                 throw InvalidBook();
 
-            var container = Tree(ReadEntry(Find(entries, "META-INF/container.xml"), MaximumMetadataBytes, token),
-                chapter: false, token);
+            var containerBytes = ReadEntry(Find(entries, "META-INF/container.xml"), MaximumMetadataBytes, token);
+            var container = Tree(containerBytes, chapter: false, token);
             var rootfiles = RequireElement(container, "container", ContainerNs).Elements()
                 .FirstOrDefault(node => Is(node, "rootfiles", ContainerNs));
             var rootfile = rootfiles?.Elements().FirstOrDefault(node => Is(node, "rootfile", ContainerNs));
             var packagePath = ResolveArchivePath("", (string?)rootfile?.Attribute("full-path"));
             if (packagePath is null) throw InvalidBook();
-            var package = RequireElement(Tree(ReadEntry(Find(entries, packagePath), MaximumMetadataBytes, token),
-                chapter: false, token), "package", OpfNs);
+            var packageBytes = ReadEntry(Find(entries, packagePath), MaximumMetadataBytes, token);
+            var package = RequireElement(Tree(packageBytes, chapter: false, token), "package", OpfNs);
             var manifest = package.Elements().FirstOrDefault(node => Is(node, "manifest", OpfNs)) ?? throw InvalidBook();
             var spine = package.Elements().FirstOrDefault(node => Is(node, "spine", OpfNs)) ?? throw InvalidBook();
             var catalog = new Dictionary<string, XElement>(StringComparer.Ordinal);
@@ -83,6 +101,15 @@ public static class EpubPreviewReader
                     throw InvalidBook();
             }
 
+            // Ambiguous base declarations in the container or chapter document
+            // never admit an image. Existing inert chapter text is unchanged.
+            var embedded = (string?)rootfile?.Attribute("full-path") != packagePath ||
+                container.Elements().Count(node => Is(node, "rootfiles", ContainerNs)) != 1 ||
+                rootfiles?.Elements().Count(node => Is(node, "rootfile", ContainerNs)) != 1 ||
+                package.Elements().Count(node => Is(node, "manifest", OpfNs)) != 1 ||
+                package.Elements().Count(node => Is(node, "spine", OpfNs)) != 1 ||
+                container.DescendantsAndSelf().Any(node => node.Attribute(XNamespace.Xml + "base") is not null)
+                ? null : new EpubEmbeddedPngs(snapshot, package, manifest, packagePath, containerBytes, packageBytes, token);
             var entriesOpened = 0L;
             var displayed = 0;
             var limited = false;
@@ -135,7 +162,12 @@ public static class EpubPreviewReader
                 var visible = string.Join("\n\n", blocks.Select(block => block.ListNumber is { } number
                     ? FormattableString.Invariant($"{number}. {block.Text}") : block.Text));
                 displayed += Math.Min(MaximumRenderedCharacters - displayed, visible.Length);
-                chapters.Add(new(title, visible, blocks));
+                var images = embedded?.ReadChapter(body, item, path, source);
+                chapters.Add(new(title, visible, blocks)
+                {
+                    Images = images?.Images ?? [],
+                    HasOmittedImages = images?.Omitted == true
+                });
             }
 
             if (chapters.Count == 0) throw InvalidBook();
@@ -158,7 +190,7 @@ public static class EpubPreviewReader
         !path.Any(c => char.IsControl(c) || c is '\\' or ':') &&
         path.Split('/').All(segment => segment.Length > 0 && segment is not ("." or ".."));
 
-    private static string? ResolveArchivePath(string owner, string? href)
+    internal static string? ResolveArchivePath(string owner, string? href)
     {
         if (href is not { Length: > 0 and <= 1024 } || href.Any(c => char.IsControl(c) || c is '#' or '?' or '\\' or ':'))
             return null;

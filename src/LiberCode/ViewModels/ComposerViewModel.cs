@@ -1416,11 +1416,17 @@ public sealed partial class MainWindowViewModel
         NotifyQueue();
     }
 
-    [RelayCommand(AllowConcurrentExecutions = true)]
+    // The stopped-thread FIFO footer reflects the same admission as the
+    // command; provider/review feedback remains inside the explicit action.
+    private bool CanRunQueuedPrompt() =>
+        !IsSavingCurrentComposerQueue && !IsActiveThreadRunning && !IsActiveThreadSettling && !IsEditingQueuedPrompt &&
+        ActiveThread is not null && QueuedPrompts.Count != 0;
+
+    [RelayCommand(CanExecute = nameof(CanRunQueuedPrompt), AllowConcurrentExecutions = true)]
     private async Task RunQueuedPrompt()
     {
-        if (IsSavingCurrentComposerQueue || IsActiveThreadRunning || IsActiveThreadSettling || IsEditingQueuedPrompt ||
-            ActiveThread is not { } thread || QueuedPrompts.FirstOrDefault() is not { } prompt) return;
+        if (!CanRunQueuedPrompt() || ActiveThread is not { } thread ||
+            QueuedPrompts.FirstOrDefault() is not { } prompt) return;
         var visit = _composerDraftVisit;
         if (prompt.NeedsReview || prompt.NeedsContentReview)
         {

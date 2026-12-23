@@ -29,6 +29,7 @@ public sealed partial class MainWindowViewModel
             ClearSourceRangeReview();
         }
         else NotifySourceRangeReview();
+        RefreshInspectorSvgScope();
         RefreshInspectorHtmlScope();
         RefreshInspectorExternalTextWatch();
         RefreshObservedInspectorSource();

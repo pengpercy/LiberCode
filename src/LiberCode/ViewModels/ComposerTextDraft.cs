@@ -211,6 +211,7 @@ public sealed partial class MainWindowViewModel
         var operation = _composerDraftOperations.TryBeginExclusive(ComposerContextId ?? "", _hostLifetime.Token);
         if (operation is null) return null;
         SendQueuedPromptNowCommand.NotifyCanExecuteChanged();
+        RunQueuedPromptCommand.NotifyCanExecuteChanged();
         return new(this, operation);
     }
 
@@ -223,6 +224,7 @@ public sealed partial class MainWindowViewModel
             operation.Dispose();
             // The active draft can be different now. Recompute, never clear another visit's busy flag.
             owner.SendQueuedPromptNowCommand.NotifyCanExecuteChanged();
+            owner.RunQueuedPromptCommand.NotifyCanExecuteChanged();
         }
     }
 
@@ -282,6 +284,9 @@ public sealed partial class MainWindowViewModel
     private void CancelComposerDraftOperations(string? context)
     {
         _ = CancelAndObserveAsync(context ?? "");
+        // Cancellation detaches this draft's operations synchronously before
+        // callbacks unwind. Recompute for the current owner, never clear its state.
+        RunQueuedPromptCommand.NotifyCanExecuteChanged();
         async Task CancelAndObserveAsync(string key)
         {
             try { await _composerDraftOperations.CancelAsync(key); }
@@ -297,9 +302,14 @@ public sealed partial class MainWindowViewModel
         CancelCitationComment();
         _composerDraftVisit++;
         CancelLocalIssueThreadPicker();
+        ResetInspectorSqlite();
+        ResetInspectorArchiveRasterScope();
+        ResetInspectorSvg();
         ResetInspectorHtml();
         ResetInspectorWorkbook();
         ResetInspectorEpub();
+        ResetInspectorDelimitedGrid();
+        ResetInspectorOdt();
         if (_sidebarBulkUnpin is not null) SetSidebarBulkUnpin(null);
         RefreshProjectContentSearchScope();
         ResetVisibleContents(clearQuery: true);

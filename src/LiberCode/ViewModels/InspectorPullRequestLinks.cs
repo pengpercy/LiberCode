@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LiberCode.Core.Integrations;
 using LiberCode.Core.Orchestration;
+using LiberCode.Core.Persistence;
 using LiberCode.Core.Projects;
 
 namespace LiberCode.ViewModels;
@@ -55,6 +56,7 @@ public sealed partial class MainWindowViewModel
         ++_pullRequestNumberViewEpoch;
         _pullRequestNumberRepository = null;
         ClearPullRequestNumberIntent();
+        ClearPrLinkedThreadSummaries();
         OnPropertyChanged(nameof(CanUseInspectorPullRequestSavedViews));
     }
 
@@ -160,6 +162,7 @@ public sealed partial class MainWindowViewModel
 
     private void RefreshSelectedPullRequestLink(PullRequestItemViewModel? row)
     {
+        RefreshPrLinkedThreadSummaries(row);
         if (row is null) return;
         row.ThreadLinkAction = "";
         if (row.ReviewDraftSource is not { ThreadId: { } id } source ||

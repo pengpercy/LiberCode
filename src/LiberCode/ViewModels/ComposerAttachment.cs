@@ -63,6 +63,7 @@ public sealed class ComposerAttachment
     }
 
     public Bitmap? Preview => _preview.Value;
+    internal Bitmap? CachedPreview => _preview.IsValueCreated ? _preview.Value : null;
     internal ComposerQueueAttachment? QueueSnapshot => _queueFiles is null ? null : Descriptor;
     private ComposerQueueAttachment Descriptor => new(_fingerprint, Name, MimeType, SizeBytes);
     internal AttachmentSnapshotStatus SnapshotStatus => _queueFiles?.Inspect(Descriptor) ?? AttachmentSnapshotStatus.Available;

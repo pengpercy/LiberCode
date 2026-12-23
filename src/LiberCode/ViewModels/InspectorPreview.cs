@@ -70,7 +70,8 @@ public sealed partial class MainWindowViewModel
     public bool IsPullRequestTab => ActiveRightPanelTab == "PR";
     public bool IsLinkedItemsTab => ActiveRightPanelTab == "Linked";
     public bool IsDevicesTab => ActiveRightPanelTab == "Devices";
-    public bool HasMediaPreview => IsStaticPreview ? ActiveInspectorFile?.FileTypeBadge == "PNG" : InspectorImage is not null;
+    public bool HasMediaPreview => IsStaticPreview ? ActiveInspectorFile?.FileTypeBadge == "PNG" :
+        _inspectorSvgOwner is not null ? IsInspectorSvgImageVisible : InspectorImage is not null;
 
     private readonly GitHubSourceControlService _inspectorGitHub = new();
 
@@ -92,6 +93,7 @@ public sealed partial class MainWindowViewModel
         RetireHiddenDiffHunkNotesOutsideOwner();
         ResetDiffHunkPanel();
         var request = ++_workspaceRequest;
+        QueueDetailsLinkedPullRequestRefresh();
         var root = InspectorWorkingDirectory;
         if (_diffProjectionScope is { } diffScope &&
             (ComposerContextId != diffScope.Conversation || !ProjectWorkspace.PathComparer.Equals(root, diffScope.Directory) ||
@@ -222,6 +224,9 @@ public sealed partial class MainWindowViewModel
     partial void OnIsRightPanelOpenChanged(bool value)
     {
         if (!value) CancelLocalIssueThreadPicker();
+        RefreshInspectorSqliteScope();
+        RefreshInspectorArchiveRasterScope();
+        RefreshInspectorSvgScope();
         RefreshInspectorHtmlScope();
         RefreshInspectorWorkbookScope();
         RefreshInspectorEpubScope();
@@ -255,7 +260,11 @@ public sealed partial class MainWindowViewModel
             // Tab changes precede opening the pane. Start one PR read only
             // once the view can issue a current ownership receipt.
             if (value) RefreshLiveInspector();
-            else ++_workspaceRequest;
+            else
+            {
+                ++_workspaceRequest;
+                QueueDetailsLinkedPullRequestRefresh();
+            }
             return;
         }
         if (!IsDiffTab || IsStaticPreview) return;
@@ -264,6 +273,7 @@ public sealed partial class MainWindowViewModel
         else
         {
             ++_workspaceRequest; // Any already-in-flight result can no longer publish.
+            QueueDetailsLinkedPullRequestRefresh();
             StopStructuredDiff();
             IsDiffLoading = false;
         }
@@ -272,6 +282,9 @@ public sealed partial class MainWindowViewModel
     partial void OnActiveRightPanelTabChanged(string value)
     {
         if (value != "Linked") CancelLocalIssueThreadPicker();
+        RefreshInspectorSqliteScope();
+        RefreshInspectorArchiveRasterScope();
+        RefreshInspectorSvgScope();
         RefreshInspectorHtmlScope();
         RefreshInspectorWorkbookScope();
         RefreshInspectorEpubScope();

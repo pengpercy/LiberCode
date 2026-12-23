@@ -614,6 +614,7 @@ public partial class Composer : UserControl
             () => attachment.TryOpenImageStream(out var stream) ? stream : null,
             () => attachment.LocalPath,
             () => attachment.Name);
+        if (button.ContextMenu is { } menu) AddDraftImageGalleryAction(button, menu);
     }
 
     private async void PreviewDraftImage(object? sender, RoutedEventArgs args)

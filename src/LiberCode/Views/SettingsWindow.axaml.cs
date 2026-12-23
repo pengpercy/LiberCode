@@ -36,6 +36,7 @@ public partial class SettingsWindow : Window
             CloseProjectIconOverlay();
             _resetInvoker = null;
             _settings?.CancelPickerShortcutFilePreview();
+            _settings?.DetachLocalUsageView(this);
             _settings?.DevicePairing.Leave();
             UnsubscribeSettings();
             SettingsSelectionSlide.ResetSelectionLayout();
@@ -48,10 +49,12 @@ public partial class SettingsWindow : Window
                 _settings.PropertyChanged += OnSettingsChanged;
                 _scheduledEditor = _settings.ScheduledTasks;
                 if (_scheduledEditor is not null) _scheduledEditor.PropertyChanged += OnScheduledEditorChanged;
+                if (IsVisible) _settings.AttachLocalUsageView(this);
             }
         };
         Opened += (_, _) =>
         {
+            _settings?.AttachLocalUsageView(this);
             if (_settings?.SelectedPage is { } page)
                 ShowSelectedPage(page);
             Dispatcher.UIThread.Post(() => { if (IsVisible) SettingsSearch.Focus(); }, DispatcherPriority.Input);
@@ -62,6 +65,7 @@ public partial class SettingsWindow : Window
             if (_settings is not null)
             {
                 _settings.CancelPickerShortcutFilePreview();
+                _settings.DetachLocalUsageView(this);
                 _settings.ResetAccountUsage();
                 _settings.DevicePairing.Leave();
                 _scheduledEditor?.CancelCommand.Execute(null);

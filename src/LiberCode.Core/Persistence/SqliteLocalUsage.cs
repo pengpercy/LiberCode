@@ -8,7 +8,21 @@ public sealed record LocalUsageSummary(long StartedRuns, long TimedRuns, long Pr
 
 public sealed partial class SqliteOrchestrationEngine
 {
-    public LocalUsageSummary ReadLocalUsage()
+    public LocalUsageSummary ReadLocalUsage() =>
+        ReadLocalUsageInterval(null, null, includeThrough: true);
+
+    /// <summary>Local activity in the last completed 24-hour interval, aligned to a UTC minute.</summary>
+    public LocalUsageSummary ReadLocalUsageLast24Hours(DateTimeOffset reference)
+    {
+        var utcTicks = reference.UtcTicks;
+        var throughTicks = utcTicks - utcTicks % TimeSpan.TicksPerMinute;
+        if (throughTicks < TimeSpan.TicksPerDay)
+            throw new ArgumentOutOfRangeException(nameof(reference), "The reference must permit a complete 24-hour interval.");
+        var through = new DateTimeOffset(throughTicks, TimeSpan.Zero);
+        return ReadLocalUsageInterval(through.AddHours(-24), through, includeThrough: false);
+    }
+
+    private LocalUsageSummary ReadLocalUsageInterval(DateTimeOffset? from, DateTimeOffset? through, bool includeThrough)
     {
         // Run on a separate read connection; no UI-thread work, transcript materialization,
         // or scanning outside LiberCode. Imported/forked histories have different event types.
@@ -26,6 +40,7 @@ public sealed partial class SqliteOrchestrationEngine
                 SELECT CASE WHEN json_valid(payload_json) THEN payload_json END AS body
                 FROM events
                 WHERE event_type = 'turn.completed' AND occurred_at >= $from AND occurred_at <= $through
+                  AND ($includeThrough OR occurred_at < $through)
             ), local_runs AS (
                 SELECT body,
                     json_type(body, '$.execution.started') = 'true' AS started,
@@ -40,9 +55,11 @@ public sealed partial class SqliteOrchestrationEngine
                 COUNT(CASE WHEN body IS NULL THEN 1 END)
             FROM local_runs;
             """;
-        var now = DateTimeOffset.UtcNow;
-        cmd.Parameters.AddWithValue("$from", now.AddDays(-7).ToString("O", CultureInfo.InvariantCulture));
-        cmd.Parameters.AddWithValue("$through", now.ToString("O", CultureInfo.InvariantCulture));
+        var end = through ?? DateTimeOffset.UtcNow;
+        var start = from ?? end.AddDays(-7);
+        cmd.Parameters.AddWithValue("$from", start.ToString("O", CultureInfo.InvariantCulture));
+        cmd.Parameters.AddWithValue("$through", end.ToString("O", CultureInfo.InvariantCulture));
+        cmd.Parameters.AddWithValue("$includeThrough", includeThrough ? 1 : 0);
         using var reader = cmd.ExecuteReader();
         reader.Read();
         return new(reader.GetInt64(0), reader.GetInt64(1), reader.GetInt64(2), reader.GetInt64(3));

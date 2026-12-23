@@ -6,7 +6,7 @@ namespace LiberCode.ViewModels;
 public sealed partial class MainWindowViewModel
 {
     private enum InspectorTextFailure { None, Binary, InvalidEncoding }
-    private sealed record InspectorTextSnapshot(string Text, bool Truncated, InspectorTextFailure Failure = InspectorTextFailure.None, long Bytes = 0, bool IsUtf8 = true, byte[]? Digest = null, bool Utf8Bom = false, bool IsStrictObservedUtf8 = false);
+    private sealed record InspectorTextSnapshot(string Text, bool Truncated, InspectorTextFailure Failure = InspectorTextFailure.None, long Bytes = 0, bool IsUtf8 = true, byte[]? Digest = null, bool Utf8Bom = false, bool IsStrictObservedUtf8 = false, byte[]? CapturedSvgBytes = null);
 
     private static readonly UTF8Encoding StrictObservedUtf8 = new(false, true);
     private static readonly UnicodeEncoding StrictLittleEndianUtf16 = new(false, true, true);
@@ -14,7 +14,7 @@ public sealed partial class MainWindowViewModel
     private static readonly UTF32Encoding StrictLittleEndianUtf32 = new(false, true, true);
     private static readonly UTF32Encoding StrictBigEndianUtf32 = new(true, true, true);
 
-    private static async Task<InspectorTextSnapshot> ReadInspectorTextAsync(string path)
+    private static async Task<InspectorTextSnapshot> ReadInspectorTextAsync(string path, bool captureSvg = false)
     {
         const int byteLimit = 256 * 1024;
         var buffer = new byte[byteLimit + 1];
@@ -27,6 +27,8 @@ public sealed partial class MainWindowViewModel
         return preview with
         {
             Bytes = length, IsUtf8 = HasInspectorUtf8Encoding(bytes),
+            CapturedSvgBytes = captureSvg && read == length && read is > 0 and <= StaticSvgAttachmentPreview.MaximumBytes &&
+                !preview.Truncated && preview.Failure == InspectorTextFailure.None ? bytes.ToArray() : null,
             Utf8Bom = bytes.StartsWith(Encoding.UTF8.Preamble),
             IsStrictObservedUtf8 = read == length && read is > 0 and <= 64 * 1024 &&
                 !preview.Truncated && preview.Failure == InspectorTextFailure.None && IsStrictObservedSourceEncoding(bytes),

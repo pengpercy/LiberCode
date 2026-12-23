@@ -37,7 +37,7 @@ public sealed partial class MainWindowViewModel
     [ObservableProperty] private string _inspectorTextSaveStatus = "";
     [ObservableProperty] private bool _hasInspectorTextSaveFailure;
 
-    public bool CanStartInspectorTextEdit => CanEditInspectorText && !IsInspectorTextEditing;
+    public bool CanStartInspectorTextEdit => CanEditInspectorText && !IsInspectorTextEditing && IsInspectorSvgSourceEditAllowed;
 
     private InspectorEditKey? CaptureInspectorEditKey() =>
         !IsStaticPreview && CurrentProject is { IsRemote: false } project && ActiveInspectorFile is { } file
@@ -52,6 +52,8 @@ public sealed partial class MainWindowViewModel
         var cancel = CancellationTokenSource.CreateLinkedTokenSource(_hostLifetime.Token);
         _inspectorEditCancellation = cancel;
         _inspectorEditKey = key;
+        if (_inspectorSvgOwner is not null) NotifyInspectorSvg();
+        if (_inspectorEditCancellation != cancel || CaptureInspectorEditKey() != key) return;
         InspectorTextSaveStatus = "";
         try
         {
@@ -406,5 +408,6 @@ public sealed partial class MainWindowViewModel
         IsInspectorTextWriteLocked = false;
         IsInspectorTextEditing = false;
         InspectorTextDraft = "";
+        if (_inspectorSvgOwner is not null) NotifyInspectorSvg();
     }
 }

@@ -370,6 +370,27 @@
                                                             </MultiBinding>
                                                         </TextBlock.Text>
                                                     </TextBlock>
+                                                    <TextBlock Name="DetailsLocalBranchWorktreePath" Classes="muted" FontSize="11"
+                                                               TextTrimming="CharacterEllipsis" Margin="8,0,8,2">
+                                                        <TextBlock.Text>
+                                                            <MultiBinding Converter="{StaticResource DetailsBranchOccupancy}" ConverterParameter="WorktreePath">
+                                                                <Binding />
+                                                                <Binding Path="$parent[UserControl].((vm:MainWindowViewModel)DataContext).DetailsLocalBranchOccupancy" />
+                                                            </MultiBinding>
+                                                        </TextBlock.Text>
+                                                        <TextBlock.IsVisible>
+                                                            <MultiBinding Converter="{StaticResource DetailsBranchOccupancy}" ConverterParameter="HasWorktreePath">
+                                                                <Binding />
+                                                                <Binding Path="$parent[UserControl].((vm:MainWindowViewModel)DataContext).DetailsLocalBranchOccupancy" />
+                                                            </MultiBinding>
+                                                        </TextBlock.IsVisible>
+                                                        <ToolTip.Tip>
+                                                            <MultiBinding Converter="{StaticResource DetailsBranchOccupancy}" ConverterParameter="WorktreePath">
+                                                                <Binding />
+                                                                <Binding Path="$parent[UserControl].((vm:MainWindowViewModel)DataContext).DetailsLocalBranchOccupancy" />
+                                                            </MultiBinding>
+                                                        </ToolTip.Tip>
+                                                    </TextBlock>
                                                     <Button Name="OpenDetailsWorktreeThread" Classes="ghost row"
                                                             HorizontalAlignment="Left" Height="24" Padding="8,0" FontSize="12"
                                                             Content="{local:UiString '打开工作树会话'}" Click="OpenWorktreeThreadClick">
@@ -417,6 +438,12 @@
 
                     <TextBlock x:Name="ThreadDetailsRepositoryDefaultStatus" Text="{Binding DetailsRepositoryDefaultStatusLabel}"
                                IsVisible="{Binding HasDetailsRepositoryDefaultStatus}" TextTrimming="CharacterEllipsis"
+                               Classes="muted" FontSize="11.5" Margin="10,0,10,3" />
+
+                    <TextBlock x:Name="ThreadDetailsLinkedPullRequest"
+                               Text="{Binding DetailsLinkedPullRequestLabel}" IsVisible="{Binding HasDetailsLinkedPullRequest}"
+                               AutomationProperties.Name="{Binding DetailsLinkedPullRequestLabel}"
+                               ToolTip.Tip="{Binding DetailsLinkedPullRequestLabel}" TextWrapping="Wrap"
                                Classes="muted" FontSize="11.5" Margin="10,0,10,3" />
 
                     <Button x:Name="ThreadDetailsCurrentBranchPullRequest" x:DataType="vm:PullRequestItemViewModel"

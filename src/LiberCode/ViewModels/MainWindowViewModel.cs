@@ -215,6 +215,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         if (PersistentEngine is { } sqlite)
         {
             Settings.BindLocalUsageReader(sqlite.ReadLocalUsage);
+            Settings.BindLocalHourlyUsageReader(() => sqlite.ReadLocalUsageLast24Hours(DateTimeOffset.UtcNow));
             Settings.BindDefaultPermission(sqlite.ReadSetting, sqlite.WriteSetting);
             Settings.BindInterfaceFont(sqlite.ReadSetting, sqlite.WriteSetting);
             Settings.BindTypography(sqlite.ReadSetting, sqlite.WriteSetting);
@@ -266,11 +267,25 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         }
         InspectorRecentPullRequests.CollectionChanged += (_, _) =>
         {
+            QueueDetailsLinkedPullRequestRefresh();
             if (!HasPullRequestFilter) return;
             OnPropertyChanged(nameof(VisibleInspectorPullRequests));
             OnPropertyChanged(nameof(NoMatchingPullRequests));
         };
+        PalettePullRequestLinksChanged += QueueDetailsLinkedPullRequestRefresh;
+        PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName is nameof(ActiveThread) or nameof(DraftProject) or nameof(CurrentProject) or
+                nameof(InspectorWorkingDirectory) or nameof(ActiveRightPanelTab) or nameof(IsRightPanelOpen))
+                QueueDetailsLinkedPullRequestRefresh();
+            if (args.PropertyName is nameof(ActiveThread) or nameof(DraftProject) or nameof(CurrentProject) or
+                nameof(InspectorWorkingDirectory) or nameof(ActiveRightPanelTab) or nameof(IsRightPanelOpen) or nameof(IsViewingNativeAgent))
+                RetireStalePrLinkedThreadSummaries();
+            if (args.PropertyName == nameof(HasSidebarTagScope) && SelectedPullRequest is { } selected)
+                RefreshPrLinkedThreadSummaries(selected);
+        };
         PropertyChanged += OnQueueGuidePropertyChanged;
+        PropertyChanged += OnSideQueuedFollowUpScopeChanged;
         Attachments.CollectionChanged += (_, _) =>
         {
             AdoptComposerDraftMetadataChange();
@@ -376,6 +391,9 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         {
             InvalidatePullRequestNumberLookup();
             ++_sidebarArchiveSelectionVersion;
+            ResetInspectorSqlite();
+            ResetInspectorArchiveRasterScope();
+            ResetInspectorSvg();
             ResetInspectorHtml();
             NotifyDetailsEditorScopeChanged();
             CloseWorkspaceTextCreation();

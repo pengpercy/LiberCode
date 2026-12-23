@@ -13,8 +13,15 @@ public partial class MarkdownBody
     private TypeScriptFence? _previousTypeScriptFence;
     private TypeScriptFence? _currentTypeScriptFence;
 
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        QueueSettledFootnoteOwnerRefresh();
+    }
+
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
+        RetireSettledFootnoteOwner();
         _previousTypeScriptFence = _currentTypeScriptFence = null;
         base.OnDetachedFromVisualTree(e);
     }

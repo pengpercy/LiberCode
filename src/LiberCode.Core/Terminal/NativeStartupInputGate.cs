@@ -24,7 +24,7 @@ internal sealed class NativeStartupInputGate(
     private bool _sawRaw;
     private bool _initialWatchStarted;
 
-    private sealed record Held(byte[] Bytes, int Generation, long Since,
+    private sealed record Held(byte[] Bytes, int Generation, long Since, CancellationToken Attachment,
         TaskCompletionSource<TerminalUserInputResult> Completion);
 
     internal static bool IsOverlongLine(ReadOnlySpan<byte> input)
@@ -39,9 +39,11 @@ internal sealed class NativeStartupInputGate(
         return false;
     }
 
-    internal Task<TerminalUserInputResult> SubmitAsync(byte[] authored, bool overlong)
+    internal Task<TerminalUserInputResult> SubmitAsync(byte[] authored, bool overlong,
+        CancellationToken attachment = default)
     {
-        if (lifetime.IsCancellationRequested) return Task.FromResult(TerminalUserInputResult.ClosedBeforeWrite);
+        if (lifetime.IsCancellationRequested || attachment.IsCancellationRequested)
+            return Task.FromResult(TerminalUserInputResult.ClosedBeforeWrite);
         if (!overlong)
         {
             if (Volatile.Read(ref _sawRaw)) return write(authored, null, lifetime).AsTask();
@@ -58,12 +60,20 @@ internal sealed class NativeStartupInputGate(
 
         lock (_gate)
         {
-            if (_sawRaw && !_worker) return write(authored, null, lifetime).AsTask();
+            if (attachment.IsCancellationRequested || lifetime.IsCancellationRequested)
+                return Task.FromResult(TerminalUserInputResult.ClosedBeforeWrite);
+            PruneRetiredAttachments();
+            if (_sawRaw && !_worker)
+            {
+                var generation = _generation;
+                return write(authored, attachment.CanBeCanceled
+                    ? () => OwnsStartupInput(generation, attachment) : null, lifetime).AsTask();
+            }
             if (_held.Count >= MaxHeldInputs || authored.Length > MaxHeldBytes - _heldBytes)
                 return Task.FromResult(TerminalUserInputResult.RejectedBeforeWrite);
             _initialWatchStarted = true;
             var result = new TaskCompletionSource<TerminalUserInputResult>(TaskCreationOptions.RunContinuationsAsynchronously);
-            _held.Enqueue(new(authored, _generation, _clock.GetTimestamp(), result));
+            _held.Enqueue(new(authored, _generation, _clock.GetTimestamp(), attachment, result));
             _heldBytes += authored.Length;
             if (!_worker)
             {
@@ -134,6 +144,28 @@ internal sealed class NativeStartupInputGate(
         }
     }
 
+    // Called only under _gate. Preserve order and budget for every other
+    // visit, including unowned startup submissions. No global discard on
+    // view detach and no token registration retaining the retired canvas.
+    private void PruneRetiredAttachments()
+    {
+        var count = _held.Count;
+        for (var index = 0; index < count; index++)
+        {
+            var held = _held.Dequeue();
+            if (!held.Attachment.IsCancellationRequested)
+            {
+                _held.Enqueue(held);
+                continue;
+            }
+            _heldBytes -= held.Bytes.Length;
+            held.Completion.TrySetResult(TerminalUserInputResult.ClosedBeforeWrite);
+        }
+    }
+
+    private bool OwnsStartupInput(int generation, CancellationToken attachment) =>
+        generation == Volatile.Read(ref _generation) && !attachment.IsCancellationRequested;
+
     private async Task ObserveShortAsync()
     {
         try
@@ -164,6 +196,7 @@ internal sealed class NativeStartupInputGate(
                 Held? ready = null;
                 lock (_gate)
                 {
+                    PruneRetiredAttachments();
                     while (_held.TryPeek(out var old) && _clock.GetElapsedTime(old.Since) >= _limit)
                     {
                         _held.Dequeue();
@@ -179,8 +212,10 @@ internal sealed class NativeStartupInputGate(
                 }
                 if (ready is { } item)
                 {
-                    var result = await write(item.Bytes, () => item.Generation == Volatile.Read(ref _generation), lifetime)
-                        .ConfigureAwait(false);
+                    bool Current() => OwnsStartupInput(item.Generation, item.Attachment);
+                    var result = Current()
+                        ? await write(item.Bytes, Current, lifetime).ConfigureAwait(false)
+                        : TerminalUserInputResult.ClosedBeforeWrite;
                     item.Completion.TrySetResult(result);
                 }
                 else if (await ReadModeAsync(lifetime).ConfigureAwait(false) == NativePtyInputMode.Noncanonical)

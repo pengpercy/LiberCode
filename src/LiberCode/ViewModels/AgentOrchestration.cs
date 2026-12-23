@@ -127,6 +127,15 @@ public sealed partial class MainWindowViewModel
         StopInspectorExternalTextWatch();
         StopInspectorDocxWatch();
         InspectorDocxMedia = null;
+        ResetInspectorSqlite();
+        ResetInspectorArchiveRasterScope();
+        ResetInspectorSvg();
+        ResetInspectorNotebook();
+        ResetInspectorOdt();
+        ResetInspectorEpub();
+        ResetInspectorDelimitedGrid();
+        DetailsLinkedPullRequestLabel = "";
+        ResetSideQueuedFollowUps();
         ResetObservedInspectorSource();
         var hostFailures = BackgroundCancellation.Request(_hostLifetime);
         _providerSetup.CloseCodexSkillsAppServer();

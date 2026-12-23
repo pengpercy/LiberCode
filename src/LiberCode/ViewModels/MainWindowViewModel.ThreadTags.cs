@@ -43,8 +43,10 @@ public sealed partial class MainWindowViewModel
 
         void Refresh()
         {
-            if (!_hostLifetime.IsCancellationRequested && HasSidebarTagScope)
-                UpdateThreadRows();
+            if (_hostLifetime.IsCancellationRequested || !HasSidebarTagScope) return;
+            UpdateThreadRows();
+            if (_sidebarHiddenTags.Length > 0 && SelectedPullRequest is { } selected)
+                RefreshPrLinkedThreadSummaries(selected);
         }
     }
 

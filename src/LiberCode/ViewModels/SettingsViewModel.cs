@@ -622,7 +622,11 @@ public sealed partial class SettingsViewModel : ViewModelBase
             if (oldValue?.Name != UsagePage) ResetAccountUsage();
             _ = RefreshLocalUsageAsync();
         }
-        else if (oldValue?.Name == UsagePage) ResetAccountUsage();
+        else if (oldValue?.Name == UsagePage)
+        {
+            CancelLocalUsageRead();
+            ResetAccountUsage();
+        }
         if (newValue?.Name == "Maintenance")
             RefreshProviderManifestHelp();
     }

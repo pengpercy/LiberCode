@@ -182,6 +182,9 @@ public sealed partial class MainWindowViewModel
 
     partial void OnIsViewingInspectorFileChanged(bool value)
     {
+        RefreshInspectorSqliteScope();
+        RefreshInspectorArchiveRasterScope();
+        RefreshInspectorSvgScope();
         RefreshInspectorHtmlScope();
         RefreshInspectorWorkbookScope();
         RefreshInspectorEpubScope();

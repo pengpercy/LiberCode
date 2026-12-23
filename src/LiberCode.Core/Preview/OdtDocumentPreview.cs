@@ -13,7 +13,11 @@ public readonly record struct OdtTextStyle(bool? Bold = null, bool? Italic = nul
 
 public sealed record OdtInlineRun(string Text, OdtTextStyle Style, bool Superscript = false);
 public sealed record OdtBlock(OdtBlockKind Kind, int HeadingLevel, IReadOnlyList<OdtInlineRun> Runs);
-public sealed record OdtDocumentPreview(IReadOnlyList<OdtBlock> Blocks, bool Truncated);
+public sealed record OdtDocumentPreview(IReadOnlyList<OdtBlock> Blocks, bool Truncated)
+{
+    public IReadOnlyList<DocxEmbeddedPngPreview> Images { get; init; } = [];
+    public bool HasOmittedImages { get; init; }
+}
 
 /// <summary>Display-only ODT paragraphs, headings, generated index bodies, and notes. No HTML or external resources.</summary>
 public static class OdtPreviewReader
@@ -37,13 +41,31 @@ public static class OdtPreviewReader
 
     public static OdtDocumentPreview Read(Stream stream, CancellationToken token = default)
     {
-        var (content, styles) = OdtPreviewPackage.Read(stream, token);
+        ArgumentNullException.ThrowIfNull(stream);
+        token.ThrowIfCancellationRequested();
+        if (!stream.CanRead || !stream.CanSeek) throw OdtPreviewPackage.Invalid();
+        var length = stream.Length;
+        if (length is < 22 or > MaximumArchiveBytes) throw OdtPreviewPackage.Invalid();
+        var snapshot = new byte[checked((int)length)];
+        stream.Position = 0;
+        for (var offset = 0; offset < snapshot.Length;)
+        {
+            token.ThrowIfCancellationRequested();
+            var count = stream.Read(snapshot.AsSpan(offset, Math.Min(32 * 1024, snapshot.Length - offset)));
+            if (count == 0) throw OdtPreviewPackage.Invalid();
+            offset += count;
+        }
+        if (stream.ReadByte() != -1) throw OdtPreviewPackage.Invalid();
+        using var owned = new MemoryStream(snapshot, writable: false);
+        var (content, styles, contentBytes) = OdtPreviewPackage.Read(owned, token);
         if (content.Root is not { } root || root.Name != Office + "document-content" ||
             root.Element(Office + "body")?.Element(Office + "text") is not { } body ||
             (styles is not null && styles.Root?.Name != Office + "document-styles"))
             throw OdtPreviewPackage.Invalid();
 
-        return new Projection(root, styles?.Root, token).Project(body);
+        var projection = new Projection(root, styles?.Root, token).Project(body);
+        var images = OdtEmbeddedPngs.Read(snapshot, root, body, contentBytes, projection.Truncated, token);
+        return projection with { Images = images.Images, HasOmittedImages = images.Omitted };
     }
 
     private sealed record StyleDef(string? Parent, OdtTextStyle Properties);

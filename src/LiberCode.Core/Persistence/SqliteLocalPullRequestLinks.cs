@@ -1,10 +1,17 @@
 using System.Globalization;
+using System.Text;
 using LiberCode.Core.Orchestration;
 
 namespace LiberCode.Core.Persistence;
 
 public sealed record LocalPullRequestPaletteLink(string ThreadId, string ProjectId,
     string Repository, int Number);
+
+public sealed record LocalPullRequestLinkedThreadSummary(string ThreadId, string Title,
+    bool Settled, bool Archived, DateTimeOffset? ArchivedAt);
+
+public sealed record LocalPullRequestLinkedThreadSummaries(
+    IReadOnlyList<LocalPullRequestLinkedThreadSummary> Threads, bool HasMore);
 
 public sealed partial class SqliteOrchestrationEngine
 {
@@ -121,6 +128,90 @@ public sealed partial class SqliteOrchestrationEngine
         using var rows = command.ExecuteReader();
         while (rows.Read()) found.Add(rows.GetString(0));
         return found;
+    }
+
+    // Separate passive same-project projection. Archived links remain visible
+    // here only; never relax the existing picker/toggle/launch owner predicate.
+    public LocalPullRequestLinkedThreadSummaries ReadLocalPullRequestLinkedThreadSummaries(string projectId, string url)
+    {
+        const int maximum = 100;
+        if (projectId.Length is < 1 or > 200 || LocalPullRequestKey(url) is not { } key)
+            return new([], false);
+        using var connection = OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandTimeout = 1;
+        command.CommandText = """
+            SELECT t.thread_id, t.title, COALESCE(u.is_settled,t.is_settled), COALESCE(u.is_archived,0),
+                CASE WHEN length(CAST(u.archived_at AS BLOB)) <= 128 THEN u.archived_at END
+            FROM local_issue_thread_links l
+            JOIN threads t ON t.thread_id = l.thread_id
+            LEFT JOIN thread_ui_state u ON u.thread_id = t.thread_id
+            LEFT JOIN app_settings p ON p.key = 'project.settings:' || t.project_id
+            WHERE l.tracker = $tracker AND l.host_key = $host AND l.scope_key = $scope AND l.issue_key = $key
+              AND t.project_id = $project COLLATE BINARY
+              AND length(CAST(t.thread_id AS BLOB)) BETWEEN 1 AND 800
+              AND length(CAST(t.title AS BLOB)) BETWEEN 1 AND 4096
+              AND COALESCE(u.is_settled,t.is_settled) IN (0,1) AND COALESCE(u.is_archived,0) IN (0,1)
+              AND CASE WHEN json_valid(t.payload_json) THEN
+                  json_extract(t.payload_json, '$.threadId') = t.thread_id COLLATE BINARY
+                  AND json_extract(t.payload_json, '$.projectId') = t.project_id COLLATE BINARY
+                  AND json_extract(t.payload_json, '$.title') = t.title COLLATE BINARY
+                  AND json_extract(t.payload_json, '$.localSideChatParentId') IS NULL
+                  AND json_extract(t.payload_json, '$.importedConversation') IS NULL ELSE 0 END
+              AND CASE WHEN p.value IS NULL THEN 1 WHEN json_valid(p.value) THEN
+                  COALESCE(json_extract(p.value, '$.archived'),0) = 0
+                  AND COALESCE(json_extract(p.value, '$.remoteHost'),'') = '' ELSE 0 END
+              AND NOT EXISTS (SELECT 1 FROM delegated_tasks d WHERE d.child_id=t.thread_id)
+              AND NOT EXISTS (SELECT 1 FROM thread_tags tag WHERE tag.thread_id=t.thread_id
+                  AND instr(char(10) || COALESCE((SELECT value FROM app_settings
+                      WHERE key='workspace.sidebar.hidden-thread-tags'),'') || char(10), char(10) || tag.tag || char(10)) > 0)
+              AND NOT EXISTS (SELECT 1 FROM local_issue_thread_links x
+                  WHERE x.tracker=$dismissed AND x.host_key=l.host_key AND x.scope_key=l.scope_key
+                    AND x.issue_key=l.issue_key AND x.thread_id=l.thread_id)
+            ORDER BY COALESCE(julianday(CASE WHEN json_valid(t.payload_json)
+                THEN json_extract(t.payload_json, '$.lastActivityAt') END), julianDay(t.updated_at)) DESC,
+                t.thread_id COLLATE BINARY
+            LIMIT 201;
+            """;
+        key.Bind(command);
+        command.Parameters.AddWithValue("$project", projectId);
+        command.Parameters.AddWithValue("$dismissed", PullRequestDismissal);
+        using var reader = command.ExecuteReader();
+        var found = new List<LocalPullRequestLinkedThreadSummary>();
+        var observed = 0;
+        while (reader.Read())
+        {
+            if (++observed > 200) return new(found.AsReadOnly(), true);
+            var title = reader.GetString(1);
+            if (!SafeSummaryTitle(title)) continue;
+            if (found.Count == maximum) return new(found.AsReadOnly(), true);
+            if (title.Length > 256)
+            {
+                var length = char.IsHighSurrogate(title[254]) ? 254 : 255;
+                title = title[..length] + "…";
+            }
+            var archived = reader.GetBoolean(3);
+            DateTimeOffset? archivedAt = archived && !reader.IsDBNull(4) &&
+                DateTimeOffset.TryParse(reader.GetString(4), CultureInfo.InvariantCulture,
+                    DateTimeStyles.AssumeUniversal, out var parsed) ? parsed.ToUniversalTime() : null;
+            found.Add(new(reader.GetString(0), title, reader.GetBoolean(2), archived, archivedAt));
+        }
+        return new(found.AsReadOnly(), false);
+
+        static bool SafeSummaryTitle(string title)
+        {
+            if (string.IsNullOrWhiteSpace(title)) return false;
+            var span = title.AsSpan();
+            while (!span.IsEmpty)
+            {
+                if (Rune.DecodeFromUtf16(span, out var rune, out var consumed) != System.Buffers.OperationStatus.Done ||
+                    rune == Rune.ReplacementChar || Rune.GetUnicodeCategory(rune) is
+                        UnicodeCategory.Control or UnicodeCategory.Format or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator)
+                    return false;
+                span = span[consumed..];
+            }
+            return true;
+        }
     }
 
     // Projection for already displayed palette rows only. Selection and invocation

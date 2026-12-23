@@ -240,15 +240,24 @@ public sealed partial class TerminalTab : ObservableObject, IDisposable
         }
     }
 
-    public void SendText(string text)
+    public void SendText(string text) => SendTextCore(text, default);
+
+    // A fallback long clipboard paste can remain in the native startup gate
+    // after this call returns. Preserve the canvas visit without blocking
+    // ordinary short keys that may bring the terminal into raw mode.
+    internal void SendOwnedClipboardText(string text, CancellationToken attachment) =>
+        SendTextCore(text, attachment);
+
+    private void SendTextCore(string text, CancellationToken attachment)
     {
-        if (_disposed || string.IsNullOrEmpty(text)) return;
+        if (_disposed || string.IsNullOrEmpty(text) || attachment.IsCancellationRequested) return;
         if (_ptySession is { IsCompletedSuccessfully: true } ptyTask)
         {
             var bytes = System.Text.Encoding.UTF8.GetBytes(text);
-            var input = ptyTask.Result.SubmitStartupInputAsync(bytes, out var mayDefer);
+            var input = ptyTask.Result.SubmitStartupInputAsync(bytes, out var mayDefer, attachment);
             if (input is null) _ = WriteInteractiveAsync(ptyTask.Result, bytes);
-            else if (mayDefer) _ = ReportStartupInputAsync(input);
+            else if (mayDefer) _ = ReportStartupInputAsync(input, attachment,
+                attachment.CanBeCanceled ? ptyTask : null);
         }
     }
 
@@ -280,12 +289,15 @@ public sealed partial class TerminalTab : ObservableObject, IDisposable
             _ = WriteInteractiveAsync(ptyTask.Result, bytes, control: true);
     }
 
-    private async Task ReportStartupInputAsync(Task<TerminalUserInputResult> input)
+    private async Task ReportStartupInputAsync(Task<TerminalUserInputResult> input,
+        CancellationToken attachment, Task<InteractivePtySession>? expectedTerminal)
     {
         var result = await input.ConfigureAwait(false);
         Dispatcher.UIThread.Post(() =>
         {
-            if (!_disposed) ApplyInputResult(result);
+            if (!_disposed && !attachment.IsCancellationRequested &&
+                (expectedTerminal is null || ReferenceEquals(_ptySession, expectedTerminal)))
+                ApplyInputResult(result);
         });
     }
 
@@ -677,6 +689,8 @@ public sealed partial class MainWindowViewModel
 
     private void ReloadInspectorFilePreview(InlineFileReference? value)
     {
+        ResetInspectorSqlite();
+        ResetInspectorSvg();
         ResetInspectorHtml();
         ResetInspectorWorkbook();
         ResetInspectorEpub();
@@ -685,9 +699,12 @@ public sealed partial class MainWindowViewModel
         _inspectorDocxSelection = null;
         IsInspectorDocxPreviewStale = false;
         InspectorDocxMedia = null;
+        ResetInspectorNotebook();
+        ResetInspectorOdt();
         CanEditInspectorText = false;
         InspectorTextSaveStatus = "";
         InspectorCopyFeedback = "";
+        ResetInspectorDelimitedGrid();
         InspectorDelimitedSummary = "";
         SetInspectorArchive(null);
         if (IsStaticPreview) return;
@@ -738,8 +755,9 @@ public sealed partial class MainWindowViewModel
             var roots = InspectorLocalPreviewRoots(root);
             var format = GetExtendedInspectorFormat(value.FullPath);
             var projectId = (format == ExtendedInspectorFormat.Docx && CanObserveInspectorDocx() ||
-                format is ExtendedInspectorFormat.Xlsx or ExtendedInspectorFormat.Epub ||
-                PreviewFileFormat.LiteralKind(value.FullPath) == PreviewFileKind.Html) ? CurrentProject?.Id : null;
+                format is ExtendedInspectorFormat.Xlsx or ExtendedInspectorFormat.Ods or ExtendedInspectorFormat.Epub or ExtendedInspectorFormat.Notebook or ExtendedInspectorFormat.Odt or ExtendedInspectorFormat.Archive or ExtendedInspectorFormat.Sqlite ||
+                PreviewFileFormat.LiteralKind(value.FullPath) == PreviewFileKind.Html ||
+                IsInspectorSvgPath(value.FullPath) || DelimitedPreviewReader.DelimiterFor(value.FullPath) is not null) ? CurrentProject?.Id : null;
             var visit = ComposerDraftVisit;
             _ = Task.Run(() => LoadInspectorFileAsync(root, value, request, roots, projectId, visit));
         }
@@ -757,15 +775,21 @@ public sealed partial class MainWindowViewModel
         InspectorDocxSelection? docxSelection = null;
         InspectorDocxMediaPreview? docxMedia = null;
         Bitmap? image = null;
+        Bitmap? svgImage = null;
         PixelSize? imageNaturalSize = null;
         StyledTextDocument? richText = null;
         LocalArchivePreview? archive = null;
+        IReadOnlyList<WorkspaceSqliteTablePreview>? sqlite = null;
         XlsxPreviewReader.Workbook? workbook = null;
         XlsxSheetPreview? workbookFirst = null;
+        OdsWorkbookPreview? odsWorkbook = null;
+        SavedNotebookDocument? notebook = null;
+        OdtDocumentPreview? odt = null;
         EpubBookPreview? epub = null;
         StaticHtmlDocument? html = null;
         string text = "";
         var delimitedSummary = "";
+        XlsxSheetPreview? delimitedGrid = null;
         var canEditText = false;
         var sourceViewportReady = false;
         InspectorFileVersion? largeMarkdown = null;
@@ -797,19 +821,20 @@ public sealed partial class MainWindowViewModel
                     catch (OperationCanceledException) when (start.IsCancellationRequested) { }
                 }
                 content ??= await LoadExtendedInspectorPreviewAsync(full, root, allowedRoots, format);
-                (text, richText, archive, docxMedia, workbook, epub, workbookFirst) =
-                    (content.Text, content.Styled, content.Archive, content.DocxMedia, content.Xlsx, content.Epub, content.XlsxFirst);
+                sqlite = content.Sqlite;
+                (text, richText, archive, docxMedia, workbook, epub, workbookFirst, odsWorkbook, notebook, odt) =
+                    (content.Text, content.Styled, content.Archive, content.DocxMedia, content.Xlsx, content.Epub, content.XlsxFirst, content.Ods, content.Notebook, content.Odt);
             }
             else if (await WorkspaceFilePreviewRoute.VerifyRegularFileAsync(full, root, allowedRoots) is { } identity)
             {
                 var markdown = IsInspectorMarkdownPath(full);
                 var modified = File.GetLastWriteTimeUtc(full);
-                var preview = await ReadInspectorTextAsync(full);
+                var preview = await ReadInspectorTextAsync(full, projectId is not null && IsInspectorSvgPath(full));
                 // Discard the result if the reviewed file changed during the read.
                 if (await WorkspaceFilePreviewRoute.VerifyRegularFileAsync(full, root, allowedRoots) != identity)
                     text = UiText.T("无法读取当前项目文件");
                 else if (preview.Failure == InspectorTextFailure.None && DelimitedPreviewReader.DelimiterFor(full) is { } delimiter)
-                    (text, delimitedSummary) = FormatDelimitedInspectorText(preview, delimiter);
+                    (text, delimitedSummary, delimitedGrid) = FormatDelimitedInspectorText(preview, delimiter);
                 else
                 {
                     text = FormatInspectorText(preview);
@@ -825,6 +850,12 @@ public sealed partial class MainWindowViewModel
                     if (review is not null && projectId is not null && selectableSource is not null &&
                         preview.IsUtf8 && PreviewFileFormat.LiteralKind(full) == PreviewFileKind.Html)
                         html = StaticHtmlDocument.Parse(selectableSource);
+                    if (preview.CapturedSvgBytes is { } svgBytes && modified == File.GetLastWriteTimeUtc(full) &&
+                        StaticSvgAttachmentPreview.ValidateCapturedWorkspaceBytes(svgBytes) is { } passive)
+                    {
+                        try { svgImage = NativeStaticSvgAttachmentPreview.Render(passive, 1024); }
+                        catch (OverflowException) { /* Keep the valid original source preview. */ }
+                    }
                     if (markdown && sourceViewportReady &&
                         preview is { IsUtf8: true, Bytes: > 0 and <= ReadOnlyMarkdownPreview.MaximumBytes } &&
                         (preview.Truncated || !FitsEditableMarkdownPreview(preview.Text)) &&
@@ -847,6 +878,7 @@ public sealed partial class MainWindowViewModel
             if (request != _fileRequest)
             {
                 image?.Dispose();
+                svgImage?.Dispose();
                 return;
             }
             _liveFileText = text;
@@ -862,6 +894,8 @@ public sealed partial class MainWindowViewModel
             if (largeMarkdown is not null) OnPropertyChanged(nameof(CanPreviewLargeMarkdown));
             CanEditInspectorText = canEditText;
             InspectorDelimitedSummary = delimitedSummary;
+            if (delimitedGrid is not null && projectId is not null)
+                InstallInspectorDelimitedGrid(delimitedGrid, file, projectId, root, request, visit);
             InspectorStyledDocument = richText;
             if (!IsOrchestrationClosing) InspectorDocxMedia = docxMedia;
             if (docxSelection is not null && OwnsInspectorDocxSelection(docxSelection))
@@ -869,17 +903,35 @@ public sealed partial class MainWindowViewModel
                 _inspectorDocxSelection = docxSelection;
                 RefreshInspectorDocxWatch();
             }
-            SetInspectorArchive(archive);
+            if (sqlite is not null && projectId is not null)
+                InstallInspectorSqlite(sqlite, file, projectId, root, request, visit);
+            SetInspectorArchive(archive, archive is { IsZip: true } && projectId is not null
+                ? new(archive, file, projectId, root, request, visit) : null);
             if (workbook is not null && workbookFirst is not null && projectId is not null)
                 InstallInspectorWorkbook(workbook, workbookFirst, file, projectId, root, request, visit, text);
+            if (odsWorkbook is not null && projectId is not null)
+                InstallInspectorOdsWorkbook(odsWorkbook, file, projectId, root, request, visit);
+            if (notebook is not null && projectId is not null)
+                InstallInspectorNotebook(notebook, file, projectId, root, request, visit);
+            if (odt is not null && projectId is not null)
+                InstallInspectorOdt(odt, file, projectId, root, request, visit);
             if (epub is not null && projectId is not null)
                 InstallInspectorEpub(epub, file, projectId, root, request, visit, text);
             if (request != _fileRequest || !ReferenceEquals(ActiveInspectorFile, file))
             {
                 image?.Dispose();
+                svgImage?.Dispose();
                 return;
             }
-            InspectorImage = image;
+            if (svgImage is not null && projectId is not null && selectableSource is not null)
+            {
+                InstallInspectorSvg(svgImage, file, projectId, root, request, visit, selectableSource);
+            }
+            else
+            {
+                svgImage?.Dispose();
+                InspectorImage = image;
+            }
             if (request == _fileRequest && ReferenceEquals(ActiveInspectorFile, file) && ReferenceEquals(InspectorImage, image))
                 InspectorImageNaturalDimensions = image is not null && imageNaturalSize is { } size
                     ? $"{size.Width:N0} × {size.Height:N0}" : "";

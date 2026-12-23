@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Media.Imaging;
 using Avalonia.Media;
 using SkiaSharp;
+using LiberCode.Core.Preview;
 
 namespace LiberCode.Controls;
 
@@ -13,9 +14,9 @@ internal sealed class DraftImageInk : IDisposable
     private const int MaxStrokes = 128, MaxPoints = 8192;
     private const float Width = 4;
     private static readonly IBrush Brush = new SolidColorBrush(Color.FromRgb(239, 68, 68));
-    private static readonly Pen Pen = new(Brush, Width, lineCap: PenLineCap.Round);
+    private static readonly Pen Pen = new(Brush, Width, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
     private readonly List<Mark> _marks = [];
-    private List<Point>? _active;
+    private Stroke? _active;
     private int _points, _strokeCount, _labelCount;
 
     internal bool HasStrokes => _strokeCount != 0;
@@ -25,7 +26,45 @@ internal sealed class DraftImageInk : IDisposable
     internal sealed record LabelPixels(int X, int Y, byte[] Png) : MarkPixels;
     internal sealed record Edits(MarkPixels[] InOrder);
     private abstract record Mark;
-    private sealed record Stroke(List<Point> Points) : Mark;
+    private sealed record Stroke(DraftInkStrokeGeometry Curve) : Mark
+    {
+        private readonly List<StreamGeometry> _closed = [];
+        private DraftInkStrokeGeometry.Chunk? _tailSource;
+        private StreamGeometry? _tail;
+
+        internal void Draw(DrawingContext canvas)
+        {
+            if (Curve.PointCount == 1)
+            {
+                canvas.DrawEllipse(Brush, null, ToPoint(Curve.Last), Width / 2, Width / 2);
+                return;
+            }
+            var closed = Curve.Closed;
+            while (_closed.Count < closed.Count)
+                _closed.Add(BuildGeometry(closed[_closed.Count]));
+            foreach (var geometry in _closed)
+                canvas.DrawGeometry(null, Pen, geometry);
+            var tail = Curve.Tail;
+            if (!ReferenceEquals(_tailSource, tail))
+            {
+                _tailSource = tail;
+                _tail = BuildGeometry(tail);
+            }
+            canvas.DrawGeometry(null, Pen, _tail!);
+        }
+
+        private static StreamGeometry BuildGeometry(DraftInkStrokeGeometry.Chunk chunk)
+        {
+            var geometry = new StreamGeometry();
+            using var path = geometry.Open();
+            path.BeginFigure(ToPoint(chunk.Start), false);
+            foreach (var curve in chunk.Curves)
+                path.QuadraticBezierTo(ToPoint(curve.Control), ToPoint(curve.End));
+            if (chunk.LineEnd is { } end) path.LineTo(ToPoint(end));
+            path.EndFigure(false);
+            return geometry;
+        }
+    }
     private sealed record Label(int X, int Y, RenderTargetBitmap Bitmap) : Mark, IDisposable
     {
         public void Dispose() => Bitmap.Dispose();
@@ -95,7 +134,7 @@ internal sealed class DraftImageInk : IDisposable
         var marks = new List<MarkPixels>(_marks.Count + 1);
         foreach (var mark in _marks)
         {
-            if (mark is Stroke stroke) marks.Add(new StrokePixels(stroke.Points.ToArray()));
+            if (mark is Stroke stroke) marks.Add(new StrokePixels(stroke.Curve.Snapshot().Select(ToPoint).ToArray()));
             else if (mark is Label label) marks.Add(label.Snapshot());
         }
         if (_liveLabel is { } live) marks.Add(live.Snapshot());
@@ -115,18 +154,19 @@ internal sealed class DraftImageInk : IDisposable
     internal void Start(Point point)
     {
         if (_active is not null || _strokeCount >= MaxStrokes || _points >= MaxPoints) return;
-        List<Point> points = [point];
-        _marks.Add(new Stroke(points));
+        var curve = new DraftInkStrokeGeometry();
+        if (!curve.Append(ToInk(point))) return;
+        _active = new Stroke(curve);
+        _marks.Add(_active);
         _strokeCount++;
-        _active = points;
         _points++;
     }
 
     internal void Move(Point point)
     {
         if (_active is not { } active || _points >= MaxPoints ||
-            DistanceSquared(point, active[^1], active[^1]) < 0.0625) return;
-        active.Add(point);
+            DraftInkStrokeGeometry.DistanceSquared(ToInk(point), active.Curve.Last, active.Curve.Last) < 0.0625 ||
+            !active.Curve.Append(ToInk(point))) return;
         _points++;
     }
 
@@ -138,23 +178,22 @@ internal sealed class DraftImageInk : IDisposable
         for (var i = _marks.Count - 1; i >= 0; i--)
         {
             if (_marks[i] is not Stroke stroke) continue;
-            RemoveStroke(i, stroke.Points);
+            RemoveStroke(i, stroke);
             return true;
         }
         return false;
     }
 
-    private void RemoveStroke(int index, List<Point> points)
+    private void RemoveStroke(int index, Stroke stroke)
     {
-        if (ReferenceEquals(_active, points)) _active = null;
-        _points -= points.Count;
+        if (ReferenceEquals(_active, stroke)) _active = null;
+        _points -= stroke.Curve.PointCount;
         _strokeCount--;
         _marks.RemoveAt(index);
     }
 
     internal void Erase(Point point, double radius)
     {
-        var r2 = radius * radius;
         // The topmost mark wins when text and ink overlap. A label's shaped text
         // bounds are its hit region, matching the source editor's label eraser.
         for (var i = _marks.Count - 1; i >= 0; i--)
@@ -167,26 +206,14 @@ internal sealed class DraftImageInk : IDisposable
                 label.Dispose();
                 return;
             }
-            if (_marks[i] is not Stroke { Points: var points }) continue;
-            for (var j = 0; j < points.Count; j++)
-            {
-                if (DistanceSquared(point, points[Math.Max(0, j - 1)], points[j]) > r2) continue;
-                RemoveStroke(i, points);
-                return;
-            }
+            if (_marks[i] is not Stroke stroke || !stroke.Curve.Hit(ToInk(point), radius)) continue;
+            RemoveStroke(i, stroke);
+            return;
         }
     }
 
-    private static double DistanceSquared(Point point, Point a, Point b)
-    {
-        var dx = b.X - a.X;
-        var dy = b.Y - a.Y;
-        var squared = dx * dx + dy * dy;
-        var t = squared == 0 ? 0 : Math.Clamp(((point.X - a.X) * dx + (point.Y - a.Y) * dy) / squared, 0, 1);
-        var x = point.X - a.X - t * dx;
-        var y = point.Y - a.Y - t * dy;
-        return x * x + y * y;
-    }
+    private static InkPoint ToInk(Point p) => new(p.X, p.Y);
+    private static Point ToPoint(InkPoint p) => new(p.X, p.Y);
 
     internal void Draw(DrawingContext canvas)
     {
@@ -194,11 +221,8 @@ internal sealed class DraftImageInk : IDisposable
         {
             if (mark is Label label)
                 canvas.DrawImage(label.Bitmap, label.Bounds);
-            else if (mark is Stroke { Points: var stroke })
-            {
-                if (stroke.Count == 1) canvas.DrawEllipse(Brush, null, stroke[0], Width / 2, Width / 2);
-                for (var i = 1; i < stroke.Count; i++) canvas.DrawLine(Pen, stroke[i - 1], stroke[i]);
-            }
+            else if (mark is Stroke stroke)
+                stroke.Draw(canvas);
         }
         if (_liveLabel is { } live) canvas.DrawImage(live.Bitmap, live.Bounds);
     }
@@ -216,14 +240,34 @@ internal sealed class DraftImageInk : IDisposable
         var canvas = surface.Canvas;
         canvas.Clear(SKColors.Transparent);
         using (var image = SKImage.FromBitmap(bitmap)) canvas.DrawImage(image, new SKRect(0, 0, width, height), new SKSamplingOptions(SKFilterMode.Nearest));
-        using var pen = new SKPaint { Color = new(239, 68, 68), IsAntialias = true, StrokeWidth = Width, StrokeCap = SKStrokeCap.Round };
+        using var pen = new SKPaint { Color = new(239, 68, 68), IsAntialias = true, StrokeWidth = Width, StrokeCap = SKStrokeCap.Round, StrokeJoin = SKStrokeJoin.Round, Style = SKPaintStyle.Stroke };
+        using var dot = new SKPaint { Color = pen.Color, IsAntialias = true };
         foreach (var mark in edits.InOrder)
         {
             if (mark is StrokePixels { Points: var stroke })
             {
-                if (stroke.Length == 1) canvas.DrawCircle((float)stroke[0].X, (float)stroke[0].Y, Width / 2, pen);
-                for (var i = 1; i < stroke.Length; i++)
-                    canvas.DrawLine((float)stroke[i - 1].X, (float)stroke[i - 1].Y, (float)stroke[i].X, (float)stroke[i].Y, pen);
+                var curve = new DraftInkStrokeGeometry();
+                foreach (var point in stroke)
+                    if (!curve.Append(ToInk(point))) return null;
+                if (curve.PointCount == 0) return null;
+                if (curve.PointCount == 1)
+                    canvas.DrawCircle((float)curve.Last.X, (float)curve.Last.Y, Width / 2, dot);
+                else
+                {
+                    foreach (var chunk in curve.Closed) DrawChunk(chunk);
+                    DrawChunk(curve.Tail);
+                }
+
+                void DrawChunk(DraftInkStrokeGeometry.Chunk chunk)
+                {
+                    using var path = new SKPath();
+                    path.MoveTo((float)chunk.Start.X, (float)chunk.Start.Y);
+                    foreach (var segment in chunk.Curves)
+                        path.QuadTo((float)segment.Control.X, (float)segment.Control.Y,
+                            (float)segment.End.X, (float)segment.End.Y);
+                    if (chunk.LineEnd is { } end) path.LineTo((float)end.X, (float)end.Y);
+                    canvas.DrawPath(path, pen);
+                }
             }
             else if (mark is LabelPixels label)
             {

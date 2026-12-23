@@ -957,6 +957,13 @@
                                            Classes="muted" FontSize="10.5" IsVisible="{Binding HasInspectorImageNaturalDimensions}" />
                             </StackPanel>
                             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="3">
+                                <Button x:Name="InspectorSvgPreviewToggle" Classes="ghost" MinHeight="24" Padding="8,0"
+                                        Content="{Binding InspectorSvgToggleLabel}" AutomationProperties.Name="{Binding InspectorSvgToggleLabel}"
+                                        IsVisible="{Binding HasInspectorSvgPreview}" IsEnabled="{Binding CanToggleInspectorSvgPreview}"
+                                        Command="{Binding ToggleInspectorSvgPreviewCommand}" />
+                                <Button x:Name="InspectorDelimitedGridToggle" Classes="ghost" MinHeight="24" Padding="8,0"
+                                        Content="{Binding InspectorDelimitedGridToggleLabel}" AutomationProperties.Name="{Binding InspectorDelimitedGridToggleLabel}"
+                                        IsVisible="{Binding HasInspectorDelimitedGrid}" Command="{Binding ToggleInspectorDelimitedGridCommand}" />
                                 <Button x:Name="InspectorXlsxGridToggle" Classes="ghost" MinHeight="24" Padding="8,0"
                                         Content="{Binding InspectorXlsxGridToggleLabel}" AutomationProperties.Name="{Binding InspectorXlsxGridToggleLabel}"
                                         IsVisible="{Binding HasInspectorXlsxGrid}" Command="{Binding ToggleInspectorXlsxGridCommand}" />
@@ -1148,6 +1155,9 @@
                                                     </Button>
                                                 </DataTemplate></ListBox.ItemTemplate>
                                             </ListBox>
+                                            <Image x:Name="InspectorArchiveEntryImage" Source="{Binding InspectorArchiveEntryImage}"
+                                                   IsVisible="{Binding HasInspectorArchiveEntryImage}" MaxHeight="360"
+                                                   Stretch="Uniform" HorizontalAlignment="Left" />
                                             <TextBlock x:Name="InspectorArchiveEntryStatus" Text="{Binding InspectorArchiveEntryStatus}" TextWrapping="Wrap" />
                                             <SelectableTextBlock x:Name="InspectorArchiveEntryText" Text="{Binding InspectorArchiveEntryText}" TextWrapping="Wrap" />
                                         </StackPanel>
@@ -1156,6 +1166,25 @@
                                                 <local:InspectorStyledTextBlock x:Name="InspectorStyledPreview" Margin="10,8"
                                                     Document="{Binding InspectorStyledDocument}" IsVisible="{Binding HasInspectorStyledDocument}"
                                                     FontSize="12" TextWrapping="Wrap" />
+                                                <StackPanel Margin="10,4,10,10" Spacing="6" IsVisible="{Binding HasInspectorOdtMedia}">
+                                                    <TextBlock Text="{local:UiString '嵌入图片'}" IsVisible="{Binding InspectorOdtMedia?.HasImages}"
+                                                               FontSize="12" FontWeight="SemiBold" />
+                                                    <ItemsControl x:Name="InspectorOdtEmbeddedImages" ItemsSource="{Binding InspectorOdtMedia?.Images}">
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate x:DataType="preview:DocxEmbeddedPngPreview">
+                                                                <StackPanel Margin="0,0,0,6">
+                                                                    <local:InspectorDocxPngImage x:Name="DecodedOdtPng" Preview="{Binding}" Stretch="Uniform"
+                                                                        MaxWidth="420" MaxHeight="260" HorizontalAlignment="Left" IsHitTestVisible="False"
+                                                                        AutomationProperties.Name="{local:UiString '文档中的嵌入图片'}" />
+                                                                    <TextBlock Classes="muted" TextWrapping="Wrap" IsVisible="{Binding #DecodedOdtPng.IsDecodeUnavailable}"
+                                                                        Text="{local:UiString '嵌入图片无法解码。'}" />
+                                                                </StackPanel>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                    <TextBlock Classes="muted" TextWrapping="Wrap" IsVisible="{Binding InspectorOdtMedia?.HasOmissions}"
+                                                        Text="{local:UiString '部分嵌入图片无法预览。'}" />
+                                                </StackPanel>
                                                 <StackPanel Margin="10,4,10,10" Spacing="6" IsVisible="{Binding HasInspectorDocxMedia}">
                                                     <TextBlock Text="{local:UiString '嵌入图片'}" IsVisible="{Binding InspectorDocxMedia?.HasImages}"
                                                                FontSize="12" FontWeight="SemiBold" />
@@ -1179,6 +1208,30 @@
                                                                Text="{local:UiString '部分嵌入图片无法预览。'}" />
                                                 </StackPanel>
                                             </StackPanel>
+                                            <StackPanel IsVisible="{Binding HasInspectorSqlitePreview}" Spacing="6" Margin="6">
+                                                <TextBlock Classes="muted" TextWrapping="Wrap"
+                                                           Text="{local:UiString 'SQLite 只读快照。每表最多显示 32 行，计数最多 200，单元格文本最多 256 字符。'}" />
+                                                <ComboBox x:Name="InspectorSqliteTableChoice" IsVisible="{Binding HasInspectorSqliteTables}"
+                                                          ItemsSource="{Binding InspectorSqliteChoices}" SelectedItem="{Binding SelectedInspectorSqliteChoice, Mode=TwoWay}"
+                                                          HorizontalAlignment="Stretch" AutomationProperties.Name="{local:UiString '数据表'}" />
+                                                <TextBlock IsVisible="{Binding !HasInspectorSqliteTables}" Text="{local:UiString '无可预览的数据表'}" />
+                                                <TextBlock IsVisible="{Binding HasInspectorSqliteDataRows}" Text="{Binding #InspectorSqliteGrid.SelectedValue}" TextWrapping="Wrap" />
+                                                <StackPanel IsVisible="{Binding IsInspectorSqliteEmptyTable}" Spacing="4">
+                                                    <TextBlock x:Name="InspectorSqliteEmptyHeaders" Text="{Binding InspectorSqliteEmptyHeaders}" TextWrapping="Wrap" />
+                                                    <TextBlock Classes="muted" Text="{local:UiString '此表没有数据行。'}" />
+                                                </StackPanel>
+                                                <local:InspectorXlsxGrid x:Name="InspectorSqliteGrid" FirstRowAsHeader="True" IsVisible="{Binding HasInspectorSqliteDataRows}"
+                                                                         Sheet="{Binding InspectorSqliteGridSheet}" />
+                                            </StackPanel>
+                                            <StackPanel IsVisible="{Binding IsInspectorDelimitedGridVisible}" Spacing="6" Margin="6">
+                                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                                                    <TextBlock Classes="mono" Text="{Binding #InspectorDelimitedGrid.SelectedAddress}" />
+                                                    <TextBlock x:Name="InspectorDelimitedSelectedCellValue" Grid.Column="1"
+                                                               Text="{Binding #InspectorDelimitedGrid.SelectedValue}" TextWrapping="Wrap" />
+                                                </Grid>
+                                                <local:InspectorXlsxGrid x:Name="InspectorDelimitedGrid" FirstRowAsHeader="True"
+                                                                         Sheet="{Binding InspectorDelimitedGridSheet}" />
+                                            </StackPanel>
                                             <StackPanel IsVisible="{Binding IsInspectorXlsxGridVisible}" Spacing="6" Margin="6">
                                                 <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
                                                     <TextBlock x:Name="InspectorXlsxSelectedCellAddress" Classes="mono"
@@ -1195,11 +1248,50 @@
                                                 <TextBlock Classes="muted" Margin="6,4" Text="{local:UiString '静态 HTML 表格预览（保留原始源码）'}" />
                                                 <local:InspectorStaticHtml x:Name="InspectorHtmlStaticPreview" Document="{Binding InspectorHtmlDocument}" />
                                             </StackPanel>
+                                            <StackPanel>
+                                                <StackPanel Margin="10,4,10,10" Spacing="6" IsVisible="{Binding HasInspectorEpubMedia}">
+                                                    <ItemsControl x:Name="InspectorEpubEmbeddedImages" ItemsSource="{Binding InspectorEpubMedia?.Images}">
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate x:DataType="vm:InspectorEpubImage">
+                                                                <StackPanel Margin="0,0,0,6" Spacing="3">
+                                                                    <TextBlock Classes="muted" Text="{Binding Label}" />
+                                                                    <local:InspectorDocxPngImage x:Name="DecodedEpubPng" Preview="{Binding Image}" Stretch="Uniform"
+                                                                        MaxWidth="420" MaxHeight="260" HorizontalAlignment="Left" IsHitTestVisible="False"
+                                                                        AutomationProperties.Name="{Binding Label}" />
+                                                                    <TextBlock Classes="muted" TextWrapping="Wrap" IsVisible="{Binding #DecodedEpubPng.IsDecodeUnavailable}"
+                                                                        Text="{local:UiString '嵌入图片无法解码。'}" />
+                                                                </StackPanel>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                    <TextBlock Classes="muted" TextWrapping="Wrap" IsVisible="{Binding InspectorEpubMedia?.HasOmissions}"
+                                                        Text="{local:UiString '部分嵌入图片无法预览。'}" />
+                                                </StackPanel>
+                                                <StackPanel Margin="10,4,10,10" Spacing="6" IsVisible="{Binding HasInspectorNotebookMedia}">
+                                                    <ItemsControl x:Name="InspectorNotebookSavedPlots" ItemsSource="{Binding InspectorNotebookMedia?.Plots}">
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate x:DataType="preview:SavedNotebookPlot">
+                                                                <StackPanel Margin="0,0,0,6" Spacing="3">
+                                                                    <TextBlock Text="{Binding Label}" Classes="muted mono" />
+                                                                    <local:InspectorDocxPngImage x:Name="DecodedNotebookPng" Preview="{Binding Image}" Stretch="Uniform"
+                                                                        MaxWidth="420" MaxHeight="260" HorizontalAlignment="Left" IsHitTestVisible="False"
+                                                                        AutomationProperties.Name="{Binding Label}" />
+                                                                    <TextBlock Classes="muted" TextWrapping="Wrap" IsVisible="{Binding #DecodedNotebookPng.IsDecodeUnavailable}"
+                                                                        Text="{local:UiString '嵌入图片无法解码。'}" />
+                                                                </StackPanel>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                    <TextBlock Classes="muted" TextWrapping="Wrap" IsVisible="{Binding InspectorNotebookMedia?.HasOmissions}"
+                                                        Text="{local:UiString '部分嵌入图片无法预览。'}" />
+                                                </StackPanel>
                                             <ItemsControl x:Name="FileLines" ItemsSource="{Binding InspectorFileLines}">
                                                 <ItemsControl.IsVisible>
                                                     <MultiBinding Converter="{x:Static converters:BoolConverters.And}">
                                                         <Binding Path="!HasInspectorStyledDocument" />
                                                         <Binding Path="!IsInspectorXlsxGridVisible" />
+                                                        <Binding Path="!IsInspectorDelimitedGridVisible" />
+                                                        <Binding Path="!HasInspectorSqlitePreview" />
                                                     </MultiBinding>
                                                 </ItemsControl.IsVisible>
                                                 <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:InspectorFileLine">
@@ -1217,6 +1309,7 @@
                                                     </Grid>
                                                 </DataTemplate></ItemsControl.ItemTemplate>
                                             </ItemsControl>
+                                            </StackPanel>
                                         </Panel>
                                         </Panel>
                                     </Panel>
@@ -1349,6 +1442,27 @@
                                     Content="{Binding ThreadLinkAction}" IsVisible="{Binding !!ThreadLinkAction}"
                                     Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).TogglePrThreadLinkCommand}"
                                     CommandParameter="{Binding}" />
+                            <StackPanel x:Name="PrLinkedThreadSummaries" Spacing="4"
+                                        IsVisible="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).HasPrLinkedThreadSummaries}">
+                                <TextBlock Text="{local:UiString '本机关联会话'}" Classes="muted" FontSize="12" />
+                                <ItemsControl ItemsSource="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).PrLinkedThreadSummaries}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="persistence:LocalPullRequestLinkedThreadSummary">
+                                            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="5">
+                                                <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Grid.Column="1" Text="{local:UiString '未结案'}" Classes="muted"
+                                                           FontSize="11" IsVisible="{Binding !Settled}" />
+                                                <TextBlock Grid.Column="1" Text="{local:UiString '已结案'}" Classes="muted"
+                                                           FontSize="11" IsVisible="{Binding Settled}" />
+                                                <TextBlock Grid.Column="2" Text="{local:UiString '已归档'}" Classes="muted"
+                                                           FontSize="11" IsVisible="{Binding Archived}" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <TextBlock Text="{local:UiString '部分关联会话未显示。'}" Classes="muted"
+                                           IsVisible="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).HasMorePrLinkedThreadSummaries}" />
+                            </StackPanel>
                             <Button x:Name="AddPrReviewBodyToDraftButton" Classes="ghost" HorizontalAlignment="Left"
                                     Content="{local:UiString '将审阅意见加入草稿'}"
                                     IsVisible="{Binding OffersBodyReviewDraft}"
@@ -1920,6 +2034,39 @@
 
                         <StackPanel Spacing="10" IsVisible="{Binding !IsImportedPreview}">
                             <local:MarkdownBody Classes="sideTranscriptSelection" OpenChatLinksExternally="True" SourceText="{Binding SideThreadPreview}" IsVisible="{Binding !!SideThreadPreview}" />
+                            <ItemsControl ItemsSource="{Binding SideQueuedFollowUps}" IsVisible="{Binding HasSideQueuedFollowUps}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate><StackPanel Spacing="8" /></ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="persistence:LocalSideQueuedFollowUp">
+                                        <Grid x:Name="SideQueuedPromptRow" ColumnDefinitions="*,4*" AutomationProperties.Name="{local:UiString '已排队'}">
+                                            <Grid Grid.Column="1" HorizontalAlignment="Right">
+                                                <Rectangle Stroke="{DynamicResource SecondaryTextBrush}" Opacity="0.4" StrokeThickness="1"
+                                                           StrokeDashArray="3,3" RadiusX="16" RadiusY="16" IsHitTestVisible="False" />
+                                                <StackPanel Spacing="3" Margin="12,8">
+                                                    <TextBlock Text="{Binding Message}" TextWrapping="Wrap" FontSize="13"
+                                                               Foreground="{DynamicResource SecondaryTextBrush}" />
+                                                    <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
+                                                        <TextBlock Text="{local:UiString '已排队'}" Classes="muted" FontSize="11"
+                                                                   VerticalAlignment="Center" />
+                                                        <Button x:Name="SideQueuedPromptRemove" Classes="ghost tool"
+                                                                Width="24" Height="24"
+                                                                ToolTip.Tip="{local:UiString '移除排队消息'}"
+                                                                AutomationProperties.Name="{local:UiString '移除排队消息'}"
+                                                                Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).RemoveSideQueuedFollowUpCommand}"
+                                                                CommandParameter="{Binding}">
+                                                            <local:SymbolIcon Classes="icon xs" IconKey="CloseIcon" />
+                                                        </Button>
+                                                    </StackPanel>
+                                                </StackPanel>
+                                            </Grid>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <TextBlock Text="{local:UiString '更多排队消息未显示'}" Classes="muted" FontSize="12" HorizontalAlignment="Right"
+                                       IsVisible="{Binding HasMoreSideQueuedFollowUps}" />
                         </StackPanel>
                     </StackPanel>
                 </ScrollViewer>

@@ -1067,6 +1067,11 @@ Git 仓库	Git repository
 编辑	Edit
 多行时使用修饰键 + Enter	Modifier + Enter for multiline prompts
 本机工作区 · 最近 7 天	Local workspace · Last 7 days
+本机工作区	Local workspace
+本机统计时段	Local activity interval
+最近 7 天	Last 7 days
+最近 24 小时	Last 24 hours
+仅统计本机已落盘的执行；24 小时时段截至最近一个完整 UTC 分钟。	Only recorded local executions are counted; the 24-hour interval ends at the latest complete UTC minute.
 本机执行记录	Recorded local runs
 已测量的提供方耗时	Measured provider time
 提供方账户	Provider account
@@ -1429,6 +1434,8 @@ ACP v2 预览	ACP v2 Preview
 请检查排队消息内容或长度，编辑尚未保存。	Check the queued message and its length. Your edit was not saved.
 等待手动继续	Waiting for you to resume
 已排队	Queued
+移除排队消息	Remove queued message
+更多排队消息未显示	More queued messages are not shown.
 取回核对	Bring back to review
 编辑排队消息	Edit queued message
 下移	Move down
@@ -2699,3 +2706,15 @@ DOCX 分段纯文本	DOCX plain-text sections
 本机扫描会读取普通仓库的本地 origin 配置用于分组，不会联系远端。	Local scans read ordinary repositories’ local origin configuration for grouping, without contacting remotes.
 其他文件夹	Other folders
 静态 HTML 表格预览（保留原始源码）	Static HTML table preview (original source retained)
+PowerPoint 演示文稿（文本预览）	PowerPoint Presentation (text preview)
+幻灯片 {0}	Slide {0}
+无法预览此 SQLite 快照。仅支持没有日志或 WAL 附属文件的完整本地数据库。	Cannot preview this SQLite snapshot. Only complete local databases without journal or WAL sidecar files are supported.
+SQLite 只读快照。每表最多显示 32 行，计数最多 200，单元格文本最多 256 字符。	Read-only SQLite snapshot. Up to 32 rows per table, counts capped at 200, and cell text capped at 256 characters.
+行（单数）	row
+行（复数）	rows
+此表没有数据行。	This table has no data rows.
+本机关联会话	Local linked conversations
+未结案	Unsettled
+已结案	Settled
+已归档	Archived
+部分关联会话未显示。	Some linked conversations are not shown.

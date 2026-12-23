@@ -1188,7 +1188,7 @@ public sealed partial class TerminalCanvas : Control
                 await target.SendBracketedPasteAsync(normalized, cancellation);
             else if (!await target.TrySendLargePlainPasteAsync(normalized, cancellation) &&
                 _inputAttachment.IsCurrent(owner) && !cancellation.IsCancellationRequested)
-                target.SendText(normalized);
+                target.SendOwnedClipboardText(normalized, cancellation);
         });
     }
 
