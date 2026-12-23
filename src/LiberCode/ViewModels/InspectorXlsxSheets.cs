@@ -26,6 +26,8 @@ public sealed partial class MainWindowViewModel
     private bool _inspectorWorkbookVisible;
     private XlsxSheetPreview? _currentInspectorGridSheet;
     private bool _inspectorXlsxGridVisible;
+    private bool _inspectorSheetGridRequested;
+    private long _inspectorSheetSelectionVersion;
 
     public bool HasInspectorXlsxGrid => _currentInspectorGridSheet?.Navigation is not null &&
         (_inspectorWorkbook is { } owner && IsMountedInspectorWorkbook(owner) ||
@@ -49,10 +51,10 @@ public sealed partial class MainWindowViewModel
         NotifyInspectorXlsxGrid();
     }
 
-    private void SetInspectorGridSheet(XlsxSheetPreview? sheet)
+    private void SetInspectorGridSheet(XlsxSheetPreview? sheet, bool showGrid = false)
     {
         _currentInspectorGridSheet = sheet;
-        _inspectorXlsxGridVisible = false;
+        _inspectorXlsxGridVisible = showGrid && sheet?.Navigation is not null;
         NotifyInspectorXlsxGrid();
     }
 
@@ -92,18 +94,31 @@ public sealed partial class MainWindowViewModel
             if (value is not XlsxPreviewReader.SheetChoice xlsxChoice ||
                 _inspectorWorkbook is not { } owner || !IsMountedInspectorWorkbook(owner) ||
                 !owner.Workbook.Choices.Any(choice => ReferenceEquals(choice, xlsxChoice))) return;
-            CancelInspectorSheetRead();
-            SetInspectorGridSheet(null);
+            // Carry the confirmed presentation intent across a pending selection,
+            // never the previous worksheet or its selected cells.
+            var showGrid = IsInspectorXlsxGridVisible || _inspectorSheetGridRequested;
+            var selectionVersion = CancelInspectorSheetRead();
+            if (selectionVersion != _inspectorSheetSelectionVersion || !IsMountedInspectorWorkbook(owner)) return;
+            _inspectorSheetGridRequested = showGrid;
             _selectedInspectorWorkbookSheet = value;
+            bool CurrentSelection() => selectionVersion == _inspectorSheetSelectionVersion &&
+                ReferenceEquals(_selectedInspectorWorkbookSheet, value) && IsMountedInspectorWorkbook(owner);
+            SetInspectorGridSheet(null);
+            if (!CurrentSelection()) return;
             OnPropertyChanged(nameof(SelectedInspectorWorkbookSheet));
+            if (!CurrentSelection()) return;
             if (ReferenceEquals(value, owner.Workbook.Choices[0]))
             {
                 PublishWorkbookText(owner.FirstText);
-                SetInspectorGridSheet(owner.First);
+                if (CurrentSelection())
+                {
+                    _inspectorSheetGridRequested = false;
+                    SetInspectorGridSheet(owner.First, showGrid);
+                }
                 return;
             }
             PublishWorkbookText(UiText.T("正在读取工作表…"));
-            _ = ReadInspectorSheetAsync(owner, xlsxChoice);
+            if (CurrentSelection()) _ = ReadInspectorSheetAsync(owner, xlsxChoice, showGrid);
         }
     }
 
@@ -220,17 +235,21 @@ public sealed partial class MainWindowViewModel
         finally { _updatingInspectorWorkbookChoices = false; }
     }
 
-    private void CancelInspectorSheetRead()
+    private long CancelInspectorSheetRead()
     {
+        var selectionVersion = ++_inspectorSheetSelectionVersion;
         var previous = _inspectorSheetRead;
         _inspectorSheetRead = null;
+        _inspectorSheetGridRequested = false;
         previous?.Cancel();
+        return selectionVersion;
     }
 
-    private async Task ReadInspectorSheetAsync(InspectorWorkbook owner, XlsxPreviewReader.SheetChoice choice)
+    private async Task ReadInspectorSheetAsync(InspectorWorkbook owner, XlsxPreviewReader.SheetChoice choice, bool showGrid)
     {
         using var operation = CancellationTokenSource.CreateLinkedTokenSource(_hostLifetime.Token);
         _inspectorSheetRead = operation;
+        _inspectorSheetGridRequested = showGrid;
         operation.CancelAfter(TimeSpan.FromSeconds(4));
         var token = operation.Token;
         bool Current() => ReferenceEquals(_inspectorSheetRead, operation) &&
@@ -250,18 +269,30 @@ public sealed partial class MainWindowViewModel
             finally { _inspectorSheetSlot.Release(); }
             if (Current() && !token.IsCancellationRequested)
             {
+                if (result.Sheet.Navigation is null) _inspectorSheetGridRequested = false;
                 PublishWorkbookText(result.Text);
-                SetInspectorGridSheet(result.Sheet);
+                if (Current() && !token.IsCancellationRequested) SetInspectorGridSheet(result.Sheet, showGrid);
+                else if (Current()) PublishFailure();
             }
-            else if (Current()) PublishWorkbookText(UiText.T("无法预览此工作表。"));
+            else if (Current()) PublishFailure();
         }
         catch (Exception error) when (error is InvalidDataException or OperationCanceledException or IOException)
         {
-            if (Current()) PublishWorkbookText(UiText.T("无法预览此工作表。"));
+            if (Current()) PublishFailure();
         }
         finally
         {
-            if (ReferenceEquals(_inspectorSheetRead, operation)) _inspectorSheetRead = null;
+            if (ReferenceEquals(_inspectorSheetRead, operation))
+            {
+                _inspectorSheetRead = null;
+                _inspectorSheetGridRequested = false;
+            }
+        }
+
+        void PublishFailure()
+        {
+            _inspectorSheetGridRequested = false;
+            PublishWorkbookText(UiText.T("无法预览此工作表。"));
         }
     }
 

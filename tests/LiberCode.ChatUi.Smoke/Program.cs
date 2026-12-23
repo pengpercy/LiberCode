@@ -1457,6 +1457,16 @@ if (only == "native-ods-readonly-grid")
     await ChatControlChecks.NativeOdsReadOnlyGrid();
     return 0;
 }
+if (only == "native-xlsx-sheet-grid-retention")
+{
+    await ChatControlChecks.NativeXlsxSheetGridRetention();
+    return 0;
+}
+if (only == "native-xlsx-sheet-grid-boundaries")
+{
+    await ChatControlChecks.NativeXlsxSheetGridBoundaries();
+    return 0;
+}
 if (only == "native-xlsx-grid-jump")
 {
     await ChatControlChecks.NativeXlsxGridJump();

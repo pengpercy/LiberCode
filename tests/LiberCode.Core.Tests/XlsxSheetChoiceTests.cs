@@ -74,13 +74,64 @@ public sealed class XlsxSheetChoiceTests
         Assert.Throws<InvalidDataException>(() => workbook.ReadSheet(workbook.Choices[1]));
     }
 
+    [Fact]
+    public void CompleteAuthorizedFirstWorksheetHasNavigationDespiteWorkbookSummaryHint()
+    {
+        var snapshot = Package(secondValue: "27.5");
+        var workbook = XlsxPreviewReader.Open(snapshot);
+        var first = workbook.ReadFirst();
+        Assert.True(first.Truncated); // Preserve the existing first-sheet text summary.
+        Assert.NotNull(first.Navigation);
+        Assert.Equal(new XlsxGridCell(1, 1), first.Navigation.Select(new(1, 1)));
+        Assert.Equal("125", first.Rows[0][0]);
+        Assert.NotNull(workbook.ReadSheet(workbook.Choices[0]).Navigation);
+        Assert.NotNull(workbook.ReadSheet(workbook.Choices[1]).Navigation);
+        Assert.False(workbook.ReadSheet(workbook.Choices[1]).Truncated);
+        Assert.NotNull(XlsxPreviewReader.Read(snapshot).Navigation);
+    }
+
+    [Fact]
+    public void ActualFirstWorksheetTruncationStillRefusesNavigation()
+    {
+        var xml = $"""<worksheet xmlns="{Spreadsheet}"><sheetData><row r="1"><c r="A1"><v>125</v></c></row><row r="10000"><c r="A10000"><v>99</v></c></row></sheetData></worksheet>""";
+        var workbook = XlsxPreviewReader.Open(Package("27.5", firstXml: xml));
+        Assert.True(workbook.ReadFirst().Truncated);
+        Assert.Null(workbook.ReadFirst().Navigation);
+        Assert.True(workbook.ReadSheet(workbook.Choices[0]).Truncated);
+        Assert.Null(workbook.ReadSheet(workbook.Choices[0]).Navigation);
+        Assert.NotNull(workbook.ReadSheet(workbook.Choices[1]).Navigation);
+    }
+
+    [Fact]
+    public void HiddenOrAmbiguousFirstSelectionDoesNotGainNavigation()
+    {
+        foreach (var firstAttributes in new[] { " state=\"hidden\"", "" })
+        {
+            var workbook = XlsxPreviewReader.Open(Package("27.5", firstAttributes: firstAttributes,
+                duplicateFirstLabel: firstAttributes.Length == 0));
+            Assert.Empty(workbook.Choices);
+            Assert.True(workbook.ReadFirst().Truncated);
+            Assert.Null(workbook.ReadFirst().Navigation);
+        }
+    }
+
+    [Fact]
+    public void InvalidLaterWorksheetDoesNotSuppressCompleteFirstOrAdmitBadWorksheet()
+    {
+        var workbook = XlsxPreviewReader.Open(Package(secondValue: null));
+        Assert.NotNull(workbook.ReadFirst().Navigation);
+        Assert.Throws<InvalidDataException>(() => workbook.ReadSheet(workbook.Choices[1]));
+        Assert.NotNull(workbook.ReadSheet(workbook.Choices[2]).Navigation);
+    }
+
     private static void AssertSheet(string name, string value, XlsxSheetPreview sheet)
     {
         Assert.Equal(name, sheet.Name);
         Assert.Equal(value, Assert.Single(Assert.Single(sheet.Rows)));
     }
 
-    private static byte[] Package(string? secondValue)
+    private static byte[] Package(string? secondValue, string? firstXml = null, string firstAttributes = "",
+        bool duplicateFirstLabel = false)
     {
         using var stream = new MemoryStream();
         using (var zip = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
@@ -102,8 +153,8 @@ public sealed class XlsxSheetChoiceTests
                 """);
             Put("xl/workbook.xml", $"""
                 <workbook xmlns="{Spreadsheet}" xmlns:r="{DocumentRelationships}"><sheets>
-                  <sheet name="{First}" sheetId="1" r:id="rId1"/>
-                  <sheet name="{Second}" sheetId="2" r:id="rId2"/>
+                  <sheet name="{First}" sheetId="1" r:id="rId1"{firstAttributes}/>
+                  <sheet name="{(duplicateFirstLabel ? First : Second)}" sheetId="2" r:id="rId2"/>
                   <sheet name="{Third}" sheetId="3" r:id="rId3"/>
                 </sheets></workbook>
                 """);
@@ -116,7 +167,7 @@ public sealed class XlsxSheetChoiceTests
                   <Relationship Id="rId2" Type="{DocumentRelationships}/worksheet" Target="worksheets/sheet2.xml"/>
                 </Relationships>
                 """);
-            Put("xl/worksheets/sheet1.xml", Worksheet("125"));
+            Put("xl/worksheets/sheet1.xml", firstXml ?? Worksheet("125"));
             Put("xl/worksheets/sheet2.xml", secondValue is null
                 ? $"""<worksheet xmlns="{Spreadsheet}"><dimension ref="A1"/></worksheet>"""
                 : Worksheet(secondValue));

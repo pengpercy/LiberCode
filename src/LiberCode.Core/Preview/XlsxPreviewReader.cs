@@ -56,13 +56,14 @@ public static class XlsxPreviewReader
         public IReadOnlyList<SheetChoice> Choices { get; }
 
         public XlsxSheetPreview ReadFirst(CancellationToken token = default) =>
-            ReadWorksheet(_archive, _first, _budget, _hasOtherSheets, _dates, token);
+            ReadWorksheet(_archive, _first, _budget, _hasOtherSheets,
+                !_hasOtherSheets || Choices.Count > 1, _dates, token);
 
         public XlsxSheetPreview ReadSheet(SheetChoice choice, CancellationToken token = default)
         {
             token.ThrowIfCancellationRequested();
             if (!Choices.Any(candidate => ReferenceEquals(candidate, choice))) throw InvalidWorkbook();
-            return ReadWorksheet(_archive, choice, _budget, false, _dates, token);
+            return ReadWorksheet(_archive, choice, _budget, false, true, _dates, token);
         }
     }
 
@@ -188,7 +189,7 @@ public static class XlsxPreviewReader
     }
 
     private static XlsxSheetPreview ReadWorksheet(LocalArchivePreview archive, SheetChoice choice, int remainingBytes,
-        bool truncated, XlsxPreviewDates? dates, CancellationToken token)
+        bool hasOtherSheets, bool allowNavigation, XlsxPreviewDates? dates, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
         var name = choice.Name;
@@ -199,6 +200,8 @@ public static class XlsxPreviewReader
         var rows = new List<IReadOnlyList<string>>();
         var remainingCharacters = 2 * 1024 * 1024;
         var lastRow = 0;
+        // Additional worksheets are a summary hint, not missing cells in this worksheet.
+        var truncated = false;
         foreach (var row in data.Elements(Main + "row"))
         {
             token.ThrowIfCancellationRequested();
@@ -246,10 +249,10 @@ public static class XlsxPreviewReader
             rows.Add(values.AsReadOnly());
             lastRow = rowNumber;
         }
-        return new(name, rows.AsReadOnly(), truncated)
+        return new(name, rows.AsReadOnly(), truncated || hasOtherSheets)
         {
             // Never present a truncated prefix as a complete selectable/copyable cell.
-            Navigation = truncated ? null : XlsxSheetNavigation.Read(sheet, Main, rows, token)
+            Navigation = truncated || !allowNavigation ? null : XlsxSheetNavigation.Read(sheet, Main, rows, token)
         };
 
         string StringAt(string value)
