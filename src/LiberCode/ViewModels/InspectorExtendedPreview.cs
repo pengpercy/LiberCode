@@ -4,6 +4,9 @@ using LiberCode.Core.Preview;
 
 namespace LiberCode.ViewModels;
 
+public sealed record InspectorEpubImage(string Label, DocxEmbeddedPngPreview Image);
+public sealed record InspectorEpubMediaPreview(IReadOnlyList<InspectorEpubImage> Images, bool HasOmissions);
+
 public sealed partial class MainWindowViewModel
 {
     private enum ExtendedInspectorFormat { Notebook, Rtf, Ods, Xlsx, Odt, Docx, Odp, Epub, Archive }
@@ -108,7 +111,8 @@ public sealed partial class MainWindowViewModel
         {
             using var archive = new MemoryStream(bytes, writable: false);
             var book = EpubPreviewReader.Read(archive);
-            return new(RenderNumberedDocument("EPUB", EpubText(book)), Epub: book.Chapters.Count > 1 ? book : null);
+            return new(RenderNumberedDocument("EPUB", EpubText(book)), Epub: book.Chapters.Count > 1 ||
+                book.Chapters.Any(chapter => chapter.Images.Count != 0 || chapter.HasOmittedImages) ? book : null);
         }
         var notebook = SavedNotebookPreview.Parse(bytes);
         return new(RenderNotebookPreview(notebook), Notebook: notebook.Plots.Count != 0 || notebook.HasOmittedPlots ? notebook : null);
@@ -205,6 +209,33 @@ public sealed partial class MainWindowViewModel
     private InspectorEpubChoice? _selectedInspectorEpubChapter;
     private bool _updatingEpubChoices;
 
+    public InspectorEpubMediaPreview? InspectorEpubMedia
+    {
+        get
+        {
+            if (_inspectorEpub is not { } owner || !IsMountedInspectorEpub(owner)) return null;
+            var selected = _selectedInspectorEpubChapter?.Ordinal ?? -1;
+            var images = new List<InspectorEpubImage>();
+            var omitted = false;
+            for (var ordinal = 0; ordinal < owner.Book.Chapters.Count; ordinal++)
+            {
+                if (selected >= 0 && selected != ordinal) continue;
+                var chapter = owner.Book.Chapters[ordinal];
+                omitted |= chapter.HasOmittedImages;
+                foreach (var image in chapter.Images)
+                    images.Add(new($"{ordinal + 1}. {UiText.T("嵌入图片")}", image));
+            }
+            return images.Count != 0 || omitted ? new(images.AsReadOnly(), omitted) : null;
+        }
+    }
+    public bool HasInspectorEpubMedia => InspectorEpubMedia is not null;
+
+    private void NotifyInspectorEpubMedia()
+    {
+        OnPropertyChanged(nameof(InspectorEpubMedia));
+        OnPropertyChanged(nameof(HasInspectorEpubMedia));
+    }
+
     public bool HasInspectorEpubChoices => _selectedInspectorEpubChapter is not null;
     public IReadOnlyList<InspectorEpubChoice> InspectorEpubChoices =>
         HasInspectorEpubChoices && _inspectorEpub is { } owner ? owner.Choices : [];
@@ -222,6 +253,7 @@ public sealed partial class MainWindowViewModel
             var text = value.Ordinal < 0 ? owner.WholeText : RenderNumberedDocument("EPUB",
                 ChapterText(owner.Book.Chapters[value.Ordinal], owner.Book.Truncated));
             PublishInspectorEpubText(text);
+            NotifyInspectorEpubMedia();
         }
     }
 
@@ -255,6 +287,7 @@ public sealed partial class MainWindowViewModel
     {
         _inspectorEpub = null;
         SetInspectorEpubChoice(null);
+        NotifyInspectorEpubMedia();
     }
 
     private void RefreshInspectorEpubScope()
@@ -267,13 +300,18 @@ public sealed partial class MainWindowViewModel
         }
         if (!IsMountedInspectorEpub(owner))
         {
-            if (!HasInspectorEpubChoices) return;
+            if (!HasInspectorEpubChoices)
+            {
+                NotifyInspectorEpubMedia();
+                return;
+            }
             SetInspectorEpubChoice(null);
             if (ReferenceEquals(_inspectorEpub, owner) && OwnsInspectorEpub(owner))
                 PublishInspectorEpubText(owner.WholeText);
         }
-        else if (!HasInspectorEpubChoices)
+        else if (!HasInspectorEpubChoices && owner.Book.Chapters.Count > 1)
             SetInspectorEpubChoice(owner.Choices[0]);
+        NotifyInspectorEpubMedia();
     }
 
     private void SetInspectorEpubChoice(InspectorEpubChoice? choice)

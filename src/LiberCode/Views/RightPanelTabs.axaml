@@ -1196,6 +1196,24 @@
                                                 <local:InspectorStaticHtml x:Name="InspectorHtmlStaticPreview" Document="{Binding InspectorHtmlDocument}" />
                                             </StackPanel>
                                             <StackPanel>
+                                                <StackPanel Margin="10,4,10,10" Spacing="6" IsVisible="{Binding HasInspectorEpubMedia}">
+                                                    <ItemsControl x:Name="InspectorEpubEmbeddedImages" ItemsSource="{Binding InspectorEpubMedia?.Images}">
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate x:DataType="vm:InspectorEpubImage">
+                                                                <StackPanel Margin="0,0,0,6" Spacing="3">
+                                                                    <TextBlock Classes="muted" Text="{Binding Label}" />
+                                                                    <local:InspectorDocxPngImage x:Name="DecodedEpubPng" Preview="{Binding Image}" Stretch="Uniform"
+                                                                        MaxWidth="420" MaxHeight="260" HorizontalAlignment="Left" IsHitTestVisible="False"
+                                                                        AutomationProperties.Name="{Binding Label}" />
+                                                                    <TextBlock Classes="muted" TextWrapping="Wrap" IsVisible="{Binding #DecodedEpubPng.IsDecodeUnavailable}"
+                                                                        Text="{local:UiString '嵌入图片无法解码。'}" />
+                                                                </StackPanel>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                    <TextBlock Classes="muted" TextWrapping="Wrap" IsVisible="{Binding InspectorEpubMedia?.HasOmissions}"
+                                                        Text="{local:UiString '部分嵌入图片无法预览。'}" />
+                                                </StackPanel>
                                                 <StackPanel Margin="10,4,10,10" Spacing="6" IsVisible="{Binding HasInspectorNotebookMedia}">
                                                     <ItemsControl x:Name="InspectorNotebookSavedPlots" ItemsSource="{Binding InspectorNotebookMedia?.Plots}">
                                                         <ItemsControl.ItemTemplate>
