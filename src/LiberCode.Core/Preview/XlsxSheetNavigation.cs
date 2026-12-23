@@ -257,6 +257,14 @@ public sealed class XlsxSheetNavigation
         return null;
     }
 
+    internal static XlsxSheetNavigation? CreatePlain(IReadOnlyList<IReadOnlyList<string>> rows)
+    {
+        var columns = rows.Select(row => row.Count).DefaultIfEmpty().Max();
+        if (rows.Count is < 1 or > XlsxPreviewReader.MaximumRows ||
+            columns is < 1 or > XlsxPreviewReader.MaximumColumns) return null;
+        return new(new bool[rows.Count + 1], new bool[columns + 1], []);
+    }
+
     internal static XlsxSheetNavigation? Read(XElement sheet, XNamespace ns,
         IReadOnlyList<IReadOnlyList<string>> rows, CancellationToken token)
     {

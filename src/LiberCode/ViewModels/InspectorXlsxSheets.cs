@@ -9,17 +9,27 @@ public sealed partial class MainWindowViewModel
     private sealed record InspectorWorkbook(XlsxPreviewReader.Workbook Workbook, XlsxSheetPreview First, InlineFileReference File,
         string ProjectId, string Root, int Request, long Visit, string FirstText);
 
+    private sealed record OdsGridChoice(string Name, XlsxSheetPreview Sheet)
+    {
+        public override string ToString() => Name;
+    }
+
+    private sealed record InspectorOdsWorkbook(IReadOnlyList<OdsGridChoice> Choices, InlineFileReference File,
+        string ProjectId, string Root, int Request, long Visit);
+
+    private InspectorOdsWorkbook? _inspectorOdsWorkbook;
     private readonly SemaphoreSlim _inspectorSheetSlot = new(1, 1);
     private InspectorWorkbook? _inspectorWorkbook;
     private CancellationTokenSource? _inspectorSheetRead;
-    private XlsxPreviewReader.SheetChoice? _selectedInspectorWorkbookSheet;
+    private object? _selectedInspectorWorkbookSheet;
     private bool _updatingInspectorWorkbookChoices;
     private bool _inspectorWorkbookVisible;
     private XlsxSheetPreview? _currentInspectorGridSheet;
     private bool _inspectorXlsxGridVisible;
 
-    public bool HasInspectorXlsxGrid => _inspectorWorkbook is { } owner &&
-        IsMountedInspectorWorkbook(owner) && _currentInspectorGridSheet?.Navigation is not null;
+    public bool HasInspectorXlsxGrid => _currentInspectorGridSheet?.Navigation is not null &&
+        (_inspectorWorkbook is { } owner && IsMountedInspectorWorkbook(owner) ||
+         _inspectorOdsWorkbook is { } ods && IsMountedInspectorOdsWorkbook(ods));
     public bool IsInspectorXlsxGridVisible => _inspectorXlsxGridVisible && HasInspectorXlsxGrid;
     public XlsxSheetPreview? InspectorXlsxGridSheet => IsInspectorXlsxGridVisible ? _currentInspectorGridSheet : null;
     public string InspectorXlsxGridToggleLabel => UiText.T(IsInspectorXlsxGridVisible ? "文本" : "表格");
@@ -29,6 +39,13 @@ public sealed partial class MainWindowViewModel
     {
         if (!HasInspectorXlsxGrid) return;
         _inspectorXlsxGridVisible = !IsInspectorXlsxGridVisible;
+        if (_inspectorOdsWorkbook is { } ods && IsMountedInspectorOdsWorkbook(ods))
+        {
+            // ODS text mode remains the complete original cached text. The
+            // worksheet chooser belongs only to the grid and starts fresh.
+            _currentInspectorGridSheet = ods.Choices[0].Sheet;
+            SetInspectorWorkbookChoices(_inspectorXlsxGridVisible && ods.Choices.Count > 1 ? ods.Choices[0] : null);
+        }
         NotifyInspectorXlsxGrid();
     }
 
@@ -49,18 +66,32 @@ public sealed partial class MainWindowViewModel
 
     public bool HasInspectorWorkbookChoices => _inspectorWorkbookVisible;
 
-    public IReadOnlyList<XlsxPreviewReader.SheetChoice> InspectorWorkbookChoices =>
-        _inspectorWorkbookVisible && _inspectorWorkbook is { } owner ? owner.Workbook.Choices : [];
+    public IReadOnlyList<object> InspectorWorkbookChoices => !_inspectorWorkbookVisible ? [] :
+        _inspectorWorkbook is { } owner ? owner.Workbook.Choices :
+        _inspectorOdsWorkbook is { } ods && IsMountedInspectorOdsWorkbook(ods) && IsInspectorXlsxGridVisible
+            ? ods.Choices : [];
 
-    public XlsxPreviewReader.SheetChoice? SelectedInspectorWorkbookSheet
+    public object? SelectedInspectorWorkbookSheet
     {
         get => _selectedInspectorWorkbookSheet;
         set
         {
             if (_updatingInspectorWorkbookChoices || value is null ||
-                ReferenceEquals(value, _selectedInspectorWorkbookSheet) ||
+                ReferenceEquals(value, _selectedInspectorWorkbookSheet)) return;
+            if (value is OdsGridChoice odsChoice)
+            {
+                if (_inspectorOdsWorkbook is not { } ods || !IsMountedInspectorOdsWorkbook(ods) ||
+                    !IsInspectorXlsxGridVisible || !_inspectorWorkbookVisible ||
+                    !ods.Choices.Any(choice => ReferenceEquals(choice, odsChoice))) return;
+                _selectedInspectorWorkbookSheet = odsChoice;
+                _currentInspectorGridSheet = odsChoice.Sheet;
+                OnPropertyChanged(nameof(SelectedInspectorWorkbookSheet));
+                NotifyInspectorXlsxGrid();
+                return;
+            }
+            if (value is not XlsxPreviewReader.SheetChoice xlsxChoice ||
                 _inspectorWorkbook is not { } owner || !IsMountedInspectorWorkbook(owner) ||
-                !owner.Workbook.Choices.Any(choice => ReferenceEquals(choice, value))) return;
+                !owner.Workbook.Choices.Any(choice => ReferenceEquals(choice, xlsxChoice))) return;
             CancelInspectorSheetRead();
             SetInspectorGridSheet(null);
             _selectedInspectorWorkbookSheet = value;
@@ -72,7 +103,7 @@ public sealed partial class MainWindowViewModel
                 return;
             }
             PublishWorkbookText(UiText.T("正在读取工作表…"));
-            _ = ReadInspectorSheetAsync(owner, value);
+            _ = ReadInspectorSheetAsync(owner, xlsxChoice);
         }
     }
 
@@ -95,9 +126,31 @@ public sealed partial class MainWindowViewModel
         RefreshInspectorWorkbookScope();
     }
 
+    private bool OwnsInspectorOdsWorkbook(InspectorOdsWorkbook owner) =>
+        !IsStaticPreview && !IsImportedPreview && !IsOrchestrationClosing &&
+        CurrentProject is { IsRemote: false, IsArchived: false } project && project.Id == owner.ProjectId &&
+        owner.Request == _fileRequest && owner.Visit == ComposerDraftVisit &&
+        ReferenceEquals(ActiveInspectorFile, owner.File) && InspectorWorkingDirectory == owner.Root;
+
+    private bool IsMountedInspectorOdsWorkbook(InspectorOdsWorkbook owner) =>
+        ReferenceEquals(_inspectorOdsWorkbook, owner) && OwnsInspectorOdsWorkbook(owner) &&
+        IsRightPanelOpen && IsFilesTab && IsFileViewerVisible && !IsInspectorTextEditing;
+
+    private void InstallInspectorOdsWorkbook(OdsWorkbookPreview workbook, InlineFileReference file,
+        string projectId, string root, int request, long visit)
+    {
+        if (workbook.GridSheets.Count == 0) return;
+        var choices = workbook.GridSheets.Select(sheet => new OdsGridChoice(sheet.Name, sheet)).ToArray();
+        var owner = new InspectorOdsWorkbook(choices, file, projectId, root, request, visit);
+        if (!OwnsInspectorOdsWorkbook(owner)) return;
+        _inspectorOdsWorkbook = owner;
+        RefreshInspectorWorkbookScope();
+    }
+
     private void ResetInspectorWorkbook()
     {
         _inspectorWorkbook = null;
+        _inspectorOdsWorkbook = null;
         CancelInspectorSheetRead();
         SetInspectorGridSheet(null);
         SetInspectorWorkbookChoices(null);
@@ -105,6 +158,23 @@ public sealed partial class MainWindowViewModel
 
     private void RefreshInspectorWorkbookScope()
     {
+        if (_inspectorOdsWorkbook is { } ods)
+        {
+            if (!OwnsInspectorOdsWorkbook(ods))
+            {
+                ResetInspectorWorkbook();
+                return;
+            }
+            if (!IsMountedInspectorOdsWorkbook(ods))
+            {
+                SetInspectorWorkbookChoices(null);
+                SetInspectorGridSheet(null);
+            }
+            else if (_currentInspectorGridSheet is null)
+                SetInspectorGridSheet(ods.Choices[0].Sheet);
+            else NotifyInspectorXlsxGrid();
+            return;
+        }
         if (_inspectorWorkbook is not { } owner) return;
         if (!OwnsInspectorWorkbook(owner))
         {
@@ -133,7 +203,7 @@ public sealed partial class MainWindowViewModel
         }
     }
 
-    private void SetInspectorWorkbookChoices(XlsxPreviewReader.SheetChoice? choice)
+    private void SetInspectorWorkbookChoices(object? choice)
     {
         var wasVisible = _inspectorWorkbookVisible;
         _inspectorWorkbookVisible = choice is not null;

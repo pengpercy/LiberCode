@@ -1447,6 +1447,11 @@ if (only == "native-explicit-compaction-followup")
     ChatControlChecks.NativeExplicitCompactionFollowUp();
     return 0;
 }
+if (only == "native-ods-readonly-grid")
+{
+    await ChatControlChecks.NativeOdsReadOnlyGrid();
+    return 0;
+}
 if (only == "native-xlsx-grid-jump")
 {
     await ChatControlChecks.NativeXlsxGridJump();
