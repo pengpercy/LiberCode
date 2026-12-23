@@ -271,6 +271,7 @@ public sealed partial class MainWindowViewModel
             {
                 ResetDiffHunkPanel(keepFeedback: true);
                 var refresh = ++_workspaceRequest;
+                QueueDetailsLinkedPullRequestRefresh();
                 QueueStructuredDiff(offer.Checkout, refresh);
             }
             else if (result == GitSelectiveStageResult.StaleOrUnsupported) ResetDiffHunkPanel(keepFeedback: true);

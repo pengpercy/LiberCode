@@ -2070,6 +2070,11 @@ if (only == "native-branch-pr-dismissal")
     ChatControlChecks.NativeBranchPrDismissal();
     return 0;
 }
+if (only == "native-details-linked-pr-status")
+{
+    ChatControlChecks.NativeDetailsLinkedPrStatus();
+    return 0;
+}
 if (only == "native-current-branch-pr-visibility")
 {
     ChatControlChecks.NativeCurrentBranchPrVisibility();

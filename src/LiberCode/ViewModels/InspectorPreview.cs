@@ -92,6 +92,7 @@ public sealed partial class MainWindowViewModel
         RetireHiddenDiffHunkNotesOutsideOwner();
         ResetDiffHunkPanel();
         var request = ++_workspaceRequest;
+        QueueDetailsLinkedPullRequestRefresh();
         var root = InspectorWorkingDirectory;
         if (_diffProjectionScope is { } diffScope &&
             (ComposerContextId != diffScope.Conversation || !ProjectWorkspace.PathComparer.Equals(root, diffScope.Directory) ||
@@ -255,7 +256,11 @@ public sealed partial class MainWindowViewModel
             // Tab changes precede opening the pane. Start one PR read only
             // once the view can issue a current ownership receipt.
             if (value) RefreshLiveInspector();
-            else ++_workspaceRequest;
+            else
+            {
+                ++_workspaceRequest;
+                QueueDetailsLinkedPullRequestRefresh();
+            }
             return;
         }
         if (!IsDiffTab || IsStaticPreview) return;
@@ -264,6 +269,7 @@ public sealed partial class MainWindowViewModel
         else
         {
             ++_workspaceRequest; // Any already-in-flight result can no longer publish.
+            QueueDetailsLinkedPullRequestRefresh();
             StopStructuredDiff();
             IsDiffLoading = false;
         }

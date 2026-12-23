@@ -267,9 +267,17 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         }
         InspectorRecentPullRequests.CollectionChanged += (_, _) =>
         {
+            QueueDetailsLinkedPullRequestRefresh();
             if (!HasPullRequestFilter) return;
             OnPropertyChanged(nameof(VisibleInspectorPullRequests));
             OnPropertyChanged(nameof(NoMatchingPullRequests));
+        };
+        PalettePullRequestLinksChanged += QueueDetailsLinkedPullRequestRefresh;
+        PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName is nameof(ActiveThread) or nameof(DraftProject) or nameof(CurrentProject) or
+                nameof(InspectorWorkingDirectory) or nameof(ActiveRightPanelTab) or nameof(IsRightPanelOpen))
+                QueueDetailsLinkedPullRequestRefresh();
         };
         PropertyChanged += OnQueueGuidePropertyChanged;
         Attachments.CollectionChanged += (_, _) =>

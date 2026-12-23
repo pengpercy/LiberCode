@@ -130,6 +130,7 @@ public sealed partial class MainWindowViewModel
         ResetInspectorNotebook();
         ResetInspectorOdt();
         ResetInspectorEpub();
+        DetailsLinkedPullRequestLabel = "";
         ResetObservedInspectorSource();
         var hostFailures = BackgroundCancellation.Request(_hostLifetime);
         _providerSetup.CloseCodexSkillsAppServer();

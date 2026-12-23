@@ -440,6 +440,12 @@
                                IsVisible="{Binding HasDetailsRepositoryDefaultStatus}" TextTrimming="CharacterEllipsis"
                                Classes="muted" FontSize="11.5" Margin="10,0,10,3" />
 
+                    <TextBlock x:Name="ThreadDetailsLinkedPullRequest"
+                               Text="{Binding DetailsLinkedPullRequestLabel}" IsVisible="{Binding HasDetailsLinkedPullRequest}"
+                               AutomationProperties.Name="{Binding DetailsLinkedPullRequestLabel}"
+                               ToolTip.Tip="{Binding DetailsLinkedPullRequestLabel}" TextWrapping="Wrap"
+                               Classes="muted" FontSize="11.5" Margin="10,0,10,3" />
+
                     <Button x:Name="ThreadDetailsCurrentBranchPullRequest" x:DataType="vm:PullRequestItemViewModel"
                             DataContext="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).DisplayedDetailsBranchPullRequest}"
                             Classes="ghost row" Height="32" Padding="10,0" HorizontalAlignment="Stretch"
