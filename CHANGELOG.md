@@ -1,5 +1,69 @@
 # Changelog
 
+## 0.1.62
+
+### 中文
+
+#### 检查器、文档表格、SQLite 与媒体预览
+
+- 支持在 Files 中只读预览有界常规本地 SQLite 快照（保守拒绝存在 `-wal`/`-shm`/`-journal` 旁路文件的活跃库，校验完整回滚头后在内存中安全解析）。
+- 支持安全预览有界被动工作区 SVG 图像（严格限制字面几何令牌与变换预算），同时保留原文件源码编辑能力。
+- 新增 PowerPoint（`.pptx`）幻灯片文本预览与超大常规 DOCX 文本前缀有界预览；支持完整有界 CSV/TSV 只读表格与单段完整 Markdown 表格预览。
+- 增强电子表格网格：支持在原生只读网格中查看常规缓存 ODS 工作表与有界重复单元格坐标；XLSX 切换工作表时保持网格模式，并支持将选区一键扩展至可见边缘。
+- 新增多种内嵌 PNG 有界只读预览：支持展示已声明的 EPUB 章节 PNG、ODT 内嵌 PNG、已保存 Notebook 图像与字面 HTML PNG 输出，以及选中的常规 ZIP 归档 PNG 成员。
+- Files 文件树发生单槽位叶子节点替换时保持现有行不跳动。
+
+#### 草稿图库、手绘笔迹、拖放与聊天体验
+
+- 支持在受管只读图库中浏览当前草稿的缓存图片，并在附件或视觉树变动时自动失效清理。
+- 草稿图片手绘笔迹改用中点二次贝塞尔曲线渲染，线条更平滑；支持将显式本地目录拖放为受管输入框路径。
+- 原生 Markdown 表格单元格支持渲染字面换行；已完成回复支持导航至独立脚注。
+- 侧聊支持展示持久化的忙碌排队追问并支持单项移除；停止队列后的发送下一条底栏准确反映真实忙碌状态。
+
+#### Git、Pull Request、分支与克隆
+
+- 克隆仓库前支持审查字面 Azure SCP 仓库地址并转换为 HTTPS。
+- 读取已提交的 PR 模板时自动跳过符号链接并回退安全根模板，兼容大小写混合的 `docs` 目录模板路径。
+- 会话详情页支持被动展示显式关联的本地 PR 状态与已验证的被占用本地分支检出路径（不触发跳转），并支持查看被动本地关联 PR 会话摘要。
+
+#### 工作日志、终端、OpenCode 与用量调度
+
+- 工作日志命令高亮支持有界字面 TypeScript 与 YAML here-document、字面 PowerShell 调用以及进程启动包装程序展示，同时保持 PowerShell 仅标准输入活动为通用标签。
+- 在工作日志中保留经严格格式校验的有界原生 OpenCode 读取摘录。
+- 未启动的终端启动粘贴保持与所属画布挂载状态绑定。
+- 本地用量统计新增按分钟对齐的 24 小时区间；定时任务保留等效本地间隔槽位。
+
+### English
+
+#### Inspector, documents, spreadsheets, SQLite, and media previews
+
+- Preview bounded ordinary local SQLite snapshots read-only in Files (conservatively rejecting databases with `-wal`/`-shm`/`-journal` sidecars and validating complete rollback headers in memory).
+- Preview bounded passive workspace SVG files with strict literal geometry budgets while preserving original source editing.
+- Added bounded PowerPoint (`.pptx`) slide text preview, oversized standalone DOCX text prefix preview, complete bounded CSV/TSV read-only tables, and single-section complete bounded Markdown tables.
+- Enhanced spreadsheet grids: display ordinary cached ODS worksheets and bounded repeated cell coordinates in the native read-only grid, retain XLSX grid mode across sheet selection, and extend XLSX grid selection to the visible edge.
+- Added bounded read-only PNG previews for declared EPUB chapter images, declared ODT inline PNGs, saved notebook PNG and literal HTML outputs, and selected ordinary ZIP archive PNG members.
+- Preserve Files tree rows across single same-slot leaf replacements.
+
+#### Draft gallery, image ink, folder drops, and chat experience
+
+- Browse current draft cached images in an owned read-only gallery with automatic lifecycle invalidation.
+- Render midpoint quadratic Bezier ink strokes on draft images, and insert explicit local folder drops as owned composer paths.
+- Render literal line breaks inside native Markdown table cells, and navigate standalone footnotes in settled chat replies.
+- Display durable busy follow-ups in their own side chat with single-item removal, and reflect exact stopped-queue busy state in the send-next footer.
+
+#### Git, pull requests, branches, and cloning
+
+- Review literal Azure SCP repository addresses as HTTPS before cloning.
+- Skip symlinked committed PR templates with safe root template fallback, and read bounded mixed-case `docs` PR templates.
+- Show passive explicit linked PR status, verified occupied local branch checkout paths (without navigation) in conversation Details, and passive local linked PR conversation summaries.
+
+#### Work logs, terminal, OpenCode, and usage scheduling
+
+- Highlight bounded literal TypeScript and YAML here-documents, recognize literal PowerShell calls, show literal process-launch wrapper programs in work logs, and keep PowerShell stdin-only activity generic.
+- Retain strictly validated bounded native OpenCode read excerpts in work logs.
+- Keep unstarted terminal startup pastes bound to their canvas attachment.
+- Added a minute-aligned 24-hour local usage interval and preserved equivalent local scheduled interval slots.
+
 ## 0.1.61
 
 ### 中文
