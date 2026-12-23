@@ -491,7 +491,7 @@
                 </Border>
                 <StackPanel Margin="7,11,8,8" Spacing="4">
                     <ScrollViewer MaxHeight="162" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                    <ItemsControl ItemsSource="{Binding Attachments}">
+                    <ItemsControl x:Name="DraftAttachmentList" ItemsSource="{Binding Attachments}">
                         <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:ComposerAttachment">
                             <Panel Margin="0,0,8,6">
@@ -501,7 +501,7 @@
                                         BorderBrush="{DynamicResource BorderHairlineBrush}" BorderThickness="1"
                                         ClipToBounds="True">
                                     <Panel>
-                                        <Button Classes="ghost" Padding="0" Width="64" Height="64" CornerRadius="9"
+                                        <Button Classes="ghost draftGalleryImage" Padding="0" Width="64" Height="64" CornerRadius="9"
                                                 Loaded="InitializeDraftImage" Click="PreviewDraftImage"
                                                 ToolTip.Tip="{Binding DisplayName}" AutomationProperties.Name="{Binding DisplayName}">
                                             <Image Source="{Binding Preview}" Width="64" Height="64" Stretch="UniformToFill" />

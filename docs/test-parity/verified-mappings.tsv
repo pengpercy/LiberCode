@@ -26,7 +26,7 @@ bc13ea0255bc0593	apps/mobile/src/features/layout/workspace/navigation-tab-order.
 9610235d8f021088	apps/mobile/src/features/layout/workspace/workspace-selection-store.test.ts	71	platform_specific		Expo 冷启动从偏好生成 URL 并恢复 mcp: ID，无原生桌面等价流程。
 ae3a13ed17b04a92	apps/mobile/src/features/pull-requests/botBadgeImages.test.ts	5	gap_confirmed	-	原生 PR 通用 Markdown 对远程徽标和截图统一占位；没有该图像类别区分。
 eaa41827d4023dcb	apps/mobile/src/features/threads/customSnoozeDate.test.ts	5	platform_specific		Android Compose 日期选择器的 UTC 适配；Desktop Calendar 独立。
-8a84ca1823ec0f70	apps/mobile/src/lib/filePreviewGallery.test.ts	12	gap_confirmed	-	原生单图查看没有图库去重及草稿、上传与已交付状态的选中项连续性。
+8a84ca1823ec0f70	apps/mobile/src/lib/filePreviewGallery.test.ts	12	partial_verified	NativeDraftImageGallery; NativeDraftImageGalleryScope	原生当前草稿已挂载的本机缓存图片按草稿顺序进行只读图库浏览，双主题真实菜单、选择、箭头导航及所有权退出验证；原单图 Draw/Copy 行为保持。不覆盖草稿、上传及已交付之间的统一去重或选中项连续性。
 0a776b54d314fbd4	apps/mobile/src/lib/filePreviewGallery.test.ts	70	platform_specific	-	移动图库逐页关联远程媒体来源；桌面是本机单图来源。
 0e556022d1321c78	apps/mobile/src/lib/markdownLinks.test.ts	6	partial_verified	T3NativeMarkdownFilePresentationTests	本机同例保留文件 URI 的路径、行列及可见标签，不运行移动端导航。
 1f948bec5ef5db49	apps/mobile/src/lib/markdownLinks.test.ts	20	partial_verified	T3NativeMarkdownFilePresentationTests	本机同例相对及裸文件名解析保持行号，无移动 SVG 识别。

@@ -2453,6 +2453,16 @@ if (only == "native-draft-image-text-overlap")
     ChatControlChecks.NativeDraftImageText(eraseMixed: true);
     return 0;
 }
+if (only == "native-draft-image-gallery")
+{
+    ChatControlChecks.NativeDraftImageGallery();
+    return 0;
+}
+if (only == "native-draft-image-gallery-scope")
+{
+    ChatControlChecks.NativeDraftImageGalleryScope();
+    return 0;
+}
 if (only == "native-draft-image-ink")
 {
     ChatControlChecks.NativeDraftImageInk();
