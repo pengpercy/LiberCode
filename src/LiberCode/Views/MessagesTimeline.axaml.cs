@@ -549,6 +549,18 @@ public partial class MessagesTimeline : UserControl
         if (_threadId != nextThreadId) _manuallyExpandedPlans.Clear();
         _threadId = nextThreadId;
         var position = _follow.Open(_threadId);
+        if (_attachedView)
+        {
+            var footnoteVisit = _follow.Visit;
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (!OwnsViewport(footnoteVisit)) return;
+                // Only currently realized bodies can acquire this new visit.
+                // Any prior render remains retired; it cannot rebind on click.
+                foreach (var body in TurnList.GetVisualDescendants().OfType<MarkdownBody>())
+                    body.RefreshSettledFootnoteOwner();
+            }, DispatcherPriority.Loaded);
+        }
         RefreshInterruptedWorkFolds();
         ResetAnchor();
         _viewportIndex = 0;

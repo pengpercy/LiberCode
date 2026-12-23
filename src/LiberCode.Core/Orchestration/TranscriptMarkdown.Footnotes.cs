@@ -153,6 +153,52 @@ public static partial class TranscriptMarkdown
         }
     }
 
+    // Settled chat keeps exactly the same selectable block and Find ordinal
+    // boundaries. Only ordinary, standalone, single-line authored notes and
+    // reference paragraphs are admitted; the Files preview keeps its broader
+    // existing source-span support.
+    public static Footnotes ReadStandaloneSettledFootnotes(string source)
+    {
+        var notes = ReadFootnotes(source);
+        if (notes.References.Count == 0) return EmptyFootnotes;
+        var lines = SplitLines(source);
+        bool Standalone(int line) => (uint)line < (uint)lines.Length &&
+            (line == 0 || string.IsNullOrWhiteSpace(lines[line - 1])) &&
+            (line + 1 == lines.Length || string.IsNullOrWhiteSpace(lines[line + 1]));
+        foreach (var note in notes.Definitions)
+        {
+            var marker = "[^" + note.Id + "]:";
+            if (!Standalone(note.Line) || source.AsSpan(note.Source).IndexOfAny('\r', '\n') >= 0 ||
+                !lines[note.Line].StartsWith(marker, StringComparison.Ordinal) ||
+                lines.Count(line => line.TrimStart().StartsWith(marker, StringComparison.OrdinalIgnoreCase)) != 1)
+                return EmptyFootnotes;
+            var definition = lines[note.Line].AsSpan(marker.Length).Trim();
+            if (definition.IsEmpty || !Ordinary(definition)) return EmptyFootnotes;
+        }
+        foreach (var group in notes.References.GroupBy(reference => reference.Line))
+        {
+            if (!Standalone(group.Key)) return EmptyFootnotes;
+            var line = lines[group.Key].AsSpan();
+            if (line.IsEmpty || !char.IsLetter(line[0])) return EmptyFootnotes;
+            var offset = 0;
+            foreach (var reference in group.OrderBy(reference => reference.Column))
+            {
+                var marker = "[^" + reference.Id + "]";
+                if (reference.Column < offset || reference.Column > line.Length - marker.Length ||
+                    !line.Slice(reference.Column, marker.Length).Equals(marker, StringComparison.OrdinalIgnoreCase) ||
+                    !Ordinary(line[offset..reference.Column])) return EmptyFootnotes;
+                offset = reference.Column + marker.Length;
+            }
+            if (!Ordinary(line[offset..])) return EmptyFootnotes;
+        }
+        return notes;
+
+        static bool Ordinary(ReadOnlySpan<char> text) => text.IndexOfAny("[]<>*_`~\\$") < 0 &&
+            !text.Contains("://", StringComparison.Ordinal) &&
+            !text.Contains("www.", StringComparison.OrdinalIgnoreCase) &&
+            !text.Contains("mailto:", StringComparison.OrdinalIgnoreCase);
+    }
+
     private static bool TryReadFootnoteLabel(ReadOnlySpan<char> source, out string id, out int width)
     {
         id = "";
