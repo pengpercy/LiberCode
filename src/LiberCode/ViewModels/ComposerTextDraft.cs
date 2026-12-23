@@ -302,6 +302,7 @@ public sealed partial class MainWindowViewModel
         CancelCitationComment();
         _composerDraftVisit++;
         CancelLocalIssueThreadPicker();
+        ResetInspectorSvg();
         ResetInspectorHtml();
         ResetInspectorWorkbook();
         ResetInspectorEpub();

@@ -689,6 +689,7 @@ public sealed partial class MainWindowViewModel
 
     private void ReloadInspectorFilePreview(InlineFileReference? value)
     {
+        ResetInspectorSvg();
         ResetInspectorHtml();
         ResetInspectorWorkbook();
         ResetInspectorEpub();
@@ -755,7 +756,7 @@ public sealed partial class MainWindowViewModel
             var projectId = (format == ExtendedInspectorFormat.Docx && CanObserveInspectorDocx() ||
                 format is ExtendedInspectorFormat.Xlsx or ExtendedInspectorFormat.Ods or ExtendedInspectorFormat.Epub or ExtendedInspectorFormat.Notebook or ExtendedInspectorFormat.Odt ||
                 PreviewFileFormat.LiteralKind(value.FullPath) == PreviewFileKind.Html ||
-                DelimitedPreviewReader.DelimiterFor(value.FullPath) is not null) ? CurrentProject?.Id : null;
+                IsInspectorSvgPath(value.FullPath) || DelimitedPreviewReader.DelimiterFor(value.FullPath) is not null) ? CurrentProject?.Id : null;
             var visit = ComposerDraftVisit;
             _ = Task.Run(() => LoadInspectorFileAsync(root, value, request, roots, projectId, visit));
         }
@@ -773,6 +774,7 @@ public sealed partial class MainWindowViewModel
         InspectorDocxSelection? docxSelection = null;
         InspectorDocxMediaPreview? docxMedia = null;
         Bitmap? image = null;
+        Bitmap? svgImage = null;
         PixelSize? imageNaturalSize = null;
         StyledTextDocument? richText = null;
         LocalArchivePreview? archive = null;
@@ -824,7 +826,7 @@ public sealed partial class MainWindowViewModel
             {
                 var markdown = IsInspectorMarkdownPath(full);
                 var modified = File.GetLastWriteTimeUtc(full);
-                var preview = await ReadInspectorTextAsync(full);
+                var preview = await ReadInspectorTextAsync(full, projectId is not null && IsInspectorSvgPath(full));
                 // Discard the result if the reviewed file changed during the read.
                 if (await WorkspaceFilePreviewRoute.VerifyRegularFileAsync(full, root, allowedRoots) != identity)
                     text = UiText.T("无法读取当前项目文件");
@@ -845,6 +847,12 @@ public sealed partial class MainWindowViewModel
                     if (review is not null && projectId is not null && selectableSource is not null &&
                         preview.IsUtf8 && PreviewFileFormat.LiteralKind(full) == PreviewFileKind.Html)
                         html = StaticHtmlDocument.Parse(selectableSource);
+                    if (preview.CapturedSvgBytes is { } svgBytes && modified == File.GetLastWriteTimeUtc(full) &&
+                        StaticSvgAttachmentPreview.ValidateCapturedWorkspaceBytes(svgBytes) is { } passive)
+                    {
+                        try { svgImage = NativeStaticSvgAttachmentPreview.Render(passive, 1024); }
+                        catch (OverflowException) { /* Keep the valid original source preview. */ }
+                    }
                     if (markdown && sourceViewportReady &&
                         preview is { IsUtf8: true, Bytes: > 0 and <= ReadOnlyMarkdownPreview.MaximumBytes } &&
                         (preview.Truncated || !FitsEditableMarkdownPreview(preview.Text)) &&
@@ -867,6 +875,7 @@ public sealed partial class MainWindowViewModel
             if (request != _fileRequest)
             {
                 image?.Dispose();
+                svgImage?.Dispose();
                 return;
             }
             _liveFileText = text;
@@ -905,9 +914,18 @@ public sealed partial class MainWindowViewModel
             if (request != _fileRequest || !ReferenceEquals(ActiveInspectorFile, file))
             {
                 image?.Dispose();
+                svgImage?.Dispose();
                 return;
             }
-            InspectorImage = image;
+            if (svgImage is not null && projectId is not null && selectableSource is not null)
+            {
+                InstallInspectorSvg(svgImage, file, projectId, root, request, visit, selectableSource);
+            }
+            else
+            {
+                svgImage?.Dispose();
+                InspectorImage = image;
+            }
             if (request == _fileRequest && ReferenceEquals(ActiveInspectorFile, file) && ReferenceEquals(InspectorImage, image))
                 InspectorImageNaturalDimensions = image is not null && imageNaturalSize is { } size
                     ? $"{size.Width:N0} × {size.Height:N0}" : "";

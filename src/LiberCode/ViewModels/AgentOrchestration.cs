@@ -127,6 +127,7 @@ public sealed partial class MainWindowViewModel
         StopInspectorExternalTextWatch();
         StopInspectorDocxWatch();
         InspectorDocxMedia = null;
+        ResetInspectorSvg();
         ResetInspectorNotebook();
         ResetInspectorOdt();
         ResetInspectorEpub();

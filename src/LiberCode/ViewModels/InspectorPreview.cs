@@ -70,7 +70,8 @@ public sealed partial class MainWindowViewModel
     public bool IsPullRequestTab => ActiveRightPanelTab == "PR";
     public bool IsLinkedItemsTab => ActiveRightPanelTab == "Linked";
     public bool IsDevicesTab => ActiveRightPanelTab == "Devices";
-    public bool HasMediaPreview => IsStaticPreview ? ActiveInspectorFile?.FileTypeBadge == "PNG" : InspectorImage is not null;
+    public bool HasMediaPreview => IsStaticPreview ? ActiveInspectorFile?.FileTypeBadge == "PNG" :
+        _inspectorSvgOwner is not null ? IsInspectorSvgImageVisible : InspectorImage is not null;
 
     private readonly GitHubSourceControlService _inspectorGitHub = new();
 
@@ -223,6 +224,7 @@ public sealed partial class MainWindowViewModel
     partial void OnIsRightPanelOpenChanged(bool value)
     {
         if (!value) CancelLocalIssueThreadPicker();
+        RefreshInspectorSvgScope();
         RefreshInspectorHtmlScope();
         RefreshInspectorWorkbookScope();
         RefreshInspectorEpubScope();
@@ -278,6 +280,7 @@ public sealed partial class MainWindowViewModel
     partial void OnActiveRightPanelTabChanged(string value)
     {
         if (value != "Linked") CancelLocalIssueThreadPicker();
+        RefreshInspectorSvgScope();
         RefreshInspectorHtmlScope();
         RefreshInspectorWorkbookScope();
         RefreshInspectorEpubScope();

@@ -957,6 +957,10 @@
                                            Classes="muted" FontSize="10.5" IsVisible="{Binding HasInspectorImageNaturalDimensions}" />
                             </StackPanel>
                             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="3">
+                                <Button x:Name="InspectorSvgPreviewToggle" Classes="ghost" MinHeight="24" Padding="8,0"
+                                        Content="{Binding InspectorSvgToggleLabel}" AutomationProperties.Name="{Binding InspectorSvgToggleLabel}"
+                                        IsVisible="{Binding HasInspectorSvgPreview}" IsEnabled="{Binding CanToggleInspectorSvgPreview}"
+                                        Command="{Binding ToggleInspectorSvgPreviewCommand}" />
                                 <Button x:Name="InspectorDelimitedGridToggle" Classes="ghost" MinHeight="24" Padding="8,0"
                                         Content="{Binding InspectorDelimitedGridToggleLabel}" AutomationProperties.Name="{Binding InspectorDelimitedGridToggleLabel}"
                                         IsVisible="{Binding HasInspectorDelimitedGrid}" Command="{Binding ToggleInspectorDelimitedGridCommand}" />

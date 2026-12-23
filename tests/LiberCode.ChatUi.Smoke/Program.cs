@@ -481,6 +481,21 @@ if (only == "native-live-branch-picker-refresh")
     ChatControlChecks.LiveBranchPickerRefresh();
     return 0;
 }
+if (only == "native-workspace-svg-sent-regression")
+{
+    ChatControlChecks.NativeWorkspaceSvgSentRegression();
+    return 0;
+}
+if (only == "native-workspace-svg-source-mode")
+{
+    ChatControlChecks.NativeWorkspaceSvgSourceMode();
+    return 0;
+}
+if (only == "native-workspace-svg-preview")
+{
+    ChatControlChecks.NativeWorkspaceSvgPreview();
+    return 0;
+}
 if (only == "native-delimited-readonly-grid")
 {
     ChatControlChecks.NativeDelimitedReadOnlyGrid();
