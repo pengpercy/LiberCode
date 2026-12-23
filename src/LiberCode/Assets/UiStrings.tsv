@@ -1067,6 +1067,11 @@ Git 仓库	Git repository
 编辑	Edit
 多行时使用修饰键 + Enter	Modifier + Enter for multiline prompts
 本机工作区 · 最近 7 天	Local workspace · Last 7 days
+本机工作区	Local workspace
+本机统计时段	Local activity interval
+最近 7 天	Last 7 days
+最近 24 小时	Last 24 hours
+仅统计本机已落盘的执行；24 小时时段截至最近一个完整 UTC 分钟。	Only recorded local executions are counted; the 24-hour interval ends at the latest complete UTC minute.
 本机执行记录	Recorded local runs
 已测量的提供方耗时	Measured provider time
 提供方账户	Provider account

@@ -215,6 +215,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         if (PersistentEngine is { } sqlite)
         {
             Settings.BindLocalUsageReader(sqlite.ReadLocalUsage);
+            Settings.BindLocalHourlyUsageReader(() => sqlite.ReadLocalUsageLast24Hours(DateTimeOffset.UtcNow));
             Settings.BindDefaultPermission(sqlite.ReadSetting, sqlite.WriteSetting);
             Settings.BindInterfaceFont(sqlite.ReadSetting, sqlite.WriteSetting);
             Settings.BindTypography(sqlite.ReadSetting, sqlite.WriteSetting);

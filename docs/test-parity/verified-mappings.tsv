@@ -3298,7 +3298,7 @@ b9cefd4af602d1eb	packages/shared/src/triagePrompt.test.ts	22	gap_confirmed		无�
 1663dfe9d3a8faf8	packages/shared/src/triagePrompt.test.ts	34	gap_confirmed		原生普通草稿不认排查手册提示类型；无匹配的原生识别器可验。
 b229d5c27e5bbe8f	packages/shared/src/usageFormat.test.ts	26	gap_confirmed		本机跳过坏记录的提示不同于跨环境合并多类被跳过记录。
 2af35282165746ad	packages/shared/src/usageFormat.test.ts	39	partial_verified	ChatControlChecks.AccountUsageSettings	本机实际额度卡片使用选定应用语言的小数点或系统小数逗号，不把 0 当缺失；不是上游 token/费用微型格式化向量。
-99f86c8e94e7908c	packages/shared/src/usageFormat.test.ts	56	gap_confirmed		本机汇总最近七天执行时间，没有分钟对齐的 24 小时用量请求。
+99f86c8e94e7908c	packages/shared/src/usageFormat.test.ts	56	partial_verified	NativeLocalUsage24HourTests.ReadsExactlyTheMinuteAlignedTwentyFourHourWindowFromLocalSqlite; native-local-usage-24h	本机用量设置在既有最近七天之外可切换最近24小时；真实 SQLite 固定时钟 2026-08-11T12:37:42.123Z 严格匹配冻结分钟边界（左闭右开，3条合计6000ms），原7天读数与原始事件不变。仅统计本机执行/耗时，不声称 T3 跨环境 token、逐小时请求合同或账户用量等价。
 96db80c802e1cd5c	packages/shared/src/usageLimits.test.ts	75	gap_confirmed		缺少 T3 的空会话、明确拒绝及到期后候补路由语义。
 709dc03366c37a9b	packages/shared/src/usageLimits.test.ts	96	gap_confirmed		没有跨实例候补池过滤，不据用量凭空切换账号。
 32170b2d747a7b4b	packages/shared/src/usageLimits.test.ts	108	partial_verified	ChatControlChecks.UsageLimitHistory	原生真实失败轮次在无截止时间时保留提示，不自动续跑；不是 T3 的候补池耗尽计算。
