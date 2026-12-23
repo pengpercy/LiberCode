@@ -240,15 +240,24 @@ public sealed partial class TerminalTab : ObservableObject, IDisposable
         }
     }
 
-    public void SendText(string text)
+    public void SendText(string text) => SendTextCore(text, default);
+
+    // A fallback long clipboard paste can remain in the native startup gate
+    // after this call returns. Preserve the canvas visit without blocking
+    // ordinary short keys that may bring the terminal into raw mode.
+    internal void SendOwnedClipboardText(string text, CancellationToken attachment) =>
+        SendTextCore(text, attachment);
+
+    private void SendTextCore(string text, CancellationToken attachment)
     {
-        if (_disposed || string.IsNullOrEmpty(text)) return;
+        if (_disposed || string.IsNullOrEmpty(text) || attachment.IsCancellationRequested) return;
         if (_ptySession is { IsCompletedSuccessfully: true } ptyTask)
         {
             var bytes = System.Text.Encoding.UTF8.GetBytes(text);
-            var input = ptyTask.Result.SubmitStartupInputAsync(bytes, out var mayDefer);
+            var input = ptyTask.Result.SubmitStartupInputAsync(bytes, out var mayDefer, attachment);
             if (input is null) _ = WriteInteractiveAsync(ptyTask.Result, bytes);
-            else if (mayDefer) _ = ReportStartupInputAsync(input);
+            else if (mayDefer) _ = ReportStartupInputAsync(input, attachment,
+                attachment.CanBeCanceled ? ptyTask : null);
         }
     }
 
@@ -280,12 +289,15 @@ public sealed partial class TerminalTab : ObservableObject, IDisposable
             _ = WriteInteractiveAsync(ptyTask.Result, bytes, control: true);
     }
 
-    private async Task ReportStartupInputAsync(Task<TerminalUserInputResult> input)
+    private async Task ReportStartupInputAsync(Task<TerminalUserInputResult> input,
+        CancellationToken attachment, Task<InteractivePtySession>? expectedTerminal)
     {
         var result = await input.ConfigureAwait(false);
         Dispatcher.UIThread.Post(() =>
         {
-            if (!_disposed) ApplyInputResult(result);
+            if (!_disposed && !attachment.IsCancellationRequested &&
+                (expectedTerminal is null || ReferenceEquals(_ptySession, expectedTerminal)))
+                ApplyInputResult(result);
         });
     }
 

@@ -327,10 +327,11 @@ public sealed class InteractivePtySession : IDisposable
     }
 
     /// <summary>Admits input to its own terminal. A long startup write may finish later than admission.</summary>
-    public Task<TerminalUserInputResult>? SubmitStartupInputAsync(byte[] bytes, out bool mayDefer)
+    public Task<TerminalUserInputResult>? SubmitStartupInputAsync(byte[] bytes, out bool mayDefer,
+        CancellationToken attachment = default)
     {
         mayDefer = _startupInput is not null && NativeStartupInputGate.IsOverlongLine(bytes);
-        return _startupInput?.SubmitAsync(bytes, mayDefer);
+        return _startupInput?.SubmitAsync(bytes, mayDefer, mayDefer ? attachment : default);
     }
 
     public Task InterruptAsync(CancellationToken attachment)

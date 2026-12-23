@@ -830,6 +830,11 @@ if (only == "native-terminal-physical-copy")
     ChatControlChecks.NativeTerminalPhysicalCopy();
     return 0;
 }
+if (only == "native-startup-paste-attachment")
+{
+    ChatControlChecks.NativeStartupPasteAttachment();
+    return 0;
+}
 if (only == "native-interrupted-paste")
 {
     ChatControlChecks.NativeInterruptedPaste();
