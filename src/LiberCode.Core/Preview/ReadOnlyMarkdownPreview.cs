@@ -26,6 +26,7 @@ public sealed record ReadOnlyMarkdownPreview(string Source, bool Literal)
         TranscriptMarkdown.CodeFence? fence = null;
         var quoteDepth = 0;
         var continued = false;
+        var priorBlank = true;
         void Flush(int end)
         {
             if (end > start) sections.Add(new(source[start..end], continued || fence.HasValue));
@@ -43,6 +44,14 @@ public sealed record ReadOnlyMarkdownPreview(string Source, bool Literal)
             var end = offset + length;
             if (end < source.Length && source[end++] == '\r' && end < source.Length && source[end] == '\n') end++;
             if (end - start > SectionLength || lines >= SectionLines) Flush(offset);
+            // Only move a complete, independently bounded explicit table across
+            // a section boundary. Never reinterpret a fenced or partial row.
+            if (offset > start && fence is null && !continued && priorBlank &&
+                line.StartsWith("|", StringComparison.Ordinal) &&
+                IsIndependentProse(source.AsSpan(start, offset - start)) &&
+                TryReadBoundedTable(source, offset, token, out var tableEnd, out var tableLines) &&
+                (tableEnd - start > SectionLength || lines + tableLines > SectionLines))
+                Flush(offset);
             var body = line;
             if (fence.HasValue && TranscriptMarkdown.ReadQuotePrefixes(ref body, quoteDepth) != quoteDepth)
             {
@@ -83,9 +92,85 @@ public sealed record ReadOnlyMarkdownPreview(string Source, bool Literal)
                 if (fence is null && (continued || line.IsEmpty && (lines >= 16 || end - start >= SectionLength / 2)))
                     Flush(end);
             }
+            priorBlank = line.IsEmpty;
             offset = end;
         }
         Flush(source.Length);
         return sections;
+    }
+
+    private static bool TryReadBoundedTable(string source, int start, CancellationToken token,
+        out int end, out int lines)
+    {
+        end = start;
+        lines = 0;
+        var offset = start;
+        if (!TryReadLine(source, offset, out var header, out offset) || !ExplicitRow(header, out var columns) ||
+            !TryReadLine(source, offset, out var separator, out offset) || !ExplicitRow(separator, out _) ||
+            !TranscriptMarkdown.IsTableStart([header, separator], 0) || offset - start > SectionLength)
+            return false;
+
+        lines = 2;
+        end = offset;
+        while (offset < source.Length)
+        {
+            token.ThrowIfCancellationRequested();
+            // A long/ambiguous following line is not proof of a complete table.
+            // The existing renderer accepts any nonempty pipe-containing row.
+            if (!TryReadLine(source, offset, out var row, out var next)) return false;
+            if (!row.Contains('|') || TranscriptMarkdown.SplitCells(row).Length == 0) break;
+            if (lines >= SectionLines || next - start > SectionLength ||
+                !ExplicitRow(row, out var cells) || cells != columns) return false;
+            lines++;
+            offset = next;
+            end = offset;
+        }
+        return lines > 2;
+    }
+
+    // Do not create a new parser boundary inside another Markdown construct.
+    // Restrict this first repair to ordinary prose preceding the blank line;
+    // open disclosures/math/frontmatter/list/code/HTML are not classified here.
+    private static bool IsIndependentProse(ReadOnlySpan<char> prefix)
+    {
+        var atLineStart = true;
+        foreach (var character in prefix)
+        {
+            if (character is '\r' or '\n') { atLineStart = true; continue; }
+            if (atLineStart && !char.IsLetter(character)) return false;
+            atLineStart = false;
+            if (!char.IsLetterOrDigit(character) && !char.IsWhiteSpace(character) &&
+                character is not ('.' or ',' or ':' or ';' or '!' or '?' or '\'' or '"'))
+                return false;
+        }
+        return true;
+    }
+
+    private static bool ExplicitRow(string line, out int columns)
+    {
+        var trimmed = line.Trim();
+        columns = 0;
+        if (!line.StartsWith('|') || !trimmed.EndsWith('|')) return false;
+        columns = TranscriptMarkdown.SplitCells(trimmed).Length;
+        return columns > 1;
+    }
+
+    private static bool TryReadLine(string source, int offset, out string line, out int end)
+    {
+        line = "";
+        end = offset;
+        if (offset >= source.Length) return false;
+        var remaining = source.AsSpan(offset, Math.Min(SectionLength + 1, source.Length - offset));
+        var length = remaining.IndexOfAny('\r', '\n');
+        if (length < 0)
+        {
+            if (remaining.Length > SectionLength || offset + remaining.Length != source.Length) return false;
+            length = remaining.Length;
+        }
+        end = offset + length;
+        if (end < source.Length && source[end++] == '\r' && end < source.Length && source[end] == '\n') end++;
+        if (end - offset > SectionLength) return false;
+        line = source.Substring(offset, length);
+        return true;
     }
 }

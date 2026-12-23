@@ -3882,6 +3882,11 @@ if (only == "native-auto-large-markdown-settings")
     ChatControlChecks.NativeAutoLargeMarkdown(settingsGesture: true);
     return 0;
 }
+if (only == "native-large-markdown-table-section")
+{
+    ChatControlChecks.NativeLargeMarkdownTableSection();
+    return 0;
+}
 if (only == "native-large-markdown-find")
 {
     ChatControlChecks.NativeLargeMarkdownFind();
