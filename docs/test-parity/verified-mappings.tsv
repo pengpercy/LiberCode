@@ -2202,7 +2202,7 @@ a86e50c283595c52	packages/client-runtime/src/turnFoldReplies.test.ts	43	partial_
 fa056aaa4905cf6e	packages/client-runtime/src/work-log/commandLabel.test.ts	10	partial_verified	T3CommandRunningLabelTests	原生兼容部分 shell 开关或路径，未实现所有包装和宿主区分。
 e360e9a7005f8be9	packages/client-runtime/src/work-log/commandLabel.test.ts	28	partial_verified	T3CommandRunningLabelTests	原生兼容部分 shell 开关或路径，未实现所有包装和宿主区分。
 4ce24f15f744ab9f	packages/client-runtime/src/work-log/commandLabel.test.ts	37	partial_verified	T3CommandRunningLabelTests	原生兼容部分 shell 开关或路径，未实现所有包装和宿主区分。
-3bfea28e4cc64200	packages/client-runtime/src/work-log/commandLabel.test.ts	45	gap_confirmed	-	缺少相同的输入、包装、命令查找、重定向或语言分类。
+3bfea28e4cc64200	packages/client-runtime/src/work-log/commandLabel.test.ts	45	verified	CommandActivityPowerShellStdinTests.FrozenPowerShellStdinMarkersHaveNoProgramLabel; CommandActivityPowerShellStdinBoundaryTests	All three exact frozen PowerShell stdin-only strings return no program label through the actual native collapsed work-log classifier, while preserving the original expanded display text. Only bounded literal classification; ordinary or ambiguous launches retain prior labels, no stdin read, shell execution, provider or platform operation.
 03bd3a963f480b08	packages/client-runtime/src/work-log/commandLabel.test.ts	52	verified	T3CommandRunningLabelTests	纯文本验证跳过相同开头空白注释、简单准备命令和已知 shell 选项，不执行命令。
 f002e37ee0a7c503	packages/client-runtime/src/work-log/commandLabel.test.ts	59	verified	T3CommandRunningLabelTests	纯文本验证跳过相同开头空白注释、简单准备命令和已知 shell 选项，不执行命令。
 18f47d3bed3bea23	packages/client-runtime/src/work-log/commandLabel.test.ts	66	verified	T3CommandRunningLabelTests	纯文本验证跳过相同开头空白注释、简单准备命令和已知 shell 选项，不执行命令。

@@ -76,6 +76,13 @@ public static class CommandActivityProgram
                 wrapperName = name;
                 continue;
             }
+            // A bare PowerShell stdin-only launch supplies no program in the
+            // stored command text. Keep its full text but use the generic label.
+            if (rawWord.SequenceEqual(name.AsSpan()) &&
+                (stem.Equals("pwsh", StringComparison.OrdinalIgnoreCase) ||
+                 stem.Equals("powershell", StringComparison.OrdinalIgnoreCase)) &&
+                IsLiteralPowerShellStdin(text))
+                return null;
             // Only known literal process-launch envelopes are presentation
             // hints. Preserve the existing wrapper name for uncertain syntax.
             if (word == "timeout" && rawWord.SequenceEqual("timeout"))
@@ -96,6 +103,17 @@ public static class CommandActivityProgram
             return stem is "command_execution" or "exec_command" or "shell_command" ? null : name;
         }
         return null;
+    }
+
+    private static bool IsLiteralPowerShellStdin(ReadOnlySpan<char> tail)
+    {
+        var option = TakeLiteralToken(ref tail);
+        if (string.Equals(option, "-NoProfile", StringComparison.OrdinalIgnoreCase))
+            option = TakeLiteralToken(ref tail);
+        return (string.Equals(option, "-Command", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(option, "-c", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(option, "-File", StringComparison.OrdinalIgnoreCase)) &&
+            TakeLiteralToken(ref tail) == "-" && tail.Trim(" \t").IsEmpty;
     }
 
     private static string? LiteralTimeoutProgram(ReadOnlySpan<char> tail, int depth)
