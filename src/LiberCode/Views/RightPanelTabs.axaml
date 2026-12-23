@@ -1442,6 +1442,27 @@
                                     Content="{Binding ThreadLinkAction}" IsVisible="{Binding !!ThreadLinkAction}"
                                     Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).TogglePrThreadLinkCommand}"
                                     CommandParameter="{Binding}" />
+                            <StackPanel x:Name="PrLinkedThreadSummaries" Spacing="4"
+                                        IsVisible="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).HasPrLinkedThreadSummaries}">
+                                <TextBlock Text="{local:UiString '本机关联会话'}" Classes="muted" FontSize="12" />
+                                <ItemsControl ItemsSource="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).PrLinkedThreadSummaries}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="persistence:LocalPullRequestLinkedThreadSummary">
+                                            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="5">
+                                                <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Grid.Column="1" Text="{local:UiString '未结案'}" Classes="muted"
+                                                           FontSize="11" IsVisible="{Binding !Settled}" />
+                                                <TextBlock Grid.Column="1" Text="{local:UiString '已结案'}" Classes="muted"
+                                                           FontSize="11" IsVisible="{Binding Settled}" />
+                                                <TextBlock Grid.Column="2" Text="{local:UiString '已归档'}" Classes="muted"
+                                                           FontSize="11" IsVisible="{Binding Archived}" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <TextBlock Text="{local:UiString '部分关联会话未显示。'}" Classes="muted"
+                                           IsVisible="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).HasMorePrLinkedThreadSummaries}" />
+                            </StackPanel>
                             <Button x:Name="AddPrReviewBodyToDraftButton" Classes="ghost" HorizontalAlignment="Left"
                                     Content="{local:UiString '将审阅意见加入草稿'}"
                                     IsVisible="{Binding OffersBodyReviewDraft}"

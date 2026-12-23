@@ -278,6 +278,11 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             if (args.PropertyName is nameof(ActiveThread) or nameof(DraftProject) or nameof(CurrentProject) or
                 nameof(InspectorWorkingDirectory) or nameof(ActiveRightPanelTab) or nameof(IsRightPanelOpen))
                 QueueDetailsLinkedPullRequestRefresh();
+            if (args.PropertyName is nameof(ActiveThread) or nameof(DraftProject) or nameof(CurrentProject) or
+                nameof(InspectorWorkingDirectory) or nameof(ActiveRightPanelTab) or nameof(IsRightPanelOpen) or nameof(IsViewingNativeAgent))
+                RetireStalePrLinkedThreadSummaries();
+            if (args.PropertyName == nameof(HasSidebarTagScope) && SelectedPullRequest is { } selected)
+                RefreshPrLinkedThreadSummaries(selected);
         };
         PropertyChanged += OnQueueGuidePropertyChanged;
         PropertyChanged += OnSideQueuedFollowUpScopeChanged;

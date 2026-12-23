@@ -3164,6 +3164,11 @@ if (only == "native-pr-review-body-draft")
     ChatControlChecks.NativePrReviewBodyDraft();
     return 0;
 }
+if (only == "native-pr-linked-thread-summaries")
+{
+    ChatControlChecks.NativePrLinkedThreadSummaries();
+    return 0;
+}
 if (only == "native-pr-link-by-owned-number")
 {
     ChatControlChecks.NativePrLinkByOwnedNumber();

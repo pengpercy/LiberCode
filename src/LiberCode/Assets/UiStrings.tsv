@@ -2713,3 +2713,8 @@ SQLite 只读快照。每表最多显示 32 行，计数最多 200，单元格�
 行（单数）	row
 行（复数）	rows
 此表没有数据行。	This table has no data rows.
+本机关联会话	Local linked conversations
+未结案	Unsettled
+已结案	Settled
+已归档	Archived
+部分关联会话未显示。	Some linked conversations are not shown.
