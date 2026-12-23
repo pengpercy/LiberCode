@@ -3882,6 +3882,11 @@ if (only == "inspector-text-autosave")
     ChatControlChecks.InspectorExistingTextSave(autosave: true);
     return 0;
 }
+if (only == "native-notebook-html-png-output")
+{
+    ChatControlChecks.NativeNotebookHtmlPngOutput();
+    return 0;
+}
 if (only == "native-notebook-png-output")
 {
     ChatControlChecks.NativeNotebookPngOutput();

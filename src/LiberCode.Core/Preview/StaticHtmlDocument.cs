@@ -22,6 +22,52 @@ public sealed record StaticHtmlDocument(IReadOnlyList<StaticHtmlBlock> Blocks)
         return reader.Parse();
     }
 
+    // The notebook plot admits only one exact literal, attr-free table
+    // of plain cells. Do not use Parse: it deliberately skips active regions
+    // and decodes text entities for a separate inert document projection.
+    internal static bool IsNotebookPlotTable(string source)
+    {
+        if (source.Length is 0 or > MaximumCharacters) return false;
+        var position = 0;
+        var rows = 0;
+        var columns = 0;
+        var cells = 0;
+        if (!Take("<table>")) return false;
+        while (Take("<tr>"))
+        {
+            if (++rows > 32) return false;
+            var row = 0;
+            while (Take("<td>"))
+            {
+                if (++row > 12 || ++cells > 256) return false;
+                var end = source.IndexOf('<', position);
+                if (end < 0 || end - position > 512) return false;
+                var caption = source.AsSpan(position, end - position);
+                if (caption.Contains('&')) return false;
+                while (!caption.IsEmpty)
+                {
+                    if (Rune.DecodeFromUtf16(caption, out var rune, out var consumed) != System.Buffers.OperationStatus.Done ||
+                        rune == Rune.ReplacementChar || Rune.GetUnicodeCategory(rune) is
+                            UnicodeCategory.Control or UnicodeCategory.Format or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator)
+                        return false;
+                    caption = caption[consumed..];
+                }
+                position = end;
+                if (!Take("</td>")) return false;
+            }
+            if (row == 0 || columns != 0 && row != columns || !Take("</tr>")) return false;
+            columns = row;
+        }
+        return rows != 0 && Take("</table>") && position == source.Length;
+
+        bool Take(string literal)
+        {
+            if (!source.AsSpan(position).StartsWith(literal, StringComparison.Ordinal)) return false;
+            position += literal.Length;
+            return true;
+        }
+    }
+
     private sealed record Tag(string Name, Dictionary<string, string> Attributes, bool Closing);
 
     private sealed class Reader(string source)
