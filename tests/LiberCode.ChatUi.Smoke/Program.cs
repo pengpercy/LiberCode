@@ -1322,6 +1322,11 @@ if (only == "native-files-refresh-retains-over-budget-folder")
     ChatControlChecks.NativeFilesRefreshRetainsOverBudgetFolder();
     return 0;
 }
+if (only == "native-files-leaf-rename-refresh")
+{
+    ChatControlChecks.NativeFilesLeafRenameRefresh();
+    return 0;
+}
 if (only == "native-files-refresh-prunes-subtree")
 {
     ChatControlChecks.NativeFilesRefreshPrunesSubtree();

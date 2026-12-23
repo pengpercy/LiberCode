@@ -171,7 +171,10 @@ public sealed partial class MainWindowViewModel
         var removal = LocalFileTreeRemovalPlan.TryCreate(prior, listings);
         var addition = removal is null && !IsFileContentSearchMode && !IsImportedPreview
             ? LocalFileTreeAdditionPlan.TryCreate(prior, listings) : null;
-        if (removal is null && addition is null) return false;
+        var replacement = removal is null && addition is null && directoryReadsIdle &&
+            !IsFileContentSearchMode && !IsImportedPreview
+            ? LocalFileTreeLeafReplacementPlan.TryCreate(prior, listings) : null;
+        if (removal is null && addition is null && replacement is null) return false;
 
         // Validate the flattened view before a single collection event. No
         // inferred edits to a stale search, expansion or recycled presentation.
@@ -179,6 +182,7 @@ public sealed partial class MainWindowViewModel
         AddVisible(_fileTreeRoots);
         if (!visible.SequenceEqual(VisibleFileTreeNodes)) return false;
         if (addition is not null) return ApplyAddition(addition);
+        if (replacement is not null) return ApplyReplacement(replacement);
         if (removal is not { } plan || !folders.TryGetValue(plan.ParentRelativePath, out var parent) ||
             (uint)plan.ChildIndex >= (uint)parent.Nodes.Count ||
             parent.Nodes[plan.ChildIndex] is not { } target ||
@@ -206,6 +210,38 @@ public sealed partial class MainWindowViewModel
         }
         FinishDelta();
         return true;
+
+        bool ApplyReplacement(LocalFileTreeLeafReplacement replace)
+        {
+            if (!OwnsFileTreeReload(owner) || !folders.TryGetValue(replace.ParentRelativePath, out var folder) ||
+                (uint)replace.ChildIndex >= (uint)folder.Nodes.Count ||
+                folder.Nodes[replace.ChildIndex] is not { IsDirectory: false } oldLeaf ||
+                oldLeaf.Name != replace.Previous.Name || oldLeaf.FullPath != replace.Previous.FullPath ||
+                oldLeaf.RelativePath != replace.Previous.RelativePath || oldLeaf.Children.Count != 0 ||
+                oldLeaf.IsSelected || ReferenceEquals(_selectedFileTreeNode, oldLeaf) ||
+                _selectedFileTreeNode is { } activeSelection && !visible.Contains(activeSelection) ||
+                folders.Values.Any(item => item.Nodes.Any(node => node.IsDirectoryLoading ||
+                    node.HasDirectoryLoadError || node.IsDirectory && node.IsExpanded && !node.ChildrenLoaded)))
+                return false;
+
+            // The old leaf is only an absent listing row, not a proof of an
+            // on-disk rename or identity. If it was selected use the normal
+            // full refresh to clear that selection, never transfer it.
+            var leafIndex = visible.IndexOf(oldLeaf);
+            var parentFolder = folder.Folder;
+            var parentVisible = parentFolder is null || visible.Contains(parentFolder) && parentFolder.IsExpanded;
+            if ((leafIndex >= 0) != parentVisible ||
+                leafIndex >= 0 && leafIndex + 1 < visible.Count && visible[leafIndex + 1].Depth > oldLeaf.Depth)
+                return false;
+            var entry = replace.Current;
+            var newLeaf = CreateUnfilteredFileTreeNode(entry.Name, entry.FullPath, entry.RelativePath,
+                directory: false, depth: oldLeaf.Depth);
+            RetireDecoration();
+            folder.Nodes[replace.ChildIndex] = newLeaf;
+            if (leafIndex >= 0) _visibleFileTreeNodes[leafIndex] = newLeaf;
+            if (OwnsFileTreeReload(owner)) FinishDelta();
+            return true;
+        }
 
         bool ApplyAddition(LocalFileTreeAddition insert)
         {
