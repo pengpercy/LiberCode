@@ -2841,6 +2841,11 @@ if (only == "native-composer-action-visibility")
     ChatControlChecks.T3NativeComposerActionVisibility();
     return 0;
 }
+if (only == "native-opencode-read-excerpt")
+{
+    ChatControlChecks.NativeOpenCodeReadExcerpt();
+    return 0;
+}
 if (only == "native-grep-display-highlights")
 {
     ChatControlChecks.NativeGrepDisplayHighlights();

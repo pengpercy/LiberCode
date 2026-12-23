@@ -36,13 +36,112 @@ internal static class OpenCodeServerTurn
         var shell = tool is "shell" or "bash" or "powershell";
         var exit = shell && kind == ProviderStreamEventKind.ToolCallCompleted ? state.Field("metadata").Field("exit") : default;
         int? exitCode = exit.ValueKind == JsonValueKind.Number && exit.TryGetInt32(out var code) ? code : null;
-        return new(kind, state.Text("title") ?? tool ?? "OpenCode tool", tool, Detail: searchOutput,
+        return new(kind, state.Text("title") ?? tool ?? "OpenCode tool", tool, Detail: searchOutput ?? ReadCompletedExcerpt(part),
             ActivityId: activityId, Activity: shell ? ActivityKind.Command : null,
             ToolFailed: status == "error" || exitCode is not null and not 0)
         {
             CommandExitCode = exitCode,
             SearchDisplay = searchDisplay,
         };
+    }
+
+    // Already-received native read text only. This is a passive, literal
+    // projection, not a path reference, a tool invocation or a file read.
+    private static string? ReadCompletedExcerpt(JsonElement part)
+    {
+        if (SafeWireString(part.Field("type")) != "tool" || part.Text("tool") != "read" ||
+            !UniqueKnownFields(part, "id", "type", "tool", "state", "sessionID", "messageID", "callID", "metadata") ||
+            part.Text("id") is not { Length: > 0 and <= 512 } id ||
+            string.IsNullOrWhiteSpace(id) || !OrdinaryDisplay(id, false))
+            return null;
+        var state = part.Field("state");
+        if (!UniqueKnownFields(state, "status", "title", "input", "output", "metadata", "time") ||
+            state.Text("status") != "completed")
+            return null;
+        var input = state.Field("input");
+        if (!UniqueKnownFields(input, "filePath") ||
+            SafeWireString(input.Field("filePath")) is not { Length: > 1 and <= TimelineToolOutput.MaximumPathCharacters } path ||
+            !path.StartsWith('/') || path.EndsWith('/') || !OrdinaryDisplay(path, false) ||
+            path.Contains('\\') || path.Split('/').Skip(1).Any(x => x.Length == 0 || x is "." or "..") ||
+            state.Field("output") is not { ValueKind: JsonValueKind.String } output ||
+            output.GetRawText().Length > 6 * TimelineToolOutput.MaximumCharacters + 2 ||
+            SafeWireString(output) is not { Length: > 0 and <= TimelineToolOutput.MaximumCharacters } text ||
+            !OrdinaryDisplay(text, true))
+            return null;
+
+        // Never reinterpret a path or guess a range. Only the exact literal
+        // wrapper and contiguous canonical positive line numbers are admitted.
+        var normalized = text.Replace("\r\n", "\n", StringComparison.Ordinal);
+        if (normalized.Contains('\r')) return null;
+        var lines = normalized.Split('\n');
+        var prefix = "Read file " + path + ", lines ";
+        if (lines.Length is < 2 or > TimelineToolOutput.MaximumLines ||
+            !lines[0].StartsWith(prefix, StringComparison.Ordinal))
+            return null;
+        var range = lines[0].AsSpan(prefix.Length);
+        var dash = range.IndexOf('-');
+        if (dash <= 0 || !CanonicalPositive(range[..dash], out var first) ||
+            !CanonicalPositive(range[(dash + 1)..], out var last) ||
+            (long)last - first + 1 != lines.Length - 1)
+            return null;
+        for (var i = 1; i < lines.Length; i++)
+        {
+            var line = lines[i].AsSpan();
+            var colon = line.IndexOf(':');
+            if (colon <= 0 || !CanonicalPositive(line[..colon], out var number) ||
+                number != (long)first + i - 1 || (colon + 1 < line.Length && line[colon + 1] != ' '))
+                return null;
+        }
+        return normalized;
+    }
+
+    private static string? SafeWireString(JsonElement value)
+    {
+        if (value.ValueKind != JsonValueKind.String) return null;
+        try { return value.GetString(); }
+        catch (InvalidOperationException) { return null; } // Invalid escaped surrogate.
+    }
+
+    private static bool CanonicalPositive(ReadOnlySpan<char> value, out int number)
+    {
+        number = 0;
+        if (value.Length is < 1 or > 10 || value[0] == '0') return false;
+        foreach (var c in value)
+            if (c is < '0' or > '9') return false;
+        return int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out number) && number > 0;
+    }
+
+    private static bool UniqueKnownFields(JsonElement value, params string[] known)
+    {
+        if (value.ValueKind != JsonValueKind.Object) return false;
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        try
+        {
+            foreach (var item in value.EnumerateObject())
+            {
+                var name = item.Name;
+                if (!known.Contains(name, StringComparer.Ordinal) || !seen.Add(name)) return false;
+            }
+            return true;
+        }
+        catch (InvalidOperationException) { return false; } // Invalid escaped property name.
+    }
+
+    private static bool OrdinaryDisplay(string value, bool multiline)
+    {
+        var span = value.AsSpan();
+        while (!span.IsEmpty)
+        {
+            if (Rune.DecodeFromUtf16(span, out var rune, out var consumed) != System.Buffers.OperationStatus.Done ||
+                rune.Value == 0xfffd) return false;
+            var kind = Rune.GetUnicodeCategory(rune);
+            if (kind is UnicodeCategory.Control or UnicodeCategory.Format or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator)
+            {
+                if (!multiline || rune.Value is not ('\t' or '\r' or '\n')) return false;
+            }
+            span = span[consumed..];
+        }
+        return true;
     }
 
     public static async IAsyncEnumerable<ProviderStreamEvent> ExecuteAsync(ProviderTurnRequest request,
