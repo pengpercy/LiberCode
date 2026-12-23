@@ -957,6 +957,9 @@
                                            Classes="muted" FontSize="10.5" IsVisible="{Binding HasInspectorImageNaturalDimensions}" />
                             </StackPanel>
                             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="3">
+                                <Button x:Name="InspectorDelimitedGridToggle" Classes="ghost" MinHeight="24" Padding="8,0"
+                                        Content="{Binding InspectorDelimitedGridToggleLabel}" AutomationProperties.Name="{Binding InspectorDelimitedGridToggleLabel}"
+                                        IsVisible="{Binding HasInspectorDelimitedGrid}" Command="{Binding ToggleInspectorDelimitedGridCommand}" />
                                 <Button x:Name="InspectorXlsxGridToggle" Classes="ghost" MinHeight="24" Padding="8,0"
                                         Content="{Binding InspectorXlsxGridToggleLabel}" AutomationProperties.Name="{Binding InspectorXlsxGridToggleLabel}"
                                         IsVisible="{Binding HasInspectorXlsxGrid}" Command="{Binding ToggleInspectorXlsxGridCommand}" />
@@ -1198,6 +1201,15 @@
                                                                Text="{local:UiString '部分嵌入图片无法预览。'}" />
                                                 </StackPanel>
                                             </StackPanel>
+                                            <StackPanel IsVisible="{Binding IsInspectorDelimitedGridVisible}" Spacing="6" Margin="6">
+                                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                                                    <TextBlock Classes="mono" Text="{Binding #InspectorDelimitedGrid.SelectedAddress}" />
+                                                    <TextBlock x:Name="InspectorDelimitedSelectedCellValue" Grid.Column="1"
+                                                               Text="{Binding #InspectorDelimitedGrid.SelectedValue}" TextWrapping="Wrap" />
+                                                </Grid>
+                                                <local:InspectorXlsxGrid x:Name="InspectorDelimitedGrid" FirstRowAsHeader="True"
+                                                                         Sheet="{Binding InspectorDelimitedGridSheet}" />
+                                            </StackPanel>
                                             <StackPanel IsVisible="{Binding IsInspectorXlsxGridVisible}" Spacing="6" Margin="6">
                                                 <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
                                                     <TextBlock x:Name="InspectorXlsxSelectedCellAddress" Classes="mono"
@@ -1256,6 +1268,7 @@
                                                     <MultiBinding Converter="{x:Static converters:BoolConverters.And}">
                                                         <Binding Path="!HasInspectorStyledDocument" />
                                                         <Binding Path="!IsInspectorXlsxGridVisible" />
+                                                        <Binding Path="!IsInspectorDelimitedGridVisible" />
                                                     </MultiBinding>
                                                 </ItemsControl.IsVisible>
                                                 <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:InspectorFileLine">

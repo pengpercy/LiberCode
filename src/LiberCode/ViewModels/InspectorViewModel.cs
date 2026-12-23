@@ -702,6 +702,7 @@ public sealed partial class MainWindowViewModel
         CanEditInspectorText = false;
         InspectorTextSaveStatus = "";
         InspectorCopyFeedback = "";
+        ResetInspectorDelimitedGrid();
         InspectorDelimitedSummary = "";
         SetInspectorArchive(null);
         if (IsStaticPreview) return;
@@ -753,7 +754,8 @@ public sealed partial class MainWindowViewModel
             var format = GetExtendedInspectorFormat(value.FullPath);
             var projectId = (format == ExtendedInspectorFormat.Docx && CanObserveInspectorDocx() ||
                 format is ExtendedInspectorFormat.Xlsx or ExtendedInspectorFormat.Ods or ExtendedInspectorFormat.Epub or ExtendedInspectorFormat.Notebook or ExtendedInspectorFormat.Odt ||
-                PreviewFileFormat.LiteralKind(value.FullPath) == PreviewFileKind.Html) ? CurrentProject?.Id : null;
+                PreviewFileFormat.LiteralKind(value.FullPath) == PreviewFileKind.Html ||
+                DelimitedPreviewReader.DelimiterFor(value.FullPath) is not null) ? CurrentProject?.Id : null;
             var visit = ComposerDraftVisit;
             _ = Task.Run(() => LoadInspectorFileAsync(root, value, request, roots, projectId, visit));
         }
@@ -783,6 +785,7 @@ public sealed partial class MainWindowViewModel
         StaticHtmlDocument? html = null;
         string text = "";
         var delimitedSummary = "";
+        XlsxSheetPreview? delimitedGrid = null;
         var canEditText = false;
         var sourceViewportReady = false;
         InspectorFileVersion? largeMarkdown = null;
@@ -826,7 +829,7 @@ public sealed partial class MainWindowViewModel
                 if (await WorkspaceFilePreviewRoute.VerifyRegularFileAsync(full, root, allowedRoots) != identity)
                     text = UiText.T("无法读取当前项目文件");
                 else if (preview.Failure == InspectorTextFailure.None && DelimitedPreviewReader.DelimiterFor(full) is { } delimiter)
-                    (text, delimitedSummary) = FormatDelimitedInspectorText(preview, delimiter);
+                    (text, delimitedSummary, delimitedGrid) = FormatDelimitedInspectorText(preview, delimiter);
                 else
                 {
                     text = FormatInspectorText(preview);
@@ -879,6 +882,8 @@ public sealed partial class MainWindowViewModel
             if (largeMarkdown is not null) OnPropertyChanged(nameof(CanPreviewLargeMarkdown));
             CanEditInspectorText = canEditText;
             InspectorDelimitedSummary = delimitedSummary;
+            if (delimitedGrid is not null && projectId is not null)
+                InstallInspectorDelimitedGrid(delimitedGrid, file, projectId, root, request, visit);
             InspectorStyledDocument = richText;
             if (!IsOrchestrationClosing) InspectorDocxMedia = docxMedia;
             if (docxSelection is not null && OwnsInspectorDocxSelection(docxSelection))

@@ -30,6 +30,19 @@ public sealed record DelimitedPreview(IReadOnlyList<IReadOnlyList<string>> Rows,
 {
     public int DataRowCount => Math.Max(0, Rows.Count - 1);
     public int ColumnCount => Rows.Count == 0 ? 0 : Rows.Max(row => row.Count);
+
+    // The native table is a projection of the existing complete bounded parse,
+    // not another parser or a spreadsheet engine. Header is source row one.
+    public XlsxSheetPreview? CreateReadOnlyGrid()
+    {
+        if (Truncated || Rows.Count is < 2 or > 100) return null;
+        var columns = ColumnCount;
+        if (columns is < 1 or > 30 ||
+            Rows.Any(row => row.Count != columns || row.Any(cell => cell.Length > 2000)))
+            return null;
+        var navigation = XlsxSheetNavigation.CreatePlain(Rows);
+        return navigation is null ? null : new("Delimited table", Rows, false) { Navigation = navigation };
+    }
 }
 
 /// <summary>Bounded, value-only CSV/TSV preview; no formula evaluation, I/O or rendering.</summary>

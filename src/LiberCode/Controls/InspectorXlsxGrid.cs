@@ -15,6 +15,9 @@ public sealed class InspectorXlsxGrid : UserControl
 {
     public static readonly StyledProperty<XlsxSheetPreview?> SheetProperty =
         AvaloniaProperty.Register<InspectorXlsxGrid, XlsxSheetPreview?>(nameof(Sheet));
+    public static readonly StyledProperty<bool> FirstRowAsHeaderProperty =
+        AvaloniaProperty.Register<InspectorXlsxGrid, bool>(nameof(FirstRowAsHeader));
+    public bool FirstRowAsHeader { get => GetValue(FirstRowAsHeaderProperty); set => SetValue(FirstRowAsHeaderProperty, value); }
     public static readonly DirectProperty<InspectorXlsxGrid, string> SelectedAddressProperty =
         AvaloniaProperty.RegisterDirect<InspectorXlsxGrid, string>(nameof(SelectedAddress), grid => grid.SelectedAddress);
     public static readonly DirectProperty<InspectorXlsxGrid, string> SelectedValueProperty =
@@ -62,19 +65,19 @@ public sealed class InspectorXlsxGrid : UserControl
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
-        if (change.Property != SheetProperty) return;
+        if (change.Property != SheetProperty && change.Property != FirstRowAsHeaderProperty) return;
         var navigation = Sheet?.Navigation;
-        _rows = navigation is null ? [] : Enumerable.Range(1, navigation.RowCount).Where(navigation.IsVisibleRow).ToArray();
+        _rows = navigation is null ? [] : Enumerable.Range(1, navigation.RowCount).Where(row => (!FirstRowAsHeader || row > 1) && navigation.IsVisibleRow(row)).ToArray();
         _cols = navigation is null ? [] : Enumerable.Range(1, navigation.ColumnCount).Where(navigation.IsVisibleColumn).ToArray();
         _firstRow = _firstColumn = 0;
-        _selected = navigation?.Select(new(1, 1)) is { } first ? new(first, first) : null;
+        _selected = navigation?.Select(new(FirstRowAsHeader ? 2 : 1, 1)) is { } first ? new(first, first) : null;
         BuildCells();
         PublishSelection();
     }
 
     private void Select(XlsxGridCell? cell, bool takeFocus)
     {
-        if (cell is null || Sheet?.Navigation is not { } navigation ||
+        if (cell is null || (FirstRowAsHeader && cell.Value.Row < 2) || Sheet?.Navigation is not { } navigation ||
             navigation.Select(cell.Value) != cell || !IsEffectivelyVisible) return;
         SelectRange(new(cell.Value, cell.Value), takeFocus);
     }
@@ -118,7 +121,17 @@ public sealed class InspectorXlsxGrid : UserControl
         var header = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2 };
         header.Children.Add(Label("", 42));
         foreach (var column in _cols.Skip(_firstColumn).Take(VisibleColumns))
-            header.Children.Add(Label(new XlsxGridCell(1, column).Address.TrimEnd('1'), CellWidth));
+        {
+            var coordinate = new XlsxGridCell(1, column).Address.TrimEnd('1');
+            var value = FirstRowAsHeader ? sheet.ValueAt(new(1, column)) : coordinate;
+            var label = Label(value, CellWidth, FirstRowAsHeader);
+            if (FirstRowAsHeader)
+            {
+                AutomationProperties.SetName(label, string.IsNullOrEmpty(value) ? coordinate : value);
+                ToolTip.SetTip(label, value);
+            }
+            header.Children.Add(label);
+        }
         _body.Children.Add(header);
         foreach (var row in _rows.Skip(_firstRow).Take(VisibleRows))
         {
@@ -150,10 +163,10 @@ public sealed class InspectorXlsxGrid : UserControl
         }
         RefreshSelection();
 
-        static TextBlock Label(string text, double width) => new()
+        static TextBlock Label(string text, double width, bool trim = false) => new()
         {
             Text = text, Width = width, Height = 26, VerticalAlignment = VerticalAlignment.Center,
-            TextAlignment = TextAlignment.Center, Classes = { "muted" }
+            TextAlignment = TextAlignment.Center, TextTrimming = trim ? TextTrimming.CharacterEllipsis : TextTrimming.None, Classes = { "muted" }
         };
     }
 
@@ -177,7 +190,7 @@ public sealed class InspectorXlsxGrid : UserControl
             Key.Left => (0, -1), Key.Right => (0, 1),
             _ => (0, 0)
         };
-        if (delta == (0, 0)) return;
+        if (delta == (0, 0) || FirstRowAsHeader && args.KeyModifiers != KeyModifiers.None) return;
         if (args.KeyModifiers == (KeyModifiers.Control | KeyModifiers.Shift))
         {
             args.Handled = true;

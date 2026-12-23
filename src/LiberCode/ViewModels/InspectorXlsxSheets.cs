@@ -175,6 +175,7 @@ public sealed partial class MainWindowViewModel
     {
         RefreshInspectorNotebookScope();
         RefreshInspectorOdtScope();
+        RefreshInspectorDelimitedGridScope();
         if (_inspectorOdsWorkbook is { } ods)
         {
             if (!OwnsInspectorOdsWorkbook(ods))

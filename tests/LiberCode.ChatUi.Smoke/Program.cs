@@ -481,6 +481,16 @@ if (only == "native-live-branch-picker-refresh")
     ChatControlChecks.LiveBranchPickerRefresh();
     return 0;
 }
+if (only == "native-delimited-readonly-grid")
+{
+    ChatControlChecks.NativeDelimitedReadOnlyGrid();
+    return 0;
+}
+if (only == "native-delimited-grid-limits")
+{
+    ChatControlChecks.NativeDelimitedGridLimits();
+    return 0;
+}
 if (only == "native-delimited-preview-byte-size")
 {
     ChatControlChecks.NativeDelimitedPreviewByteSize();
