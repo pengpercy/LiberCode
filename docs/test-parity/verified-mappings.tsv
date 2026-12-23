@@ -3670,7 +3670,7 @@ f751dbd351ac7994	packages/contracts/src/keybindings.test.ts	26	gap_confirmed	-	N
 87e32cbc039bdc72	apps/mobile/src/lib/markdownHtml.test.ts	44	gap_confirmed	-	No HTML screenshot/entity to Markdown conversion.
 882db26483828da5	apps/mobile/src/lib/markdownHtml.test.ts	57	gap_confirmed	-	No comment/details unwrapping and summary promotion.
 abae6e34a9ae0bc5	apps/mobile/src/lib/markdownHtml.test.ts	70	partial_verified	-	Native inert fences/inline literal behavior, no HTML/Markdown screenshot dedup.
-17b5153a74469b6c	apps/mobile/src/lib/markdownHtml.test.ts	79	gap_confirmed	-	No HTML anchor/br to native table line-break conversion.
+17b5153a74469b6c	apps/mobile/src/lib/markdownHtml.test.ts	79	partial_verified	MarkdownTableBreakTests; native-markdown-table-break	原生真实 Markdown 表格中仅顶层无属性的 br 字面变为同一单元格内换行，保留粗体、行列、可见查找、复制文本和代码字面；聊天与文件预览两种链接设置均保留普通段落、转义、畸形标记和属性内的 br，HTML anchor 原样惰性。冻结表格分隔符按既有原生语法使用三横线，不声称移动端 HTML 链接或 AST 等价。
 07063991d8d1b63f	apps/mobile/src/lib/markdownHtml.test.ts	102	partial_verified	-	Unsafe URL remains inert, not T3 raw anchor-to-label conversion.
 c6f478da76359f6b	apps/mobile/src/lib/markdownHtml.test.ts	123	partial_verified	-	Plain file chips exist; no HTML/image/reference embed rewrite.
 d33435641c2023ca	apps/mobile/src/lib/markdownHtml.test.ts	165	partial_verified	-	Standalone native Markdown image cards only; no same-line SVG/reference matrix.

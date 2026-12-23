@@ -325,6 +325,12 @@ if (only == "native-markdown-table-html")
     ChatControlChecks.NativeMarkdownTableHtml();
     return 0;
 }
+if (only == "native-markdown-table-break")
+{
+    ChatControlChecks.NativeMarkdownTableBreak();
+    ChatControlChecks.NativeMarkdownTableBreakBoundaries();
+    return 0;
+}
 if (only == "native-inspector-width-preference")
 {
     ChatControlChecks.NativeInspectorWidthPreference();

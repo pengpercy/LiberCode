@@ -955,7 +955,7 @@ public sealed partial class MarkdownBody : ContentControl
             tableRows.Add(visibleCells);
             for (var column = 0; column < columns.Length; column++)
             {
-                var text = InlineText(column < cells.Length ? cells[column] : "", files, isProse: !isHeader);
+                var text = InlineText(column < cells.Length ? cells[column] : "", files, isProse: !isHeader, tableBreaks: true);
                 visibleCells[column] = text;
                 text.RichTableCell = new(table, row, column, column < separators.Length ? separators[column] : "");
                 text.CopyTableCsv = () => CopyTable(false);
@@ -1141,7 +1141,7 @@ public sealed partial class MarkdownBody : ContentControl
 
     private FindTextBlock InlineText(string text, IReadOnlyList<InlineFileReference> files, bool isProse = true, bool inert = false,
         bool[]? threadLiteralLines = null, int threadFirstLine = -1, bool rtlListProse = false,
-        bool allowWebReferences = false, IReadOnlyDictionary<int, FootnoteReference>? localFootnotes = null)
+        bool allowWebReferences = false, IReadOnlyDictionary<int, FootnoteReference>? localFootnotes = null, bool tableBreaks = false)
     {
         inert |= InertAttachment;
         var block = new FindTextBlock { SelectionOwner = this, FindQuery = FindQuery, TextWrapping = TextWrapping.Wrap, Inlines = new InlineCollection() };
@@ -1172,7 +1172,12 @@ public sealed partial class MarkdownBody : ContentControl
             {
                 // A transcript reference is never delegated to URL/file navigation.
             }
-            else if ((inert || OpenChatLinksExternally) && ChatWebUrls.EndOfInertTag(text, index) is var tagEnd && tagEnd > index)
+            else if (tableBreaks && TryReadTableLineBreak(text, index, out var breakEnd))
+            {
+                inline = new LineBreak();
+                end = breakEnd;
+            }
+            else if ((tableBreaks || inert || OpenChatLinksExternally) && ChatWebUrls.EndOfInertTag(text, index) is var tagEnd && tagEnd > index)
             {
                 plain.Append(text, index, tagEnd - index);
                 index = tagEnd;
