@@ -2926,6 +2926,11 @@ if (only == "native-find-crlf-highlights")
     ChatControlChecks.NativeFindCrlfHighlights();
     return 0;
 }
+if (only == "native-find-switch-remembered-row")
+{
+    ChatControlChecks.NativeFindSwitchRememberedRow();
+    return 0;
+}
 if (only == "native-find-reopen-visible-occurrence")
 {
     ChatControlChecks.NativeFindReopenVisibleOccurrence();
