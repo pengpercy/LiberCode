@@ -295,8 +295,11 @@
             </StackPanel>
 
             <!-- Section 2: Version Control (live Git branch, recent PRs, Commit & Push, Diff stats) -->
-            <StackPanel x:Name="ThreadDetailsGitSection" IsVisible="{Binding IsDetailsGitAvailable}">
-                <Grid>
+            <StackPanel x:Name="ThreadDetailsGitSection" IsVisible="{Binding ShowsDetailsGitSection}">
+                <TextBlock x:Name="ThreadDetailsSavedBranchPending" Text="{Binding DetailsSavedBranchPendingLabel}"
+                           IsVisible="{Binding HasDetailsSavedBranchPending}" IsHitTestVisible="False" Focusable="False"
+                           Classes="muted" FontSize="11.5" Margin="16,8,16,3" TextWrapping="Wrap" />
+                <Grid IsVisible="{Binding IsDetailsGitAvailable}">
                     <StackPanel Spacing="0">
                 <Border Height="1" Margin="0,6" Background="{DynamicResource DetailsDividerBrush}" />
                 <StackPanel Margin="6,0" Spacing="0">

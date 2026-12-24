@@ -357,7 +357,7 @@ efca61ec3806870d	apps/web/src/browser/browserViewportLayout.test.ts	40	gap_confi
 67f8e2a7b9ad8262	apps/web/src/components/AppSidebarLayout.browser.test.tsx	47	gap_confirmed		无同样 Linux 网页图标栏、CSS 和头部对齐。
 999e33e790dd3c56	apps/web/src/components/BranchToolbar.logic.test.ts	17	gap_confirmed	-	无同样的分支来源、工作树目标、筛选和状态过渡。
 511fb2258b60ad6e	apps/web/src/components/BranchToolbar.logic.test.ts	27	gap_confirmed	-	无同样的分支来源、工作树目标、筛选和状态过渡。
-35b5295d5f8fbc70	apps/web/src/components/BranchToolbar.logic.test.ts	39	partial_verified	-	本机展示当前检出，缺少完整三路回退与目标规划。
+35b5295d5f8fbc70	apps/web/src/components/BranchToolbar.logic.test.ts	39	partial_verified	native-details-saved-branch-pending	Linux 原生普通本地会话实际 Git 检出读取挂起时，只读提示显示该会话已保存分支；真实检出操作仍依实时状态，读毕显示实际检出，未知分支的独立检出不继承提示。仅覆盖冻结第二向量的本机类比，其他三路回退与新工作树基准未证。
 80e0b2fdd1be17f9	apps/web/src/components/BranchToolbar.logic.test.ts	56	verified	native-thread-branch-mismatch	真实本地共享检出与 SQLite 已保存的普通会话分支不同时，详情显示两者；未知、相同、分离 HEAD 不提示，不写来源资料。
 514275c44c3ad512	apps/web/src/components/BranchToolbar.logic.test.ts	72	partial_verified	native-origin-branch-deduplication	已有同名本地分支时隐藏对应的 origin 项，搜索不恢复；独有、其他远端和大小写差异依旧保留。非标准浏览器 DTO 未覆盖。
 d314e8e42eadf829	apps/web/src/components/BranchToolbar.logic.test.ts	111	gap_confirmed	-	无同样的分支来源、工作树目标、筛选和状态过渡。

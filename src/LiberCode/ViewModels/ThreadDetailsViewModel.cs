@@ -164,7 +164,8 @@ public sealed partial class MainWindowViewModel
         : DetailsBranchName;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(DetailsLocalBranchMismatch), nameof(HasDetailsLocalBranchMismatch))]
+    [NotifyPropertyChangedFor(nameof(DetailsLocalBranchMismatch), nameof(HasDetailsLocalBranchMismatch),
+        nameof(DetailsSavedBranchPendingLabel), nameof(HasDetailsSavedBranchPending), nameof(ShowsDetailsGitSection))]
     private bool _isDetailsGitAvailable;
     partial void OnIsDetailsGitAvailableChanged(bool value) => NotifyDetailsBranchCreation();
 
@@ -377,7 +378,11 @@ public sealed partial class MainWindowViewModel
     partial void OnIsThreadDetailsOpenChanged(bool value)
     {
         if (value) RefreshThreadDetails();
-        else DetailsLocalForkIdentity = null;
+        else
+        {
+            ClearDetailsSavedBranchPending();
+            DetailsLocalForkIdentity = null;
+        }
     }
 
     private bool DetailsInlineRequested => IsThreadDetailsOpen || ShowInlineThreadDetails;
@@ -419,6 +424,7 @@ public sealed partial class MainWindowViewModel
         var owner = new DetailsRefreshOwner(CurrentProject?.Id, ActiveThread?.ThreadId, ComposerDraftVisit, root);
         var pickerVersion = _detailsBranchPickerVersion;
         var showRepositoryIdentity = DetailsInlineRequested;
+        BeginDetailsSavedBranchPending(owner, version);
         return _detailsRefreshQueue.RequestAsync(owner, () =>
         {
             var localFinished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -430,13 +436,18 @@ public sealed partial class MainWindowViewModel
     private bool TryPublishThreadDetailsGitAvailability(int version, bool available)
     {
         if (version != _detailsRefreshVersion) return false;
-        if (available) IsDetailsGitAvailable = true;
+        if (available)
+        {
+            IsDetailsGitAvailable = true;
+            FinishDetailsSavedBranchPending(version);
+        }
         else ClearDetailsGitProjection();
         return true;
     }
 
     private void ClearDetailsGitProjection()
     {
+        ClearDetailsSavedBranchPending();
         SetSyncedDraft(null);
         IsDetailsGitAvailable = false;
         DetailsLocalForkIdentity = null;
@@ -600,7 +611,14 @@ public sealed partial class MainWindowViewModel
             });
         }
         catch { }
-        finally { localFinished?.TrySetResult(); }
+        finally
+        {
+            // Errors/early returns bypass normal local publication. Clear
+            // only this pending presentation on the UI thread, never its successor.
+            if (owner is not null)
+                Dispatcher.UIThread.Post(() => FinishDetailsSavedBranchPending(version, owner));
+            localFinished?.TrySetResult();
+        }
     }
 
     internal Task RefreshDetailsBranchPickerAsync() => LoadDetailsBranchPickerAsync(null, default);

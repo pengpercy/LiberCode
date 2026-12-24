@@ -432,6 +432,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         if (oldValue?.ThreadId == newValue?.ThreadId && oldValue?.Turns != newValue?.Turns && IsThreadFindOpen)
             QueueThreadFind(preserveSelection: true);
         RefreshDetailsGitFeedbackScope();
+        RetireDetailsSavedBranchPendingIfStale();
         if (oldValue?.ThreadId != newValue?.ThreadId || oldValue?.IsBorrowedWorktree != newValue?.IsBorrowedWorktree ||
             oldValue?.LocalSideChatParentId != newValue?.LocalSideChatParentId ||
             (oldValue?.ImportedConversation is null) != (newValue?.ImportedConversation is null))

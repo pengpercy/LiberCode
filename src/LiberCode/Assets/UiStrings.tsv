@@ -2734,3 +2734,4 @@ SQLite 只读快照。每表最多显示 32 行，计数最多 200，单元格�
 已结案	Settled
 已归档	Archived
 部分关联会话未显示。	Some linked conversations are not shown.
+已保存分支：{0} · 正在读取检出状态…	Saved branch: {0} · Reading checkout…
