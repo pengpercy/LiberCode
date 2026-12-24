@@ -1430,11 +1430,20 @@
                                         CommandParameter="{Binding Url}">
                                     <TextBlock Text="{Binding RepoAndNumber}" FontSize="12.5" Foreground="{DynamicResource InlineFileLinkBrush}" />
                                 </Button>
-                                <Border Grid.Column="2" CornerRadius="999" Padding="10,4"
+                                <Border Grid.Column="2" CornerRadius="999" Padding="10,4" IsVisible="{Binding !IsObservedDraft}"
                                         Background="{Binding StateBackground}" BorderBrush="{Binding StateForeground}" BorderThickness="1">
                                     <StackPanel Orientation="Horizontal" Spacing="5">
                                         <local:SymbolIcon Classes="icon" IconKey="GitPullRequestIcon" Width="12" Height="12" Stroke="{Binding StateForeground}" />
                                         <TextBlock Text="{Binding StateLabel}" FontSize="12" FontWeight="Medium" Foreground="{Binding StateForeground}" />
+                                    </StackPanel>
+                                </Border>
+                                <Border Grid.Column="2" CornerRadius="999" Padding="10,4" IsVisible="{Binding IsObservedDraft}"
+                                        Background="{DynamicResource SubtleSurfaceBrush}" BorderBrush="{DynamicResource SecondaryTextBrush}" BorderThickness="1">
+                                    <StackPanel Orientation="Horizontal" Spacing="5">
+                                        <local:SymbolIcon Classes="icon" IconKey="CircleDashedIcon" Width="12" Height="12"
+                                                          Stroke="{DynamicResource SecondaryTextBrush}" />
+                                        <TextBlock Text="{Binding StateLabel}" FontSize="12" FontWeight="Medium"
+                                                   Foreground="{DynamicResource SecondaryTextBrush}" />
                                     </StackPanel>
                                 </Border>
                             </Grid>
@@ -1753,7 +1762,10 @@
                                         CommandParameter="{Binding}">
                                     <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" VerticalAlignment="Center">
                                         <local:SymbolIcon Classes="icon" IconKey="GitPullRequestIcon" Width="14" Height="14"
-                                                          Stroke="{Binding StateForeground}" VerticalAlignment="Center" />
+                                                          IsVisible="{Binding !IsObservedDraft}" Stroke="{Binding StateForeground}" VerticalAlignment="Center" />
+                                        <local:SymbolIcon Classes="icon" IconKey="CircleDashedIcon" Width="14" Height="14"
+                                                          IsVisible="{Binding IsObservedDraft}" Stroke="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center"
+                                                          ToolTip.Tip="{Binding StateLabel}" AutomationProperties.Name="{Binding StateLabel}" />
                                         <Grid Grid.Column="1" RowDefinitions="20,16">
                                             <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
                                                 <TextBlock Grid.Column="0" Text="{Binding NumberLabel}" Classes="muted mono" FontSize="12" VerticalAlignment="Center" />
@@ -1958,7 +1970,10 @@
                                     CommandParameter="{Binding}">
                                 <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" VerticalAlignment="Center">
                                     <local:SymbolIcon Classes="icon" IconKey="GitPullRequestIcon" Width="14" Height="14"
-                                                      Stroke="{Binding StateForeground}" VerticalAlignment="Center" />
+                                                      IsVisible="{Binding !IsObservedDraft}" Stroke="{Binding StateForeground}" VerticalAlignment="Center" />
+                                    <local:SymbolIcon Classes="icon" IconKey="CircleDashedIcon" Width="14" Height="14"
+                                                      IsVisible="{Binding IsObservedDraft}" Stroke="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center"
+                                                      ToolTip.Tip="{Binding StateLabel}" AutomationProperties.Name="{Binding StateLabel}" />
                                     <Grid Grid.Column="1" RowDefinitions="20,16">
                                         <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
                                             <TextBlock Grid.Column="0" Text="{Binding NumberLabel}" Classes="muted mono" FontSize="12" VerticalAlignment="Center" />

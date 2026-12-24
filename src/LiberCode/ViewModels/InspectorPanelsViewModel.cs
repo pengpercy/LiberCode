@@ -162,7 +162,12 @@ public sealed partial class PullRequestItemViewModel : ObservableObject
     public string Body => string.IsNullOrWhiteSpace(Model.Body) ? UiText.T("暂无描述。") : Model.Body;
     public bool IsMerged => string.Equals(Model.State, "MERGED", StringComparison.OrdinalIgnoreCase);
     public bool IsClosed => string.Equals(Model.State, "CLOSED", StringComparison.OrdinalIgnoreCase);
-    public string StateLabel => IsMerged ? UiText.T("已合并") : IsClosed ? UiText.T("已关闭") : UiText.T("开启中");
+    // ObservedDraft is only supplied for an explicitly open live snapshot and
+    // is not serialized to the offline list. Unknown is not a draft observation.
+    public bool IsObservedDraft => string.Equals(Model.State, "OPEN", StringComparison.OrdinalIgnoreCase) &&
+        Model.ObservedDraft is true;
+    public string StateLabel => IsMerged ? UiText.T("已合并") : IsClosed ? UiText.T("已关闭") :
+        IsObservedDraft ? UiText.T("草稿") : UiText.T("开启中");
     public IBrush StateForeground => IsMerged
         ? SolidColorBrush.Parse("#7C3AED")
         : IsClosed ? SolidColorBrush.Parse("#DC2626") : SolidColorBrush.Parse("#16A34A");

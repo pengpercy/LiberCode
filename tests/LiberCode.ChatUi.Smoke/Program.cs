@@ -3259,6 +3259,11 @@ if (only == "native-pr-review-body-draft")
     ChatControlChecks.NativePrReviewBodyDraft();
     return 0;
 }
+if (only == "native-pr-live-draft-badge")
+{
+    ChatControlChecks.NativePrLiveDraftBadge();
+    return 0;
+}
 if (only == "native-pr-check-failure-priority")
 {
     ChatControlChecks.NativePrCheckFailurePriority();
