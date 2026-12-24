@@ -551,6 +551,11 @@ if (only == "native-workspace-svg-preview")
     ChatControlChecks.NativeWorkspaceSvgPreview();
     return 0;
 }
+if (only == "native-delimited-cell-copy")
+{
+    ChatControlChecks.NativeDelimitedCellCopy();
+    return 0;
+}
 if (only == "native-delimited-readonly-grid")
 {
     ChatControlChecks.NativeDelimitedReadOnlyGrid();
