@@ -259,6 +259,11 @@
                                 </Button.Flyout>
                             </Button>
                         </StackPanel>
+                        <TextBlock x:Name="InspectorDiffCurrentFileContext" Grid.Column="1"
+                                   Classes="muted mono" FontSize="11.5" MaxHeight="18"
+                                   TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
+                                   VerticalAlignment="Center" HorizontalAlignment="Stretch" Focusable="False"
+                                   IsVisible="False" />
                         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
                             <TextBlock Text="{Binding DiffTotalAddedLabel}" Classes="mono" FontSize="12" Foreground="{DynamicResource DiffAdditionTextBrush}" VerticalAlignment="Center" />
                             <TextBlock Text="{Binding DiffTotalRemovedLabel}" Classes="mono" FontSize="12" Foreground="{DynamicResource DiffDeletionTextBrush}" VerticalAlignment="Center" />

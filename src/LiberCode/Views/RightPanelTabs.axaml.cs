@@ -76,6 +76,7 @@ public partial class RightPanelTabs : UserControl
         WireDiffReadingInput();
         WireDiffBodyPresentation();
         WireDiffWrap();
+        WireDiffCurrentFileContext();
         WireInspectorSourceViewport();
         WireInspectorRasterZoom();
         WireInspectorStyledReadingSize();
@@ -418,6 +419,7 @@ public partial class RightPanelTabs : UserControl
             ObserveInspectorRasterZoom(args.PropertyName);
             ObserveInspectorStyledReadingSize(args.PropertyName);
             ObserveDiffWrap(args.PropertyName);
+            ObserveDiffCurrentFileContext();
             if (args.PropertyName is nameof(MainWindowViewModel.SelectedPullRequest) or
                 nameof(MainWindowViewModel.ActivePullRequestSubTab) or nameof(MainWindowViewModel.IsPrDescriptionExpanded) or
                 nameof(MainWindowViewModel.ActiveRightPanelTab) or nameof(MainWindowViewModel.IsRightPanelOpen) or
