@@ -51,6 +51,8 @@ internal sealed partial class WorkspaceCommandPalette : Window
     private CancellationTokenSource? _messageSearch;
     private string _renderedQuery = "";
     private (Key Key, PhysicalKey Physical)? _heldOpeningShortcut;
+    private bool _backspaceDown;
+    private bool _backspaceClaimed;
     private IReadOnlyDictionary<string, string> _pullRequestBadges = new Dictionary<string, string>();
     private bool _badgeRefreshQueued;
     private bool _catalogRefreshPending;
@@ -138,8 +140,11 @@ internal sealed partial class WorkspaceCommandPalette : Window
         KeyboardNavigation.SetTabNavigation(layout, KeyboardNavigationMode.Cycle);
         Content = layout;
         _query.TextChanged += (_, _) => Refresh();
+        _query.LostFocus += (_, _) => ResetBackspaceHold();
+        _query.DetachedFromVisualTree += (_, _) => ResetBackspaceHold();
         Closed += (_, _) =>
         {
+            ResetBackspaceHold();
             if (_files is { } unclaimed) _workspace.RetirePaletteFiles(unclaimed);
             _files = null;
             ClearPointerIntent();
@@ -164,12 +169,14 @@ internal sealed partial class WorkspaceCommandPalette : Window
         AddHandler(KeyUpEvent, (_, args) =>
         {
             if (args.Key == Key.P) _fileChordDown = false;
+            if (IsBackspaceKey(args)) ResetBackspaceHold();
             if (IsOpeningKey(args)) _heldOpeningShortcut = null;
         }, RoutingStrategies.Tunnel, handledEventsToo: true);
         Deactivated += (_, _) =>
         {
             _heldOpeningShortcut = null;
             _fileChordDown = false;
+            ResetBackspaceHold();
             ClearPointerIntent();
             PostCatalogRefresh();
         };
@@ -756,8 +763,41 @@ internal sealed partial class WorkspaceCommandPalette : Window
             ? held.Physical == e.PhysicalKey
             : held.Key == e.Key);
 
+    private static bool IsBackspaceKey(KeyEventArgs e) =>
+        e.Key == Key.Back || e.PhysicalKey == PhysicalKey.Backspace;
+
+    private void ResetBackspaceHold() => (_backspaceDown, _backspaceClaimed) = (false, false);
+
     private void HandlePaletteKeys(object? sender, KeyEventArgs e)
     {
+        // Observe even ordinary deletion and IME/modified downs while the
+        // query owns focus. One held deletion must not pop after erasing its
+        // final character. A claimed pop cannot edit the restored parent.
+        if (_intent == PaletteIntent.Command && _query.IsKeyboardFocusWithin && IsBackspaceKey(e))
+        {
+            var fresh = !_backspaceDown;
+            _backspaceDown = true;
+            if (e.Handled || e.Key is Key.ImeProcessed or Key.DeadCharProcessed || Composing) return;
+            if (IsOpeningKey(e))
+            {
+                e.Handled = true;
+                return;
+            }
+            if (e.Key != Key.Back) return;
+            if (_backspaceClaimed)
+            {
+                e.Handled = true;
+                return;
+            }
+            if (fresh && e.KeyModifiers == KeyModifiers.None && IsVisible && _query.IsEffectivelyVisible &&
+                _picker is not null && _parents.Count != 0 && string.IsNullOrEmpty(_query.Text))
+            {
+                _backspaceClaimed = true;
+                e.Handled = true;
+                GoBack();
+            }
+            return;
+        }
         if (e.Key is Key.ImeProcessed or Key.DeadCharProcessed || Composing) return;
         if (IsOpeningKey(e))
         {

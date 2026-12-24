@@ -19,9 +19,9 @@ internal static partial class ChatControlChecks
         var thread = engine.CreateThread("palette-composition", "Fixture", "Composition fixture", Selection);
         var workspace = new MainWindowViewModel(engine, staticPreview: true) { ActiveThread = thread };
         var type = typeof(MainWindow).Assembly.GetType("LiberCode.Views.WorkspaceCommandPalette", throwOnError: true)!;
-        var constructor = type.GetConstructors(BindingFlags.NonPublic | BindingFlags.Instance)
-            .Single(item => item.GetParameters().Length == 2);
-        var palette = (Window)constructor.Invoke([workspace, null]);
+        var constructor = type.GetConstructor(BindingFlags.Instance | BindingFlags.NonPublic,
+            binder: null, types: [typeof(MainWindowViewModel), typeof(Action), typeof(Action)], modifiers: null)!;
+        var palette = (Window)constructor.Invoke([workspace, null, null]);
         // Deliberately not the main window's command-executing continuation.
         // This shows the real input/results window; a failed guard can only close it.
         palette.Show();
