@@ -82,6 +82,14 @@ public sealed partial class FindTextBlock : SelectableTextBlock
             ApplyChatPlainTextDirection();
         else if (change.Property == RenderAuthoredStrikethroughProperty)
             RenderChatPlainText(ChatPlainText);
+        else if (change.Property == WorkLogOutputProperty)
+            RenderWorkLogOutput();
+        else if (change.Property == DataContextProperty && _workLogOutputActive)
+        {
+            // A recycled row must not transfer a selection to its new owner.
+            SelectionStart = SelectionEnd = 0;
+            _findSpans = null;
+        }
     }
 
     internal (int Offset, int Length)[] FindSpans()

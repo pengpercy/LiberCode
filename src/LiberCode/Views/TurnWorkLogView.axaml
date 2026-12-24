@@ -215,7 +215,7 @@
                                                 <Border Background="{DynamicResource TerminalBackgroundBrush}" CornerRadius="6"
                                                         Padding="10,8">
                                                     <ScrollViewer MaxHeight="160" HorizontalScrollBarVisibility="Auto">
-                                                        <local:FindTextBlock Classes="mono" Text="{Binding CommandOutputPreview}" FontSize="11.5" />
+                                                        <local:FindTextBlock Classes="mono" WorkLogOutput="{Binding CommandOutputPreview}" FontSize="11.5" />
                                                     </ScrollViewer>
                                                 </Border>
                                             </local:SmoothDisclosure>

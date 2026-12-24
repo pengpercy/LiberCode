@@ -3397,7 +3397,7 @@ d507ef6e8e9a8606	packages/client-runtime/src/connection/supervisor.test.ts	995	g
 d4d8c541f8b46281	packages/client-runtime/src/connection/supervisor.test.ts	1016	gap_confirmed	-	No 2.5-second silence gate.
 28063ac14eedd5c1	packages/client-runtime/src/connection/supervisor.test.ts	1042	gap_confirmed	-	No tailnet socket recovery before ping deadline.
 cea035953086d4fe	packages/client-runtime/src/work-log/threadFeed.test.ts	3415	gap_confirmed	-	No addressable retained deferredTurn work-fold across hidden-row modes; native disclosure delays binding already-local rows.
-c0bf6f4d6f081c52	packages/client-runtime/src/work-log/itemDetail.test.ts	26	gap_confirmed	-	No T3 JSON classifier for work-item detail; native command preview remains raw.
+c0bf6f4d6f081c52	packages/client-runtime/src/work-log/itemDetail.test.ts	26	verified	NativeWorkLogJsonOutput;NativeWorkLogJsonBoundaries	Both exact frozen isJsonToolText input/expected vectors and real native selectable work-log rendering; bounded literal-only classifier, no media or execution.
 9af07ae3c5540679	packages/client-runtime/src/work-log/itemDetail.test.ts	34	gap_confirmed	-	No typed scalar versus structured arguments projection.
 f36237821f2af2fa	packages/client-runtime/src/work-log/itemDetail.test.ts	246	gap_confirmed	-	No general structured plus visible media co-projection or T3 fallback.
 f3a8d0bdd1f852cf	packages/client-runtime/src/work-log/itemDetail.test.ts	294	gap_confirmed	-	No Claude render-once deduplication across structured text and envelope metadata.

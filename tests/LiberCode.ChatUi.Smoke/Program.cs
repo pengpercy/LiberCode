@@ -2008,6 +2008,16 @@ if (only == "native-work-log-preview-browser-alias")
     ChatControlChecks.NativeWorkLogPreviewBrowserAlias(args.Contains("--dark", StringComparer.Ordinal));
     return 0;
 }
+if (only == "native-work-log-json-boundaries")
+{
+    ChatControlChecks.NativeWorkLogJsonBoundaries(args.Contains("--dark", StringComparer.Ordinal));
+    return 0;
+}
+if (only == "native-work-log-json-output")
+{
+    ChatControlChecks.NativeWorkLogJsonOutput(args.Contains("--dark", StringComparer.Ordinal));
+    return 0;
+}
 if (only == "native-work-log-bash-display")
 {
     ChatControlChecks.NativeWorkLogBashDisplay(args.Contains("--dark", StringComparer.Ordinal));
