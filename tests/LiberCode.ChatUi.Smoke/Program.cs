@@ -1287,6 +1287,11 @@ if (only == "native-inspector-source-line-review")
     ChatControlChecks.NativeInspectorSourceLineReview();
     return 0;
 }
+if (only == "native-inspector-source-wrap-physical-bar")
+{
+    ChatControlChecks.NativeInspectorSourceWrapPhysicalBar();
+    return 0;
+}
 if (only == "native-inspector-source-wrap")
 {
     ChatControlChecks.NativeInspectorSourceWrap();
