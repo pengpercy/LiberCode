@@ -6,6 +6,8 @@
              x:Class="LiberCode.Views.RightPanelTabs" x:DataType="vm:MainWindowViewModel"
              Focusable="True" IsTabStop="False" GotFocus="FocusActiveInspectorEditor">
     <UserControl.Styles>
+        <Style Selector="TextBlock.muted.prChecksFailed"><Setter Property="Foreground" Value="{DynamicResource DangerBrush}" /></Style>
+        <Style Selector="local|SymbolIcon.icon.prChecksFailed"><Setter Property="Stroke" Value="{DynamicResource DangerBrush}" /></Style>
         <Style Selector=":is(SelectableTextBlock).selectedSourceRow">
             <Setter Property="Background" Value="{DynamicResource AccentSelectionBrush}" />
         </Style>
@@ -1543,9 +1545,12 @@
                                             Command="{Binding SelectPullRequestSubTabCommand}" CommandParameter="Code" />
                                 </StackPanel>
                             </Border>
-                            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
-                                <local:SymbolIcon Classes="icon" IconKey="ClockIcon" Width="13" Height="13" VerticalAlignment="Center" />
-                                <TextBlock Text="{Binding SelectedPullRequest?.ChecksStatusSummary}" Classes="muted" FontSize="12" VerticalAlignment="Center" />
+                            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center"
+                                        DataContext="{Binding SelectedPullRequest}">
+                                <local:SymbolIcon Classes="icon" Classes.prChecksFailed="{Binding HasFailingChecks}"
+                                                  IconKey="{Binding ChecksStatusIconKey}" Width="13" Height="13" VerticalAlignment="Center" />
+                                <TextBlock Text="{Binding ChecksStatusSummary}" Classes="muted" Classes.prChecksFailed="{Binding HasFailingChecks}"
+                                           FontSize="12" VerticalAlignment="Center" />
                             </StackPanel>
                         </Grid>
 

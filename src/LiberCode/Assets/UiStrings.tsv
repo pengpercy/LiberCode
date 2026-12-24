@@ -1721,6 +1721,8 @@ Webhook 地址	Webhook URL
 动态	Activity
 代码	Code
 未报告任何检查	No checks reported
+1 项检查失败 · {0}/{1} 通过	1 check failing · {0} of {1}
+{0} 项检查失败 · {1}/{2} 通过	{0} checks failing · {1} of {2}
 仅显示检查通过或状态未知的 PR	Only PRs with passing or unknown checks
 搜索已加载的 PR	Search loaded pull requests
 按编号打开	Open by number

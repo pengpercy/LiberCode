@@ -197,9 +197,35 @@ public sealed partial class PullRequestItemViewModel : ObservableObject
     public string LabelsSummary => Labels.Count == 0 ? UiText.T("无") : string.Join(", ", Labels);
     public bool HasChecks => Checks.Count > 0;
     public bool HasComments => Comments.Count > 0;
-    public string ChecksStatusSummary => Checks.Count == 0
-        ? UiText.T("未报告任何检查")
-        : string.Format(System.Globalization.CultureInfo.CurrentCulture, UiText.T("{0} 项检查"), Checks.Count);
+    // These are display-only classifications of the already loaded rollup,
+    // matching the native GitHub CheckRun/StatusContext evidence. They do
+    // not change ranking, permissions, merge eligibility or action context.
+    public bool HasFailingChecks => Checks.Any(IsFailedCheck);
+    public string ChecksStatusIconKey => HasFailingChecks ? "CircleAlertIcon" : "ClockIcon";
+    public string ChecksStatusSummary
+    {
+        get
+        {
+            if (Checks.Count == 0) return UiText.T("未报告任何检查");
+            var failed = Checks.Count(IsFailedCheck);
+            if (failed == 0)
+                return string.Format(System.Globalization.CultureInfo.CurrentCulture, UiText.T("{0} 项检查"), Checks.Count);
+            var passed = Checks.Count(IsPassedCheck);
+            return failed == 1
+                ? string.Format(System.Globalization.CultureInfo.CurrentCulture, UiText.T("1 项检查失败 · {0}/{1} 通过"), passed, Checks.Count)
+                : string.Format(System.Globalization.CultureInfo.CurrentCulture, UiText.T("{0} 项检查失败 · {1}/{2} 通过"), failed, passed, Checks.Count);
+        }
+    }
+
+    private static bool IsFailedCheck(PullRequestCheckItem check) =>
+        check.Status.Equals("COMPLETED", StringComparison.OrdinalIgnoreCase)
+            ? check.Conclusion.ToUpperInvariant() is "FAILURE" or "TIMED_OUT" or "STARTUP_FAILURE" or "CANCELLED" or "ERROR"
+            : check.Conclusion.Length == 0 && check.Status.ToUpperInvariant() is "FAILURE" or "ERROR";
+
+    private static bool IsPassedCheck(PullRequestCheckItem check) => check.Conclusion.Length == 0
+        ? string.Equals(check.Status, "SUCCESS", StringComparison.OrdinalIgnoreCase)
+        : string.Equals(check.Status, "COMPLETED", StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(check.Conclusion, "SUCCESS", StringComparison.OrdinalIgnoreCase);
     public string CommentsHeaderLabel => string.Format(System.Globalization.CultureInfo.CurrentCulture, UiText.T("评论（{0}）"), Comments.Count);
     public IReadOnlyList<PullRequestCommentItem> CommentsNewestFirst =>
         Comments.OrderByDescending(c => c.CreatedAt ?? DateTimeOffset.MinValue).ToArray();
