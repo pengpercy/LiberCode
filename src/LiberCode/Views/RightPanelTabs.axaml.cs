@@ -131,6 +131,7 @@ public partial class RightPanelTabs : UserControl
                 _workspace.InspectorSecondaryFocusRequested += RequestRetainedInspectorSplitFocus;
             }
         };
+        WirePrActivityDisclosureInput();
         WirePullRequestSavedViews();
         WireRenderedMarkdownFind();
     }

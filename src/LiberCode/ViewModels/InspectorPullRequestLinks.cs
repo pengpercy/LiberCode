@@ -136,7 +136,7 @@ public sealed partial class MainWindowViewModel
         // The two mounted tabs bind to workspace projections, not directly to
         // the selected row's Comments. Preserve the current subtab and sort.
         OnPropertyChanged(nameof(VisiblePrComments));
-        OnPropertyChanged(nameof(VisiblePrActivityComments));
+        RefreshPrActivityCommentGroup();
         return true;
     }
 

@@ -223,6 +223,7 @@ public sealed partial class MainWindowViewModel
 
     partial void OnIsRightPanelOpenChanged(bool value)
     {
+        RefreshPrActivityCommentGroup();
         if (!value) CancelLocalIssueThreadPicker();
         RefreshInspectorSqliteScope();
         RefreshInspectorArchiveRasterScope();
@@ -281,6 +282,7 @@ public sealed partial class MainWindowViewModel
 
     partial void OnActiveRightPanelTabChanged(string value)
     {
+        RefreshPrActivityCommentGroup();
         if (value != "Linked") CancelLocalIssueThreadPicker();
         RefreshInspectorSqliteScope();
         RefreshInspectorArchiveRasterScope();

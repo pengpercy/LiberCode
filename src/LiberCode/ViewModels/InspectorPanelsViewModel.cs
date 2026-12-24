@@ -175,6 +175,7 @@ public sealed partial class PullRequestItemViewModel : ObservableObject
     public IReadOnlyList<string> Labels => Model.Labels ?? [];
     public IReadOnlyList<PullRequestCheckItem> Checks => Model.Checks ?? [];
     private IReadOnlyList<PullRequestCommentItem>? _revealedIssueComments;
+    internal bool HasAdditionalRevealedIssueComments => _revealedIssueComments is not null;
     public IReadOnlyList<PullRequestCommentItem> Comments => _revealedIssueComments ?? Model.Comments ?? [];
     internal bool AttachIssueCommentForReveal(PullRequestCommentItem comment)
     {
@@ -466,14 +467,15 @@ public sealed partial class MainWindowViewModel
 
     // Only the visible Activity owns these rows and its own display order.
     public IReadOnlyList<PullRequestCommentItem> VisiblePrActivityComments =>
-        IsPrActivitySubTab && SelectedPullRequest is { } pr
+        IsRightPanelOpen && IsPullRequestTab && IsPrActivitySubTab &&
+            PrActivityCommentGroup is not { IsExpanded: false } && SelectedPullRequest is { } pr
             ? IsPrActivityNewestFirst ? pr.CommentsNewestFirst : pr.CommentsOldestFirst : [];
 
     partial void OnActivePullRequestSubTabChanged(string value)
     {
         OnPropertyChanged(nameof(IsPrSummarySubTab));
         OnPropertyChanged(nameof(IsPrActivitySubTab));
-        OnPropertyChanged(nameof(VisiblePrActivityComments));
+        RefreshPrActivityCommentGroup();
         OnPropertyChanged(nameof(IsPrCodeSubTab));
     }
 
@@ -483,7 +485,7 @@ public sealed partial class MainWindowViewModel
         RefreshSelectedPullRequestLink(value);
         InvalidateOpenPullRequestLocalBranch();
         OnPropertyChanged(nameof(VisiblePrComments));
-        OnPropertyChanged(nameof(VisiblePrActivityComments));
+        RefreshPrActivityCommentGroup();
         RefreshInspectorTabs();
         // Linked can refresh the shared PR rows while the PR tab is closed.
         // Retire the exact one-shot receipt even if the visible tabs did not change.
