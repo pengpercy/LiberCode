@@ -1,4 +1,5 @@
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
@@ -179,6 +180,7 @@ public partial class RightPanelTabs
         var opening = new DiffJumpOpening(flyout, content, owner, scope, owner.ComposerDraftVisit,
             owner.DiffCompareRef, frame);
         _diffJumpOpening = opening;
+        RefreshDiffJumpBatch(opening);
         var initialFocus = TopLevel.GetTopLevel(content)?.FocusManager?.GetFocusedElement();
         Dispatcher.UIThread.Post(() =>
         {
@@ -194,7 +196,11 @@ public partial class RightPanelTabs
 
     private void DiffJumpClosed(object? sender, EventArgs args)
     {
-        if (ReferenceEquals(sender, _diffJumpOpening?.Flyout)) _diffJumpOpening = null;
+        if (_diffJumpOpening is { } opening && ReferenceEquals(sender, opening.Flyout))
+        {
+            ClearDiffJumpBatch(opening);
+            _diffJumpOpening = null;
+        }
     }
 
     private bool OwnsDiffJumpOpening(DiffJumpOpening opening) =>
@@ -212,7 +218,47 @@ public partial class RightPanelTabs
     {
         if (_diffJumpOpening is not { } opening) return;
         _diffJumpOpening = null;
+        ClearDiffJumpBatch(opening);
         if (opening.Flyout.IsOpen) opening.Flyout.Hide();
+    }
+
+    private static Button? DiffJumpBatchButton(DiffJumpOpening opening) =>
+        opening.Content.Children.OfType<Button>().SingleOrDefault(button => button.Name == "ToggleAllDiffJumpFolders");
+
+    private static void ClearDiffJumpBatch(DiffJumpOpening opening)
+    {
+        if (DiffJumpBatchButton(opening) is not { } button) return;
+        button.Tag = null;
+        button.IsEnabled = false;
+        button.IsVisible = false;
+    }
+
+    private void RefreshDiffJumpBatch(DiffJumpOpening opening)
+    {
+        if (!HasCurrentDiffJumpOpening(opening) ||
+            DiffJumpBatchButton(opening) is not { } button) return;
+        if (opening.Workspace.DiffJumpBatchExpand is not { } expand)
+        {
+            ClearDiffJumpBatch(opening);
+            return;
+        }
+        var label = UiText.T(expand ? "展开所有文件夹" : "折叠所有文件夹");
+        button.Tag = expand;
+        button.Content = label;
+        ToolTip.SetTip(button, label);
+        AutomationProperties.SetName(button, label);
+        button.IsEnabled = true;
+        button.IsVisible = true;
+    }
+
+    private void ToggleAllDiffJumpFoldersClick(object? sender, RoutedEventArgs args)
+    {
+        if (sender is not Button { Tag: bool expand } button ||
+            _diffJumpOpening is not { } opening || !OwnsDiffJumpOpening(opening) ||
+            !ReferenceEquals(button, DiffJumpBatchButton(opening)) || !button.IsAttachedToVisualTree() ||
+            !button.IsEffectivelyEnabled || !button.IsEffectivelyVisible || !opening.Content.IsVisualAncestorOf(button))
+            return;
+        opening.Workspace.ToggleAllDiffJumpFolders(expand);
     }
 
     private static IEnumerable<Button> CurrentDiffJumpButtons(DiffJumpOpening opening)

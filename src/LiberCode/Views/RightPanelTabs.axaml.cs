@@ -442,6 +442,9 @@ public partial class RightPanelTabs : UserControl
                 ClearProjectContentKeyboardSelection();
             if (_diffJumpOpening is { } diffJump && !HasCurrentDiffJumpOpening(diffJump))
                 RetireDiffJumpOpening();
+            else if (_diffJumpOpening is { } currentJump &&
+                     args.PropertyName == nameof(MainWindowViewModel.DiffJumpRows))
+                RefreshDiffJumpBatch(currentJump);
             if (args.PropertyName is nameof(MainWindowViewModel.IsFileContentSearchMode) or
                 nameof(MainWindowViewModel.IsFilesTab) or nameof(MainWindowViewModel.IsRightPanelOpen) or
                 nameof(MainWindowViewModel.ActiveThread) or nameof(MainWindowViewModel.DraftProject))

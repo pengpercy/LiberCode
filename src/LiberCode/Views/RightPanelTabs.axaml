@@ -270,6 +270,9 @@
                                         <StackPanel Width="270" x:DataType="vm:MainWindowViewModel" KeyDown="HandleDiffJumpKeys">
                                         <CheckBox x:Name="DiffFolderCollapseMode" IsChecked="{Binding DiffFolderCollapseMode, Mode=TwoWay}"
                                                   Content="{local:UiString '允许折叠文件夹'}" />
+                                        <Button x:Name="ToggleAllDiffJumpFolders" Classes="ghost"
+                                                IsVisible="False" IsEnabled="False" HorizontalAlignment="Stretch"
+                                                HorizontalContentAlignment="Left" Click="ToggleAllDiffJumpFoldersClick" />
                                         <ScrollViewer MaxHeight="260" VerticalScrollBarVisibility="Auto">
                                             <ItemsControl ItemsSource="{Binding DiffJumpRows}">
                                                 <ItemsControl.ItemTemplate>

@@ -680,6 +680,11 @@ if (only == "native-deferred-diff-reveal")
     ChatControlChecks.NativeDeferredDiffReveal();
     return 0;
 }
+if (only == "native-diff-jump-all-folders")
+{
+    ChatControlChecks.NativeDiffJumpAllFolders();
+    return 0;
+}
 if (only == "native-diff-jump-folder-collapse")
 {
     ChatControlChecks.NativeDiffJumpFolderCollapse();
