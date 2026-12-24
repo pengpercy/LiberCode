@@ -23,10 +23,23 @@
                            AutomationProperties.LiveSetting="Polite" Text="{Binding AccountUsageStatus}" />
                 <ItemsControl ItemsSource="{Binding AccountUsageRows}">
                     <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:AccountUsageWindowRow">
-                        <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" Margin="0,7,0,2" ColumnSpacing="11">
+                        <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto" Margin="0,7,0,2" ColumnSpacing="11">
                             <TextBlock FontWeight="Medium" Text="{Binding Label}" />
                             <TextBlock Grid.Column="1" Text="{Binding Value}" />
-                            <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Classes="muted"
+                            <Border Grid.Row="1" Grid.ColumnSpan="2" Name="AccountUsageRemainingTrack"
+                                    IsVisible="{Binding HasRemaining}" Height="8" Margin="0,4"
+                                    Background="{DynamicResource BorderHairlineBrush}" CornerRadius="4"
+                                    AutomationProperties.Name="{Binding RemainingAccessibleName}" IsHitTestVisible="False">
+                                <local:AccountUsageBarLayout RemainingFraction="{Binding RemainingFraction}"
+                                                             PaceTickFraction="{Binding PaceTickFraction}">
+                                    <Border Name="AccountUsageRemainingFill" Background="{DynamicResource AccentBrush}"
+                                            CornerRadius="4" IsHitTestVisible="False" />
+                                    <Border Name="AccountUsagePaceTick" IsVisible="{Binding HasPaceTick}"
+                                            Background="{DynamicResource PrimaryTextBrush}" CornerRadius="1"
+                                            IsHitTestVisible="False" />
+                                </local:AccountUsageBarLayout>
+                            </Border>
+                            <TextBlock Grid.Row="2" Grid.ColumnSpan="2" Classes="muted"
                                        TextWrapping="Wrap" Text="{Binding Detail}" />
                         </Grid>
                     </DataTemplate></ItemsControl.ItemTemplate>

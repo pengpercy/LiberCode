@@ -19,6 +19,16 @@ Application.Current!.RequestedThemeVariant = args.Contains("--dark", StringCompa
     ? ThemeVariant.Dark : ThemeVariant.Light;
 var onlyIndex = Array.IndexOf(args, "--only");
 var only = onlyIndex < 0 ? null : args.ElementAtOrDefault(onlyIndex + 1);
+if (only == "native-account-usage-pace-bars")
+{
+    ChatControlChecks.NativeAccountUsagePaceBars();
+    return 0;
+}
+if (only == "native-account-usage-settings-regression")
+{
+    ChatControlChecks.UsageLimitSettings();
+    return 0;
+}
 if (only == "native-local-usage-24h")
 {
     ChatControlChecks.NativeLocalUsage24Hours();

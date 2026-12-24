@@ -9,7 +9,14 @@ namespace LiberCode.ViewModels;
 public sealed record AccountUsageProviderChoice(string InstanceId, ProviderDriverKind Driver, string Display,
     ProviderConfiguration? Configuration, bool IsSupported);
 
-public sealed record AccountUsageWindowRow(string Label, string Value, string Detail);
+public sealed record AccountUsageWindowRow(string Label, string Value, string Detail)
+{
+    public double? RemainingFraction { get; init; }
+    public double? PaceTickFraction { get; init; }
+    public string? RemainingAccessibleName { get; init; }
+    public bool HasRemaining => RemainingFraction.HasValue;
+    public bool HasPaceTick => PaceTickFraction.HasValue;
+}
 
 public sealed partial class SettingsViewModel
 {
@@ -148,23 +155,44 @@ public sealed partial class SettingsViewModel
             ? TimelineWorkText.Format("窗口长度：{0:N0} 分钟", minutes) : UiText.T("未提供窗口长度");
         var reset = window.ResetAt is { } time && time > at
             ? TimelineWorkText.Format("重置：{0:g}（本机时间）", time.ToLocalTime()) : UiText.T("未提供可验证的重置时间");
-        var pace = FormatUsageWindowPace(window, at);
-        return new(label, value, pace is null ? duration + " · " + reset : duration + " · " + pace + " · " + reset);
+        var elapsed = AccountWindowElapsedFraction(window, at);
+        var pace = FormatUsageWindowPace(window, elapsed);
+        decimal? remaining = window.Percent is >= 0 and <= 100
+            ? individual ? window.Percent.Value : 100m - window.Percent.Value
+            : null;
+        return new(label, value, pace is null ? duration + " · " + reset : duration + " · " + pace + " · " + reset)
+        {
+            RemainingFraction = (double?)(remaining / 100m),
+            PaceTickFraction = elapsed is { } fraction
+                ? (double)Math.Clamp(RoundedWindowTimeRemaining(fraction) / 100m, .02m, .98m)
+                : null,
+            RemainingAccessibleName = remaining is { } reported
+                ? string.Format(UiText.UsageNumberCulture, UiText.T("剩余 {0:0.##}%"), reported)
+                : null
+        };
     }
 
     // This describes the explicitly refreshed snapshot; it does not predict a
     // provider response or make automatic routing/recovery decisions.
-    private static string? FormatUsageWindowPace(AccountUsageWindow window, DateTimeOffset at)
+    private static decimal? AccountWindowElapsedFraction(AccountUsageWindow window, DateTimeOffset at)
     {
         if (window.DurationMinutes is not > 0 || window.ResetAt is not { } reset || reset <= at ||
             window.Percent is not (>= 0 and <= 100))
             return null;
         var duration = (decimal)window.DurationMinutes.Value * TimeSpan.TicksPerMinute;
-        var elapsed = Math.Clamp(1m - (reset - at).Ticks / duration, 0m, 1m);
-        var used = window.Kind == AccountUsageWindowKind.Individual ? 100m - window.Percent.Value : window.Percent.Value;
+        return Math.Clamp(1m - (reset - at).Ticks / duration, 0m, 1m);
+    }
+
+    private static decimal RoundedWindowTimeRemaining(decimal elapsed) =>
+        Math.Round((1m - elapsed) * 100m, MidpointRounding.AwayFromZero);
+
+    private static string? FormatUsageWindowPace(AccountUsageWindow window, decimal? elapsedFraction)
+    {
+        if (elapsedFraction is not { } elapsed || window.Percent is not { } percent) return null;
+        var used = window.Kind == AccountUsageWindowKind.Individual ? 100m - percent : percent;
         var gap = used - elapsed * 100m;
         var pace = UiText.T(gap > 5m ? "用量快于时间进度" : gap < -5m ? "用量慢于时间进度" : "用量接近时间进度");
-        var remaining = Math.Round((1m - elapsed) * 100m, MidpointRounding.AwayFromZero);
+        var remaining = RoundedWindowTimeRemaining(elapsed);
         return TimelineWorkText.Format("刷新时剩余 {0:0}% 窗口时间（{1}）", remaining, pace);
     }
 }

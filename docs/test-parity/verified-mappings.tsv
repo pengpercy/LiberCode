@@ -20,7 +20,7 @@ e6192a25a9ac478d	apps/desktop/src/window/SpellCheckerLanguages.test.ts	9	platfor
 c6eeb0fcd2853988	apps/mobile-nitro/src/features/usage/limitLabels.test.ts	25	platform_specific		T3 移动端对已过或临近重置有特殊倒计时文案；本机拒绝把已过/未知时间显示为已确认重置。
 db121a7667a22017	apps/mobile-nitro/src/features/usage/limitLabels.test.ts	34	partial_verified	ChatControlChecks.AccountUsageSettings	实际额度卡片无可验证重置时不声称有重置时刻；原生文案和移动端返回值不同。
 2648f07817a4be72	apps/mobile-nitro/src/features/usage/limitLabels.test.ts	40	gap_confirmed		本机不去合并不同账户共同用量池及下次补充的比例。
-9f92b8bec5b71df0	apps/mobile-nitro/src/features/usage/limitLabels.test.ts	46	gap_confirmed		本机没有 T3 移动端步频进度刻线。
+9f92b8bec5b71df0	apps/mobile-nitro/src/features/usage/limitLabels.test.ts	46	partial_verified	native-account-usage-pace-bars;native-account-usage-settings-regression;native-composer-usage-shortcut	Linux 原生 Settings 单账户显式刷新：实际剩余额度轨道与 60/100/0、38/12.5% 填充，按已验证刷新时窗口时间绘制 50/2/98% 限位刻线；未报告额度不绘轨道、未知或过期重置不绘刻线，旧行退出且不追加读取。保留原文字、刷新与 Composer 路径；未验证移动端/浏览器、池化与跨平台语义。
 ff1800d620b507e6	apps/mobile/src/components/ui/Dialog.android.test.tsx	63	platform_specific	-	Android Activity Host 对话框机制，桌面无同一平台契约。
 bc13ea0255bc0593	apps/mobile/src/features/layout/workspace/navigation-tab-order.test.ts	5	platform_specific		移动端底栏 PR 和 Issues 的互斥共享槽及隐藏项；本机右栏没有此底栏。
 9610235d8f021088	apps/mobile/src/features/layout/workspace/workspace-selection-store.test.ts	71	platform_specific		Expo 冷启动从偏好生成 URL 并恢复 mcp: ID，无原生桌面等价流程。
