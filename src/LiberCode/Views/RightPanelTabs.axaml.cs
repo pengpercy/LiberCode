@@ -75,6 +75,7 @@ public partial class RightPanelTabs : UserControl
         WireDiffBasePicker();
         WireDiffReadingInput();
         WireDiffBodyPresentation();
+        WireDiffWrap();
         WireInspectorSourceViewport();
         WireInspectorRasterZoom();
         WireReadOnlyMarkdown();
@@ -414,6 +415,7 @@ public partial class RightPanelTabs : UserControl
         if (sender is MainWindowViewModel workspace && ReferenceEquals(workspace, _workspace))
         {
             ObserveInspectorRasterZoom(args.PropertyName);
+            ObserveDiffWrap(args.PropertyName);
             if (args.PropertyName is nameof(MainWindowViewModel.SelectedPullRequest) or
                 nameof(MainWindowViewModel.ActivePullRequestSubTab) or nameof(MainWindowViewModel.IsPrDescriptionExpanded) or
                 nameof(MainWindowViewModel.ActiveRightPanelTab) or nameof(MainWindowViewModel.IsRightPanelOpen) or

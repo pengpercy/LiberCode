@@ -30,7 +30,8 @@ public partial class RightPanelTabs
         scroll.AddHandler(PointerWheelChangedEvent, (_, args) =>
         {
             if (args.Delta.Y != 0 && (args.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Shift)) == 0 &&
-                args.Source is Visual source && source.FindAncestorOfType<ScrollViewer>(includeSelf: true) == scroll)
+                args.Source is Visual source && source.FindAncestorOfType<ScrollViewer>(includeSelf: true) is { } nearest &&
+                (ReferenceEquals(nearest, scroll) || IsCurrentDiffWrapWheelSource(nearest)))
                 KeepUserPosition();
         }, RoutingStrategies.Tunnel);
         scroll.AddHandler(PointerPressedEvent, (_, args) =>
@@ -312,7 +313,8 @@ public partial class RightPanelTabs
 
     private void RememberDiffReadingOffset(object? sender, ScrollChangedEventArgs args)
     {
-        if (sender is not ScrollViewer scroll || !scroll.IsEffectivelyVisible || !_diffReadingRestored ||
+        if (sender is not ScrollViewer scroll || !ReferenceEquals(args.Source, scroll) ||
+            _diffNoWrap || _diffWrapAnchor is not null || !scroll.IsEffectivelyVisible || !_diffReadingRestored ||
             !ReferenceEquals(_diffReadingOwner, _workspace) ||
             _workspace is not { CurrentDiffReadingMemoryScope: { } scope, CurrentDiffReadingMemoryFrame: { } frame } owner ||
             scope != _visibleDiffReadingScope || frame != _restoredDiffReadingFrame ||

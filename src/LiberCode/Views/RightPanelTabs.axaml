@@ -226,7 +226,7 @@
             <!-- Diff: T3-aligned top stats bar + collapsible per-file unified diff accordions. -->
             <Grid Grid.Row="1" RowDefinitions="Auto,*" IsVisible="{Binding ShowsWorkspaceDiff}">
                 <Border BorderBrush="{DynamicResource ToolbarDividerBrush}" BorderThickness="0,0,0,1" Padding="12,7">
-                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                    <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="8">
                         <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                             <TextBlock Text="{local:UiString '改动'}" FontSize="13" FontWeight="Medium" VerticalAlignment="Center" />
                             <TextBlock Text="{local:UiString '对比'}" Classes="muted" FontSize="12.5" VerticalAlignment="Center" />
@@ -323,6 +323,11 @@
                                     GettingFocus="KeepDiffSelection" Command="{Binding RefreshDiffFilesCommand}">
                                 <local:SymbolIcon Classes="icon" IconKey="RefreshIcon" Width="13" Height="13" />
                             </Button>
+                            <Button x:Name="InspectorDiffWrap" Classes="ghost tool" Width="26" Height="26"
+                                    IsVisible="False" Click="ToggleInspectorDiffWrap" GettingFocus="KeepDiffWrapSelection"
+                                    ToolTip.Tip="{local:UiString '关闭自动换行'}" AutomationProperties.Name="{local:UiString '关闭自动换行'}">
+                                <local:SymbolIcon Classes="icon" IconKey="CodeWrapIcon" Width="13" Height="13" />
+                            </Button>
                             <ToggleButton x:Name="SourceFirstDiffToggle" Classes="ghost tool" Width="26" Height="26"
                                           IsChecked="{Binding SourceFirstDiff, Mode=TwoWay}"
                                           ToolTip.Tip="{local:UiString '源码优先审阅'}" AutomationProperties.Name="{local:UiString '源码优先审阅'}">
@@ -345,6 +350,9 @@
                                 <local:SymbolIcon Classes="icon" IconKey="ChevronsUpDownIcon" Width="13" Height="13" />
                             </Button>
                         </StackPanel>
+                        <ScrollBar x:Name="InspectorDiffHorizontalBar" Grid.Row="1" Grid.ColumnSpan="3"
+                                   Orientation="Horizontal" Height="14" Margin="0,4,0,0" IsVisible="False" Focusable="True" IsTabStop="False"
+                                   GettingFocus="KeepDiffWrapSelection" AutomationProperties.Name="{local:UiString '差异水平滚动'}" />
                     </Grid>
                 </Border>
                 <ScrollViewer x:Name="InspectorDiffScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto"
@@ -580,6 +588,9 @@
                                                Classes="muted" Margin="12,5" TextWrapping="Wrap" />
                                     <TextBlock x:Name="DiffPendingLineText" Text="{local:UiString '差异内容尚未加载。'}"
                                                IsVisible="{Binding IsWaitingForDiffLines}" Classes="muted" Margin="12,5" TextWrapping="Wrap" />
+                                    <ScrollViewer x:Name="DiffUnifiedHorizontal" IsVisible="{Binding IsExpanded}"
+                                                  HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Disabled"
+                                                  IsScrollChainingEnabled="True">
                                     <ItemsControl ItemsSource="{Binding PresentedRows}" IsVisible="{Binding IsExpanded}">
                                         <ItemsControl.DataTemplates>
                                             <DataTemplate x:DataType="vm:DiffContextOffer" DataType="vm:DiffContextOffer">
@@ -602,6 +613,7 @@
                                             </DataTemplate>
                                         </ItemsControl.DataTemplates>
                                     </ItemsControl>
+                                    </ScrollViewer>
                                 </StackPanel>
                             </DataTemplate></ItemsControl.ItemTemplate>
                         </ItemsControl>

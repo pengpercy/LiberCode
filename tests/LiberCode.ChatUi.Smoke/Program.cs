@@ -815,6 +815,11 @@ if (only == "native-diff-inline-context")
     ChatControlChecks.NativeDiffInlineContext();
     return 0;
 }
+if (only == "native-diff-wrap")
+{
+    ChatControlChecks.NativeDiffWrap();
+    return 0;
+}
 if (only == "native-diff-line-clipping")
 {
     ChatControlChecks.NativeDiffLineClipping();

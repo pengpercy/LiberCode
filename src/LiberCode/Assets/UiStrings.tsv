@@ -1815,6 +1815,7 @@ Webhook 地址	Webhook URL
 自动换行	Wrap lines
 关闭自动换行	Turn off line wrapping
 源码水平滚动	Horizontal source scrolling
+差异水平滚动	Horizontal diff scrolling
 ACP 智能体无法创建测试会话。	The ACP agent could not create a test session.
 ACP 智能体未在 60 秒内创建测试会话。智能体启动可能较慢，下次刷新提供方时会重试。	The ACP agent did not create a test session within 60 seconds. Agent startup may be slow; this check retries on the next provider refresh.
 ACP 智能体无法完成身份验证。	The ACP agent could not complete authentication.

@@ -21,7 +21,7 @@ public partial class RightPanelTabs
         // arrange. Use the same reservation and recheck actual bounds at work.
         InspectorDiffScroll.ScrollChanged += (_, change) =>
         {
-            if (change.OffsetDelta.Y != 0) QueueDiffBodyPass();
+            if (ReferenceEquals(change.Source, InspectorDiffScroll) && change.OffsetDelta.Y != 0) QueueDiffBodyPass();
         };
         DetachedFromVisualTree += (_, _) => RetireDiffBodyPass();
         DataContextChanged += (_, _) => RetireDiffBodyPass();
