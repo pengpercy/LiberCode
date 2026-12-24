@@ -1534,6 +1534,13 @@ ACP v2 预览	ACP v2 Preview
 暂停任务	Pause task
 启用任务	Enable task
 每 {0} 分钟	Every {0} minutes
+每分钟	Every minute
+每小时	Every hour
+每 {0} 小时	Every {0} hours
+每 1 小时 1 分钟	Every 1 hour 1 minute
+每 1 小时 {0} 分钟	Every 1 hour {0} minutes
+每 {0} 小时 1 分钟	Every {0} hours 1 minute
+每 {0} 小时 {1} 分钟	Every {0} hours {1} minutes
 仅一次：{0}	Once: {0}
 无后续计划	Not scheduled
 下次：{0}	Next: {0}

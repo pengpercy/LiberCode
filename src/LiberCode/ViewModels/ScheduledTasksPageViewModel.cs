@@ -334,7 +334,7 @@ public sealed partial class ScheduledTasksPageViewModel(
                 var live = running(t.TaskId);
                 var summary = t.TriggerKind switch
                 {
-                    ScheduleTriggerKind.Interval => Format("每 {0} 分钟", ScheduledIntervalEditorText.Format(t.IntervalMs ?? 0)),
+                    ScheduleTriggerKind.Interval => IntervalSummary(t.IntervalMs),
                     ScheduleTriggerKind.Once => Format("仅一次：{0}", DateLabel(t.RunAt)),
                     _ => Format("{0} · {1}", WeekdayLabel(t.WeekdayMask), t.TimeOfDay ?? "")
                 };
@@ -356,6 +356,27 @@ public sealed partial class ScheduledTasksPageViewModel(
                 return new ScheduledSettingsRow(x, $"{project?.Label ?? UiText.T("项目不可用")} · {model?.Label ?? t.ModelId ?? UiText.T("模型不可用")} · {route} · {summary}",
                     next, last, live, project is not null && model is not null && !live);
             }).ToArray();
+    }
+
+    private static string IntervalSummary(long? intervalMs)
+    {
+        const long minuteMs = 60_000;
+        // This is only the list label. Keep the exact editor text (including
+        // fractional minutes and historical values outside its admitted range).
+        if (intervalMs is not long value || value <= 0 || value % minuteMs != 0 ||
+            value / minuteMs > int.MaxValue)
+            return Format("每 {0} 分钟", ScheduledIntervalEditorText.Format(intervalMs ?? 0));
+
+        var minutes = value / minuteMs;
+        if (minutes == 1) return UiText.T("每分钟");
+        if (minutes < 60) return Format("每 {0} 分钟", minutes);
+        var hours = minutes / 60;
+        var remainder = minutes % 60;
+        if (remainder == 0)
+            return hours == 1 ? UiText.T("每小时") : Format("每 {0} 小时", hours);
+        if (hours == 1)
+            return remainder == 1 ? UiText.T("每 1 小时 1 分钟") : Format("每 1 小时 {0} 分钟", remainder);
+        return remainder == 1 ? Format("每 {0} 小时 1 分钟", hours) : Format("每 {0} 小时 {1} 分钟", hours, remainder);
     }
 
     private string WeekdayLabel(int? mask) => mask is null or 127

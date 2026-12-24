@@ -1097,6 +1097,11 @@ if (only == "native-scheduled-interval")
     ChatControlChecks.NativeScheduledInterval();
     return 0;
 }
+if (only == "native-scheduled-interval-labels")
+{
+    ChatControlChecks.NativeScheduledIntervalLabels();
+    return 0;
+}
 if (only == "native-scheduled-reasoning-effort")
 {
     ChatControlChecks.ScheduledReasoningEffort();
