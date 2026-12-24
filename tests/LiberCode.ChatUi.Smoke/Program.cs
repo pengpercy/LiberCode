@@ -4199,6 +4199,11 @@ if (only == "native-html-static-table-safety")
     ChatControlChecks.NativeHtmlStaticTableSafety();
     return 0;
 }
+if (only == "native-styled-document-reading-size")
+{
+    ChatControlChecks.NativeStyledDocumentReadingSize();
+    return 0;
+}
 if (only == "native-docx-files-preview")
 {
     ChatControlChecks.NativeDocxFilesPreview();

@@ -906,7 +906,22 @@
                             </ItemsControl>
                         </ScrollViewer>
                     <Border BorderBrush="{DynamicResource ToolbarDividerBrush}" BorderThickness="0,0,0,1" Padding="8,6">
-                        <Grid ColumnDefinitions="Auto,*,Auto,Auto" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="6">
+                        <Grid ColumnDefinitions="Auto,*,Auto,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto" ColumnSpacing="6">
+                            <WrapPanel x:Name="InspectorStyledReadingToolbar" Grid.Row="4" Grid.ColumnSpan="4"
+                                       IsVisible="False" IsEnabled="False" Margin="0,6,0,0" ItemSpacing="3" LineSpacing="3">
+                                <Button x:Name="InspectorStyledReadingDecrease" Classes="ghost tool" Width="26" Height="26"
+                                        Content="−" Click="ChangeInspectorStyledReadingSize" GettingFocus="KeepStyledReadingSelection"
+                                        ToolTip.Tip="{local:UiString '缩小阅读字号'}" AutomationProperties.Name="{local:UiString '缩小阅读字号'}" />
+                                <TextBlock x:Name="InspectorStyledReadingPercent" Width="48" TextAlignment="Center"
+                                           Classes="muted mono" Text="100%" FontSize="11" VerticalAlignment="Center"
+                                           AutomationProperties.LiveSetting="Polite" />
+                                <Button x:Name="InspectorStyledReadingIncrease" Classes="ghost tool" Width="26" Height="26"
+                                        Content="+" Click="ChangeInspectorStyledReadingSize" GettingFocus="KeepStyledReadingSelection"
+                                        ToolTip.Tip="{local:UiString '放大阅读字号'}" AutomationProperties.Name="{local:UiString '放大阅读字号'}" />
+                                <Button x:Name="InspectorStyledReadingReset" Classes="ghost" MinWidth="50" Height="26" Padding="8,0"
+                                        Content="{local:UiString '重置阅读字号'}" Click="ChangeInspectorStyledReadingSize" GettingFocus="KeepStyledReadingSelection"
+                                        ToolTip.Tip="{local:UiString '恢复默认阅读字号'}" AutomationProperties.Name="{local:UiString '恢复默认阅读字号'}" />
+                            </WrapPanel>
                             <ComboBox x:Name="InspectorEpubChapterChoice" Grid.Row="3" Grid.ColumnSpan="4"
                                       Margin="0,6,0,0" MaxWidth="360" MaxDropDownHeight="240" HorizontalAlignment="Left"
                                       IsVisible="{Binding HasInspectorEpubChoices}" ItemsSource="{Binding InspectorEpubChoices}"

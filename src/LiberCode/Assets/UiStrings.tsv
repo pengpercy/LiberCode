@@ -2740,3 +2740,7 @@ SQLite 只读快照。每表最多显示 32 行，计数最多 200，单元格�
 展开所有文件夹	Expand all folders
 折叠所有文件夹	Collapse all folders
 无法将文件提及添加到对话。	Unable to add file mention to the conversation.
+缩小阅读字号	Decrease reading size
+放大阅读字号	Increase reading size
+恢复默认阅读字号	Reset reading size
+重置阅读字号	Reset size

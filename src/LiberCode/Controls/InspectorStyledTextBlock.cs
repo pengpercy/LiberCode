@@ -21,6 +21,17 @@ public sealed class InspectorStyledTextBlock : SelectableTextBlock
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
+        if (change.Property == FontSizeProperty)
+        {
+            // Font-size-only presentation must keep the existing inlines
+            // and selection. Explicit script sizes otherwise retain the old
+            // inherited baseline after a reading-size change.
+            if (Inlines is not null)
+                foreach (var run in Inlines.OfType<Run>())
+                    if (run.BaselineAlignment is BaselineAlignment.Superscript or BaselineAlignment.Subscript)
+                        run.FontSize = FontSize * 0.75;
+            return;
+        }
         if (change.Property != DocumentProperty) return;
 
         var inlines = new InlineCollection();
