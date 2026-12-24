@@ -30,6 +30,7 @@ internal sealed record WorkspacePaletteItem(string Label, string Category, strin
     internal string StableId { get; init; } = "";
     internal (int Quality, bool IsUser)? MessageRank { get; init; }
     internal string BranchTerm { get; init; } = "";
+    internal string? LocalThreadContext { get; init; }
     internal string? ThreadId { get; init; }
     internal bool MatchesLinkedPullRequest { get; init; }
     internal PalettePicker? OpensPicker { get; init; }
@@ -102,7 +103,7 @@ internal sealed partial class WorkspaceCommandPalette : Window
             if (args.Container is ListBoxItem { DataContext: WorkspacePaletteItem item } container)
             {
                 AutomationProperties.SetName(container, item.Label);
-                AutomationProperties.SetHelpText(container, Describe(item));
+                AutomationProperties.SetHelpText(container, DescribeAccessible(item));
             }
         };
         _items.AddHandler(PointerPressedEvent, TrackPointerIntent, RoutingStrategies.Tunnel, handledEventsToo: true);
@@ -183,6 +184,9 @@ internal sealed partial class WorkspaceCommandPalette : Window
     private static string Describe(WorkspacePaletteItem item) => item.Shortcut is { } key
         ? $"{item.Category} · {key}" : item.Detail is { Length: > 0 } detail ? $"{item.Category} · {detail}" : item.Category;
 
+    private static string DescribeAccessible(WorkspacePaletteItem item) => item.LocalThreadContext is { } context
+        ? $"{Describe(item)} · {context}" : Describe(item);
+
     private Control Row(WorkspacePaletteItem item)
     {
         var label = new TextBlock { FontSize = 13, TextTrimming = TextTrimming.CharacterEllipsis };
@@ -200,6 +204,21 @@ internal sealed partial class WorkspaceCommandPalette : Window
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 12,
             Margin = new Thickness(5, 4), Children = { label, detail } };
         Grid.SetColumn(detail, 1);
+        if (item.LocalThreadContext is { } context)
+        {
+            // Keep the existing category/PR badge column intact. Place the
+            // passive checkout context beneath the title instead of forcing
+            // it into the narrow trailing status area.
+            var subtitle = new TextBlock
+            {
+                Text = context, FontSize = 11, Classes = { "muted" },
+                TextTrimming = TextTrimming.CharacterEllipsis
+            };
+            ToolTip.SetTip(subtitle, context);
+            grid.Children.Remove(label);
+            var titleAndContext = new StackPanel { Spacing = 2, Children = { label, subtitle } };
+            grid.Children.Insert(0, titleAndContext);
+        }
         if (item is { Kind: 1, ThreadId: { } })
         {
             var badge = new TextBlock
@@ -228,7 +247,7 @@ internal sealed partial class WorkspaceCommandPalette : Window
             grid.Children.Add(key);
         }
         AutomationProperties.SetName(grid, item.Label);
-        AutomationProperties.SetHelpText(grid, Describe(item));
+        AutomationProperties.SetHelpText(grid, DescribeAccessible(item));
         return grid;
     }
 
@@ -628,6 +647,12 @@ internal sealed partial class WorkspaceCommandPalette : Window
     {
         var query = new ThreadSearchQuery(_query.Text ?? "");
         var links = _workspace.PalettePullRequestThreads(query.LiteralQuery);
+        // This lookup is presentation only. It does not add a candidate,
+        // read a checkout, expose a historical machine label, or affect rank.
+        var registered = _workspace.Projects.GroupBy(project => project.Id, StringComparer.Ordinal)
+            .Where(group => group.Count() == 1).Select(group => group.Single())
+            .Where(project => !project.IsArchived && !project.IsRemote)
+            .ToDictionary(project => project.Id, StringComparer.Ordinal);
         foreach (var thread in _workspace.PaletteThreads())
         {
             var id = thread.ThreadId;
@@ -646,7 +671,10 @@ internal sealed partial class WorkspaceCommandPalette : Window
                 },
                 () => _workspace.FindPaletteThread(id) is not null, Kind: 1, LastActivity: thread.LastActivityAt,
                 IsPinned: thread.IsPinned, IsSettled: thread.IsSettled)
-                { BranchTerm = branch, ThreadId = id, MatchesLinkedPullRequest = linked, StableId = $"thread:{id}" };
+                {
+                    BranchTerm = branch, ThreadId = id, MatchesLinkedPullRequest = linked, StableId = $"thread:{id}",
+                    LocalThreadContext = LocalThreadContext(registered.GetValueOrDefault(thread.ProjectId))
+                };
             yield return row;
         }
         foreach (var project in _workspace.Projects.Where(project => !project.IsArchived && !project.IsRemote &&
@@ -664,6 +692,29 @@ internal sealed partial class WorkspaceCommandPalette : Window
                 if (Available()) _workspace.OpenProjectSettings(project);
             }, Available, path, Kind: 2) { StableId = $"project-settings:{project.Id}" };
         }
+    }
+
+    private static string? LocalThreadContext(ProjectOption? project)
+    {
+        if (project is null) return null;
+        var local = UiText.T("本机");
+        if (project.Id == ScratchProjectIdentity.Id) return local;
+        var title = project.Name;
+        // Fail closed to the proven local label for unsuitable display text.
+        // Do not normalize names or incorporate this subtitle in Keywords.
+        if (title.Length is < 1 or > 128 || title.AsSpan().Trim().Length != title.Length) return local;
+        var remaining = title.AsSpan();
+        while (!remaining.IsEmpty)
+        {
+            if (System.Text.Rune.DecodeFromUtf16(remaining, out var rune, out var consumed) !=
+                    System.Buffers.OperationStatus.Done || rune == System.Text.Rune.ReplacementChar ||
+                System.Text.Rune.GetUnicodeCategory(rune) is System.Globalization.UnicodeCategory.Control or
+                    System.Globalization.UnicodeCategory.Format or System.Globalization.UnicodeCategory.LineSeparator or
+                    System.Globalization.UnicodeCategory.ParagraphSeparator)
+                return local;
+            remaining = remaining[consumed..];
+        }
+        return $"{title} · {local}";
     }
 
     // This detail is intentionally not a search term. Registered local

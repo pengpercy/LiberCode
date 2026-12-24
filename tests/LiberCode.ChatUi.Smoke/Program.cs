@@ -19,6 +19,11 @@ Application.Current!.RequestedThemeVariant = args.Contains("--dark", StringCompa
     ? ThemeVariant.Dark : ThemeVariant.Light;
 var onlyIndex = Array.IndexOf(args, "--only");
 var only = onlyIndex < 0 ? null : args.ElementAtOrDefault(onlyIndex + 1);
+if (only == "native-palette-local-thread-subtitle")
+{
+    ChatControlChecks.NativePaletteLocalThreadSubtitle();
+    return 0;
+}
 if (only == "native-xlsx-cached-range-copy")
 {
     ChatControlChecks.NativeXlsxCachedRangeCopy();

@@ -23,9 +23,9 @@ internal static partial class ChatControlChecks
             ]);
             var workspace = new MainWindowViewModel(store) { ActiveThread = target };
             var type = typeof(MainWindow).Assembly.GetType("LiberCode.Views.WorkspaceCommandPalette", throwOnError: true)!;
-            var ctor = type.GetConstructors(BindingFlags.Instance | BindingFlags.NonPublic)
-                .Single(method => method.GetParameters().Length == 2);
-            var palette = (Window)ctor.Invoke([workspace, null]);
+            var ctor = type.GetConstructor(BindingFlags.Instance | BindingFlags.NonPublic,
+                binder: null, types: [typeof(MainWindowViewModel), typeof(Action), typeof(Action)], modifiers: null)!;
+            var palette = (Window)ctor.Invoke([workspace, null, null]);
             palette.Show();
             try
             {
