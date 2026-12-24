@@ -25,6 +25,7 @@ public partial class RightPanelTabs
         row.DataContextChanged += RefreshDiffLineCutNote;
         RefreshDiffLineCutNote(row, EventArgs.Empty);
         WireDiffLineReviewCopy(row);
+        InitializeDiffWrapRow(row);
     }
 
     private void WireDiffLineReviewCopy(Grid row)

@@ -2,7 +2,8 @@ namespace LiberCode.ViewModels;
 
 public sealed partial class MainWindowViewModel
 {
-    internal readonly record struct PullRequestReadingScope(string Repository, string Url, int Number, string SubTab);
+    internal readonly record struct PullRequestReadingScope(string Repository, string Url, int Number, string SubTab,
+        string? ActivityGroupSignature = null, bool ActivityNewestFirst = false);
 
     // Session-only state. A fresh inspector view can restore its position from
     // the retained workspace, without sharing it across PRs or subtabs.
@@ -10,7 +11,9 @@ public sealed partial class MainWindowViewModel
 
     internal PullRequestReadingScope? CurrentPullRequestReadingScope =>
         IsRightPanelOpen && IsPullRequestTab && SelectedPullRequest is { Number: > 0, Url.Length: > 0 } pr
-            ? new(pr.Repository, pr.Url, pr.Number, ActivePullRequestSubTab)
+            ? IsPrActivitySubTab && PrActivityCommentGroup is { } group && ReferenceEquals(group.Row, pr)
+                ? new(pr.Repository, pr.Url, pr.Number, ActivePullRequestSubTab, group.Signature, IsPrActivityNewestFirst)
+                : new(pr.Repository, pr.Url, pr.Number, ActivePullRequestSubTab)
             : null;
 
     internal double PullRequestReadingOffset(PullRequestReadingScope scope) =>

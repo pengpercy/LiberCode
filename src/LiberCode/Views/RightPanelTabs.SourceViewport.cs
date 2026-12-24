@@ -19,6 +19,8 @@ public partial class RightPanelTabs
     private void WireInspectorSourceViewport()
     {
         WireSourceSelection();
+        WireInspectorSourceWrap();
+        WireInspectorSourceSyntax();
         WirePreviewFind();
         WireFileReviewCopy();
         WireRevealActiveFileInTree();
@@ -27,7 +29,8 @@ public partial class RightPanelTabs
         InspectorFileViewport.ScrollChanged += (_, change) =>
         {
             // Layout changes while switching files are not a user's saved scroll position.
-            if (_sourceViewportPending || change.OffsetDelta.Y == 0 ||
+            if (!ReferenceEquals(change.Source, InspectorFileViewport) || _sourceNoWrap || _sourceWrapAnchor is not null ||
+                _sourceViewportPending || change.OffsetDelta.Y == 0 ||
                 change.ExtentDelta.Y != 0 || change.ViewportDelta.Y != 0 ||
                 CurrentSourceViewport() is not { } current || !MainWindowViewModel.SameSourceViewport(_sourceViewportOwner, current.Key) ||
                 !ReferenceEquals(_sourceViewportFile, current.File) || !string.IsNullOrEmpty(current.File.LineRange) ||
@@ -51,6 +54,8 @@ public partial class RightPanelTabs
         ++_reviewViewGeneration;
         ClearSourceSelection();
         ClearPreviewFind();
+        RetireInspectorSourceWrap();
+        RetireInspectorSourceSyntax();
         _sourceViewportFile = null;
         _sourceViewportOwner = null;
         _sourceViewportPending = false;
@@ -65,8 +70,10 @@ public partial class RightPanelTabs
             nameof(MainWindowViewModel.IsFilesTab) or nameof(MainWindowViewModel.IsRightPanelOpen) or
             nameof(MainWindowViewModel.IsInspectorTextEditing) or nameof(MainWindowViewModel.InspectorFileLines) or
             nameof(MainWindowViewModel.InspectorSourceReveal))) return;
+        if (name == nameof(MainWindowViewModel.InspectorSourceReveal)) _sourceWrapAnchor = null;
         if (name == nameof(MainWindowViewModel.InspectorFileLines))
         {
+            RetireInspectorSourceSyntax();
             ClearPreviewFind();
             if (_sourceSelection is { } selection &&
                 !ReferenceEquals(selection.Text, _workspace?.InspectorSelectableSource)) ClearSourceSelection();
@@ -75,6 +82,8 @@ public partial class RightPanelTabs
             !MainWindowViewModel.SameSourceViewport(_sourceViewportOwner, current.Key))
             ClearActiveSourceViewport();
         ScheduleSourceViewportRestore();
+        RefreshInspectorSourceWrap();
+        RefreshInspectorSourceSyntax();
     }
 
     private (MainWindowViewModel.FileViewportKey Key, InlineFileReference File)? CurrentSourceViewport()
@@ -131,7 +140,8 @@ public partial class RightPanelTabs
         {
             if (!FileLines.IsArrangeValid || FileLines.ContainerFromIndex(index) is not Control target ||
                 !target.IsArrangeValid || target.DataContext is not InspectorFileLine rendered || rendered != lines[index] || target.Bounds.Height <= 0 ||
-                FileLines.GetVisualAncestors().OfType<ScrollContentPresenter>().FirstOrDefault() is not { IsArrangeValid: true } presenter ||
+                FileLines.GetVisualAncestors().OfType<ScrollContentPresenter>().FirstOrDefault(p =>
+                    ReferenceEquals(p.TemplatedParent, InspectorFileViewport)) is not { IsArrangeValid: true } presenter ||
                 presenter.Bounds.Height <= 0 || target.TranslatePoint(new Point(0, target.Bounds.Height / 2), presenter) is not { } midpoint ||
                 !double.IsFinite(midpoint.Y)) return;
 

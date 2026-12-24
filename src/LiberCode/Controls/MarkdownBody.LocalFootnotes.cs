@@ -11,7 +11,7 @@ namespace LiberCode.Controls;
 
 public sealed partial class MarkdownBody
 {
-    // Only the complete, owner-bound Files editor preview opts into footnotes.
+    // The complete, owner-bound Files editor has its own local footnote scope.
     internal Func<bool>? OwnsLocalFootnotePreview { get; init; }
     private LocalFootnoteRender? _localFootnotes;
 
@@ -19,9 +19,11 @@ public sealed partial class MarkdownBody
     private const int LocalFootnoteTextLimit = 8192;
     private sealed record LocalFootnoteBlock(FootnoteDefinition Note, int After, string? Literal);
 
-    private sealed class LocalFootnoteRender(Footnotes notes, string source, string[] lines, SettledFootnoteOwner? chatOwner = null)
+    private sealed class LocalFootnoteRender(Footnotes notes, string source, string[] lines,
+        SettledFootnoteOwner? chatOwner = null, Func<bool>? prSummaryOwner = null)
     {
         public SettledFootnoteOwner? ChatOwner { get; } = chatOwner;
+        public Func<bool>? PrSummaryOwner { get; } = prSummaryOwner;
         public Dictionary<int, LocalFootnoteBlock> Definitions { get; } = FootnoteBlocks(notes, source, lines);
 
         public ILookup<int, FootnoteReference> References { get; } = notes.References.ToLookup(note => note.Line);
@@ -90,7 +92,9 @@ public sealed partial class MarkdownBody
 
     private bool CurrentFootnoteTarget(Control control, LocalFootnoteRender render) =>
         ReferenceEquals(_localFootnotes, render) &&
-        (render.ChatOwner is { } owner ? OwnsSettledFootnote(owner) : OwnsLocalFootnotePreview?.Invoke() == true) &&
+        (render.ChatOwner is { } owner ? OwnsSettledFootnote(owner)
+            : render.PrSummaryOwner is { } prOwner ? OwnsRenderedPrSummaryFootnote(prOwner)
+            : OwnsLocalFootnotePreview?.Invoke() == true) &&
         control.IsEffectivelyVisible && ReferenceEquals(control.FindAncestorOfType<MarkdownBody>(), this);
 
     private Control LocalFootnoteDefinition(LocalFootnoteRender render, FootnoteDefinition note,

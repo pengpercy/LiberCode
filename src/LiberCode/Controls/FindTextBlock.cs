@@ -73,6 +73,7 @@ public sealed partial class FindTextBlock : SelectableTextBlock
         if (change.Property == DataContextProperty || change.Property == TextProperty)
             _sourceSelectionMark = null;
         base.OnPropertyChanged(change);
+        if (change.Property == DataContextProperty || change.Property == TextProperty) RetireSourceSyntaxIfChanged();
         if (change.Property == ChatPlainTextProperty)
         {
             ApplyChatPlainTextDirection();
@@ -82,6 +83,14 @@ public sealed partial class FindTextBlock : SelectableTextBlock
             ApplyChatPlainTextDirection();
         else if (change.Property == RenderAuthoredStrikethroughProperty)
             RenderChatPlainText(ChatPlainText);
+        else if (change.Property == WorkLogOutputProperty)
+            RenderWorkLogOutput();
+        else if (change.Property == DataContextProperty && _workLogOutputActive)
+        {
+            // A recycled row must not transfer a selection to its new owner.
+            SelectionStart = SelectionEnd = 0;
+            _findSpans = null;
+        }
     }
 
     internal (int Offset, int Length)[] FindSpans()

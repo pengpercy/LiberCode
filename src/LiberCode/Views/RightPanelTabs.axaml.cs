@@ -70,10 +70,14 @@ public partial class RightPanelTabs : UserControl
     public RightPanelTabs()
     {
         InitializeComponent();
+        PrSummaryFootnoteBody.AttachedToVisualTree += (_, _) => QueuePrSummaryFootnoteScope();
+        PrSummaryFootnoteBody.DetachedFromVisualTree += (_, _) => RetirePrSummaryFootnoteScope();
         WireDiffBasePicker();
         WireDiffReadingInput();
         WireDiffBodyPresentation();
+        WireDiffWrap();
         WireInspectorSourceViewport();
+        WireInspectorRasterZoom();
         WireReadOnlyMarkdown();
         WireFileTreePathHints();
         WireInspectorFileTabReorder();
@@ -90,9 +94,15 @@ public partial class RightPanelTabs : UserControl
         {
             _workspace?.SetFileTreeDirectoryLoadSurface(this, attached: true);
             RefreshMarkdownHeadingNavigation();
+            QueuePrSummaryFootnoteScope();
+            StartInspectorRasterVisibilityWatch();
         };
         DetachedFromVisualTree += (_, _) =>
         {
+            StopInspectorRasterVisibilityWatch();
+            RetireInspectorRasterZoom();
+            InspectorRasterZoomToolbar.IsVisible = false;
+            RetirePrSummaryFootnoteScope();
             RetireMarkdownHeadingNavigation();
             RetireFileTreeCopyPath();
             RetireDiffJumpOpening();
@@ -105,6 +115,9 @@ public partial class RightPanelTabs : UserControl
         SideChat.AddHandler(PointerPressedEvent, FindTextBlock.DismissSelectionOnBackgroundPress, RoutingStrategies.Tunnel);
         DataContextChanged += (_, _) =>
         {
+            StopInspectorRasterVisibilityWatch();
+            RetireInspectorRasterZoom();
+            RetirePrSummaryFootnoteScope();
             ClearProjectContentKeyboardSelection();
             RetireFileTreeCopyPath();
             RetireDiffJumpOpening();
@@ -130,7 +143,10 @@ public partial class RightPanelTabs : UserControl
                 _workspace.PropertyChanged += WorkspaceChanged;
                 _workspace.InspectorSecondaryFocusRequested += RequestRetainedInspectorSplitFocus;
             }
+            QueuePrSummaryFootnoteScope();
+            StartInspectorRasterVisibilityWatch();
         };
+        WirePrActivityDisclosureInput();
         WirePullRequestSavedViews();
         WireRenderedMarkdownFind();
     }
@@ -398,6 +414,16 @@ public partial class RightPanelTabs : UserControl
     {
         if (sender is MainWindowViewModel workspace && ReferenceEquals(workspace, _workspace))
         {
+            ObserveInspectorRasterZoom(args.PropertyName);
+            ObserveDiffWrap(args.PropertyName);
+            if (args.PropertyName is nameof(MainWindowViewModel.SelectedPullRequest) or
+                nameof(MainWindowViewModel.ActivePullRequestSubTab) or nameof(MainWindowViewModel.IsPrDescriptionExpanded) or
+                nameof(MainWindowViewModel.ActiveRightPanelTab) or nameof(MainWindowViewModel.IsRightPanelOpen) or
+                nameof(MainWindowViewModel.ActiveThread) or nameof(MainWindowViewModel.ComposerDraftVisit) or
+                nameof(MainWindowViewModel.IsViewingNativeAgent) or
+                nameof(MainWindowViewModel.IsOverlayOpen) or nameof(MainWindowViewModel.IsSettingsOpen) or
+                nameof(MainWindowViewModel.IsModelPickerOpen))
+                QueuePrSummaryFootnoteScope();
             if (args.PropertyName == nameof(MainWindowViewModel.IsLocalIssueThreadPickerOpen) &&
                 workspace.IsLocalIssueThreadPickerOpen)
                 Dispatcher.UIThread.Post(() =>
@@ -416,6 +442,9 @@ public partial class RightPanelTabs : UserControl
                 ClearProjectContentKeyboardSelection();
             if (_diffJumpOpening is { } diffJump && !HasCurrentDiffJumpOpening(diffJump))
                 RetireDiffJumpOpening();
+            else if (_diffJumpOpening is { } currentJump &&
+                     args.PropertyName == nameof(MainWindowViewModel.DiffJumpRows))
+                RefreshDiffJumpBatch(currentJump);
             if (args.PropertyName is nameof(MainWindowViewModel.IsFileContentSearchMode) or
                 nameof(MainWindowViewModel.IsFilesTab) or nameof(MainWindowViewModel.IsRightPanelOpen) or
                 nameof(MainWindowViewModel.ActiveThread) or nameof(MainWindowViewModel.DraftProject))
@@ -688,12 +717,6 @@ public partial class RightPanelTabs : UserControl
         }
     }
 
-    private async void FileTreeCopyMentionClick(object? sender, RoutedEventArgs args)
-    {
-        if (sender is MenuItem { Tag: FileTreeNode node } && TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard)
-            await clipboard.SetTextAsync($"@{node.RelativePath}");
-    }
-
     private void FileTreeOpenInEditorClick(object? sender, RoutedEventArgs args)
     {
         if (sender is MenuItem { Tag: FileTreeNode node } && DataContext is MainWindowViewModel workspace)
@@ -710,12 +733,6 @@ public partial class RightPanelTabs : UserControl
     {
         if (sender is MenuItem { Tag: FileTreeNode node } && TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard)
             await clipboard.SetTextAsync(node.RelativePath);
-    }
-
-    private void FileTreeMentionInChatClick(object? sender, RoutedEventArgs args)
-    {
-        if (sender is MenuItem { Tag: FileTreeNode node } && DataContext is MainWindowViewModel workspace)
-            workspace.MentionRelativePathInComposer(node.RelativePath);
     }
 
     private void FileTreeDeleteClick(object? sender, RoutedEventArgs args)

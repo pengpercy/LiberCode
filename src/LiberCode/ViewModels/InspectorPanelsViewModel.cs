@@ -116,6 +116,8 @@ public sealed partial class DiffFileGroupViewModel : ObservableObject
     }
 }
 
+internal enum PullRequestCheckDisplayState { Unknown, Passed, Running, Failed, Cancelled }
+
 public sealed partial class PullRequestItemViewModel : ObservableObject
 {
     private static readonly HttpClient AvatarHttp = CreateAvatarHttpClient();
@@ -155,6 +157,13 @@ public sealed partial class PullRequestItemViewModel : ObservableObject
     public string ReverseBranchFlow => $"{Model.BaseRefName} ← {Model.HeadRefName}";
     public string Author => string.IsNullOrEmpty(Model.Author) ? "GitHub" : Model.Author;
     public string AuthorInitial => Author.Length > 0 ? Author[..1].ToUpperInvariant() : "G";
+    // The existing live observation must already bind the exact canonical
+    // route. This is display/clipboard eligibility only; no new URL parser.
+    public bool HasVerifiedPrCopyLink => ReviewDraftSource is { } source &&
+        Model.IssueReferenceRepository is { } repository &&
+        string.Equals(Url, source.Url, StringComparison.OrdinalIgnoreCase) &&
+        string.Equals(Url, repository.AbsoluteUri + "pull/" +
+            Number.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.OrdinalIgnoreCase);
     public string CheckoutCommand => $"gh pr checkout {Model.Number}";
     public string AdditionsLabel => $"+{Model.Additions:N0}";
     public string DeletionsLabel => $"-{Model.Deletions:N0}";
@@ -162,7 +171,12 @@ public sealed partial class PullRequestItemViewModel : ObservableObject
     public string Body => string.IsNullOrWhiteSpace(Model.Body) ? UiText.T("暂无描述。") : Model.Body;
     public bool IsMerged => string.Equals(Model.State, "MERGED", StringComparison.OrdinalIgnoreCase);
     public bool IsClosed => string.Equals(Model.State, "CLOSED", StringComparison.OrdinalIgnoreCase);
-    public string StateLabel => IsMerged ? UiText.T("已合并") : IsClosed ? UiText.T("已关闭") : UiText.T("开启中");
+    // ObservedDraft is only supplied for an explicitly open live snapshot and
+    // is not serialized to the offline list. Unknown is not a draft observation.
+    public bool IsObservedDraft => string.Equals(Model.State, "OPEN", StringComparison.OrdinalIgnoreCase) &&
+        Model.ObservedDraft is true;
+    public string StateLabel => IsMerged ? UiText.T("已合并") : IsClosed ? UiText.T("已关闭") :
+        IsObservedDraft ? UiText.T("草稿") : UiText.T("开启中");
     public IBrush StateForeground => IsMerged
         ? SolidColorBrush.Parse("#7C3AED")
         : IsClosed ? SolidColorBrush.Parse("#DC2626") : SolidColorBrush.Parse("#16A34A");
@@ -175,6 +189,7 @@ public sealed partial class PullRequestItemViewModel : ObservableObject
     public IReadOnlyList<string> Labels => Model.Labels ?? [];
     public IReadOnlyList<PullRequestCheckItem> Checks => Model.Checks ?? [];
     private IReadOnlyList<PullRequestCommentItem>? _revealedIssueComments;
+    internal bool HasAdditionalRevealedIssueComments => _revealedIssueComments is not null;
     public IReadOnlyList<PullRequestCommentItem> Comments => _revealedIssueComments ?? Model.Comments ?? [];
     internal bool AttachIssueCommentForReveal(PullRequestCommentItem comment)
     {
@@ -196,9 +211,51 @@ public sealed partial class PullRequestItemViewModel : ObservableObject
     public string LabelsSummary => Labels.Count == 0 ? UiText.T("无") : string.Join(", ", Labels);
     public bool HasChecks => Checks.Count > 0;
     public bool HasComments => Comments.Count > 0;
-    public string ChecksStatusSummary => Checks.Count == 0
-        ? UiText.T("未报告任何检查")
-        : string.Format(System.Globalization.CultureInfo.CurrentCulture, UiText.T("{0} 项检查"), Checks.Count);
+    // These are display-only classifications of the already loaded rollup,
+    // matching the native GitHub CheckRun/StatusContext evidence. They do
+    // not change ranking, permissions, merge eligibility or action context.
+    public bool HasFailingChecks => Checks.Any(IsFailedCheck);
+    public string ChecksStatusIconKey => HasFailingChecks ? "CircleAlertIcon" : "ClockIcon";
+    public string ChecksStatusSummary
+    {
+        get
+        {
+            if (Checks.Count == 0) return UiText.T("未报告任何检查");
+            var failed = Checks.Count(IsFailedCheck);
+            if (failed == 0)
+                return string.Format(System.Globalization.CultureInfo.CurrentCulture, UiText.T("{0} 项检查"), Checks.Count);
+            var passed = Checks.Count(IsPassedCheck);
+            return failed == 1
+                ? string.Format(System.Globalization.CultureInfo.CurrentCulture, UiText.T("1 项检查失败 · {0}/{1} 通过"), passed, Checks.Count)
+                : string.Format(System.Globalization.CultureInfo.CurrentCulture, UiText.T("{0} 项检查失败 · {1}/{2} 通过"), failed, passed, Checks.Count);
+        }
+    }
+
+    private static bool IsFailedCheck(PullRequestCheckItem check) =>
+        check.Status.Equals("COMPLETED", StringComparison.OrdinalIgnoreCase)
+            ? check.Conclusion.ToUpperInvariant() is "FAILURE" or "TIMED_OUT" or "STARTUP_FAILURE" or "CANCELLED" or "ERROR"
+            : check.Conclusion.Length == 0 && check.Status.ToUpperInvariant() is "FAILURE" or "ERROR";
+
+    private static bool IsPassedCheck(PullRequestCheckItem check) => check.Conclusion.Length == 0
+        ? string.Equals(check.Status, "SUCCESS", StringComparison.OrdinalIgnoreCase)
+        : string.Equals(check.Status, "COMPLETED", StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(check.Conclusion, "SUCCESS", StringComparison.OrdinalIgnoreCase);
+    // Individual checks share the existing aggregate's exact native evidence
+    // for success and failure. Cancellation remains failing in the aggregate
+    // but has its own neutral label. Unrecognized or conflicting evidence is
+    // never shown as passing, and no action/filter decision uses this display.
+    internal static PullRequestCheckDisplayState DescribeCheckDisplay(PullRequestCheckItem check)
+    {
+        if (check.Status.Equals("COMPLETED", StringComparison.OrdinalIgnoreCase) &&
+            check.Conclusion.Equals("CANCELLED", StringComparison.OrdinalIgnoreCase))
+            return PullRequestCheckDisplayState.Cancelled;
+        if (IsFailedCheck(check)) return PullRequestCheckDisplayState.Failed;
+        if (IsPassedCheck(check)) return PullRequestCheckDisplayState.Passed;
+        if (check.Conclusion.Length == 0 && check.Status.ToUpperInvariant() is "IN_PROGRESS" or "PENDING")
+            return PullRequestCheckDisplayState.Running;
+        return PullRequestCheckDisplayState.Unknown;
+    }
+
     public string CommentsHeaderLabel => string.Format(System.Globalization.CultureInfo.CurrentCulture, UiText.T("评论（{0}）"), Comments.Count);
     public IReadOnlyList<PullRequestCommentItem> CommentsNewestFirst =>
         Comments.OrderByDescending(c => c.CreatedAt ?? DateTimeOffset.MinValue).ToArray();
@@ -466,14 +523,15 @@ public sealed partial class MainWindowViewModel
 
     // Only the visible Activity owns these rows and its own display order.
     public IReadOnlyList<PullRequestCommentItem> VisiblePrActivityComments =>
-        IsPrActivitySubTab && SelectedPullRequest is { } pr
+        IsRightPanelOpen && IsPullRequestTab && IsPrActivitySubTab &&
+            PrActivityCommentGroup is not { IsExpanded: false } && SelectedPullRequest is { } pr
             ? IsPrActivityNewestFirst ? pr.CommentsNewestFirst : pr.CommentsOldestFirst : [];
 
     partial void OnActivePullRequestSubTabChanged(string value)
     {
         OnPropertyChanged(nameof(IsPrSummarySubTab));
         OnPropertyChanged(nameof(IsPrActivitySubTab));
-        OnPropertyChanged(nameof(VisiblePrActivityComments));
+        RefreshPrActivityCommentGroup();
         OnPropertyChanged(nameof(IsPrCodeSubTab));
     }
 
@@ -483,7 +541,7 @@ public sealed partial class MainWindowViewModel
         RefreshSelectedPullRequestLink(value);
         InvalidateOpenPullRequestLocalBranch();
         OnPropertyChanged(nameof(VisiblePrComments));
-        OnPropertyChanged(nameof(VisiblePrActivityComments));
+        RefreshPrActivityCommentGroup();
         RefreshInspectorTabs();
         // Linked can refresh the shared PR rows while the PR tab is closed.
         // Retire the exact one-shot receipt even if the visible tabs did not change.

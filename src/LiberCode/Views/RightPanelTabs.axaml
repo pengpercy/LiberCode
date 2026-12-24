@@ -5,7 +5,16 @@
              xmlns:projects="using:LiberCode.Core.Projects" xmlns:preview="using:LiberCode.Core.Preview" xmlns:persistence="using:LiberCode.Core.Persistence"
              x:Class="LiberCode.Views.RightPanelTabs" x:DataType="vm:MainWindowViewModel"
              Focusable="True" IsTabStop="False" GotFocus="FocusActiveInspectorEditor">
+    <UserControl.Resources>
+        <local:PullRequestCheckPresentationConverter x:Key="PrCheckStatus" />
+    </UserControl.Resources>
     <UserControl.Styles>
+        <Style Selector="local|SymbolIcon.icon.prCheckStatus"><Setter Property="Stroke" Value="{DynamicResource SecondaryTextBrush}" /></Style>
+        <Style Selector="local|SymbolIcon.icon.prCheckStatus.prCheckSuccess"><Setter Property="Stroke" Value="{DynamicResource SuccessBrush}" /></Style>
+        <Style Selector="local|SymbolIcon.icon.prCheckStatus.prCheckWarning"><Setter Property="Stroke" Value="{DynamicResource WarningBrush}" /></Style>
+        <Style Selector="local|SymbolIcon.icon.prCheckStatus.prCheckDanger"><Setter Property="Stroke" Value="{DynamicResource DangerBrush}" /></Style>
+        <Style Selector="TextBlock.muted.prChecksFailed"><Setter Property="Foreground" Value="{DynamicResource DangerBrush}" /></Style>
+        <Style Selector="local|SymbolIcon.icon.prChecksFailed"><Setter Property="Stroke" Value="{DynamicResource DangerBrush}" /></Style>
         <Style Selector=":is(SelectableTextBlock).selectedSourceRow">
             <Setter Property="Background" Value="{DynamicResource AccentSelectionBrush}" />
         </Style>
@@ -217,7 +226,7 @@
             <!-- Diff: T3-aligned top stats bar + collapsible per-file unified diff accordions. -->
             <Grid Grid.Row="1" RowDefinitions="Auto,*" IsVisible="{Binding ShowsWorkspaceDiff}">
                 <Border BorderBrush="{DynamicResource ToolbarDividerBrush}" BorderThickness="0,0,0,1" Padding="12,7">
-                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                    <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="8">
                         <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                             <TextBlock Text="{local:UiString '改动'}" FontSize="13" FontWeight="Medium" VerticalAlignment="Center" />
                             <TextBlock Text="{local:UiString '对比'}" Classes="muted" FontSize="12.5" VerticalAlignment="Center" />
@@ -261,6 +270,9 @@
                                         <StackPanel Width="270" x:DataType="vm:MainWindowViewModel" KeyDown="HandleDiffJumpKeys">
                                         <CheckBox x:Name="DiffFolderCollapseMode" IsChecked="{Binding DiffFolderCollapseMode, Mode=TwoWay}"
                                                   Content="{local:UiString '允许折叠文件夹'}" />
+                                        <Button x:Name="ToggleAllDiffJumpFolders" Classes="ghost"
+                                                IsVisible="False" IsEnabled="False" HorizontalAlignment="Stretch"
+                                                HorizontalContentAlignment="Left" Click="ToggleAllDiffJumpFoldersClick" />
                                         <ScrollViewer MaxHeight="260" VerticalScrollBarVisibility="Auto">
                                             <ItemsControl ItemsSource="{Binding DiffJumpRows}">
                                                 <ItemsControl.ItemTemplate>
@@ -314,6 +326,11 @@
                                     GettingFocus="KeepDiffSelection" Command="{Binding RefreshDiffFilesCommand}">
                                 <local:SymbolIcon Classes="icon" IconKey="RefreshIcon" Width="13" Height="13" />
                             </Button>
+                            <Button x:Name="InspectorDiffWrap" Classes="ghost tool" Width="26" Height="26"
+                                    IsVisible="False" Click="ToggleInspectorDiffWrap" GettingFocus="KeepDiffWrapSelection"
+                                    ToolTip.Tip="{local:UiString '关闭自动换行'}" AutomationProperties.Name="{local:UiString '关闭自动换行'}">
+                                <local:SymbolIcon Classes="icon" IconKey="CodeWrapIcon" Width="13" Height="13" />
+                            </Button>
                             <ToggleButton x:Name="SourceFirstDiffToggle" Classes="ghost tool" Width="26" Height="26"
                                           IsChecked="{Binding SourceFirstDiff, Mode=TwoWay}"
                                           ToolTip.Tip="{local:UiString '源码优先审阅'}" AutomationProperties.Name="{local:UiString '源码优先审阅'}">
@@ -336,6 +353,9 @@
                                 <local:SymbolIcon Classes="icon" IconKey="ChevronsUpDownIcon" Width="13" Height="13" />
                             </Button>
                         </StackPanel>
+                        <ScrollBar x:Name="InspectorDiffHorizontalBar" Grid.Row="1" Grid.ColumnSpan="3"
+                                   Orientation="Horizontal" Height="14" Margin="0,4,0,0" IsVisible="False" Focusable="True" IsTabStop="False"
+                                   GettingFocus="KeepDiffWrapSelection" AutomationProperties.Name="{local:UiString '差异水平滚动'}" />
                     </Grid>
                 </Border>
                 <ScrollViewer x:Name="InspectorDiffScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto"
@@ -571,6 +591,9 @@
                                                Classes="muted" Margin="12,5" TextWrapping="Wrap" />
                                     <TextBlock x:Name="DiffPendingLineText" Text="{local:UiString '差异内容尚未加载。'}"
                                                IsVisible="{Binding IsWaitingForDiffLines}" Classes="muted" Margin="12,5" TextWrapping="Wrap" />
+                                    <ScrollViewer x:Name="DiffUnifiedHorizontal" IsVisible="{Binding IsExpanded}"
+                                                  HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Disabled"
+                                                  IsScrollChainingEnabled="True">
                                     <ItemsControl ItemsSource="{Binding PresentedRows}" IsVisible="{Binding IsExpanded}">
                                         <ItemsControl.DataTemplates>
                                             <DataTemplate x:DataType="vm:DiffContextOffer" DataType="vm:DiffContextOffer">
@@ -593,6 +616,7 @@
                                             </DataTemplate>
                                         </ItemsControl.DataTemplates>
                                     </ItemsControl>
+                                    </ScrollViewer>
                                 </StackPanel>
                             </DataTemplate></ItemsControl.ItemTemplate>
                         </ItemsControl>
@@ -806,8 +830,9 @@
                                             </MenuItem>
                                             <MenuItem x:Name="CopyFileTreeFullPath" Header="{local:UiString '复制路径'}"
                                                       Click="FileTreeCopyFullPathClick" Tag="{Binding}" />
-                                            <MenuItem Header="{local:UiString '复制提及'}" Click="FileTreeCopyMentionClick" Tag="{Binding}" />
-                                            <MenuItem Header="{local:UiString '添加到对话'}" Click="FileTreeMentionInChatClick" Tag="{Binding}" />
+                                            <MenuItem x:Name="CopyFileTreeMention" Header="{local:UiString '复制提及'}"
+                                                      Click="FileTreeCopyMentionClick" Tag="{Binding}" />
+                                            <MenuItem x:Name="AddFileTreeMentionToConversation" Header="{local:UiString '添加到对话'}" Click="FileTreeMentionInChatClick" Tag="{Binding}" />
                                         </ContextMenu>
                                     </Button.ContextMenu>
                                     <Grid ColumnDefinitions="16,*,Auto" ColumnSpacing="6" Opacity="{Binding LabelOpacity}">
@@ -896,6 +921,9 @@
                                       SelectedItem="{Binding SelectedInspectorWorkbookSheet, Mode=TwoWay}"
                                       AutomationProperties.Name="{local:UiString '工作表'}"
                                       ToolTip.Tip="{local:UiString '工作表'}" />
+                            <ScrollBar x:Name="InspectorSourceHorizontalBar" Grid.Row="2" Grid.ColumnSpan="4"
+                                       Orientation="Horizontal" Height="14" Margin="0,4,0,0" IsVisible="False"
+                                       AutomationProperties.Name="{local:UiString '源码水平滚动'}" />
                             <TextBlock x:Name="InspectorDocxStaleNotice" Grid.Row="2" Grid.ColumnSpan="4"
                                        Classes="muted" Margin="0,6,0,0" TextWrapping="Wrap"
                                        IsHitTestVisible="False" IsVisible="{Binding IsInspectorDocxPreviewStale}"
@@ -970,6 +998,11 @@
                                 <Button Name="InspectorDocxSectionsOpen" Classes="ghost" MinHeight="24" Padding="8,0"
                                         Content="{local:UiString '分段阅读'}" AutomationProperties.Name="{local:UiString '分段阅读 DOCX'}"
                                         IsVisible="{Binding CanOpenDocxSections}" Click="OpenDocxSections" />
+                                <Button x:Name="InspectorSourceWrap" Classes="ghost tool" Width="24" Height="24"
+                                        IsVisible="False" Click="ToggleInspectorSourceWrap"
+                                        ToolTip.Tip="{local:UiString '关闭自动换行'}" AutomationProperties.Name="{local:UiString '关闭自动换行'}">
+                                    <local:SymbolIcon Classes="icon xs" IconKey="CodeWrapIcon" />
+                                </Button>
                                 <Button Name="EditInspectorText" Classes="ghost tool" Height="24"
                                         Content="{local:UiString '编辑'}" Command="{Binding BeginInspectorTextEditCommand}"
                                         IsVisible="{Binding CanStartInspectorTextEdit}" />
@@ -1102,11 +1135,33 @@
                             <Border x:Name="InspectorMarkdownHost" IsVisible="False" Padding="12,10" MinHeight="190"
                                     IsEnabled="{Binding !IsInspectorTextWriteLocked}" />
 
-                            <Grid IsVisible="{Binding HasMediaPreview}">
-                                <Image Source="/Assets/Branding/app_icon_macos.png" Width="160" Height="160" HorizontalAlignment="Left"
-                                       IsVisible="{Binding IsStaticPreview}" />
-                                <Image Source="{Binding InspectorImage}" Margin="6,0" MaxHeight="420" HorizontalAlignment="Left"
-                                       Stretch="Uniform" IsVisible="{Binding !IsStaticPreview}" />
+                            <Grid IsVisible="{Binding HasMediaPreview}" RowDefinitions="Auto,Auto">
+                                <WrapPanel x:Name="InspectorRasterZoomToolbar" IsVisible="False" Margin="6,0,6,4"
+                                           ItemSpacing="3" LineSpacing="3">
+                                    <Button x:Name="InspectorRasterZoomOut" Classes="ghost tool" Width="26" Height="26"
+                                            Content="−" Click="ChangeInspectorRasterZoom"
+                                            ToolTip.Tip="{local:UiString '缩小'}" AutomationProperties.Name="{local:UiString '缩小'}" />
+                                    <TextBlock x:Name="InspectorRasterZoomReadout" Width="46" TextAlignment="Center" Classes="muted mono"
+                                               Text="{local:UiString '适应'}" FontSize="11" VerticalAlignment="Center" />
+                                    <Button x:Name="InspectorRasterZoomIn" Classes="ghost tool" Width="26" Height="26"
+                                            Content="+" Click="ChangeInspectorRasterZoom"
+                                            ToolTip.Tip="{local:UiString '放大'}" AutomationProperties.Name="{local:UiString '放大'}" />
+                                    <Button x:Name="InspectorRasterFit" Classes="ghost" Height="26" MinWidth="42" Padding="8,0"
+                                            Content="{local:UiString '适应'}" Click="ChangeInspectorRasterZoom"
+                                            ToolTip.Tip="{local:UiString '适应窗口'}" AutomationProperties.Name="{local:UiString '适应窗口'}" />
+                                    <Button x:Name="InspectorRasterActualPreview" Classes="ghost" Height="26" MinWidth="50" Padding="8,0"
+                                            Content="100%" Click="ChangeInspectorRasterZoom"
+                                            ToolTip.Tip="{local:UiString '解码预览 100%'}" AutomationProperties.Name="{local:UiString '解码预览 100%'}" />
+                                </WrapPanel>
+                                <Grid Grid.Row="1">
+                                    <Image Source="/Assets/Branding/app_icon_macos.png" Width="160" Height="160" HorizontalAlignment="Left"
+                                           IsVisible="{Binding IsStaticPreview}" />
+                                    <Grid x:Name="InspectorRasterFitHost">
+                                        <Image x:Name="InspectorRasterFitImage" Source="{Binding InspectorImage}" Margin="6,0" MaxHeight="420"
+                                               HorizontalAlignment="Left" Stretch="Uniform" IsVisible="{Binding !IsStaticPreview}" />
+                                    </Grid>
+                                    <Grid x:Name="InspectorRasterZoomHost" IsVisible="False" Height="420" Margin="6,0" ClipToBounds="True" />
+                                </Grid>
                             </Grid>
                             <Border BorderBrush="{DynamicResource BorderHairlineBrush}" BorderThickness="1" CornerRadius="6" Padding="0"
                                     IsVisible="{Binding !HasMediaPreview}" ClipToBounds="True">
@@ -1224,10 +1279,14 @@
                                                                          Sheet="{Binding InspectorSqliteGridSheet}" />
                                             </StackPanel>
                                             <StackPanel IsVisible="{Binding IsInspectorDelimitedGridVisible}" Spacing="6" Margin="6">
-                                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                                                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
                                                     <TextBlock Classes="mono" Text="{Binding #InspectorDelimitedGrid.SelectedAddress}" />
                                                     <TextBlock x:Name="InspectorDelimitedSelectedCellValue" Grid.Column="1"
                                                                Text="{Binding #InspectorDelimitedGrid.SelectedValue}" TextWrapping="Wrap" />
+                                                    <Button x:Name="InspectorDelimitedCopyCell" Grid.Column="2" Classes="ghost"
+                                                            VerticalAlignment="Top" Content="{local:UiString '复制'}"
+                                                            AutomationProperties.Name="{local:UiString '复制'}"
+                                                            Click="CopyInspectorDelimitedCell" IsEnabled="{Binding #InspectorDelimitedGrid.CanCopyCell}" />
                                                 </Grid>
                                                 <local:InspectorXlsxGrid x:Name="InspectorDelimitedGrid" FirstRowAsHeader="True"
                                                                          Sheet="{Binding InspectorDelimitedGridSheet}" />
@@ -1285,6 +1344,9 @@
                                                     <TextBlock Classes="muted" TextWrapping="Wrap" IsVisible="{Binding InspectorNotebookMedia?.HasOmissions}"
                                                         Text="{local:UiString '部分嵌入图片无法预览。'}" />
                                                 </StackPanel>
+                                            <ScrollViewer x:Name="InspectorSourceHorizontal" HorizontalScrollBarVisibility="Disabled"
+                                                          VerticalScrollBarVisibility="Disabled" IsScrollChainingEnabled="True"
+                                                          IsVisible="{Binding #FileLines.IsVisible}">
                                             <ItemsControl x:Name="FileLines" ItemsSource="{Binding InspectorFileLines}">
                                                 <ItemsControl.IsVisible>
                                                     <MultiBinding Converter="{x:Static converters:BoolConverters.And}">
@@ -1303,12 +1365,13 @@
                                                                 HorizontalAlignment="Stretch" VerticalAlignment="Stretch" HorizontalContentAlignment="Center"
                                                                 VerticalContentAlignment="Center" Content="+"
                                                                 ToolTip.Tip="{local:UiString '添加行评审备注'}" />
-                                                        <local:FindTextBlock Grid.Column="2" Classes="mono" IsSourceLine="True" Text="{Binding Text}" FontSize="11" TextWrapping="Wrap" Margin="0,2,6,2" />
+                                                        <local:FindTextBlock Grid.Column="2" Classes="mono" IsSourceLine="True" Text="{Binding Text}" FontSize="11" TextWrapping="Wrap" Margin="0,2,6,2" Loaded="SourceWrapRowLoaded" />
                                                         <ContentControl x:Name="SourceLineReviewHost" Grid.Row="1" Grid.Column="2"
                                                                         HorizontalContentAlignment="Stretch" Loaded="SourceLineReviewHostLoaded" />
                                                     </Grid>
                                                 </DataTemplate></ItemsControl.ItemTemplate>
                                             </ItemsControl>
+                                            </ScrollViewer>
                                             </StackPanel>
                                         </Panel>
                                         </Panel>
@@ -1417,7 +1480,7 @@
                     <StackPanel Spacing="0" Margin="0,0,0,24">
                         <!-- Header block -->
                         <StackPanel Margin="16,12,16,12" Spacing="10" DataContext="{Binding SelectedPullRequest}">
-                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                            <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8">
                                 <Button Classes="ghost tool" Width="26" Height="26"
                                         ToolTip.Tip="{local:UiString '返回 PR 列表'}"
                                         Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).BackToPullRequestListCommand}">
@@ -1428,11 +1491,26 @@
                                         CommandParameter="{Binding Url}">
                                     <TextBlock Text="{Binding RepoAndNumber}" FontSize="12.5" Foreground="{DynamicResource InlineFileLinkBrush}" />
                                 </Button>
-                                <Border Grid.Column="2" CornerRadius="999" Padding="10,4"
+                                <Button x:Name="CopyVerifiedPullRequestLink" Grid.Column="2" Classes="ghost tool"
+                                        Width="26" Height="26" IsVisible="{Binding HasVerifiedPrCopyLink}"
+                                        ToolTip.Tip="{local:UiString '复制链接'}" AutomationProperties.Name="{local:UiString '复制链接'}"
+                                        Click="CopyVerifiedPullRequestLinkClick">
+                                    <local:SymbolIcon Classes="icon" IconKey="CopyIcon" Width="12" Height="12" />
+                                </Button>
+                                <Border Grid.Column="3" CornerRadius="999" Padding="10,4" IsVisible="{Binding !IsObservedDraft}"
                                         Background="{Binding StateBackground}" BorderBrush="{Binding StateForeground}" BorderThickness="1">
                                     <StackPanel Orientation="Horizontal" Spacing="5">
                                         <local:SymbolIcon Classes="icon" IconKey="GitPullRequestIcon" Width="12" Height="12" Stroke="{Binding StateForeground}" />
                                         <TextBlock Text="{Binding StateLabel}" FontSize="12" FontWeight="Medium" Foreground="{Binding StateForeground}" />
+                                    </StackPanel>
+                                </Border>
+                                <Border Grid.Column="3" CornerRadius="999" Padding="10,4" IsVisible="{Binding IsObservedDraft}"
+                                        Background="{DynamicResource SubtleSurfaceBrush}" BorderBrush="{DynamicResource SecondaryTextBrush}" BorderThickness="1">
+                                    <StackPanel Orientation="Horizontal" Spacing="5">
+                                        <local:SymbolIcon Classes="icon" IconKey="CircleDashedIcon" Width="12" Height="12"
+                                                          Stroke="{DynamicResource SecondaryTextBrush}" />
+                                        <TextBlock Text="{Binding StateLabel}" FontSize="12" FontWeight="Medium"
+                                                   Foreground="{DynamicResource SecondaryTextBrush}" />
                                     </StackPanel>
                                 </Border>
                             </Grid>
@@ -1543,9 +1621,12 @@
                                             Command="{Binding SelectPullRequestSubTabCommand}" CommandParameter="Code" />
                                 </StackPanel>
                             </Border>
-                            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
-                                <local:SymbolIcon Classes="icon" IconKey="ClockIcon" Width="13" Height="13" VerticalAlignment="Center" />
-                                <TextBlock Text="{Binding SelectedPullRequest?.ChecksStatusSummary}" Classes="muted" FontSize="12" VerticalAlignment="Center" />
+                            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center"
+                                        DataContext="{Binding SelectedPullRequest}">
+                                <local:SymbolIcon Classes="icon" Classes.prChecksFailed="{Binding HasFailingChecks}"
+                                                  IconKey="{Binding ChecksStatusIconKey}" Width="13" Height="13" VerticalAlignment="Center" />
+                                <TextBlock Text="{Binding ChecksStatusSummary}" Classes="muted" Classes.prChecksFailed="{Binding HasFailingChecks}"
+                                           FontSize="12" VerticalAlignment="Center" />
                             </StackPanel>
                         </Grid>
 
@@ -1594,7 +1675,7 @@
                                 </StackPanel>
                             </Button>
                             <Border Padding="16,0,16,16" IsVisible="{Binding IsPrDescriptionExpanded}">
-                                <local:MarkdownBody OpenChatLinksExternally="True" PullRequestDescription="{Binding SelectedPullRequest?.Model}" />
+                                <local:MarkdownBody x:Name="PrSummaryFootnoteBody" OpenChatLinksExternally="True" EnableWebReferenceLinks="True" PullRequestDescription="{Binding SelectedPullRequest?.Model}" />
                             </Border>
 
                             <Border Classes="rule" />
@@ -1616,9 +1697,16 @@
                                     <ItemsControl ItemsSource="{Binding Checks}" IsVisible="{Binding HasChecks}">
                                         <ItemsControl.ItemTemplate><DataTemplate x:DataType="integrations:PullRequestCheckItem">
                                             <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" Margin="0,3">
-                                                <local:SymbolIcon Classes="icon" IconKey="CheckIcon" Width="12" Height="12" VerticalAlignment="Center" />
+                                                <local:SymbolIcon Classes="icon prCheckStatus"
+                                                                  Classes.prCheckSuccess="{Binding Converter={StaticResource PrCheckStatus}, ConverterParameter=Success}"
+                                                                  Classes.prCheckWarning="{Binding Converter={StaticResource PrCheckStatus}, ConverterParameter=Warning}"
+                                                                  Classes.prCheckDanger="{Binding Converter={StaticResource PrCheckStatus}, ConverterParameter=Danger}"
+                                                                  IconKey="{Binding Converter={StaticResource PrCheckStatus}, ConverterParameter=Icon}"
+                                                                  Width="12" Height="12" VerticalAlignment="Center" />
                                                 <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                                                <TextBlock Grid.Column="2" Text="{Binding Conclusion}" Classes="muted mono" FontSize="11" VerticalAlignment="Center" />
+                                                <TextBlock Grid.Column="2" Text="{Binding Converter={StaticResource PrCheckStatus}}"
+                                                           ToolTip.Tip="{Binding Converter={StaticResource PrCheckStatus}, ConverterParameter=Raw}"
+                                                           Classes="muted mono" FontSize="11" VerticalAlignment="Center" />
                                             </Grid>
                                         </DataTemplate></ItemsControl.ItemTemplate>
                                     </ItemsControl>
@@ -1669,7 +1757,22 @@
                             </Button>
                             <TextBlock Text="{local:UiString '还没有动态记录。'}" Classes="muted" FontSize="12"
                                        IsVisible="{Binding !SelectedPullRequest?.HasComments}" />
-                            <ItemsControl ItemsSource="{Binding VisiblePrActivityComments}">
+                            <ContentControl Content="{Binding PrActivityCommentGroup}" IsVisible="{Binding !!PrActivityCommentGroup}">
+                                <ContentControl.ContentTemplate>
+                                    <DataTemplate x:DataType="vm:PullRequestActivityCommentGroup">
+                                        <Button x:Name="PrActivityGroupDisclosureButton" Classes="ghost" Height="36" Padding="8,0" HorizontalAlignment="Stretch"
+                                                HorizontalContentAlignment="Left" AutomationProperties.Name="{Binding Label}"
+                                                Click="TogglePrActivityCommentDisclosure">
+                                            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                                <local:SymbolIcon Classes="icon tree-chevron" Classes.expanded="{Binding IsExpanded}"
+                                                                  IconKey="ChevronIcon" Width="10" Height="10" RenderTransformOrigin="50%,50%" VerticalAlignment="Center" />
+                                                <TextBlock Text="{Binding Label}" Classes="muted" FontSize="12" FontWeight="Medium" />
+                                            </StackPanel>
+                                        </Button>
+                                    </DataTemplate>
+                                </ContentControl.ContentTemplate>
+                            </ContentControl>
+                            <ItemsControl x:Name="PrActivityCommentRows" ItemsSource="{Binding VisiblePrActivityComments}">
                                 <ItemsControl.ItemTemplate><DataTemplate x:DataType="integrations:PullRequestCommentItem">
                                     <Border Background="{DynamicResource SubtleSurfaceBrush}" CornerRadius="8" Padding="10,8" Margin="0,0,0,8">
                                         <StackPanel Spacing="6">
@@ -1733,7 +1836,10 @@
                                         CommandParameter="{Binding}">
                                     <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" VerticalAlignment="Center">
                                         <local:SymbolIcon Classes="icon" IconKey="GitPullRequestIcon" Width="14" Height="14"
-                                                          Stroke="{Binding StateForeground}" VerticalAlignment="Center" />
+                                                          IsVisible="{Binding !IsObservedDraft}" Stroke="{Binding StateForeground}" VerticalAlignment="Center" />
+                                        <local:SymbolIcon Classes="icon" IconKey="CircleDashedIcon" Width="14" Height="14"
+                                                          IsVisible="{Binding IsObservedDraft}" Stroke="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center"
+                                                          ToolTip.Tip="{Binding StateLabel}" AutomationProperties.Name="{Binding StateLabel}" />
                                         <Grid Grid.Column="1" RowDefinitions="20,16">
                                             <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
                                                 <TextBlock Grid.Column="0" Text="{Binding NumberLabel}" Classes="muted mono" FontSize="12" VerticalAlignment="Center" />
@@ -1938,7 +2044,10 @@
                                     CommandParameter="{Binding}">
                                 <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" VerticalAlignment="Center">
                                     <local:SymbolIcon Classes="icon" IconKey="GitPullRequestIcon" Width="14" Height="14"
-                                                      Stroke="{Binding StateForeground}" VerticalAlignment="Center" />
+                                                      IsVisible="{Binding !IsObservedDraft}" Stroke="{Binding StateForeground}" VerticalAlignment="Center" />
+                                    <local:SymbolIcon Classes="icon" IconKey="CircleDashedIcon" Width="14" Height="14"
+                                                      IsVisible="{Binding IsObservedDraft}" Stroke="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center"
+                                                      ToolTip.Tip="{Binding StateLabel}" AutomationProperties.Name="{Binding StateLabel}" />
                                     <Grid Grid.Column="1" RowDefinitions="20,16">
                                         <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
                                             <TextBlock Grid.Column="0" Text="{Binding NumberLabel}" Classes="muted mono" FontSize="12" VerticalAlignment="Center" />

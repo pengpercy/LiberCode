@@ -1534,6 +1534,13 @@ ACP v2 预览	ACP v2 Preview
 暂停任务	Pause task
 启用任务	Enable task
 每 {0} 分钟	Every {0} minutes
+每分钟	Every minute
+每小时	Every hour
+每 {0} 小时	Every {0} hours
+每 1 小时 1 分钟	Every 1 hour 1 minute
+每 1 小时 {0} 分钟	Every 1 hour {0} minutes
+每 {0} 小时 1 分钟	Every {0} hours 1 minute
+每 {0} 小时 {1} 分钟	Every {0} hours {1} minutes
 仅一次：{0}	Once: {0}
 无后续计划	Not scheduled
 下次：{0}	Next: {0}
@@ -1541,6 +1548,7 @@ ACP v2 预览	ACP v2 Preview
 上次：{0} · {1}	Last: {0} · {1}
 结果未确认	Outcome unknown
 项目不可用	Project unavailable
+此本地项目已不可用，请重新选择设置范围。	This local project is no longer available. Choose another settings scope.
 模型不可用	Model unavailable
 无法读取本机定时任务。	Could not load local scheduled tasks.
 任务已更改，请刷新后重试。	The task changed. Refresh and try again.
@@ -1660,6 +1668,7 @@ Webhook 地址	Webhook URL
 切换适应窗口与原始大小	Toggle fit to window and actual size
 适应	Fit
 适应窗口	Fit to window
+解码预览 100%	100% decoded preview
 原始大小 (100%)	Actual size (100%)
 逆时针旋转 90°	Rotate left 90°
 顺时针旋转 90°	Rotate right 90°
@@ -1713,6 +1722,10 @@ Webhook 地址	Webhook URL
 动态	Activity
 代码	Code
 未报告任何检查	No checks reported
+检查通过	Passed
+检查失败	Failed
+1 项检查失败 · {0}/{1} 通过	1 check failing · {0} of {1}
+{0} 项检查失败 · {1}/{2} 通过	{0} checks failing · {1} of {2}
 仅显示检查通过或状态未知的 PR	Only PRs with passing or unknown checks
 搜索已加载的 PR	Search loaded pull requests
 按编号打开	Open by number
@@ -1801,6 +1814,8 @@ Webhook 地址	Webhook URL
 复制代码	Copy code
 自动换行	Wrap lines
 关闭自动换行	Turn off line wrapping
+源码水平滚动	Horizontal source scrolling
+差异水平滚动	Horizontal diff scrolling
 ACP 智能体无法创建测试会话。	The ACP agent could not create a test session.
 ACP 智能体未在 60 秒内创建测试会话。智能体启动可能较慢，下次刷新提供方时会重试。	The ACP agent did not create a test session within 60 seconds. Agent startup may be slow; this check retries on the next provider refresh.
 ACP 智能体无法完成身份验证。	The ACP agent could not complete authentication.
@@ -2612,6 +2627,7 @@ Git 索引已锁定。请等待其他 Git 操作完成后重试。	Git's index i
 色相	Hue
 请输入六位十六进制颜色。	Enter a six-digit hex color.
 复制标题为 Markdown	Copy heading as Markdown
+复制链接	Copy link
 复制链接为 Markdown	Copy link as Markdown
 复制所选文字	Copy selected text
 本机麦克风	Local microphone
@@ -2631,6 +2647,7 @@ Git 索引已锁定。请等待其他 Git 操作完成后重试。	Git's index i
 移除主题	Remove theme
 仅从应用中移除此主题，不会删除原始文件。	This only removes the theme from the app. It does not delete the original file.
 无法复制文件路径。	Could not copy the file path.
+无法复制文件提及。	Could not copy the file mention.
 跳转到标题	Jump to heading
 粘贴为纯文本	Paste as Plain Text
 加载此处省略的轮次	Load skipped turns here
@@ -2718,3 +2735,7 @@ SQLite 只读快照。每表最多显示 32 行，计数最多 200，单元格�
 已结案	Settled
 已归档	Archived
 部分关联会话未显示。	Some linked conversations are not shown.
+已保存分支：{0} · 正在读取检出状态…	Saved branch: {0} · Reading checkout…
+展开所有文件夹	Expand all folders
+折叠所有文件夹	Collapse all folders
+无法将文件提及添加到对话。	Unable to add file mention to the conversation.

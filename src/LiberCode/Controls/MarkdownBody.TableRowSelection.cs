@@ -1,3 +1,4 @@
+using System.Net;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
 using Avalonia.Media;
@@ -19,14 +20,26 @@ public partial class MarkdownBody
         var index = _findBlocks.IndexOf(active);
         if (index < range.First || index > range.Last) return null;
 
+        // A wrapped data selection can continue into one ordinary directly
+        // adjacent paragraph. Keep every existing table-only path unchanged.
+        string? trailingParagraph = null;
+        var lastCellIndex = range.Last;
+        if (range.Last > range.First && _findBlocks[range.Last].RichTableCell is null &&
+            _findBlocks[range.First].RichTableCell is { Row: > 0, Column: > 0 } startingCell &&
+            TryAdjacentTableParagraph(startingCell.Grid, _findBlocks[range.Last]) is { } paragraph)
+        {
+            trailingParagraph = paragraph;
+            lastCellIndex--;
+        }
+
         var cells = new List<(TableSelectionCell Position, string Text)>();
         var acceptDefaultHeaderWeight = _findBlocks[range.First].RichTableCell is { Row: 0 } &&
-            _findBlocks[range.Last].RichTableCell is { Row: > 0 };
+            _findBlocks[lastCellIndex].RichTableCell is { Row: > 0 };
         var skippedEmptyEndpoint = false;
-        for (var i = range.First; i <= range.Last; i++)
+        for (var i = range.First; i <= lastCellIndex; i++)
         {
             var cell = _findBlocks[i];
-            if (i == range.Last && cell.SelectionStart == 0 && cell.SelectionEnd == 0)
+            if (i == lastCellIndex && cell.SelectionStart == 0 && cell.SelectionEnd == 0)
             {
                 skippedEmptyEndpoint = true;
                 continue;
@@ -48,6 +61,7 @@ public partial class MarkdownBody
         var last = cells[^1].Position;
         if (first.Row == last.Row)
         {
+            if (trailingParagraph is not null) return null;
             for (var i = 0; i < cells.Count; i++)
                 if (cells[i].Position.Row != first.Row || cells[i].Position.Column != first.Column + i) return null;
             return MarkdownTableSelectionClipboard.SerializeRow(cells.Select(cell => cell.Text).ToArray(),
@@ -61,6 +75,7 @@ public partial class MarkdownBody
         if (!skippedEmptyEndpoint && first.Row > 0 && first.Column > 0 &&
             columnCount is >= 2 and <= 64 && last.Row < rowCount && last.Column == columnCount - 1)
         {
+            if (trailingParagraph is not null && last.Row != rowCount - 1) return null;
             var selectedRows = last.Row - first.Row + 1;
             if (selectedRows <= 1 || selectedRows > 64 / columnCount ||
                 cells.Count != selectedRows * columnCount - first.Column) return null;
@@ -79,9 +94,14 @@ public partial class MarkdownBody
                 wrapped[r][c] = selected.Text;
                 align[c] ??= selected.Position.Separator;
             }
-            return MarkdownTableSelectionClipboard.SerializeWrappedDataRows(wrapped, align);
+            var serialized = MarkdownTableSelectionClipboard.SerializeWrappedDataRows(wrapped, align);
+            if (trailingParagraph is null) return serialized;
+            if (serialized is not { } table ||
+                table.Text.Length + 2 + trailingParagraph.Length > 32 * 1024) return null;
+            var html = table.Html + "<p>" + WebUtility.HtmlEncode(trailingParagraph) + "</p>";
+            return html.Length <= 32 * 1024 ? (table.Text + "\n\n" + trailingParagraph, html) : null;
         }
-        if (skippedEmptyEndpoint || rowCount < 2 || columnCount is < 2 or > 64 ||
+        if (trailingParagraph is not null || skippedEmptyEndpoint || rowCount < 2 || columnCount is < 2 or > 64 ||
             rowCount > 64 / columnCount || cells.Count != rowCount * columnCount) return null;
         var rows = new string[rowCount][];
         var separators = new string[columnCount];
@@ -97,6 +117,28 @@ public partial class MarkdownBody
             }
         }
         return MarkdownTableSelectionClipboard.SerializeCompleteTable(rows, separators);
+    }
+
+    private string? TryAdjacentTableParagraph(Grid table, FindTextBlock paragraph)
+    {
+        if (_renderedBody is not { } body || !paragraph.IsRichListParagraph ||
+            !paragraph.IsEffectivelyVisible || !this.IsVisualAncestorOf(paragraph) ||
+            !ReferenceEquals(paragraph.SelectionOwner, this) ||
+            Math.Min(paragraph.SelectionStart, paragraph.SelectionEnd) != 0 ||
+            Math.Max(paragraph.SelectionStart, paragraph.SelectionEnd) != paragraph.TextLength ||
+            paragraph.Inlines is not [Run { FontStyle: FontStyle.Normal, FontWeight: FontWeight.Normal } run] ||
+            run.TextDecorations?.Count > 0 || run.Text is not { Length: > 0 and <= 4096 } text ||
+            paragraph.TextLength != text.Length || text.Trim() != text ||
+            // This deliberately narrow grammar cannot introduce a new list,
+            // heading, link, markup or entity during rich paste.
+            text.Any(c => !(char.IsLetterOrDigit(c) || c is ' ' or '.' or ',' or ';' or ':' or '!' or '?' or '-')) ||
+            !char.IsLetter(text[0])) return null;
+
+        var position = body.Children.IndexOf(paragraph);
+        if (position <= 0 || body.Children[position - 1] is not ScrollViewer scroller ||
+            !ReferenceEquals(scroller.Content, table) || !scroller.IsEffectivelyVisible ||
+            !scroller.IsVisualAncestorOf(table)) return null;
+        return text;
     }
 }
 

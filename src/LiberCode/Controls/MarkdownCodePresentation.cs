@@ -49,6 +49,9 @@ internal static class MarkdownCodePresentation
         }
     }
 
+    internal static IBrush? SyntaxBrush(ThemeVariant? theme, MarkdownCodeTone tone) =>
+        (theme == ThemeVariant.Dark ? Dark : Light)[(int)tone];
+
     private static IBrush?[] Palette(params uint[] colors) =>
         [null, .. colors.Select(color => new SolidColorBrush(Color.FromUInt32(0xff000000 | color)))];
 }

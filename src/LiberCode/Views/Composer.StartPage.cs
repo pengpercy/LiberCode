@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.Collections.Specialized;
+using System.ComponentModel;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
@@ -51,6 +53,7 @@ public partial class Composer
             Tag = new StackPanel { Spacing = 4, Children = { search, empty } },
         };
         var rows = new Dictionary<ProjectOption, MenuItem>();
+        var nameObservers = new Dictionary<ProjectOption, PropertyChangedEventHandler>();
         var divider = new Separator();
         var generation = 0L;
         var refreshPending = false;
@@ -65,7 +68,17 @@ public partial class Composer
             !workspace.IsOverlayOpen;
 
         string Query() => search.Text?.Trim() ?? "";
-        bool Matches(ProjectOption project) => project.Name.Contains(Query(), StringComparison.OrdinalIgnoreCase);
+        bool Matches(ProjectOption project)
+        {
+            var query = Query();
+            if (query.Length == 0) return true;
+            // Only display labels participate in accent-insensitive search. The
+            // menu item and its exact registered project remain the selection.
+            var comparison = CultureInfo.InvariantCulture.CompareInfo;
+            const CompareOptions fold = CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace;
+            return comparison.Compare(query, "", fold) != 0 &&
+                comparison.IndexOf(project.Name, query, fold) >= 0;
+        }
         void RefreshFilter()
         {
             var shown = false;
@@ -76,6 +89,44 @@ public partial class Composer
             }
             divider.IsVisible = shown;
             empty.IsVisible = !shown && Query().Length != 0;
+        }
+
+        void WatchProjectName(ProjectOption project, MenuItem item)
+        {
+            if (!watching || nameObservers.ContainsKey(project)) return;
+            var visit = generation;
+            void RefreshName()
+            {
+                if (visit != generation || !watching || !menu.IsOpen ||
+                    !ReferenceEquals(rows.GetValueOrDefault(project), item) || !catalog.Contains(project)) return;
+                if (!Current())
+                {
+                    menu.Close();
+                    return;
+                }
+                if (item.Header is string displayed && string.Equals(displayed, project.Name, StringComparison.Ordinal))
+                    return;
+                // Retain this native row and its exact registration. The label
+                // and its current query membership must change together.
+                item.Header = project.Name;
+                RefreshFilter();
+            }
+
+            PropertyChangedEventHandler changed = (_, args) =>
+            {
+                if (args.PropertyName != nameof(ProjectOption.Name)) return;
+                if (Dispatcher.UIThread.CheckAccess()) RefreshName();
+                else Dispatcher.UIThread.Post(RefreshName, DispatcherPriority.Background);
+            };
+            nameObservers.Add(project, changed);
+            project.PropertyChanged += changed;
+            RefreshName();
+        }
+
+        void StopWatchingProjectName(ProjectOption project)
+        {
+            if (nameObservers.Remove(project, out var changed))
+                project.PropertyChanged -= changed;
         }
 
         async Task SelectProjectAsync(ProjectOption project, MenuItem item)
@@ -139,6 +190,7 @@ public partial class Composer
             foreach (var (project, item) in rows.ToArray())
             {
                 if (live.Contains(project)) continue;
+                StopWatchingProjectName(project);
                 rows.Remove(project);
                 menu.Items.Remove(item);
             }
@@ -153,6 +205,7 @@ public partial class Composer
                 item.Click += async (_, _) => await SelectProjectAsync(project, item);
                 rows.Add(project, item);
                 menu.Items.Insert(insert++, item);
+                WatchProjectName(project, item);
             }
             RefreshFilter();
         }
@@ -184,7 +237,11 @@ public partial class Composer
 
         void PrepareRows()
         {
-            foreach (var item in rows.Values) menu.Items.Remove(item);
+            foreach (var (project, item) in rows)
+            {
+                StopWatchingProjectName(project);
+                menu.Items.Remove(item);
+            }
             rows.Clear();
             ReconcileRows();
         }
@@ -195,6 +252,7 @@ public partial class Composer
             watching = true;
             catalog.CollectionChanged += CatalogChanged;
             WatchOwner();
+            foreach (var (project, item) in rows) WatchProjectName(project, item);
         }
 
         void WatchOwner()
@@ -220,6 +278,7 @@ public partial class Composer
             ++generation;
             refreshPending = false;
             catalog.CollectionChanged -= CatalogChanged;
+            foreach (var project in nameObservers.Keys.ToArray()) StopWatchingProjectName(project);
             // Normal close ends list updates, but a pending selection must still
             // observe source detachment or replacement until its flush commits.
             if (!selecting) StopWatchingOwner();
