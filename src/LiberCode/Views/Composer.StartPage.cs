@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Collections.Specialized;
 using Avalonia;
 using Avalonia.Automation;
@@ -65,7 +66,17 @@ public partial class Composer
             !workspace.IsOverlayOpen;
 
         string Query() => search.Text?.Trim() ?? "";
-        bool Matches(ProjectOption project) => project.Name.Contains(Query(), StringComparison.OrdinalIgnoreCase);
+        bool Matches(ProjectOption project)
+        {
+            var query = Query();
+            if (query.Length == 0) return true;
+            // Only display labels participate in accent-insensitive search. The
+            // menu item and its exact registered project remain the selection.
+            var comparison = CultureInfo.InvariantCulture.CompareInfo;
+            const CompareOptions fold = CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace;
+            return comparison.Compare(query, "", fold) != 0 &&
+                comparison.IndexOf(project.Name, query, fold) >= 0;
+        }
         void RefreshFilter()
         {
             var shown = false;
