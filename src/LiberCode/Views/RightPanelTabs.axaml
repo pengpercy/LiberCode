@@ -18,6 +18,8 @@
         <Style Selector=":is(SelectableTextBlock).selectedSourceRow">
             <Setter Property="Background" Value="{DynamicResource AccentSelectionBrush}" />
         </Style>
+        <!-- Preserve the native code-column hit surface across colored run boundaries. -->
+        <Style Selector="SelectableTextBlock.diffSyntaxHitSurface"><Setter Property="Background" Value="Transparent" /></Style>
         <Style Selector="Button.panel-drop-before"><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" /><Setter Property="BorderThickness" Value="2,0,0,0" /></Style>
         <Style Selector="Button.panel-drop-after"><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" /><Setter Property="BorderThickness" Value="0,0,2,0" /></Style>
         <Style Selector="Button.xlsxGridCell.selected">
@@ -615,7 +617,7 @@
                                                     <TextBlock Grid.Column="1" Classes="muted mono" Text="{Binding Number}" FontSize="11"
                                                                AutomationProperties.Name="{Binding ReviewNumber}"
                                                                HorizontalAlignment="Right" Margin="0,0,8,0" VerticalAlignment="Center" />
-                                                    <SelectableTextBlock Grid.Column="2" Classes="mono" Text="{Binding DisplaySource}" FontSize="11.5"
+                                                    <local:DiffSyntaxTextBlock Grid.Column="2" Classes="mono" Text="{Binding DisplaySource}" FontSize="11.5"
                                                                          TextWrapping="Wrap" Margin="4,2,10,2" />
                                                 </Grid>
                                             </DataTemplate>

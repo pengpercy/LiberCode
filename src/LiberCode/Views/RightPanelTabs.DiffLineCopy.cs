@@ -26,6 +26,7 @@ public partial class RightPanelTabs
         RefreshDiffLineCutNote(row, EventArgs.Empty);
         WireDiffLineReviewCopy(row);
         InitializeDiffWrapRow(row);
+        InitializeDiffSyntaxRow(row);
     }
 
     private void WireDiffLineReviewCopy(Grid row)
