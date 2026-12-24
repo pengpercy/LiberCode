@@ -20,6 +20,7 @@ public partial class RightPanelTabs
     {
         WireSourceSelection();
         WireInspectorSourceWrap();
+        WireInspectorSourceSyntax();
         WirePreviewFind();
         WireFileReviewCopy();
         WireRevealActiveFileInTree();
@@ -54,6 +55,7 @@ public partial class RightPanelTabs
         ClearSourceSelection();
         ClearPreviewFind();
         RetireInspectorSourceWrap();
+        RetireInspectorSourceSyntax();
         _sourceViewportFile = null;
         _sourceViewportOwner = null;
         _sourceViewportPending = false;
@@ -71,6 +73,7 @@ public partial class RightPanelTabs
         if (name == nameof(MainWindowViewModel.InspectorSourceReveal)) _sourceWrapAnchor = null;
         if (name == nameof(MainWindowViewModel.InspectorFileLines))
         {
+            RetireInspectorSourceSyntax();
             ClearPreviewFind();
             if (_sourceSelection is { } selection &&
                 !ReferenceEquals(selection.Text, _workspace?.InspectorSelectableSource)) ClearSourceSelection();
@@ -80,6 +83,7 @@ public partial class RightPanelTabs
             ClearActiveSourceViewport();
         ScheduleSourceViewportRestore();
         RefreshInspectorSourceWrap();
+        RefreshInspectorSourceSyntax();
     }
 
     private (MainWindowViewModel.FileViewportKey Key, InlineFileReference File)? CurrentSourceViewport()

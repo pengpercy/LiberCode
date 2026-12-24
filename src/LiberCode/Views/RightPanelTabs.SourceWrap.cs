@@ -126,8 +126,11 @@ public partial class RightPanelTabs
     private void SourceWrapRowLoaded(object? sender, RoutedEventArgs args)
     {
         if (sender is FindTextBlock { IsSourceLine: true } row)
+        {
             row.TextWrapping = _sourceNoWrap && _sourceWrapOwner is { } owner && OwnsSourceWrap(owner)
                 ? TextWrapping.NoWrap : TextWrapping.Wrap;
+            ApplyInspectorSourceSyntax(row);
+        }
     }
 
     private void ToggleInspectorSourceWrap(object? sender, RoutedEventArgs args)

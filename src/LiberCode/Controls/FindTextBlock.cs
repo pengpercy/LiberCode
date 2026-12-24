@@ -73,6 +73,7 @@ public sealed partial class FindTextBlock : SelectableTextBlock
         if (change.Property == DataContextProperty || change.Property == TextProperty)
             _sourceSelectionMark = null;
         base.OnPropertyChanged(change);
+        if (change.Property == DataContextProperty || change.Property == TextProperty) RetireSourceSyntaxIfChanged();
         if (change.Property == ChatPlainTextProperty)
         {
             ApplyChatPlainTextDirection();
