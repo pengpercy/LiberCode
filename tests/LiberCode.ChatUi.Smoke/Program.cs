@@ -3229,6 +3229,11 @@ if (only == "native-pr-review-body-draft")
     ChatControlChecks.NativePrReviewBodyDraft();
     return 0;
 }
+if (only == "native-pr-summary-footnotes")
+{
+    ChatControlChecks.NativePrSummaryFootnotes();
+    return 0;
+}
 if (only == "native-pr-web-reference")
 {
     ChatControlChecks.NativePrWebReference();
@@ -3602,6 +3607,11 @@ if (only == "native-terminal-hidden-projection")
 if (only == "native-pr-issue-comment")
 {
     ChatControlChecks.NativePrIssueComment();
+    return 0;
+}
+if (only == "native-pr-summary-footnote-boundaries")
+{
+    ChatControlChecks.NativePrSummaryFootnoteBoundaries();
     return 0;
 }
 if (only == "native-pr-activity-comment-group")

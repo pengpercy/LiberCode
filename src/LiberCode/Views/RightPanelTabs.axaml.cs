@@ -70,6 +70,8 @@ public partial class RightPanelTabs : UserControl
     public RightPanelTabs()
     {
         InitializeComponent();
+        PrSummaryFootnoteBody.AttachedToVisualTree += (_, _) => QueuePrSummaryFootnoteScope();
+        PrSummaryFootnoteBody.DetachedFromVisualTree += (_, _) => RetirePrSummaryFootnoteScope();
         WireDiffBasePicker();
         WireDiffReadingInput();
         WireDiffBodyPresentation();
@@ -90,9 +92,11 @@ public partial class RightPanelTabs : UserControl
         {
             _workspace?.SetFileTreeDirectoryLoadSurface(this, attached: true);
             RefreshMarkdownHeadingNavigation();
+            QueuePrSummaryFootnoteScope();
         };
         DetachedFromVisualTree += (_, _) =>
         {
+            RetirePrSummaryFootnoteScope();
             RetireMarkdownHeadingNavigation();
             RetireFileTreeCopyPath();
             RetireDiffJumpOpening();
@@ -105,6 +109,7 @@ public partial class RightPanelTabs : UserControl
         SideChat.AddHandler(PointerPressedEvent, FindTextBlock.DismissSelectionOnBackgroundPress, RoutingStrategies.Tunnel);
         DataContextChanged += (_, _) =>
         {
+            RetirePrSummaryFootnoteScope();
             ClearProjectContentKeyboardSelection();
             RetireFileTreeCopyPath();
             RetireDiffJumpOpening();
@@ -130,6 +135,7 @@ public partial class RightPanelTabs : UserControl
                 _workspace.PropertyChanged += WorkspaceChanged;
                 _workspace.InspectorSecondaryFocusRequested += RequestRetainedInspectorSplitFocus;
             }
+            QueuePrSummaryFootnoteScope();
         };
         WirePrActivityDisclosureInput();
         WirePullRequestSavedViews();
@@ -399,6 +405,14 @@ public partial class RightPanelTabs : UserControl
     {
         if (sender is MainWindowViewModel workspace && ReferenceEquals(workspace, _workspace))
         {
+            if (args.PropertyName is nameof(MainWindowViewModel.SelectedPullRequest) or
+                nameof(MainWindowViewModel.ActivePullRequestSubTab) or nameof(MainWindowViewModel.IsPrDescriptionExpanded) or
+                nameof(MainWindowViewModel.ActiveRightPanelTab) or nameof(MainWindowViewModel.IsRightPanelOpen) or
+                nameof(MainWindowViewModel.ActiveThread) or nameof(MainWindowViewModel.ComposerDraftVisit) or
+                nameof(MainWindowViewModel.IsViewingNativeAgent) or
+                nameof(MainWindowViewModel.IsOverlayOpen) or nameof(MainWindowViewModel.IsSettingsOpen) or
+                nameof(MainWindowViewModel.IsModelPickerOpen))
+                QueuePrSummaryFootnoteScope();
             if (args.PropertyName == nameof(MainWindowViewModel.IsLocalIssueThreadPickerOpen) &&
                 workspace.IsLocalIssueThreadPickerOpen)
                 Dispatcher.UIThread.Post(() =>

@@ -368,6 +368,7 @@ public sealed partial class MarkdownBody : ContentControl
         var pullRequest = PullRequestDescription;
         var webReferencesEnabled = CanRenderWebReferences(source);
         var chatFootnoteOwner = CaptureSettledFootnoteOwner(source);
+        var prFootnoteOwner = CapturePrSummaryFootnoteOwner(source);
         var plainSettledReply = !IsStreamingReply && !InertAttachment && !InsideMarkdownDisclosure &&
             turn is { SupportsCompletedWebReferences: true } && !source.Contains('<');
         var plainEqualsHeadings = EnablePlainEqualsHeadings && plainSettledReply;
@@ -382,6 +383,7 @@ public sealed partial class MarkdownBody : ContentControl
             _renderedWebReferencesEnabled == webReferencesEnabled && _renderedPlainEqualsHeadings == plainEqualsHeadings &&
             _renderedPlainThematicDividers == plainThematicDividers &&
             SameSettledFootnoteOwner(_renderedChatFootnoteOwner, chatFootnoteOwner) &&
+            ReferenceEquals(_renderedPrSummaryFootnoteOwner, prFootnoteOwner) &&
             (!(IsStreamingReply || OfferCodexArtifactTemplates) || ReferenceEquals(_renderedTurn, turn)) &&
             (!openExternally || ReferenceEquals(_renderedTurn, turn) ||
                 !source.Contains("t3-thread://", StringComparison.Ordinal) && !source.Contains("://file/", StringComparison.Ordinal) &&
@@ -417,6 +419,7 @@ public sealed partial class MarkdownBody : ContentControl
         _renderedPlainThematicDividers = plainThematicDividers;
         _renderedArtifactTemplates = OfferCodexArtifactTemplates;
         _renderedChatFootnoteOwner = chatFootnoteOwner;
+        _renderedPrSummaryFootnoteOwner = prFootnoteOwner;
         _previousTypeScriptFence = _currentTypeScriptFence;
         _currentTypeScriptFence = null;
         try
@@ -450,7 +453,8 @@ public sealed partial class MarkdownBody : ContentControl
         // safe if either revision has one. Streaming never enters this branch.
         var hadLocalFootnotes = _localFootnotes is not null;
         var append = reusePrefix && !hadLocalFootnotes && OwnsLocalFootnotePreview is null &&
-            _renderedChatFootnoteOwner is null && _webReferences is not { Definitions.Count: > 0 } &&
+            _renderedChatFootnoteOwner is null && _renderedPrSummaryFootnoteOwner is null &&
+            _webReferences is not { Definitions.Count: > 0 } &&
             previousReferences is not { Definitions.Count: > 0 } &&
             _renderedBody is not null && ReferenceEquals(files, _renderedFiles) &&
             _renderedFrontmatterEnd == frontmatterEnd &&
@@ -460,7 +464,10 @@ public sealed partial class MarkdownBody : ContentControl
             ? new LocalFootnoteRender(ReadFootnotes(source), source, lines)
             : _renderedChatFootnoteOwner is { } chatOwner && ReadStandaloneSettledFootnotes(source) is { References.Count: > 0 } notes &&
                 !notes.Definitions.Any(note => _webReferences?.IsDefinitionLine(note.Line) == true)
-                ? new LocalFootnoteRender(notes, source, lines, chatOwner) : null;
+                ? new LocalFootnoteRender(notes, source, lines, chatOwner)
+            : _renderedPrSummaryFootnoteOwner is { } prOwner && ReadStandaloneSettledFootnotes(source) is { References.Count: > 0 } prNotes &&
+                !prNotes.Definitions.Any(note => _webReferences?.IsDefinitionLine(note.Line) == true)
+                ? new LocalFootnoteRender(prNotes, source, lines, prSummaryOwner: prOwner) : null;
         if (_webReferences is { Definitions.Count: > 0 } references)
             for (var row = 0; row < lines.Length; row++)
                 if (references.IsDefinitionLine(row)) lines[row] = "";

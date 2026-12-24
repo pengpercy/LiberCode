@@ -1066,7 +1066,7 @@ e8a5fa08711b02c1	apps/web/src/components/pullRequest/pullRequestList.logic.test.
 27cb3c97545c1582	apps/web/src/components/pullRequest/pullRequestList.logic.test.ts	456	gap_confirmed		无按 host 的网页快捷操作。
 13626d976c858459	apps/web/src/components/pullRequest/pullRequestList.logic.test.ts	484	gap_confirmed		无多环境 PR 同时选择。
 5189263433e46138	apps/web/src/components/pullRequest/pullRequestList.logic.test.ts	525	gap_confirmed		无跨主机作者列表。
-69ad43e57e9d64f1	apps/web/src/components/pullRequest/pullRequestMarkdown.logic.test.ts	44	gap_confirmed	-	原生没有媒体分段中统一尾部脚注编号及回链。
+69ad43e57e9d64f1	apps/web/src/components/pullRequest/pullRequestMarkdown.logic.test.ts	44	partial_verified	NativePrSummaryFootnotes;NativePrSummaryFootnoteBoundaries	Linux 原生已加载本地 PR 摘要：普通顶层脚注按首次出现编号，重复引用跳转及返回精确发起位置；同正文其他 PR、隐藏/折叠旧控件与非授权正文隔离。引语/列表内脚注、视频提升分段及 DOM 回链仍未对齐。
 18c358c9292f0778	apps/web/src/components/pullRequest/pullRequestMarkdown.logic.test.ts	107	partial_verified	native-pull-request-markdown	原生保留代码围栏中文字，不将其转为链接；无按主机自动识别议题号及提交号。
 e572aba1f2d84cbf	apps/web/src/components/pullRequest/pullRequestMarkdown.logic.test.ts	117	verified	native-pr-summary-comment-excerpts	原生 PR 摘要逐条折叠显示两条精确纯文字摘录；展开恢复既有原文，Activity 保留完整显示，折叠不会解析或加载富内容。
 68a82ebb3bf9f006	apps/web/src/components/settings/AcpSessionManagementSection.browser.test.tsx	168	gap_confirmed	-	没有 ACP 会话历史导入失败后的重试面板。
