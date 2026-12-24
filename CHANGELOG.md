@@ -1,5 +1,67 @@
 # Changelog
 
+## 0.1.63
+
+### 中文
+
+#### 检查器、只读源码高亮与 Changes 视图
+
+- 原生只读源码预览新增 TypeScript 与 C# 语法着色，逐字校验排版与命中几何以确保不偏移选区、查找或阅读位置。
+- 只读源码预览与 Changes 差异行支持切换自动折行与水平滚动。
+- Changes 跳转树支持一键展开或收起全部目录。
+- 解码后的光栅图预览新增内联缩放控件；缓存 CSV/TSV 表格预览支持精确复制当前选中的单元格。
+
+#### Files 菜单、输入框协同与剪贴板
+
+- 原生 Files 菜单支持复制可读文件引用，并可直接追加到当前受管输入框编辑器中。
+- 复制折行 Markdown 表格选区时保留相邻普通段落内容。
+- 最新可见的取消置顶通知接管主输入框 Undo 快捷键。
+
+#### Pull Request 体验增强
+
+- PR 摘要支持解析作用域网页引用标签与普通脚注导航。
+- PR Activity 评论按已知加载记录分组展示，并记忆当前会话内的阅读位置。
+- PR 检查项将失败项优先展示在待定项之前，并为每项检查提供明确的状态图标与文字标签；草稿 PR 展示中性 Draft 徽章。
+- 支持直接复制已验证的选中 PR 链接而不触发跳转打开。
+
+#### 工作日志、侧栏、终端、设置与用量
+
+- 工作日志支持识别并高亮有界字面 JSON 工具输出。
+- 侧栏键盘导航包含非空树标题；受管本地终端支持路由默认的相邻会话切换快捷键。
+- 账户用量设置页展示剩余额度与时间进度条；定时任务展示自然整分钟间隔摘要。
+- 项目选择器支持跨 Unicode 重音符号匹配显示名，并在项目重命名时实时同步已打开的标签与搜索结果。
+- 已退役的本地设置作用域在重新显式选择前保持不可用；会话 Details 读取检出期间先行展示已保存分支名。
+
+### English
+
+#### Inspector, read-only source highlighting, and Changes view
+
+- Added TypeScript and C# syntax coloring to the native read-only source preview with strict per-character geometry verification so selection, Find, and reading positions never shift.
+- Added word-wrap toggle and horizontal scrolling for read-only source previews and native Changes lines.
+- Added expand-all and collapse-all directory actions to the native Changes jump tree.
+- Added inline zoom controls for decoded raster image previews, and exact cell copy for selected cached CSV/TSV cells.
+
+#### Files menu, composer integration, and clipboard
+
+- Copy readable file mentions from the native Files menu and append them directly into the owned native composer editor.
+- Preserve adjacent ordinary paragraphs when copying wrapped Markdown table selections.
+- Let the latest visible unpin notice own the main composer Undo shortcut.
+
+#### Pull Request experience
+
+- Resolve scoped web reference labels and navigate ordinary footnotes inside owned pull request summaries.
+- Group known loaded PR Activity comments and retain session reading position.
+- Surface failed PR checks ahead of pending checks with explicit status icons and labels, and display neutral draft badges for observed draft PRs.
+- Copy verified selected pull request links directly without opening them.
+
+#### Work logs, sidebar, terminal, settings, and usage
+
+- Recognize and highlight bounded literal JSON work log output.
+- Include nonempty sidebar tree headers in keyboard navigation, and route default adjacent conversation shortcuts from owned local terminals.
+- Render remaining quota and time pace on native account usage settings, and display natural whole-minute schedule interval summaries.
+- Match registered project display names across Unicode accents and keep open project picker labels and search synchronized with renames.
+- Keep retired local settings scopes unavailable until explicit reselection, and show the saved branch while local Details reads the checkout.
+
 ## 0.1.62
 
 ### 中文
