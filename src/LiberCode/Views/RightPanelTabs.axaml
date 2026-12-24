@@ -1594,7 +1594,7 @@
                                 </StackPanel>
                             </Button>
                             <Border Padding="16,0,16,16" IsVisible="{Binding IsPrDescriptionExpanded}">
-                                <local:MarkdownBody OpenChatLinksExternally="True" PullRequestDescription="{Binding SelectedPullRequest?.Model}" />
+                                <local:MarkdownBody OpenChatLinksExternally="True" EnableWebReferenceLinks="True" PullRequestDescription="{Binding SelectedPullRequest?.Model}" />
                             </Border>
 
                             <Border Classes="rule" />

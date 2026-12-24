@@ -19,6 +19,9 @@ public sealed partial class MarkdownBody
 
     private bool CanRenderWebReferences(string source) =>
         EnableWebReferenceLinks && !IsStreamingReply && !InertAttachment && OpenChatLinksExternally &&
-        Turn is { IsLive: false } turn && turn.SupportsCompletedWebReferences &&
-        string.Equals(source, turn.AssistantMessage, StringComparison.Ordinal);
+        (Turn is { IsLive: false } turn && turn.SupportsCompletedWebReferences &&
+             string.Equals(source, turn.AssistantMessage, StringComparison.Ordinal) ||
+         Turn is null && !InsideMarkdownDisclosure &&
+             PullRequestDescription is { Body: { Length: > 0 } body } &&
+             string.Equals(source, body, StringComparison.Ordinal));
 }

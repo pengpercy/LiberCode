@@ -3184,6 +3184,16 @@ if (only == "native-pr-review-body-draft")
     ChatControlChecks.NativePrReviewBodyDraft();
     return 0;
 }
+if (only == "native-pr-web-reference")
+{
+    ChatControlChecks.NativePrWebReference();
+    return 0;
+}
+if (only == "native-pr-web-reference-scope")
+{
+    ChatControlChecks.NativePrWebReferenceScope();
+    return 0;
+}
 if (only == "native-pr-linked-thread-summaries")
 {
     ChatControlChecks.NativePrLinkedThreadSummaries();

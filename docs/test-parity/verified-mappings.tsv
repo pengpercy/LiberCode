@@ -1872,7 +1872,7 @@ ccb3698bf512c11d	packages/client-runtime/src/pullRequestMarkdown.test.ts	160	par
 a84b47128f34e7f0	packages/client-runtime/src/pullRequestMarkdown.test.ts	223	gap_confirmed	-	未提升媒体结构、保持分段源位置或实现仓库上下文自动链接。
 24e77f9118733703	packages/client-runtime/src/pullRequestMarkdown.test.ts	232	partial_verified	T3NativePullRequestProseAndCode	原生验证保留普通链接、字面标签及代码内容，非上游媒体分段。
 b126f95c0e92e296	packages/client-runtime/src/pullRequestMarkdown.test.ts	241	gap_confirmed	-	未提升媒体结构、保持分段源位置或实现仓库上下文自动链接。
-b608be19992c5714	packages/client-runtime/src/pullRequestMarkdown.test.ts	304	gap_confirmed	-	未提升媒体结构、保持分段源位置或实现仓库上下文自动链接。
+b608be19992c5714	packages/client-runtime/src/pullRequestMarkdown.test.ts	304	partial_verified	NativePrWebReference; NativePrWebReferenceScope; MarkdownWebReferenceLinkTests	原生当前选中 PR Summary 完整描述复用现有有界 HTTP(S) 引用解析与普通标签链接控件；双主题真实选择及隔离验证，媒体 URL 保留原普通链接。未验证媒体结构/播放、分段源位置、仓库上下文自动链接或真实服务。
 1f3e6243eeb99c63	packages/client-runtime/src/pullRequestMarkdown.test.ts	315	gap_confirmed	-	未提升媒体结构、保持分段源位置或实现仓库上下文自动链接。
 af4e70df98227c74	packages/client-runtime/src/pullRequestMarkdown.test.ts	335	partial_verified	T3NativePullRequestProseAndCode	原生验证保留普通链接、字面标签及代码内容，非上游媒体分段。
 fcf044af027d2310	packages/client-runtime/src/pullRequestMarkdown.test.ts	344	partial_verified	T3NativePullRequestProseAndCode	原生验证保留普通链接、字面标签及代码内容，非上游媒体分段。
