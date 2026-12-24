@@ -6,6 +6,13 @@ namespace LiberCode.ViewModels;
 
 public sealed partial class MainWindowViewModel
 {
+    // The inline viewer borrows only the current already-decoded local raster;
+    // these presentation checks do not authorize loading a new source.
+    internal bool CanUseInspectorRasterZoom => !IsStaticPreview && !IsImportedPreview && !IsOrchestrationClosing && !IsViewingNativeAgent &&
+        CurrentProject is { IsRemote: false, IsArchived: false } && IsRightPanelOpen && IsFilesTab &&
+        IsFileViewerVisible && ActiveInspectorFile is not null && HasInspectorImageNaturalDimensions &&
+        !IsInspectorTextEditing && !IsOverlayOpen && !IsSettingsOpen && !IsModelPickerOpen;
+
     private static async Task<(Bitmap? Image, string Text, PixelSize? NaturalSize)> LoadInspectorRasterAsync(string path, string[] imageRoots)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(3));

@@ -1668,6 +1668,7 @@ Webhook 地址	Webhook URL
 切换适应窗口与原始大小	Toggle fit to window and actual size
 适应	Fit
 适应窗口	Fit to window
+解码预览 100%	100% decoded preview
 原始大小 (100%)	Actual size (100%)
 逆时针旋转 90°	Rotate left 90°
 顺时针旋转 90°	Rotate right 90°

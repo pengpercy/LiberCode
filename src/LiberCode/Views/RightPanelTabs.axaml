@@ -1104,11 +1104,33 @@
                             <Border x:Name="InspectorMarkdownHost" IsVisible="False" Padding="12,10" MinHeight="190"
                                     IsEnabled="{Binding !IsInspectorTextWriteLocked}" />
 
-                            <Grid IsVisible="{Binding HasMediaPreview}">
-                                <Image Source="/Assets/Branding/app_icon_macos.png" Width="160" Height="160" HorizontalAlignment="Left"
-                                       IsVisible="{Binding IsStaticPreview}" />
-                                <Image Source="{Binding InspectorImage}" Margin="6,0" MaxHeight="420" HorizontalAlignment="Left"
-                                       Stretch="Uniform" IsVisible="{Binding !IsStaticPreview}" />
+                            <Grid IsVisible="{Binding HasMediaPreview}" RowDefinitions="Auto,Auto">
+                                <WrapPanel x:Name="InspectorRasterZoomToolbar" IsVisible="False" Margin="6,0,6,4"
+                                           ItemSpacing="3" LineSpacing="3">
+                                    <Button x:Name="InspectorRasterZoomOut" Classes="ghost tool" Width="26" Height="26"
+                                            Content="−" Click="ChangeInspectorRasterZoom"
+                                            ToolTip.Tip="{local:UiString '缩小'}" AutomationProperties.Name="{local:UiString '缩小'}" />
+                                    <TextBlock x:Name="InspectorRasterZoomReadout" Width="46" TextAlignment="Center" Classes="muted mono"
+                                               Text="{local:UiString '适应'}" FontSize="11" VerticalAlignment="Center" />
+                                    <Button x:Name="InspectorRasterZoomIn" Classes="ghost tool" Width="26" Height="26"
+                                            Content="+" Click="ChangeInspectorRasterZoom"
+                                            ToolTip.Tip="{local:UiString '放大'}" AutomationProperties.Name="{local:UiString '放大'}" />
+                                    <Button x:Name="InspectorRasterFit" Classes="ghost" Height="26" MinWidth="42" Padding="8,0"
+                                            Content="{local:UiString '适应'}" Click="ChangeInspectorRasterZoom"
+                                            ToolTip.Tip="{local:UiString '适应窗口'}" AutomationProperties.Name="{local:UiString '适应窗口'}" />
+                                    <Button x:Name="InspectorRasterActualPreview" Classes="ghost" Height="26" MinWidth="50" Padding="8,0"
+                                            Content="100%" Click="ChangeInspectorRasterZoom"
+                                            ToolTip.Tip="{local:UiString '解码预览 100%'}" AutomationProperties.Name="{local:UiString '解码预览 100%'}" />
+                                </WrapPanel>
+                                <Grid Grid.Row="1">
+                                    <Image Source="/Assets/Branding/app_icon_macos.png" Width="160" Height="160" HorizontalAlignment="Left"
+                                           IsVisible="{Binding IsStaticPreview}" />
+                                    <Grid x:Name="InspectorRasterFitHost">
+                                        <Image x:Name="InspectorRasterFitImage" Source="{Binding InspectorImage}" Margin="6,0" MaxHeight="420"
+                                               HorizontalAlignment="Left" Stretch="Uniform" IsVisible="{Binding !IsStaticPreview}" />
+                                    </Grid>
+                                    <Grid x:Name="InspectorRasterZoomHost" IsVisible="False" Height="420" Margin="6,0" ClipToBounds="True" />
+                                </Grid>
                             </Grid>
                             <Border BorderBrush="{DynamicResource BorderHairlineBrush}" BorderThickness="1" CornerRadius="6" Padding="0"
                                     IsVisible="{Binding !HasMediaPreview}" ClipToBounds="True">

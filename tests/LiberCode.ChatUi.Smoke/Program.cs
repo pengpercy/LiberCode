@@ -4077,6 +4077,11 @@ if (only == "native-docx-external-revision")
     ChatControlChecks.NativeDocxExternalRevision();
     return 0;
 }
+if (only == "native-inspector-raster-inline-zoom")
+{
+    ChatControlChecks.NativeInspectorRasterInlineZoom();
+    return 0;
+}
 if (only == "native-inspector-png-fit-width")
 {
     ChatControlChecks.NativeInspectorPngFitWidth();
