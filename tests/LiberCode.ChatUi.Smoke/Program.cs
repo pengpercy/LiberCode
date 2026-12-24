@@ -3274,6 +3274,11 @@ if (only == "native-pr-live-draft-badge")
     ChatControlChecks.NativePrLiveDraftBadge();
     return 0;
 }
+if (only == "native-pr-copy-link")
+{
+    ChatControlChecks.NativePrCopyLink();
+    return 0;
+}
 if (only == "native-pr-individual-check-status")
 {
     ChatControlChecks.NativePrIndividualCheckStatus();

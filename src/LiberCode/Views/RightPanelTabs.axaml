@@ -1452,7 +1452,7 @@
                     <StackPanel Spacing="0" Margin="0,0,0,24">
                         <!-- Header block -->
                         <StackPanel Margin="16,12,16,12" Spacing="10" DataContext="{Binding SelectedPullRequest}">
-                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                            <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8">
                                 <Button Classes="ghost tool" Width="26" Height="26"
                                         ToolTip.Tip="{local:UiString '返回 PR 列表'}"
                                         Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).BackToPullRequestListCommand}">
@@ -1463,14 +1463,20 @@
                                         CommandParameter="{Binding Url}">
                                     <TextBlock Text="{Binding RepoAndNumber}" FontSize="12.5" Foreground="{DynamicResource InlineFileLinkBrush}" />
                                 </Button>
-                                <Border Grid.Column="2" CornerRadius="999" Padding="10,4" IsVisible="{Binding !IsObservedDraft}"
+                                <Button x:Name="CopyVerifiedPullRequestLink" Grid.Column="2" Classes="ghost tool"
+                                        Width="26" Height="26" IsVisible="{Binding HasVerifiedPrCopyLink}"
+                                        ToolTip.Tip="{local:UiString '复制链接'}" AutomationProperties.Name="{local:UiString '复制链接'}"
+                                        Click="CopyVerifiedPullRequestLinkClick">
+                                    <local:SymbolIcon Classes="icon" IconKey="CopyIcon" Width="12" Height="12" />
+                                </Button>
+                                <Border Grid.Column="3" CornerRadius="999" Padding="10,4" IsVisible="{Binding !IsObservedDraft}"
                                         Background="{Binding StateBackground}" BorderBrush="{Binding StateForeground}" BorderThickness="1">
                                     <StackPanel Orientation="Horizontal" Spacing="5">
                                         <local:SymbolIcon Classes="icon" IconKey="GitPullRequestIcon" Width="12" Height="12" Stroke="{Binding StateForeground}" />
                                         <TextBlock Text="{Binding StateLabel}" FontSize="12" FontWeight="Medium" Foreground="{Binding StateForeground}" />
                                     </StackPanel>
                                 </Border>
-                                <Border Grid.Column="2" CornerRadius="999" Padding="10,4" IsVisible="{Binding IsObservedDraft}"
+                                <Border Grid.Column="3" CornerRadius="999" Padding="10,4" IsVisible="{Binding IsObservedDraft}"
                                         Background="{DynamicResource SubtleSurfaceBrush}" BorderBrush="{DynamicResource SecondaryTextBrush}" BorderThickness="1">
                                     <StackPanel Orientation="Horizontal" Spacing="5">
                                         <local:SymbolIcon Classes="icon" IconKey="CircleDashedIcon" Width="12" Height="12"

@@ -157,6 +157,13 @@ public sealed partial class PullRequestItemViewModel : ObservableObject
     public string ReverseBranchFlow => $"{Model.BaseRefName} ← {Model.HeadRefName}";
     public string Author => string.IsNullOrEmpty(Model.Author) ? "GitHub" : Model.Author;
     public string AuthorInitial => Author.Length > 0 ? Author[..1].ToUpperInvariant() : "G";
+    // The existing live observation must already bind the exact canonical
+    // route. This is display/clipboard eligibility only; no new URL parser.
+    public bool HasVerifiedPrCopyLink => ReviewDraftSource is { } source &&
+        Model.IssueReferenceRepository is { } repository &&
+        string.Equals(Url, source.Url, StringComparison.OrdinalIgnoreCase) &&
+        string.Equals(Url, repository.AbsoluteUri + "pull/" +
+            Number.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.OrdinalIgnoreCase);
     public string CheckoutCommand => $"gh pr checkout {Model.Number}";
     public string AdditionsLabel => $"+{Model.Additions:N0}";
     public string DeletionsLabel => $"-{Model.Deletions:N0}";
