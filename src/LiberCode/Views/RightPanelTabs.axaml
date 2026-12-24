@@ -832,7 +832,7 @@
                                                       Click="FileTreeCopyFullPathClick" Tag="{Binding}" />
                                             <MenuItem x:Name="CopyFileTreeMention" Header="{local:UiString '复制提及'}"
                                                       Click="FileTreeCopyMentionClick" Tag="{Binding}" />
-                                            <MenuItem Header="{local:UiString '添加到对话'}" Click="FileTreeMentionInChatClick" Tag="{Binding}" />
+                                            <MenuItem x:Name="AddFileTreeMentionToConversation" Header="{local:UiString '添加到对话'}" Click="FileTreeMentionInChatClick" Tag="{Binding}" />
                                         </ContextMenu>
                                     </Button.ContextMenu>
                                     <Grid ColumnDefinitions="16,*,Auto" ColumnSpacing="6" Opacity="{Binding LabelOpacity}">

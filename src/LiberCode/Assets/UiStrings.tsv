@@ -2738,3 +2738,4 @@ SQLite 只读快照。每表最多显示 32 行，计数最多 200，单元格�
 已保存分支：{0} · 正在读取检出状态…	Saved branch: {0} · Reading checkout…
 展开所有文件夹	Expand all folders
 折叠所有文件夹	Collapse all folders
+无法将文件提及添加到对话。	Unable to add file mention to the conversation.

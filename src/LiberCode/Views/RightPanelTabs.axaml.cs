@@ -735,12 +735,6 @@ public partial class RightPanelTabs : UserControl
             await clipboard.SetTextAsync(node.RelativePath);
     }
 
-    private void FileTreeMentionInChatClick(object? sender, RoutedEventArgs args)
-    {
-        if (sender is MenuItem { Tag: FileTreeNode node } && DataContext is MainWindowViewModel workspace)
-            workspace.MentionRelativePathInComposer(node.RelativePath);
-    }
-
     private void FileTreeDeleteClick(object? sender, RoutedEventArgs args)
     {
         if (sender is MenuItem { Tag: FileTreeNode node } && DataContext is MainWindowViewModel workspace)

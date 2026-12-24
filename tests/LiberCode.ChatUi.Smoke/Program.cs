@@ -795,6 +795,11 @@ if (only == "native-pinned-drop-to-active")
     ChatControlChecks.NativePinnedDropToActive();
     return 0;
 }
+if (only == "native-files-add-conversation")
+{
+    ChatControlChecks.NativeFilesAddConversation();
+    return 0;
+}
 if (only == "native-files-copy-mention")
 {
     ChatControlChecks.NativeFilesCopyMention();

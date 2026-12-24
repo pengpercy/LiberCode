@@ -144,6 +144,33 @@ public partial class RightPanelTabs
             ShowFileTreeCopyFailure("无法复制文件提及。");
     }
 
+    private void FileTreeMentionInChatClick(object? sender, RoutedEventArgs args)
+    {
+        if (_fileTreeCopyPathMenu is not { } opening || !opening.Menu.IsOpen ||
+            sender is not MenuItem { Name: "AddFileTreeMentionToConversation", IsEffectivelyVisible: true, IsEffectivelyEnabled: true } item ||
+            !opening.Menu.Items.Contains(item) || !ReferenceEquals(item.Tag, opening.Node) ||
+            !OwnsFileTreeCopyMenu(opening)) return;
+
+        // Consume the same current mounted Files menu lease as Copy Mention.
+        // No filesystem lookup: only the cached row's already displayed path.
+        _fileTreeCopyPathMenu = null;
+        _fileTreeCopyPathFeedbackOwner = opening;
+        var relative = opening.Node.RelativePath;
+        bool Current() => ReferenceEquals(_fileTreeCopyPathFeedbackOwner, opening) &&
+            OwnsFileTreeCopyMenu(opening) && opening.Node.RelativePath == relative;
+        // Close the owned popup before focusing the main-window editor.
+        // The consumed lease remains exact if popup closure changes focus.
+        opening.Menu.Close();
+        var mention = opening.Local ? LocalFileTreeMention(relative) :
+            string.IsNullOrWhiteSpace(relative) ? null : "@" + relative;
+        if (mention is null || opening.Window is not MainWindow window ||
+            window.FindControl<Composer>("ChatComposer") is not { } composer ||
+            !composer.TryAppendFileTreeMention(window, opening.Workspace, opening.Visit, mention, Current))
+        {
+            if (Current()) ShowFileTreeCopyFailure("无法将文件提及添加到对话。");
+        }
+    }
+
     private static string? LocalFileTreeMention(string relative) =>
         relative.Length is > 0 and <= 4096 && relative[0] is not ('/' or '\\') && !Path.IsPathRooted(relative) &&
         !(relative.Length >= 3 && char.IsAsciiLetter(relative[0]) && relative[1] == ':' &&
