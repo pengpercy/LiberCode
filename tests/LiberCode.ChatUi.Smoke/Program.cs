@@ -330,6 +330,16 @@ if (only == "native-markdown-table-png")
     ChatControlChecks.NativeMarkdownTablePng();
     return 0;
 }
+if (only == "native-table-adjacent-paragraph")
+{
+    ChatControlChecks.NativeTableAdjacentParagraph();
+    return 0;
+}
+if (only == "native-table-adjacent-paragraph-boundaries")
+{
+    ChatControlChecks.NativeTableAdjacentParagraphBoundaries();
+    return 0;
+}
 if (only == "native-markdown-table-html")
 {
     ChatControlChecks.NativeMarkdownTableHtml();
