@@ -1377,6 +1377,11 @@ if (only == "native-file-tree-search-projection")
     ChatControlChecks.NativeFileTreeSearchProjection();
     return 0;
 }
+if (only == "native-file-tree-cold-ancestor")
+{
+    ChatControlChecks.NativeFileTreeColdAncestor();
+    return 0;
+}
 if (only == "native-fork-repository-identity")
 {
     ChatControlChecks.NativeForkRepositoryIdentity();
