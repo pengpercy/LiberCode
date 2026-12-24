@@ -46,6 +46,28 @@ public sealed partial class MainWindowViewModel
         }
     }
 
+    // Middle-click grants no new action: capture the exact already-owned
+    // file-strip projection during press, then the view may use the existing
+    // CloseFileCommand only if this same scope is still current on release.
+    internal Func<bool>? CaptureInspectorFileTabMiddleClose(InlineFileReference source)
+    {
+        if (!CanReorderInspectorFileTabs() || IsViewingNativeAgent ||
+            CurrentProject is not { } project || !HasExactInspectorFileTabProjection()) return null;
+        var from = IndexOfOwnedFileTab(source);
+        if (from < 0) return null;
+        var scope = CaptureOpenFileScope();
+        var epoch = _fileTreeRevealViewEpoch;
+        var request = _inspectorOpenFileRequest;
+        var files = OpenFiles.ToArray();
+        var tab = InspectorOpenFileTabs[from];
+        return () => CanReorderInspectorFileTabs() && !IsViewingNativeAgent &&
+            epoch == _fileTreeRevealViewEpoch && request == _inspectorOpenFileRequest &&
+            scope == CaptureOpenFileScope() && ReferenceEquals(project, CurrentProject) &&
+            OpenFiles.SequenceEqual(files, ReferenceEqualityComparer.Instance) &&
+            HasExactInspectorFileTabProjection() && ReferenceEquals(InspectorOpenFileTabs[from], tab) &&
+            ReferenceEquals(tab.File, source);
+    }
+
     private bool CanReorderInspectorFileTabs() => OwnsInspectorFileTabs() &&
         !IsStaticPreview && !IsImportedPreview && !IsOverlayOpen && !IsSettingsOpen && !IsModelPickerOpen &&
         CurrentProject is { IsRemote: false, IsArchived: false };

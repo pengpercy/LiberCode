@@ -177,7 +177,8 @@ internal static partial class ChatControlChecks
                 if (visible.ContainerFromIndex(targetLine - 1) is not Control row ||
                     row.DataContext is not InspectorFileLine projected || projected != exact ||
                     !row.IsEffectivelyVisible || row.Bounds.Height <= 0 ||
-                    visible.GetVisualAncestors().OfType<ScrollContentPresenter>().FirstOrDefault() is not { } presenter ||
+                    visible.GetVisualAncestors().OfType<ScrollContentPresenter>()
+                        .FirstOrDefault(p => ReferenceEquals(p.TemplatedParent, viewport)) is not { } presenter ||
                     presenter.Bounds.Height <= 100 ||
                     row.TranslatePoint(new Point(0, row.Bounds.Height / 2), presenter) is not { } point) return false;
                 return viewport.Offset.Y > 0 && viewport.Extent.Height > viewport.Viewport.Height + 100 &&

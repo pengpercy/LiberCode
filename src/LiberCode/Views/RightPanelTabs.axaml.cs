@@ -416,6 +416,7 @@ public partial class RightPanelTabs : UserControl
     {
         if (sender is MainWindowViewModel workspace && ReferenceEquals(workspace, _workspace))
         {
+            RetireInvalidFileTabMiddlePress();
             ObserveInspectorRasterZoom(args.PropertyName);
             ObserveInspectorStyledReadingSize(args.PropertyName);
             ObserveDiffWrap(args.PropertyName);
