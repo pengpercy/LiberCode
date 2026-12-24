@@ -1,3 +1,6 @@
+using System.Buffers;
+using System.Globalization;
+using System.Text;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
@@ -17,6 +20,9 @@ public sealed class InspectorXlsxGrid : UserControl
         AvaloniaProperty.Register<InspectorXlsxGrid, XlsxSheetPreview?>(nameof(Sheet));
     public static readonly StyledProperty<bool> FirstRowAsHeaderProperty =
         AvaloniaProperty.Register<InspectorXlsxGrid, bool>(nameof(FirstRowAsHeader));
+    public static readonly StyledProperty<bool> AllowCachedRangeCopyProperty =
+        AvaloniaProperty.Register<InspectorXlsxGrid, bool>(nameof(AllowCachedRangeCopy));
+    public bool AllowCachedRangeCopy { get => GetValue(AllowCachedRangeCopyProperty); set => SetValue(AllowCachedRangeCopyProperty, value); }
     public bool FirstRowAsHeader { get => GetValue(FirstRowAsHeaderProperty); set => SetValue(FirstRowAsHeaderProperty, value); }
     public static readonly DirectProperty<InspectorXlsxGrid, string> SelectedAddressProperty =
         AvaloniaProperty.RegisterDirect<InspectorXlsxGrid, string>(nameof(SelectedAddress), grid => grid.SelectedAddress);
@@ -25,6 +31,16 @@ public sealed class InspectorXlsxGrid : UserControl
 
     public static readonly DirectProperty<InspectorXlsxGrid, bool> CanCopyCellProperty =
         AvaloniaProperty.RegisterDirect<InspectorXlsxGrid, bool>(nameof(CanCopyCell), grid => grid.CanCopyCell);
+
+    public static readonly DirectProperty<InspectorXlsxGrid, bool> CanCopyRangeProperty =
+        AvaloniaProperty.RegisterDirect<InspectorXlsxGrid, bool>(nameof(CanCopyRange), grid => grid.CanCopyRange);
+    private bool _canCopyRange;
+    public bool CanCopyRange => _canCopyRange;
+    internal sealed record CachedRangeCopy(XlsxSheetPreview Sheet, XlsxGridSelection Selection, string Text);
+    private CachedRangeCopy? _rangeCopy;
+    internal CachedRangeCopy? CaptureRangeCopy() => AllowCachedRangeCopy && IsEffectivelyVisible && IsEffectivelyEnabled ? _rangeCopy : null;
+    internal bool OwnsRangeCopy(CachedRangeCopy copy) => ReferenceEquals(CaptureRangeCopy(), copy) &&
+        ReferenceEquals(Sheet, copy.Sheet) && _selected == copy.Selection;
 
     public XlsxSheetPreview? Sheet { get => GetValue(SheetProperty); set => SetValue(SheetProperty, value); }
     private string _selectedAddress = "";
@@ -60,12 +76,20 @@ public sealed class InspectorXlsxGrid : UserControl
         };
         Content = scroll;
         AddHandler(KeyDownEvent, OnGridKey, RoutingStrategies.Tunnel, handledEventsToo: true);
+        AttachedToVisualTree += (_, _) => PublishRangeCopy();
+        DetachedFromVisualTree += (_, _) => RetireRangeCopy();
     }
 
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
+        if (change.Property == AllowCachedRangeCopyProperty)
+        {
+            PublishRangeCopy();
+            return;
+        }
         if (change.Property != SheetProperty && change.Property != FirstRowAsHeaderProperty) return;
+        RetireRangeCopy();
         var navigation = Sheet?.Navigation;
         _rows = navigation is null ? [] : Enumerable.Range(1, navigation.RowCount).Where(row => (!FirstRowAsHeader || row > 1) && navigation.IsVisibleRow(row)).ToArray();
         _cols = navigation is null ? [] : Enumerable.Range(1, navigation.ColumnCount).Where(navigation.IsVisibleColumn).ToArray();
@@ -84,6 +108,7 @@ public sealed class InspectorXlsxGrid : UserControl
 
     private void SelectRange(XlsxGridSelection range, bool takeFocus)
     {
+        RetireRangeCopy();
         _selected = range;
         var rowIndex = Array.IndexOf(_rows, range.Focus.Row);
         var colIndex = Array.IndexOf(_cols, range.Focus.Column);
@@ -108,6 +133,72 @@ public sealed class InspectorXlsxGrid : UserControl
         SetAndRaise(SelectedValueProperty, ref _selectedValue,
             _selected is { IsRange: false } cell ? Sheet?.ValueAt(cell.Focus) ?? "" : "");
         SetAndRaise(CanCopyCellProperty, ref _canCopyCell, _selected is { IsRange: false });
+        PublishRangeCopy();
+    }
+
+    // This is a snapshot of the actual current cached selection, not a new file
+    // read. Its identity is retired even when a later selection has equal values.
+    private void RetireRangeCopy()
+    {
+        _rangeCopy = null;
+        SetAndRaise(CanCopyRangeProperty, ref _canCopyRange, false);
+    }
+
+    private void PublishRangeCopy()
+    {
+        _rangeCopy = AllowCachedRangeCopy && !FirstRowAsHeader &&
+            Sheet is { Truncated: false, Navigation: { } navigation } sheet &&
+            _selected is { IsRange: true } selection &&
+            TryFormatRange(sheet, navigation, selection) is { } text
+                ? new(sheet, selection, text) : null;
+        SetAndRaise(CanCopyRangeProperty, ref _canCopyRange, _rangeCopy is not null);
+    }
+
+    private static string? TryFormatRange(XlsxSheetPreview sheet, XlsxSheetNavigation navigation,
+        XlsxGridSelection selection)
+    {
+        const int maxBytes = 64 * 1024;
+        const int maxCells = 1000;
+        var raw = new XlsxGridRectangle(Math.Min(selection.Anchor.Row, selection.Focus.Row),
+            Math.Min(selection.Anchor.Column, selection.Focus.Column),
+            Math.Max(selection.Anchor.Row, selection.Focus.Row),
+            Math.Max(selection.Anchor.Column, selection.Focus.Column));
+        if ((long)(raw.Bottom - raw.Top + 1) * (raw.Right - raw.Left + 1) > maxCells ||
+            navigation.Cover(selection) != raw) return null;
+
+        var text = new StringBuilder();
+        var bytes = 0;
+        for (var row = raw.Top; row <= raw.Bottom; row++)
+        {
+            if (!navigation.IsVisibleRow(row)) return null;
+            if (row != raw.Top && !Separator('\n')) return null;
+            for (var col = raw.Left; col <= raw.Right; col++)
+            {
+                var cell = new XlsxGridCell(row, col);
+                if (!navigation.IsVisibleColumn(col) || navigation.Anchor(cell) != cell) return null;
+                if (col != raw.Left && !Separator('\t')) return null;
+                var value = sheet.ValueAt(cell);
+                var remaining = value.AsSpan();
+                while (!remaining.IsEmpty)
+                {
+                    if (Rune.DecodeFromUtf16(remaining, out var rune, out var consumed) != OperationStatus.Done ||
+                        rune == Rune.ReplacementChar ||
+                        Rune.GetUnicodeCategory(rune) is UnicodeCategory.Control or UnicodeCategory.Format or
+                            UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator ||
+                        (bytes += rune.Utf8SequenceLength) > maxBytes) return null;
+                    remaining = remaining[consumed..];
+                }
+                text.Append(value);
+            }
+        }
+        return text.ToString();
+
+        bool Separator(char separator)
+        {
+            if (++bytes > maxBytes) return false;
+            text.Append(separator);
+            return true;
+        }
     }
 
     private static int RetainVisibleIndex(int first, int selected, int count) =>

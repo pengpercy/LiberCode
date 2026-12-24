@@ -34,6 +34,11 @@ public sealed partial class MainWindowViewModel
          _inspectorOdsWorkbook is { } ods && IsMountedInspectorOdsWorkbook(ods));
     public bool IsInspectorXlsxGridVisible => _inspectorXlsxGridVisible && HasInspectorXlsxGrid;
     public XlsxSheetPreview? InspectorXlsxGridSheet => IsInspectorXlsxGridVisible ? _currentInspectorGridSheet : null;
+    public bool AllowInspectorXlsxRangeCopy => _inspectorWorkbook is { } workbook &&
+        IsMountedInspectorWorkbook(workbook) && IsInspectorXlsxGridVisible &&
+        _currentInspectorGridSheet is { Truncated: false, Navigation: not null };
+    internal object? CaptureInspectorXlsxRangeOwner(XlsxSheetPreview sheet) =>
+        AllowInspectorXlsxRangeCopy && ReferenceEquals(_currentInspectorGridSheet, sheet) ? _inspectorWorkbook : null;
     public string InspectorXlsxGridToggleLabel => UiText.T(IsInspectorXlsxGridVisible ? "文本" : "表格");
 
     [RelayCommand]
@@ -63,6 +68,7 @@ public sealed partial class MainWindowViewModel
         OnPropertyChanged(nameof(HasInspectorXlsxGrid));
         OnPropertyChanged(nameof(IsInspectorXlsxGridVisible));
         OnPropertyChanged(nameof(InspectorXlsxGridSheet));
+        OnPropertyChanged(nameof(AllowInspectorXlsxRangeCopy));
         OnPropertyChanged(nameof(InspectorXlsxGridToggleLabel));
     }
 
