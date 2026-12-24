@@ -11,6 +11,7 @@ using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using LiberCode.ViewModels;
+using LiberCode.Contracts;
 using LiberCode.Core.Orchestration;
 using LiberCode.Core.Persistence;
 using LiberCode.Core.Projects;
@@ -312,6 +313,12 @@ internal sealed partial class WorkspaceCommandPalette : Window
             { Project: { } project } => ThreadChoices(project),
             { } picker => ProjectChoices(picker.SwitchConversation)
         };
+        if (_intent == PaletteIntent.Command && _picker is null && _renderedQuery.Length == 0)
+        {
+            // The blank root keeps its existing command ranking. Append only
+            // bounded ordinary local recents, not project or search results.
+            list = list.Concat(WorkspaceResults(_workspace.PaletteRecentThreads(_threadPicks, DateTimeOffset.UtcNow))).ToArray();
+        }
         var searchBodies = _picker is null && !_renderedQuery.StartsWith('>') && _displayQuery.CanSearchMessages;
         if (searchBodies && prior.Length > 0)
         {
@@ -351,6 +358,14 @@ internal sealed partial class WorkspaceCommandPalette : Window
 
     private void PullRequestContextChanged(object? sender, PropertyChangedEventArgs args)
     {
+        if (args.PropertyName == nameof(MainWindowViewModel.ActiveThread) && CanLiveRefreshCatalog &&
+            _renderedQuery.Length == 0 && string.IsNullOrEmpty(_query.Text))
+        {
+            // Only the blank Recent projection depends on the current thread.
+            // Preserve the existing deferred refresh and pointer ownership.
+            _catalogRefreshPending = true;
+            PostCatalogRefresh();
+        }
         if (args.PropertyName is nameof(MainWindowViewModel.ActiveThread) or nameof(MainWindowViewModel.DraftProject) or
             nameof(MainWindowViewModel.IsDiffLoading) or nameof(MainWindowViewModel.InspectorGitHubStatus) or
             nameof(MainWindowViewModel.ActiveRightPanelTab) or nameof(MainWindowViewModel.IsRightPanelOpen))
@@ -650,18 +665,19 @@ internal sealed partial class WorkspaceCommandPalette : Window
         return secondary > label ? secondary * 2 : label >= 0 ? label * 2 + 1 : -1;
     }
 
-    private IEnumerable<WorkspacePaletteItem> WorkspaceResults()
+    private IEnumerable<WorkspacePaletteItem> WorkspaceResults(IReadOnlyList<ThreadRecord>? recentThreads = null)
     {
         var query = new ThreadSearchQuery(_query.Text ?? "");
-        var links = _workspace.PalettePullRequestThreads(query.LiteralQuery);
+        var links = recentThreads is null ? _workspace.PalettePullRequestThreads(query.LiteralQuery) : null;
         // This lookup is presentation only. It does not add a candidate,
         // read a checkout, expose a historical machine label, or affect rank.
         var registered = _workspace.Projects.GroupBy(project => project.Id, StringComparer.Ordinal)
             .Where(group => group.Count() == 1).Select(group => group.Single())
             .Where(project => !project.IsArchived && !project.IsRemote)
             .ToDictionary(project => project.Id, StringComparer.Ordinal);
-        foreach (var thread in _workspace.PaletteThreads())
+        foreach (var thread in recentThreads ?? _workspace.PaletteThreads())
         {
+            var recentOwner = registered.GetValueOrDefault(thread.ProjectId);
             var id = thread.ThreadId;
             var linked = links?.Contains(id) == true;
             var title = thread.Title;
@@ -670,20 +686,29 @@ internal sealed partial class WorkspaceCommandPalette : Window
             row = new(title, UiText.T("会话"), ScratchProjectIdentity.PaletteProjectTerm(thread.ProjectId, thread.ProjectName), null,
                 () =>
                 {
+                    if (recentThreads is not null)
+                    {
+                        // Blank recents are explicit destinations, not a
+                        // remembered search query or a new ranking receipt.
+                        _ = _workspace.OpenPaletteRecentThreadAsync(thread, recentOwner);
+                        return;
+                    }
                     if (linked && _workspace.PalettePullRequestThreads(query.LiteralQuery)?.Contains(id) != true) return;
                     // Keep the v1 pick, but do not count a stronger branch/project match as a title open.
                     var titleWins = !linked && row is not null && StrongTitleTier(Score(row, query));
                     var origin = new PalettePickOrigin(id, thread.ProjectId, thread.ProjectName, title, branch, titleWins);
                     _ = _workspace.OpenPaletteThreadFromQueryAsync(origin, linked ? null : query);
                 },
-                () => _workspace.FindPaletteThread(id) is not null, Kind: 1, LastActivity: thread.LastActivityAt,
+                () => recentThreads is null ? _workspace.FindPaletteThread(id) is not null :
+                    _workspace.IsPaletteRecentThreadCurrent(thread, recentOwner), Kind: 1, LastActivity: thread.LastActivityAt,
                 IsPinned: thread.IsPinned, IsSettled: thread.IsSettled)
                 {
                     BranchTerm = branch, ThreadId = id, MatchesLinkedPullRequest = linked, StableId = $"thread:{id}",
-                    LocalThreadContext = LocalThreadContext(registered.GetValueOrDefault(thread.ProjectId))
+                    LocalThreadContext = LocalThreadContext(recentOwner)
                 };
             yield return row;
         }
+        if (recentThreads is not null) yield break;
         foreach (var project in _workspace.Projects.Where(project => !project.IsArchived && !project.IsRemote &&
             project.Id != ScratchProjectIdentity.Id))
         {
