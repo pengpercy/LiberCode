@@ -437,8 +437,8 @@ public partial class WorkspaceSidebar : UserControl
             return;
         }
 
-        if (args.Key is not (Key.Up or Key.Down or Key.Home or Key.End) || !IsRow(current)) return;
-        var rows = this.GetVisualDescendants().OfType<Button>().Where(CanFocusRow).ToArray();
+        if (args.Key is not (Key.Up or Key.Down or Key.Home or Key.End) || !CanFocusVerticalRow(current)) return;
+        var rows = this.GetVisualDescendants().OfType<Button>().Where(CanFocusVerticalRow).ToArray();
         var index = Array.IndexOf(rows, current);
         if (index < 0) return;
         var target = args.Key switch
@@ -452,6 +452,19 @@ public partial class WorkspaceSidebar : UserControl
         CancelRouteReveal();
         target.BringIntoView();
         target.Focus(NavigationMethod.Directional);
+
+        // Vertical navigation follows visible tree nodes, including nonempty
+        // disclosure headers. Keep the narrower leaf predicate for entering a
+        // group with Right; a header never becomes a child or a leaf action.
+        bool CanFocusVerticalRow(Button button) => CanFocusRow(button) ||
+            button.IsEffectivelyVisible && button.IsEffectivelyEnabled && button.Focusable && button.IsTabStop &&
+            (ReferenceEquals(button.DataContext, workspace) &&
+                (ReferenceEquals(button, RunningShelfHeader) && workspace.RunningThreads.Count > 0 ||
+                 ReferenceEquals(button, SnoozedShelfHeader) && workspace.SnoozedThreads.Count > 0 ||
+                 ReferenceEquals(button, SettledShelfHeader) && workspace.SettledThreads.Count > 0) ||
+             button is ToggleButton { Name: "SidebarActiveGroupDisclosure", DataContext: SidebarActiveGroupSection
+                { Name: not null, FoldKey: not null, Rows.Count: > 0 } section } &&
+             workspace.SidebarActiveGroupSections.Any(latest => ReferenceEquals(latest, section)));
 
         // A collapsing disclosure can still be drawn while its rows are no longer navigable.
         static bool CanFocusRow(Button button) => IsRow(button) && button.IsEffectivelyVisible &&

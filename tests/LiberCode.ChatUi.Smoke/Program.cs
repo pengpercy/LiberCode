@@ -3359,6 +3359,11 @@ if (only == "native-host-pressure")
     ChatControlChecks.HostPressureWarning();
     return 0;
 }
+if (only == "native-sidebar-named-tree-header-focus")
+{
+    ChatControlChecks.NativeSidebarNamedTreeHeaderFocus();
+    return 0;
+}
 if (only == "native-sidebar-active-group-keys")
 {
     ChatControlChecks.NativeSidebarActiveGroupKeys();
@@ -3372,6 +3377,11 @@ if (only == "native-sidebar-shelf-focus")
 if (only == "native-sidebar-window-return")
 {
     ChatControlChecks.NativeSidebarWindowReturn();
+    return 0;
+}
+if (only == "native-sidebar-tree-header-focus")
+{
+    ChatControlChecks.NativeSidebarTreeHeaderFocus();
     return 0;
 }
 if (only == "native-sidebar-row-focus")
