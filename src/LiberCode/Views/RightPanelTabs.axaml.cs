@@ -107,6 +107,7 @@ public partial class RightPanelTabs : UserControl
             RetirePrSummaryFootnoteScope();
             RetireMarkdownHeadingNavigation();
             RetireFileTreeCopyPath();
+            RetireInspectorFileTabCopyPath();
             RetireDiffJumpOpening();
             RetireIssueCommentIntent();
             CloseFileTreePathHint();
@@ -122,6 +123,7 @@ public partial class RightPanelTabs : UserControl
             RetirePrSummaryFootnoteScope();
             ClearProjectContentKeyboardSelection();
             RetireFileTreeCopyPath();
+            RetireInspectorFileTabCopyPath();
             RetireDiffJumpOpening();
             RetireIssueCommentIntent();
             CloseFileTreePathHint();
@@ -438,6 +440,7 @@ public partial class RightPanelTabs : UserControl
                         LocalIssueThreadPickerSearch.Focus();
                 }, DispatcherPriority.Loaded);
             RetireInvalidFileTreeCopyPath();
+            RetireInvalidInspectorFileTabCopyPath();
             if (args.PropertyName is nameof(MainWindowViewModel.FileContentSearchResults) or
                 nameof(MainWindowViewModel.FileContentSearchQuery) or nameof(MainWindowViewModel.IsFileContentSearchMode) or
                 nameof(MainWindowViewModel.IsFileTreeVisible) or nameof(MainWindowViewModel.IsFilesTab) or

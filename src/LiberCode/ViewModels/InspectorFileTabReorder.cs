@@ -1,4 +1,5 @@
 using LiberCode.Contracts;
+using LiberCode.Core.Preview;
 
 namespace LiberCode.ViewModels;
 
@@ -49,7 +50,27 @@ public sealed partial class MainWindowViewModel
     // Middle-click grants no new action: capture the exact already-owned
     // file-strip projection during press, then the view may use the existing
     // CloseFileCommand only if this same scope is still current on release.
-    internal Func<bool>? CaptureInspectorFileTabMiddleClose(InlineFileReference source)
+    internal Func<bool>? CaptureInspectorFileTabMiddleClose(InlineFileReference source) =>
+        CaptureOwnedInspectorFileTab(source);
+
+    // Passive clipboard projection only. No file read or filesystem identity
+    // check: use the already admitted local tab and current checkout spelling.
+    internal (string RelativePath, Func<bool> Current)? CaptureInspectorFileTabCopyPath(InlineFileReference source)
+    {
+        if (CaptureOwnedInspectorFileTab(source) is not { } ownsTab) return null;
+        var checkout = InspectorWorkingDirectory;
+        if (!Path.IsPathFullyQualified(source.FullPath) ||
+            WorkspaceFilePreviewRoute.Resolve(source.FullPath, checkout, [checkout]) is not
+                { Kind: WorkspaceFilePreviewKind.File, Path: { } resolved } ||
+            !string.Equals(source.FullPath, resolved, StringComparison.Ordinal)) return null;
+        var relative = Path.GetRelativePath(checkout, resolved);
+        if (relative.Length == 0 || relative == "." || Path.IsPathRooted(relative) ||
+            relative == ".." || relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+            return null;
+        return (relative, ownsTab);
+    }
+
+    private Func<bool>? CaptureOwnedInspectorFileTab(InlineFileReference source)
     {
         if (!CanReorderInspectorFileTabs() || IsViewingNativeAgent ||
             CurrentProject is not { } project || !HasExactInspectorFileTabProjection()) return null;

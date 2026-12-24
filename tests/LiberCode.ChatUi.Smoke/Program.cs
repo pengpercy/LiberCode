@@ -4339,6 +4339,11 @@ if (only == "native-preview-address-shortcut")
     ChatControlChecks.NativePreviewAddressShortcut();
     return 0;
 }
+if (only == "native-inspector-file-tab-copy-path")
+{
+    ChatControlChecks.NativeInspectorFileTabCopyPath();
+    return 0;
+}
 if (only == "native-inspector-file-tab-middle-close")
 {
     ChatControlChecks.NativeInspectorFileTabMiddleClose();
