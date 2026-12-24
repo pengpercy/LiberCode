@@ -5,7 +5,14 @@
              xmlns:projects="using:LiberCode.Core.Projects" xmlns:preview="using:LiberCode.Core.Preview" xmlns:persistence="using:LiberCode.Core.Persistence"
              x:Class="LiberCode.Views.RightPanelTabs" x:DataType="vm:MainWindowViewModel"
              Focusable="True" IsTabStop="False" GotFocus="FocusActiveInspectorEditor">
+    <UserControl.Resources>
+        <local:PullRequestCheckPresentationConverter x:Key="PrCheckStatus" />
+    </UserControl.Resources>
     <UserControl.Styles>
+        <Style Selector="local|SymbolIcon.icon.prCheckStatus"><Setter Property="Stroke" Value="{DynamicResource SecondaryTextBrush}" /></Style>
+        <Style Selector="local|SymbolIcon.icon.prCheckStatus.prCheckSuccess"><Setter Property="Stroke" Value="{DynamicResource SuccessBrush}" /></Style>
+        <Style Selector="local|SymbolIcon.icon.prCheckStatus.prCheckWarning"><Setter Property="Stroke" Value="{DynamicResource WarningBrush}" /></Style>
+        <Style Selector="local|SymbolIcon.icon.prCheckStatus.prCheckDanger"><Setter Property="Stroke" Value="{DynamicResource DangerBrush}" /></Style>
         <Style Selector="TextBlock.muted.prChecksFailed"><Setter Property="Foreground" Value="{DynamicResource DangerBrush}" /></Style>
         <Style Selector="local|SymbolIcon.icon.prChecksFailed"><Setter Property="Stroke" Value="{DynamicResource DangerBrush}" /></Style>
         <Style Selector=":is(SelectableTextBlock).selectedSourceRow">
@@ -1652,9 +1659,16 @@
                                     <ItemsControl ItemsSource="{Binding Checks}" IsVisible="{Binding HasChecks}">
                                         <ItemsControl.ItemTemplate><DataTemplate x:DataType="integrations:PullRequestCheckItem">
                                             <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" Margin="0,3">
-                                                <local:SymbolIcon Classes="icon" IconKey="CheckIcon" Width="12" Height="12" VerticalAlignment="Center" />
+                                                <local:SymbolIcon Classes="icon prCheckStatus"
+                                                                  Classes.prCheckSuccess="{Binding Converter={StaticResource PrCheckStatus}, ConverterParameter=Success}"
+                                                                  Classes.prCheckWarning="{Binding Converter={StaticResource PrCheckStatus}, ConverterParameter=Warning}"
+                                                                  Classes.prCheckDanger="{Binding Converter={StaticResource PrCheckStatus}, ConverterParameter=Danger}"
+                                                                  IconKey="{Binding Converter={StaticResource PrCheckStatus}, ConverterParameter=Icon}"
+                                                                  Width="12" Height="12" VerticalAlignment="Center" />
                                                 <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                                                <TextBlock Grid.Column="2" Text="{Binding Conclusion}" Classes="muted mono" FontSize="11" VerticalAlignment="Center" />
+                                                <TextBlock Grid.Column="2" Text="{Binding Converter={StaticResource PrCheckStatus}}"
+                                                           ToolTip.Tip="{Binding Converter={StaticResource PrCheckStatus}, ConverterParameter=Raw}"
+                                                           Classes="muted mono" FontSize="11" VerticalAlignment="Center" />
                                             </Grid>
                                         </DataTemplate></ItemsControl.ItemTemplate>
                                     </ItemsControl>

@@ -116,6 +116,8 @@ public sealed partial class DiffFileGroupViewModel : ObservableObject
     }
 }
 
+internal enum PullRequestCheckDisplayState { Unknown, Passed, Running, Failed, Cancelled }
+
 public sealed partial class PullRequestItemViewModel : ObservableObject
 {
     private static readonly HttpClient AvatarHttp = CreateAvatarHttpClient();
@@ -231,6 +233,22 @@ public sealed partial class PullRequestItemViewModel : ObservableObject
         ? string.Equals(check.Status, "SUCCESS", StringComparison.OrdinalIgnoreCase)
         : string.Equals(check.Status, "COMPLETED", StringComparison.OrdinalIgnoreCase) &&
             string.Equals(check.Conclusion, "SUCCESS", StringComparison.OrdinalIgnoreCase);
+    // Individual checks share the existing aggregate's exact native evidence
+    // for success and failure. Cancellation remains failing in the aggregate
+    // but has its own neutral label. Unrecognized or conflicting evidence is
+    // never shown as passing, and no action/filter decision uses this display.
+    internal static PullRequestCheckDisplayState DescribeCheckDisplay(PullRequestCheckItem check)
+    {
+        if (check.Status.Equals("COMPLETED", StringComparison.OrdinalIgnoreCase) &&
+            check.Conclusion.Equals("CANCELLED", StringComparison.OrdinalIgnoreCase))
+            return PullRequestCheckDisplayState.Cancelled;
+        if (IsFailedCheck(check)) return PullRequestCheckDisplayState.Failed;
+        if (IsPassedCheck(check)) return PullRequestCheckDisplayState.Passed;
+        if (check.Conclusion.Length == 0 && check.Status.ToUpperInvariant() is "IN_PROGRESS" or "PENDING")
+            return PullRequestCheckDisplayState.Running;
+        return PullRequestCheckDisplayState.Unknown;
+    }
+
     public string CommentsHeaderLabel => string.Format(System.Globalization.CultureInfo.CurrentCulture, UiText.T("评论（{0}）"), Comments.Count);
     public IReadOnlyList<PullRequestCommentItem> CommentsNewestFirst =>
         Comments.OrderByDescending(c => c.CreatedAt ?? DateTimeOffset.MinValue).ToArray();

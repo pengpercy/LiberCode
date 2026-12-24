@@ -3269,6 +3269,11 @@ if (only == "native-pr-live-draft-badge")
     ChatControlChecks.NativePrLiveDraftBadge();
     return 0;
 }
+if (only == "native-pr-individual-check-status")
+{
+    ChatControlChecks.NativePrIndividualCheckStatus();
+    return 0;
+}
 if (only == "native-pr-check-failure-priority")
 {
     ChatControlChecks.NativePrCheckFailurePriority();
