@@ -1077,6 +1077,16 @@ if (only == "native-scheduled-reasoning-effort")
     ChatControlChecks.ScheduledReasoningEffort();
     return 0;
 }
+if (only == "native-unpin-undo-shortcut")
+{
+    ChatControlChecks.NativeUnpinUndoShortcut();
+    return 0;
+}
+if (only == "native-unpin-undo-shortcut-boundaries")
+{
+    ChatControlChecks.NativeUnpinUndoShortcutBoundaries();
+    return 0;
+}
 if (only == "native-archive-undo-shortcut")
 {
     ChatControlChecks.NativeArchiveUndoShortcut();

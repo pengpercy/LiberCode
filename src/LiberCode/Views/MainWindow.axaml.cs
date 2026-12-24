@@ -99,8 +99,9 @@ public partial class MainWindow : Window
     private Key? _heldSidebarToggle;
     private Key? _heldThreadPanel;
     private Key? _heldPreviewAddress;
-    private Key? _heldArchiveUndo;
+    private Key? _heldSidebarUndo;
     private bool _archiveUndoOwnsEditor;
+    private string? _unpinUndoEditorToken;
 
     private readonly record struct PaneLayout(double Left, double Right, double InspectorHeader,
         double Details, double Terminal, double TerminalInset)
@@ -182,12 +183,13 @@ public partial class MainWindow : Window
         AddHandler(TextInputEvent, (_, _) =>
         {
             _archiveUndoOwnsEditor = false;
+            _unpinUndoEditorToken = null;
             _inspectorReopenFlight = null;
             _workspace?.DismissDrawerEntry();
         }, RoutingStrategies.Tunnel, handledEventsToo: true);
         AddHandler(KeyUpEvent, (_, args) =>
         {
-            if (args.Key == _heldArchiveUndo) _heldArchiveUndo = null;
+            if (args.Key == _heldSidebarUndo) _heldSidebarUndo = null;
             if (args.Key == Key.O || args.PhysicalKey == PhysicalKey.O) _newConversationShortcutHeld = false;
             _heldInspectorSplitKeys.Remove(args.PhysicalKey);
             if (args.Key is Key.LeftCtrl or Key.RightCtrl or Key.LeftAlt or Key.RightAlt)
@@ -209,7 +211,7 @@ public partial class MainWindow : Window
             _heldDrawerKeys.Clear();
             _heldThreadPanel = null;
             _heldPreviewAddress = null;
-            _heldArchiveUndo = null;
+            _heldSidebarUndo = null;
             _inspectorReopenKey = null;
             _inspectorReopenFlight = null;
             Sidebar.SetSidebarShortcutBadges(false);
@@ -346,7 +348,8 @@ public partial class MainWindow : Window
             _pendingInspectorClose = null;
             _newConversationShortcutHeld = false;
             _archiveUndoOwnsEditor = false;
-            _heldArchiveUndo = null;
+            _unpinUndoEditorToken = null;
+            _heldSidebarUndo = null;
             _sidebarReturn = null;
             FinishConversationTitleRename(commit: false, focusHeader: false);
             _drawerFocusByThread.Clear();
@@ -551,6 +554,9 @@ public partial class MainWindow : Window
             nameof(MainWindowViewModel.CurrentProjectActions) or nameof(MainWindowViewModel.IsProjectDraftOpen))
             RefreshNewConversationMenuGesture();
 
+        if (ReferenceEquals(_workspace, workspace) &&
+            (args.PropertyName is nameof(MainWindowViewModel.ActiveThread) or nameof(MainWindowViewModel.ComposerDraftVisit)))
+            _unpinUndoEditorToken = null;
         if (args.PropertyName is nameof(MainWindowViewModel.ComposerDraftVisit) or nameof(MainWindowViewModel.ComposerText)
             or nameof(MainWindowViewModel.IsOverlayOpen) or nameof(MainWindowViewModel.IsModelPickerOpen)
             or nameof(MainWindowViewModel.IsSettingsOpen) or nameof(MainWindowViewModel.IsComposerMenuOpen))
@@ -566,13 +572,25 @@ public partial class MainWindow : Window
         switch (args.PropertyName)
         {
             case nameof(MainWindowViewModel.HasSidebarArchiveUndo):
+                if (!ReferenceEquals(_workspace, workspace)) break;
                 // Raised on replacement too, even if the previous notice was still visible.
                 _archiveUndoOwnsEditor = workspace.HasSidebarArchiveUndo;
+                // A new claim replaces editor ownership, but dismissing an
+                // older archive must not revoke a newer unpin.
+                if (_archiveUndoOwnsEditor) _unpinUndoEditorToken = null;
+                break;
+            case nameof(MainWindowViewModel.SidebarUnpinUndoToken):
+                if (!ReferenceEquals(_workspace, workspace)) break;
+                _unpinUndoEditorToken = workspace.SidebarUnpinUndoToken;
+                // The exact token changes on replacement; releasing it does
+                // not resurrect a superseded archive's editor shortcut.
+                if (_unpinUndoEditorToken is not null) _archiveUndoOwnsEditor = false;
                 break;
             case nameof(MainWindowViewModel.ComposerText):
                 CancelInspectorComposerFocus(); // A draft edit supersedes the captured caret, even if later undone.
                 // Includes paste from a menu and dropped text, not just keyboard edits.
                 _archiveUndoOwnsEditor = false;
+                if (ReferenceEquals(_workspace, workspace)) _unpinUndoEditorToken = null;
                 break;
             case nameof(MainWindowViewModel.IsProjectDraftOpen):
                 PlaceConversationStart(workspace);
@@ -1271,9 +1289,50 @@ public partial class MainWindow : Window
             !workspace.UndoSidebarArchiveCommand.CanExecute(null)) return false;
 
         // Reuse the original durable claim and selection guards; never synthesize a click.
-        _heldArchiveUndo = args.Key;
+        _heldSidebarUndo = args.Key;
         args.Handled = true;
         workspace.UndoSidebarArchiveCommand.Execute(null);
+        return true;
+    }
+
+    // Only the main editor may borrow an Unpin shortcut. Its explicit
+    // sidebar action and the existing archive routing remain independent.
+    private bool TryUndoVisibleUnpin(MainWindowViewModel workspace, KeyEventArgs args)
+    {
+        if (args.Handled || args.Key is Key.ImeProcessed or Key.DeadCharProcessed ||
+            !WorkspaceShortcutKeys.MatchesPrimary(args, "z") || !IsActive || !IsVisible ||
+            !ReferenceEquals(_workspace, workspace) || !ReferenceEquals(DataContext, workspace) ||
+            !ReferenceEquals(ChatComposer.DataContext, workspace) || !ReferenceEquals(Sidebar.DataContext, workspace) ||
+            _unpinUndoEditorToken is not { } token || workspace.SidebarUnpinUndoToken != token ||
+            !workspace.HasSidebarUnpinUndo || !workspace.IsSidebarOpen || !Sidebar.IsEffectivelyVisible ||
+            !workspace.CanWriteMainConversation || workspace.IsProjectDraftOpen || workspace.IsEditingQueuedPrompt ||
+            workspace.IsStaticPreview || workspace.IsImportedPreview || workspace.IsBatchSelection ||
+            workspace.IsOverlayOpen || workspace.IsSettingsOpen || workspace.IsAddProjectOpen ||
+            workspace.IsModelPickerOpen || workspace.IsThreadFindOpen || workspace.IsComposerMenuOpen ||
+            workspace.IsCitationCommentOpen || workspace.IsSearchingThreads || Sidebar.IsSearchFocused ||
+            _conversationTitleEdit is not null || DeleteConversationOverlay.IsVisible || DetailsPopup.IsOpen ||
+            _commandPalette is { IsVisible: true } || OpenedPopups.Any(popup => popup.IsLightDismissEnabled) ||
+            !workspace.IsLocalShortcutUnclaimed(args) || args.Source is not Visual source ||
+            IsSidebarShortcutOwnedByTerminal(source))
+            return false;
+        var input = source as TextBox ?? source.GetVisualAncestors().OfType<TextBox>().FirstOrDefault();
+        if (input is not { IsFocused: true, IsEffectivelyEnabled: true, IsEffectivelyVisible: true, IsReadOnly: false } ||
+            !ReferenceEquals(input, ChatComposer.FindControl<TextBox>("MessageInput")) ||
+            !ReferenceEquals(FocusManager?.GetFocusedElement(), input) ||
+            input.GetVisualDescendants().OfType<TextPresenter>().Any(p => p.PreeditText is { Length: > 0 }))
+            return false;
+        if (Sidebar.FindControl<Button>("SidebarUndoUnpin") is not { IsEffectivelyVisible: true,
+                IsEffectivelyEnabled: true } undo || undo.Bounds.Height <= 0 ||
+            !ReferenceEquals(undo.Command, workspace.UndoSidebarUnpinCommand) ||
+            undo.CommandParameter is not string buttonToken || buttonToken != token ||
+            !workspace.UndoSidebarUnpinCommand.CanExecute(token))
+            return false;
+
+        // Command still checks the original durable token, exact state and
+        // monotonic expiry; a held repeat never spills into editor Undo.
+        _heldSidebarUndo = args.Key;
+        args.Handled = true;
+        workspace.UndoSidebarUnpinCommand.Execute(token);
         return true;
     }
 
@@ -1346,7 +1405,7 @@ public partial class MainWindow : Window
             return;
 
         // A held undo must not undo the draft revealed by its first press.
-        if (_heldArchiveUndo == args.Key)
+        if (_heldSidebarUndo == args.Key)
         {
             args.Handled = true;
             return;
@@ -1354,9 +1413,12 @@ public partial class MainWindow : Window
         if (args.Key is not (Key.LeftCtrl or Key.RightCtrl or Key.LWin or Key.RWin or
             Key.LeftShift or Key.RightShift or Key.LeftAlt or Key.RightAlt))
         {
-            _heldArchiveUndo = null;
-            if (_archiveUndoOwnsEditor && !WorkspaceShortcutKeys.MatchesPrimary(args, "z"))
+            _heldSidebarUndo = null;
+            if (!WorkspaceShortcutKeys.MatchesPrimary(args, "z"))
+            {
                 _archiveUndoOwnsEditor = false;
+                _unpinUndoEditorToken = null;
+            }
         }
         if (TryHandleConversationTitleRenameKey(args)) return;
 
@@ -1413,6 +1475,7 @@ public partial class MainWindow : Window
         if (!workspace.IsOverlayOpen && !workspace.IsSettingsOpen && workspace.IsRightPanelOpen && workspace.IsFilesTab &&
             !DetailsPopup.IsOpen && _commandPalette is not { IsVisible: true } && Inspector.RouteFileTreeSearchEscape(args)) return;
         if (TryUndoVisibleArchive(workspace, args)) return;
+        if (TryUndoVisibleUnpin(workspace, args)) return;
 
         if (!workspace.IsOverlayOpen && !workspace.IsThreadFindOpen && workspace.CanWriteMainConversation &&
             workspace.ProviderQuestion is { } question && Timeline.OwnsQuestionTypingFocus &&
