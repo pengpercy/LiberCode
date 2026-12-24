@@ -3634,6 +3634,11 @@ if (only == "native-pr-reading-position")
     ChatControlChecks.T3NativePullRequestReadingPosition();
     return 0;
 }
+if (only == "native-terminal-thread-navigation")
+{
+    ChatControlChecks.NativeTerminalThreadNavigation();
+    return 0;
+}
 if (only == "native-terminal-focus-traversal")
 {
     ChatControlChecks.T3NativeTerminalFocusTraversal();

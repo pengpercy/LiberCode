@@ -170,11 +170,13 @@ public partial class MainWindow : Window
         // Retire the old intent before a shortcut can begin a new selection.
         AddHandler(KeyDownEvent, (_, args) =>
         {
+            ++_terminalThreadNavigationInputRevision;
             ObserveInspectorReopenKeyDown(args);
             _workspace?.DismissDrawerEntry();
         }, RoutingStrategies.Tunnel, handledEventsToo: true);
         AddHandler(PointerPressedEvent, (_, _) =>
         {
+            ++_terminalThreadNavigationInputRevision;
             _inspectorReopenFlight = null;
             _workspace?.DismissDrawerEntry();
         }, RoutingStrategies.Tunnel, handledEventsToo: true);
@@ -182,6 +184,7 @@ public partial class MainWindow : Window
         // IME commits and text input need not be preceded by a key press.
         AddHandler(TextInputEvent, (_, _) =>
         {
+            ++_terminalThreadNavigationInputRevision;
             _archiveUndoOwnsEditor = false;
             _unpinUndoEditorToken = null;
             _inspectorReopenFlight = null;
@@ -203,6 +206,7 @@ public partial class MainWindow : Window
         }, RoutingStrategies.Tunnel, handledEventsToo: true);
         Deactivated += (_, _) =>
         {
+            ++_terminalThreadNavigationInputRevision;
             _heldInspectorSplitKeys.Clear();
             _newConversationShortcutHeld = false;
             _workspace?.DismissDrawerEntry();
@@ -1609,8 +1613,13 @@ public partial class MainWindow : Window
                     args.Handled = true;
                     return;
                 }
+                if (TryNavigateFromOwnedPrimaryTerminal(workspace, args))
+                {
+                    args.Handled = true;
+                    return;
+                }
                 // Only an owned, focused canvas can route Cmd+B through the terminal guard.
-                // Ctrl+B, F6 and all other terminal input keep their original routing.
+                // Ctrl+B, F6 and other unclaimed terminal input keep their original routing.
                 if (workspace.Settings.SidebarToggleShortcutEnabled && _macSidebarShortcuts && IsActive &&
                     args.KeyModifiers == KeyModifiers.Meta &&
                     !Sidebar.IsSearchFocused && !workspace.IsSettingsOpen && !workspace.IsThreadFindOpen &&
