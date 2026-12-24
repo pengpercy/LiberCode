@@ -714,12 +714,6 @@ public partial class RightPanelTabs : UserControl
         }
     }
 
-    private async void FileTreeCopyMentionClick(object? sender, RoutedEventArgs args)
-    {
-        if (sender is MenuItem { Tag: FileTreeNode node } && TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard)
-            await clipboard.SetTextAsync($"@{node.RelativePath}");
-    }
-
     private void FileTreeOpenInEditorClick(object? sender, RoutedEventArgs args)
     {
         if (sender is MenuItem { Tag: FileTreeNode node } && DataContext is MainWindowViewModel workspace)

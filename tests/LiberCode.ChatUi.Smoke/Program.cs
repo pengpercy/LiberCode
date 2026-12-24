@@ -790,6 +790,11 @@ if (only == "native-pinned-drop-to-active")
     ChatControlChecks.NativePinnedDropToActive();
     return 0;
 }
+if (only == "native-files-copy-mention")
+{
+    ChatControlChecks.NativeFilesCopyMention();
+    return 0;
+}
 if (only == "native-file-tree-mention-drag")
 {
     ChatControlChecks.NativeFileTreeMentionDrag();

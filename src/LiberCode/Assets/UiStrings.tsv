@@ -2647,6 +2647,7 @@ Git 索引已锁定。请等待其他 Git 操作完成后重试。	Git's index i
 移除主题	Remove theme
 仅从应用中移除此主题，不会删除原始文件。	This only removes the theme from the app. It does not delete the original file.
 无法复制文件路径。	Could not copy the file path.
+无法复制文件提及。	Could not copy the file mention.
 跳转到标题	Jump to heading
 粘贴为纯文本	Paste as Plain Text
 加载此处省略的轮次	Load skipped turns here

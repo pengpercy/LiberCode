@@ -827,7 +827,8 @@
                                             </MenuItem>
                                             <MenuItem x:Name="CopyFileTreeFullPath" Header="{local:UiString '复制路径'}"
                                                       Click="FileTreeCopyFullPathClick" Tag="{Binding}" />
-                                            <MenuItem Header="{local:UiString '复制提及'}" Click="FileTreeCopyMentionClick" Tag="{Binding}" />
+                                            <MenuItem x:Name="CopyFileTreeMention" Header="{local:UiString '复制提及'}"
+                                                      Click="FileTreeCopyMentionClick" Tag="{Binding}" />
                                             <MenuItem Header="{local:UiString '添加到对话'}" Click="FileTreeMentionInChatClick" Tag="{Binding}" />
                                         </ContextMenu>
                                     </Button.ContextMenu>

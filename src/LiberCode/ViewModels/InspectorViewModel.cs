@@ -595,6 +595,7 @@ public sealed partial class MainWindowViewModel
     private string _inspectorWorkspaceStatus = "";
 
     internal string InspectorViewportCheckout => InspectorWorkingDirectory;
+    internal bool CanUseFileTreeClipboardMenu => !IsOrchestrationClosing;
     internal bool CanShowLocalFileTreePathHint => !IsStaticPreview && !IsImportedPreview && !IsOrchestrationClosing &&
         CurrentProject is { IsRemote: false, IsArchived: false };
 
