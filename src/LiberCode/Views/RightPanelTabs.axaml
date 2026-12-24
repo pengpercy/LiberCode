@@ -905,6 +905,9 @@
                                       SelectedItem="{Binding SelectedInspectorWorkbookSheet, Mode=TwoWay}"
                                       AutomationProperties.Name="{local:UiString '工作表'}"
                                       ToolTip.Tip="{local:UiString '工作表'}" />
+                            <ScrollBar x:Name="InspectorSourceHorizontalBar" Grid.Row="2" Grid.ColumnSpan="4"
+                                       Orientation="Horizontal" Height="14" Margin="0,4,0,0" IsVisible="False"
+                                       AutomationProperties.Name="{local:UiString '源码水平滚动'}" />
                             <TextBlock x:Name="InspectorDocxStaleNotice" Grid.Row="2" Grid.ColumnSpan="4"
                                        Classes="muted" Margin="0,6,0,0" TextWrapping="Wrap"
                                        IsHitTestVisible="False" IsVisible="{Binding IsInspectorDocxPreviewStale}"
@@ -979,6 +982,11 @@
                                 <Button Name="InspectorDocxSectionsOpen" Classes="ghost" MinHeight="24" Padding="8,0"
                                         Content="{local:UiString '分段阅读'}" AutomationProperties.Name="{local:UiString '分段阅读 DOCX'}"
                                         IsVisible="{Binding CanOpenDocxSections}" Click="OpenDocxSections" />
+                                <Button x:Name="InspectorSourceWrap" Classes="ghost tool" Width="24" Height="24"
+                                        IsVisible="False" Click="ToggleInspectorSourceWrap"
+                                        ToolTip.Tip="{local:UiString '关闭自动换行'}" AutomationProperties.Name="{local:UiString '关闭自动换行'}">
+                                    <local:SymbolIcon Classes="icon xs" IconKey="CodeWrapIcon" />
+                                </Button>
                                 <Button Name="EditInspectorText" Classes="ghost tool" Height="24"
                                         Content="{local:UiString '编辑'}" Command="{Binding BeginInspectorTextEditCommand}"
                                         IsVisible="{Binding CanStartInspectorTextEdit}" />
@@ -1320,6 +1328,9 @@
                                                     <TextBlock Classes="muted" TextWrapping="Wrap" IsVisible="{Binding InspectorNotebookMedia?.HasOmissions}"
                                                         Text="{local:UiString '部分嵌入图片无法预览。'}" />
                                                 </StackPanel>
+                                            <ScrollViewer x:Name="InspectorSourceHorizontal" HorizontalScrollBarVisibility="Disabled"
+                                                          VerticalScrollBarVisibility="Disabled" IsScrollChainingEnabled="True"
+                                                          IsVisible="{Binding #FileLines.IsVisible}">
                                             <ItemsControl x:Name="FileLines" ItemsSource="{Binding InspectorFileLines}">
                                                 <ItemsControl.IsVisible>
                                                     <MultiBinding Converter="{x:Static converters:BoolConverters.And}">
@@ -1338,12 +1349,13 @@
                                                                 HorizontalAlignment="Stretch" VerticalAlignment="Stretch" HorizontalContentAlignment="Center"
                                                                 VerticalContentAlignment="Center" Content="+"
                                                                 ToolTip.Tip="{local:UiString '添加行评审备注'}" />
-                                                        <local:FindTextBlock Grid.Column="2" Classes="mono" IsSourceLine="True" Text="{Binding Text}" FontSize="11" TextWrapping="Wrap" Margin="0,2,6,2" />
+                                                        <local:FindTextBlock Grid.Column="2" Classes="mono" IsSourceLine="True" Text="{Binding Text}" FontSize="11" TextWrapping="Wrap" Margin="0,2,6,2" Loaded="SourceWrapRowLoaded" />
                                                         <ContentControl x:Name="SourceLineReviewHost" Grid.Row="1" Grid.Column="2"
                                                                         HorizontalContentAlignment="Stretch" Loaded="SourceLineReviewHostLoaded" />
                                                     </Grid>
                                                 </DataTemplate></ItemsControl.ItemTemplate>
                                             </ItemsControl>
+                                            </ScrollViewer>
                                             </StackPanel>
                                         </Panel>
                                         </Panel>

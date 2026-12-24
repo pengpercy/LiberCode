@@ -38,7 +38,7 @@ internal static partial class ChatControlChecks
                 Pump(150);
                 vm.SelectInspectorTabCommand.Execute("Files");
                 var lines = panel.FindControl<ItemsControl>("FileLines")!;
-                ScrollViewer Viewport() => lines.GetVisualAncestors().OfType<ScrollViewer>().First();
+                ScrollViewer Viewport() => panel.FindControl<ScrollViewer>("InspectorFileViewport")!;
                 Choose("a.ts", a, "const fileA_1 = 1;");
                 var viewport = Viewport();
                 Await(() => viewport.Viewport.Height > 100 && viewport.Extent.Height - viewport.Viewport.Height > 2000,
@@ -87,7 +87,7 @@ internal static partial class ChatControlChecks
                     Click(window, Row()!);
                     Await(() => vm.ActiveInspectorFile?.FullPath == file && vm.IsFileViewerVisible && lines.IsEffectivelyVisible &&
                         vm.InspectorFileLines.FirstOrDefault()?.Text == witness &&
-                        lines.GetVisualAncestors().OfType<ScrollViewer>().FirstOrDefault()?.Extent.Height > 2000,
+                        Viewport().Extent.Height > 2000,
                         "the real selected file has loaded and measured its own distinct source contents");
                     Pump(110);
                 }
