@@ -1292,6 +1292,11 @@ if (only == "native-inspector-source-wrap-physical-bar")
     ChatControlChecks.NativeInspectorSourceWrapPhysicalBar();
     return 0;
 }
+if (only == "native-inspector-csharp-source-syntax")
+{
+    ChatControlChecks.NativeInspectorCSharpSourceSyntax();
+    return 0;
+}
 if (only == "native-inspector-source-syntax")
 {
     ChatControlChecks.NativeInspectorSourceSyntax();

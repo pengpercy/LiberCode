@@ -23,8 +23,10 @@ public partial class RightPanelTabs
         // Reuse the current exact local, complete, nonediting source ownership
         // from the Files viewport. No file read or new provider authority.
         var current = CurrentSourceWrapOwner();
-        if (current is null || !string.Equals(Path.GetExtension(current.File.FullPath), ".ts", StringComparison.OrdinalIgnoreCase) ||
-            current.Source.Length is 0 or > MaximumSourceSyntaxCharacters)
+        var extension = current is null ? null : Path.GetExtension(current.File.FullPath);
+        var language = string.Equals(extension, ".ts", StringComparison.OrdinalIgnoreCase) ? "typescript" :
+            string.Equals(extension, ".cs", StringComparison.OrdinalIgnoreCase) ? "csharp" : null;
+        if (current is null || language is null || current.Source.Length is 0 or > MaximumSourceSyntaxCharacters)
         {
             RetireInspectorSourceSyntax();
             return;
@@ -36,7 +38,7 @@ public partial class RightPanelTabs
         // Tokenize the single cached literal, not independently split lines:
         // block comments (and strings) can straddle CRLF or LF boundaries.
         var source = current.Source;
-        var tokens = MarkdownCodeHighlight.Tokenize("typescript", source);
+        var tokens = MarkdownCodeHighlight.Tokenize(language, source);
         var display = current.Workspace.InspectorFileLines;
         var literalSpans = SourceDisplaySpans(source, display);
         var rows = new Dictionary<int, (int, int, IReadOnlyList<MarkdownCodeSpan>)>();
