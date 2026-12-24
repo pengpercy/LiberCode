@@ -2976,6 +2976,11 @@ if (only == "native-find-crlf-highlights")
     ChatControlChecks.NativeFindCrlfHighlights();
     return 0;
 }
+if (only == "native-scroll-latest-remount")
+{
+    ChatControlChecks.NativeScrollLatestRemount();
+    return 0;
+}
 if (only == "native-find-switch-remembered-row")
 {
     ChatControlChecks.NativeFindSwitchRememberedRow();
