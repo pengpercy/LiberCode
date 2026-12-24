@@ -1206,7 +1206,7 @@ baa1327efab426b5	apps/web/src/components/settings/scopedSettings.test.ts	570	gap
 d7c743fd7c87ffbb	apps/web/src/components/settings/scopedSettings.test.ts	720	partial_verified	project-workspace-defaults; ThreadWorkspaceSettings	原生单一模式选项整体保存，而非四个字段分别 patch。
 92f1e9116d73f1b4	apps/web/src/components/settings/settingsScope.test.ts	65	partial_verified	-	分组保留所有同组检出，尚无聚合环境路由。
 9ae191bac25db612	apps/web/src/components/settings/settingsScope.test.ts	74	partial_verified	-	具体本机检出精确选择和保存，缺少 T3 路由键复合信息。
-5995061a5ebd4aab	apps/web/src/components/settings/settingsScope.test.ts	91	gap_confirmed	-	没有相同失效范围规则与不可用态。
+5995061a5ebd4aab	apps/web/src/components/settings/settingsScope.test.ts	91	partial_verified	ChatControlChecks.NativeLocalStaleSettingsScope; ChatControlChecks.NativeLocalStaleSettingsScopeBoundaries; ChatControlChecks.NativeLocalSettingsScopeSshRegressions	Linux 原生设置：已选本地项目归档或移除后保留不可用态、禁止回退设备编辑；同 ID 替换与过期菜单拒绝，显式重选恢复；未验证浏览器成员/环境 ID 及 macOS/Windows。
 b994ac15030a29d5	apps/web/src/components/settings/settingsScopeNavigation.test.ts	76	partial_verified	-	设备切换清当前范围，不同步 URL 查询。
 7b794d950e1f0146	apps/web/src/components/settings/settingsScopeNavigation.test.ts	88	partial_verified	-	原生分类切换保留部分范围状态，无统一路由。
 7793bd9a1a05be7f	apps/web/src/components/settings/settingsScopeNavigation.test.ts	101	gap_confirmed	-	没有同 URL 机制保留计划任务分类。

@@ -340,6 +340,21 @@ if (only == "native-table-adjacent-paragraph-boundaries")
     ChatControlChecks.NativeTableAdjacentParagraphBoundaries();
     return 0;
 }
+if (only == "native-local-stale-settings-scope")
+{
+    ChatControlChecks.NativeLocalStaleSettingsScope();
+    return 0;
+}
+if (only == "native-local-stale-settings-scope-boundaries")
+{
+    ChatControlChecks.NativeLocalStaleSettingsScopeBoundaries();
+    return 0;
+}
+if (only == "native-local-settings-scope-ssh-regressions")
+{
+    ChatControlChecks.NativeLocalSettingsScopeSshRegressions();
+    return 0;
+}
 if (only == "native-markdown-table-html")
 {
     ChatControlChecks.NativeMarkdownTableHtml();

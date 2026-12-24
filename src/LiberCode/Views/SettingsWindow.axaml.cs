@@ -562,8 +562,20 @@ public partial class SettingsWindow : Window
 
     private void ChooseScope(object? sender, RoutedEventArgs args)
     {
-        if (sender is Button { Tag: string scope })
+        if (sender is Button { Tag: string scope } button)
         {
+            if (button.DataContext is SettingsMenuOption { ScopeProjectOwner: not null } projectOption)
+            {
+                if (_settings is not { } settings || projectOption.Value != scope || !settings.CanSelectProjectScope(projectOption) ||
+                    _scopeMenu is not { IsOpen: true, Content: Control panel } menu ||
+                    !button.IsEffectivelyEnabled || !button.IsEffectivelyVisible || !panel.IsVisualAncestorOf(button)) return;
+                menu.Hide();
+                if (IsVisible && ReferenceEquals(_settings, settings) && ReferenceEquals(DataContext, settings))
+                    settings.SelectProjectScope(projectOption);
+                return;
+            }
+            // A project button without its bound registration is stale.
+            if (scope.StartsWith("Project:", StringComparison.Ordinal)) return;
             _scopeMenu?.Hide();
             _settings?.SelectScopeCommand.Execute(scope);
         }

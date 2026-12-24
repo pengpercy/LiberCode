@@ -1541,6 +1541,7 @@ ACP v2 预览	ACP v2 Preview
 上次：{0} · {1}	Last: {0} · {1}
 结果未确认	Outcome unknown
 项目不可用	Project unavailable
+此本地项目已不可用，请重新选择设置范围。	This local project is no longer available. Choose another settings scope.
 模型不可用	Model unavailable
 无法读取本机定时任务。	Could not load local scheduled tasks.
 任务已更改，请刷新后重试。	The task changed. Refresh and try again.

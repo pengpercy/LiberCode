@@ -155,7 +155,12 @@ public sealed record SettingsProvider(ProviderInstanceInfo Instance, ProviderHea
 }
 
 // One entry in the language, theme or scope menus that the settings overlays render.
-public sealed record SettingsMenuOption(string Label, string Value, string Icon, bool IsSelected, SettingRowViewModel? Owner = null);
+public sealed record SettingsMenuOption(string Label, string Value, string Icon, bool IsSelected, SettingRowViewModel? Owner = null)
+{
+    internal ProjectOption? ScopeProjectOwner { get; init; }
+    internal string? ScopeProjectHost { get; init; }
+    internal long ScopeGeneration { get; init; }
+}
 
 public sealed partial class SettingRowViewModel : ViewModelBase
 {
@@ -602,6 +607,8 @@ public sealed partial class SettingsViewModel : ViewModelBase
 
     partial void OnSelectedPageChanged(SettingsPage? oldValue, SettingsPage? newValue)
     {
+        if (!ReferenceEquals(oldValue, newValue) && (oldValue?.Name == ThreadsPage || newValue?.Name == ThreadsPage))
+            RetireProjectScopeMenu();
         if (oldValue is not null)
         {
             if (!ReferenceEquals(oldValue, newValue)) CancelCheckoutEdit();
@@ -722,6 +729,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
 
     private void NavigateToPage(SettingsPage page)
     {
+        if (page.Name == ThreadsPage) page = _scopedThreadPage ?? DeviceThreadsPage;
         SelectedPage = page;
         NavigateRequested?.Invoke(page);
     }

@@ -21,6 +21,11 @@ public sealed partial class SettingsViewModel
     private const string CheckoutScopePrefix = "LocalCheckout:";
 
     private ProjectOption? _scopedProject;
+    private bool _scopedProjectWasLocal;
+    private sealed record UnavailableLocalScope(string Id, string Name);
+    private UnavailableLocalScope? _unavailableLocalScope;
+    private long _scopeMenuGeneration;
+    private const string UnavailableLocalScopeHelp = "此本地项目已不可用，请重新选择设置范围。";
     private string? _scopedSshHost;
     private CheckoutScopeTarget? _scopedCheckout;
     private CancellationTokenSource? _checkoutProbe;
@@ -41,7 +46,7 @@ public sealed partial class SettingsViewModel
 
     private SettingsPage DeviceThreadsPage => _deviceGroups.SelectMany(group => group.Pages).First(page => page.Name == ThreadsPage);
     private SettingRowViewModel DeviceWorkspaceRow => FindDeviceRow(ThreadsPage, WorkspaceDefaultRow);
-    private SettingRowViewModel? ScopedWorkspaceRow => _scopedThreadPage?.Cards[0].Rows[0];
+    private SettingRowViewModel? ScopedWorkspaceRow => _unavailableLocalScope is null ? _scopedThreadPage?.Cards[0].Rows[0] : null;
     private readonly Dictionary<string, string> _sshWorkspaceDefaults = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string?> _checkoutWorkspaceModes = new(StringComparer.Ordinal);
     private Func<string, string?>? _readWorkspaceSetting;
@@ -75,10 +80,13 @@ public sealed partial class SettingsViewModel
     private ProviderDevice? VisibleScopedSshDevice => IsThreadScopePage ? FindSshEnvironment(_scopedSshHost) : null;
     private CheckoutScopeTarget? VisibleScopedCheckout => IsThreadScopePage ? _scopedCheckout : null;
     public bool ShowScopeSecondary => VisibleScopedProject is not null || VisibleScopedSshDevice is not null || VisibleScopedCheckout?.Host is not null;
-    public string ScopePrimaryLabel => VisibleScopedCheckout?.Root ?? VisibleScopedProject?.Name ?? VisibleScopedSshDevice?.Label ?? UiText.T("此设备");
+    public string ScopePrimaryLabel => IsThreadScopePage && _unavailableLocalScope is { } unavailable
+        ? $"{unavailable.Name} · {UiText.T("项目不可用")}"
+        : VisibleScopedCheckout?.Root ?? VisibleScopedProject?.Name ?? VisibleScopedSshDevice?.Label ?? UiText.T("此设备");
     public string ScopeSecondaryLabel => VisibleScopedCheckout?.Host ?? (VisibleScopedProject is { } project
         ? ScopeDeviceLabel(project) : VisibleScopedSshDevice?.Host ?? UiText.T("此设备"));
-    public string ScopePrimaryIcon => VisibleScopedCheckout is not null ? "BranchIcon" : VisibleScopedProject is null ? "MonitorIcon" : "FolderIcon";
+    public string ScopePrimaryIcon => VisibleScopedCheckout is not null ? "BranchIcon" :
+        VisibleScopedProject is not null || (IsThreadScopePage && _unavailableLocalScope is not null) ? "FolderIcon" : "MonitorIcon";
     public string ScopeSecondaryIcon => "MonitorIcon";
 
     public IReadOnlyList<SettingsMenuOption> ScopeMenuItems =>
@@ -94,7 +102,12 @@ public sealed partial class SettingsViewModel
             .Concat(IsThreadScopePage
                 ? ProjectOptions.Where(project => !project.IsArchived).Select(project =>
                     new SettingsMenuOption($"{project.Name} · {ScopeDeviceLabel(project)} · {project.Location}",
-                        ProjectScopePrefix + project.Id, "FolderIcon", ReferenceEquals(project, _scopedProject)))
+                        ProjectScopePrefix + project.Id, "FolderIcon", ReferenceEquals(project, _scopedProject))
+                    {
+                        ScopeProjectOwner = project,
+                        ScopeProjectHost = project.Configuration.RemoteHost,
+                        ScopeGeneration = _scopeMenuGeneration
+                    })
                 : [])
             .Concat(IsThreadScopePage
                 ? AvailableCheckoutTargets().Select(target => new SettingsMenuOption(
@@ -149,7 +162,11 @@ public sealed partial class SettingsViewModel
             }
         };
         if (ProjectOptions is INotifyCollectionChanged changes)
-            changes.CollectionChanged += (_, _) => ValidateScopeProject();
+            changes.CollectionChanged += (_, _) =>
+            {
+                RetireProjectScopeMenu();
+                ValidateScopeProject();
+            };
     }
 
     internal void BindThreadWorkspaceDefaults(Func<string, string?> read, Action<string, string?> persist)
@@ -198,22 +215,53 @@ public sealed partial class SettingsViewModel
                 SetWorkspaceScope(checkout: actual);
             return;
         }
-        var project = value is null ? null : ProjectOptions.FirstOrDefault(item =>
-            !item.IsArchived && ProjectScopePrefix + item.Id == value);
-        if (project is not null) SetWorkspaceScope(project);
+        var matches = ProjectOptions.Where(item => ProjectScopePrefix + item.Id == value).ToArray();
+        if (matches is [{ IsArchived: false, IsRemote: true } project]) SetWorkspaceScope(project);
     }
 
-    private void SetWorkspaceScope(ProjectOption? project = null, string? host = null, CheckoutScopeTarget? checkout = null)
+    private bool IsCurrentProjectRegistration(ProjectOption project) =>
+        !project.IsArchived && ProjectOptions.Count(candidate => candidate.Id == project.Id) == 1 &&
+        ProjectOptions.Any(candidate => ReferenceEquals(candidate, project));
+
+    private bool IsCurrentLocalProject(ProjectOption project) =>
+        !project.IsRemote && IsCurrentProjectRegistration(project);
+
+    // A project menu item is a particular mounted generation and registration,
+    // not a reusable string ID that may now refer to another project or host.
+    internal bool CanSelectProjectScope(SettingsMenuOption option) =>
+        IsThreadScopePage && option.ScopeProjectOwner is { } project &&
+        option.ScopeGeneration == _scopeMenuGeneration && option.ScopeProjectHost == project.Configuration.RemoteHost &&
+        option.Value == ProjectScopePrefix + project.Id && IsCurrentProjectRegistration(project);
+
+    internal void SelectProjectScope(SettingsMenuOption option)
     {
-        if (ReferenceEquals(project, _scopedProject) && host == _scopedSshHost && checkout?.Key == _scopedCheckout?.Key) return;
-        _checkoutProbe?.Cancel();
+        if (CanSelectProjectScope(option)) SetWorkspaceScope(option.ScopeProjectOwner!);
+    }
+
+    private void SetWorkspaceScope(ProjectOption? project = null, string? host = null, CheckoutScopeTarget? checkout = null,
+        UnavailableLocalScope? unavailable = null)
+    {
+        if (ReferenceEquals(project, _scopedProject) && host == _scopedSshHost &&
+            checkout?.Key == _scopedCheckout?.Key && Equals(unavailable, _unavailableLocalScope)) return;
+        RetireProjectScopeMenu();
+        var probe = _checkoutProbe;
+        _checkoutProbe = null;
+        probe?.Cancel();
         if (_scopedProject is not null)
             _scopedProject.PropertyChanged -= ScopedProjectChanged;
         _scopedProject = project;
+        _scopedProjectWasLocal = project is { IsRemote: false };
+        _unavailableLocalScope = unavailable;
         _scopedSshHost = host;
         _scopedCheckout = checkout;
         _scopedThreadPage = null;
-        if (project is not null || host is not null || checkout is not null)
+        if (unavailable is not null)
+        {
+            var row = SettingRowViewModel.Informational(WorkspaceDefaultRow, UnavailableLocalScopeHelp);
+            _scopedThreadPage = new SettingsPage(ThreadsPage, "线程", [new("会话生命周期", [row])]);
+            _scopedThreadPage.ObserveRows();
+        }
+        else if (project is not null || host is not null || checkout is not null)
         {
             var help = checkout is not null ? "仅用于从此 Git 检出创建的新会话；恢复默认后继续使用项目、环境或设备设置。"
                 : project is not null ? "仅用于此项目的新会话；默认值继承项目文件、环境或此设备。"
@@ -231,7 +279,8 @@ public sealed partial class SettingsViewModel
                     LoadWorkspaceRows();
                     return;
                 }
-                if (project is not null && !project.IsArchived && ProjectOptions.Contains(project))
+                if (project is not null && ReferenceEquals(project, _scopedProject) &&
+                    (_scopedProjectWasLocal ? IsCurrentLocalProject(project) : !project.IsArchived && ProjectOptions.Contains(project)))
                     SaveWorkspaceProject(project, row);
                 else if (host is not null && host == _scopedSshHost && FindSshEnvironment(host) is not null)
                     SaveWorkspaceEnvironment(host, row);
@@ -244,19 +293,28 @@ public sealed partial class SettingsViewModel
         ThreadWorkspaceFeedback = "";
         LoadWorkspaceRows();
         RefreshPages(SelectedPage?.Name, refreshDetail: true);
+        if (ReferenceEquals(_unavailableLocalScope, unavailable) && unavailable is not null)
+            ThreadWorkspaceFeedback = UiText.T(UnavailableLocalScopeHelp);
         RefreshScopeMenu();
     }
+
+    private bool OwnsWorkspaceProjectEdit(ProjectOption project, SettingRowViewModel row) =>
+        ReferenceEquals(project, _scopedProject) && ReferenceEquals(SelectedPage, _scopedThreadPage) &&
+        ReferenceEquals(row, ScopedWorkspaceRow) &&
+        (_scopedProjectWasLocal ? IsCurrentLocalProject(project) : !project.IsArchived && ProjectOptions.Contains(project));
 
     private void SaveWorkspaceProject(ProjectOption project, SettingRowViewModel row)
     {
         try
         {
             ProjectConfigurationChanged?.Invoke(project, project.Configuration with { Workspace = ParseWorkspaceOption(row.Value) });
+            if (!OwnsWorkspaceProjectEdit(project, row)) return;
             if (ReferenceEquals(project, SelectedProject)) ReadProjectFields(project);
-            ThreadWorkspaceFeedback = "";
+            if (OwnsWorkspaceProjectEdit(project, row)) ThreadWorkspaceFeedback = "";
         }
         catch (Exception ex) when (ex is DbException or IOException or UnauthorizedAccessException)
         {
+            if (!OwnsWorkspaceProjectEdit(project, row)) return;
             ThreadWorkspaceFeedback = ex.Message;
             LoadWorkspaceRows();
         }
@@ -340,6 +398,9 @@ public sealed partial class SettingsViewModel
 
     internal void RefreshCheckoutScopeTargets()
     {
+        // This is also the existing inventory notification for project archive
+        // and restore even when that project is not the active scope.
+        RetireProjectScopeMenu();
         if (_scopedCheckout is { } target && CurrentCheckoutTarget(target) is null) SetWorkspaceScope();
         RefreshScopeMenu();
         ThreadWorkspaceDefaultsChanged?.Invoke();
@@ -349,6 +410,7 @@ public sealed partial class SettingsViewModel
     {
         if (args.PropertyName == nameof(ProjectOption.Configuration))
         {
+            RetireProjectScopeMenu();
             ValidateScopeProject();
             LoadWorkspaceRows();
         }
@@ -356,8 +418,13 @@ public sealed partial class SettingsViewModel
 
     private void ValidateScopeProject()
     {
-        if (_scopedProject is { } project && (project.IsArchived || !ProjectOptions.Contains(project)))
-            SetWorkspaceScope();
+        if (_scopedProject is { } project)
+        {
+            if (_scopedProjectWasLocal && !IsCurrentLocalProject(project))
+                SetWorkspaceScope(unavailable: new UnavailableLocalScope(project.Id, project.Name));
+            else if (!_scopedProjectWasLocal && (project.IsArchived || !ProjectOptions.Contains(project)))
+                SetWorkspaceScope();
+        }
         RefreshCheckoutScopeTargets();
     }
 
@@ -373,6 +440,8 @@ public sealed partial class SettingsViewModel
         }
         finally { _loadingWorkspaceRows = false; }
     }
+
+    private void RetireProjectScopeMenu() { unchecked { _scopeMenuGeneration++; } }
 
     internal void RefreshScopeMenu()
     {
