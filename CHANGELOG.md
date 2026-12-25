@@ -1,5 +1,57 @@
 # Changelog
 
+## 0.1.64
+
+### 中文
+
+#### 静态 HTML、电子表格与文档预览
+
+- 静态 HTML 只读预览支持安全渲染有界字面 `data:image/png;base64,` 图像（严格校验规范 base64 往返一致性、像素/字节预算并经 PNG 净化）。
+- 支持复制有界常规缓存 Excel（`.xlsx`）单元格区域；ODS 原生网格支持有界水平合并单元格导航。
+- 原生富样式文档预览支持动态调节阅读字号。
+
+#### 源码高亮、Changes 与 Files 标签页
+
+- 原生只读源码预览新增有界 Java 语法高亮；原生 Changes 视图支持精确着色 TypeScript 替换行，且严格保持原生选区与排版几何一致。
+- 阅读较长原生 diff 时保持当前文件上下文标题栏可见。
+- 受管 Files 标签页支持中键关闭、复制项目相对路径、关闭其他标签页（不打扰当前编辑器），并支持通过内部文件树拖拽向输入框追加受管本地目录引用。
+
+#### 命令面板、查找与快捷键
+
+- 空白命令面板默认展示近期本地会话，并按所属项目对本地会话结果进行消歧。
+- 命令面板新增 `Go to file` 跳转文件动作与工作区焦点循环动作路由；空输入下首次按退格键可返回上一级子菜单。
+- 支持通过原生快捷键直接打开限定作用域的项目内容搜索。
+- 会话 Find 查找高亮按当前主题动态解析，并在切换主题时自动重绘。
+
+#### 侧栏安全与稳定性
+
+- 为侧栏会话删除确认增加重入保护，防止弹窗关闭恢复焦点期间发生意外重入删除。
+
+### English
+
+#### Static HTML, spreadsheets, and document previews
+
+- Render bounded literal `data:image/png;base64,` images in static HTML previews (strict canonical base64 validation, byte/pixel budgets, and PNG sanitization).
+- Copy bounded ordinary cached XLSX cell ranges, and support bounded horizontal merged-cell navigation in native ODS grids.
+- Adjust reading font size in native styled document previews.
+
+#### Source highlighting, Changes, and Files tabs
+
+- Added bounded Java syntax highlighting to read-only source previews, and exact TypeScript replacement-row coloring in native Changes while preserving native text geometry and selection.
+- Keep the current file context visible while scrolling long native diffs.
+- Owned Files tabs now support middle-click close, copying project-relative paths, closing other tabs without disturbing the active editor, and appending owned local folder references via private native file-tree drags.
+
+#### Command palette, Find, and shortcuts
+
+- Show recent local conversations in the blank command palette and disambiguate local conversation results by project.
+- Added a `Go to file` action and workspace focus cycle routing to the native command palette, and return one submenu on fresh empty Backspace.
+- Open scoped project content search with the native keyboard shortcut.
+- Resolve Find highlights using the active theme and repaint automatically on theme changes.
+
+#### Sidebar safety and stability
+
+- Guard sidebar conversation deletion against focus reentry while confirmation dialogs close.
+
 ## 0.1.63
 
 ### 中文
