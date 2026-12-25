@@ -2027,6 +2027,26 @@ if (only == "native-terminal-printed-path-copy")
     ChatControlChecks.NativeTerminalPrintedPathCopy();
     return 0;
 }
+if (only == "native-compiler-redraw-gesture")
+{
+    ChatControlChecks.NativeCompilerGestureOwnership(redraw: true);
+    return 0;
+}
+if (only == "native-compiler-modifier-gesture")
+{
+    ChatControlChecks.NativeCompilerGestureOwnership(redraw: false);
+    return 0;
+}
+if (only == "native-compiler-unrelated-feed-prior-policy")
+{
+    ChatControlChecks.NativeCompilerGestureOwnership(redraw: false, unrelatedFeed: true, expectPreviousUnrelatedNavigation: true);
+    return 0;
+}
+if (only == "native-compiler-unrelated-feed-gesture")
+{
+    ChatControlChecks.NativeCompilerGestureOwnership(redraw: false, unrelatedFeed: true);
+    return 0;
+}
 if (only == "native-terminal-compiler-location")
 {
     ChatControlChecks.TerminalCompilerLocation();
