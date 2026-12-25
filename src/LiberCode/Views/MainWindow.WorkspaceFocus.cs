@@ -1,5 +1,7 @@
 using Avalonia.Controls;
+using Avalonia.Controls.Presenters;
 using Avalonia.Input;
+using Avalonia.VisualTree;
 using LiberCode.ViewModels;
 
 namespace LiberCode.Views;
@@ -11,16 +13,67 @@ public partial class MainWindow
     {
         var primary = OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control;
         if ((args.KeyModifiers & ~(primary | KeyModifiers.Shift)) != 0 ||
-            args.Source is not InputElement { IsFocused: true } source ||
-            !ReferenceEquals(FocusManager?.GetFocusedElement(), source) ||
-            !IsActive || !IsVisible || workspace.IsSettingsOpen || workspace.IsOverlayOpen ||
-            workspace.IsModelPickerOpen || workspace.IsComposerMenuOpen || _conversationTitleEdit is not null ||
-            _commandPalette is { IsVisible: true } || DetailsPopup.IsOpen ||
-            OpenedPopups.Any(popup => popup.IsLightDismissEnabled) ||
+            args.Source is not InputElement source || !CanCycleWorkspaceFocus(workspace, source) ||
             !workspace.IsLocalShortcutUnclaimed(args) || workspace.Settings.MatchesThreadPanelShortcut(args))
             return false;
 
-        if (args.KeyModifiers == KeyModifiers.None && ReferenceEquals(source, Inspector.FocusedSideReply) &&
+        return CycleWorkspaceFocus(workspace, source, (args.KeyModifiers & KeyModifiers.Shift) != 0,
+            args.KeyModifiers == KeyModifiers.None);
+    }
+
+    private bool CanCycleWorkspaceFocusOwner(MainWindowViewModel workspace) =>
+        IsActive && IsVisible && !workspace.IsSettingsOpen && !workspace.IsOverlayOpen &&
+        !workspace.IsModelPickerOpen && !workspace.IsComposerMenuOpen && _conversationTitleEdit is null &&
+        _commandPalette is not { IsVisible: true } && !DetailsPopup.IsOpen &&
+        !OpenedPopups.Any(popup => popup.IsLightDismissEnabled);
+
+    private bool CanCycleWorkspaceFocus(MainWindowViewModel workspace, InputElement source) =>
+        source.IsFocused && ReferenceEquals(FocusManager?.GetFocusedElement(), source) &&
+        CanCycleWorkspaceFocusOwner(workspace);
+
+    private void CycleWorkspaceFocusAfterPalette(MainWindowViewModel workspace, Control? previous,
+        string? context, long visit, int direction)
+    {
+        // The explicit selection is delivered only after the native focus trap
+        // closes. It owns its opening region, not a newer conversation or an
+        // independently focused control. Never synthesize a function key.
+        bool Owns() => direction is 1 or -1 && ReferenceEquals(_workspace, workspace) &&
+            ReferenceEquals(DataContext, workspace) && workspace.ComposerContextId == context &&
+            workspace.ComposerDraftVisit == visit &&
+            _commandPalette is null && !DeleteConversationOverlay.IsVisible &&
+            CanCycleWorkspaceFocusOwner(workspace);
+
+        bool PriorOwns() => Owns() &&
+            previous is { IsEffectivelyVisible: true, IsEffectivelyEnabled: true, Focusable: true } &&
+            previous.IsAttachedToVisualTree() && TopLevel.GetTopLevel(previous) == this &&
+            !IsSidebarShortcutOwnedByTerminal(previous) && !HasPriorFocusPreedit(previous);
+
+        if (!PriorOwns() || previous is null) return;
+        var current = FocusManager?.GetFocusedElement();
+        if (current is not null && !ReferenceEquals(current, previous)) return;
+        // Some native modal returns leave the owner temporarily unfocused.
+        // Restore only the exact original control, never overwrite a new one.
+        if (!previous.IsFocused && !previous.Focus()) return;
+        // Native focus can synchronously commit a different route or establish
+        // composition on the original editor. Repeat the exact owner and IME
+        // checks before a directional move so the composing editor wins.
+        if (!PriorOwns() || !CanCycleWorkspaceFocus(workspace, previous)) return;
+        CycleWorkspaceFocus(workspace, previous, direction < 0, direction > 0);
+    }
+
+    private static bool HasPriorFocusPreedit(Control previous)
+    {
+        if (previous is TextPresenter { PreeditText: { Length: > 0 } }) return true;
+        // Only the originating text control owns this guard, not unrelated
+        // inputs elsewhere in the workspace or the retired modal's search box.
+        var editor = previous as TextBox ?? previous.GetVisualAncestors().OfType<TextBox>().FirstOrDefault();
+        return editor?.GetVisualDescendants().OfType<TextPresenter>()
+            .Any(presenter => presenter.PreeditText is { Length: > 0 }) == true;
+    }
+
+    private bool CycleWorkspaceFocus(MainWindowViewModel workspace, InputElement source, bool reverse, bool plainForward)
+    {
+        if (plainForward && ReferenceEquals(source, Inspector.FocusedSideReply) &&
             TryFocusSideReplyActions(workspace)) return true;
 
         // The inspector header is earlier in the visual tree than the sidebar.
@@ -44,7 +97,6 @@ public partial class MainWindow
         ];
 
         var current = Array.FindIndex(areas, region => region.Current);
-        var reverse = (args.KeyModifiers & KeyModifiers.Shift) != 0;
         var index = current < 0 && reverse ? 0 : current;
         for (var i = 0; i < areas.Length; i++)
         {

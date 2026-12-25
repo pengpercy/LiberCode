@@ -36,6 +36,7 @@ internal sealed record WorkspacePaletteItem(string Label, string Category, strin
     internal bool MatchesLinkedPullRequest { get; init; }
     internal PalettePicker? OpensPicker { get; init; }
     internal bool OpensFiles { get; init; }
+    internal int WorkspaceFocusDirection { get; init; }
     internal bool RestorePreviousFocus { get; init; }
     internal bool CanRun => Available?.Invoke() != false;
 }
@@ -985,7 +986,14 @@ internal sealed partial class WorkspaceCommandPalette : Window
         commands.Add(new(UiText.T("转到文件"), UiText.T("文件"),
             "转到文件 go to file open file file picker find file quick open", ws.ShortcutModifier + "P", static () => { })
             { OpensFiles = true });
+        AddWorkspaceFocus(1, "聚焦下一个工作区区域", "focus next workspace area", "F6");
+        AddWorkspaceFocus(-1, "聚焦上一个工作区区域", "focus previous workspace area", "Shift+F6");
         return commands;
+
+        void AddWorkspaceFocus(int direction, string label, string keywords, string shortcut) =>
+            commands.Add(new(UiText.T(label), UiText.T("显示"), label + " " + keywords +
+                " accessibility navigation focus F6", shortcut, static () => { })
+                { WorkspaceFocusDirection = direction });
 
         void AddEffortStep(int direction, string label, string keywords)
         {
