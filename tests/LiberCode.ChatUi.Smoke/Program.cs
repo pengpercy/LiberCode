@@ -1336,6 +1336,11 @@ if (only == "native-thread-find-themed-highlight")
     ChatControlChecks.NativeThreadFindThemedHighlight();
     return 0;
 }
+if (only == "native-thread-find-deferred-focus")
+{
+    ChatControlChecks.NativeThreadFindDeferredFocus();
+    return 0;
+}
 if (only == "native-thread-find-modal-routes")
 {
     ChatControlChecks.NativeThreadFindModalRoutes();
