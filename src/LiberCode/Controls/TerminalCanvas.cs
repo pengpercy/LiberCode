@@ -286,6 +286,8 @@ public sealed partial class TerminalCanvas : Control
     }
 
     private (int Row, int Col)? _clickSpanAnchor;
+    private sealed record WordDrag(int Start, int End, TerminalCell[] Origin, TerminalCell[]? Endpoint = null);
+    private WordDrag? _wordDrag;
     private VtScreenBuffer.DragRowAnchor? _dragStartRow;
     private VtScreenBuffer.DragRowAnchor? _dragEndRow;
     private IPointer? _selectionPointer;
@@ -915,15 +917,23 @@ public sealed partial class TerminalCanvas : Control
             _selStart = cell;
             _selEnd = cell;
             _clickSpanAnchor = null;
+            _wordDrag = null;
             if (e.ClickCount is 2 or 3 && _boundSession is { } session)
             {
-                var snapshot = session.ScreenBuffer.GetSnapshot(_scrollOffset);
+                var snapshot = session.ScreenBuffer.GetAlignedDragSnapshot(_scrollOffset, _dragStartRow, null,
+                    out var mapped, out _);
                 if ((uint)cell.Row < (uint)snapshot.Lines.Length &&
                     TerminalClickSelection.Resolve(snapshot.Lines[cell.Row], cell.Col, e.ClickCount) is { } span)
                 {
                     _selStart = (cell.Row, span.Start);
                     _selEnd = (cell.Row, span.End);
                     _clickSpanAnchor = cell;
+                    // Extend only the proven ordinary native word mode. Wrapped
+                    // rows, Unicode and other click modes retain their old path.
+                    if (OperatingSystem.IsLinux() && e.ClickCount == 2 && e.Pointer.Type == PointerType.Mouse &&
+                        e.KeyModifiers == KeyModifiers.None && mapped == cell.Row &&
+                        IsOrdinaryWordRow(snapshot, cell.Row) && IsOrdinaryWordCell(snapshot.Lines[cell.Row][cell.Col]))
+                        _wordDrag = new(span.Start, span.End, snapshot.Lines[cell.Row]);
                 }
             }
             _selectionPointer = e.Pointer;
@@ -950,6 +960,12 @@ public sealed partial class TerminalCanvas : Control
         if (_printedWebPress is { } webPress && (end != webPress.Cell ||
             !ContainsPrintedWebPoint(e.GetPosition(this)) || !ReferenceEquals(e.Pointer, webPress.Pointer)))
             CancelPrintedWebPress();
+        if (_wordDrag is not null)
+        {
+            if (!ReferenceEquals(e.Pointer, _selectionPointer) || !ReferenceEquals(e.Pointer.Captured, this)) return;
+            if (TryExtendWordDrag(end)) return;
+            _wordDrag = null;
+        }
         if (_clickSpanAnchor is { } anchor)
         {
             if (end == anchor) return;
@@ -967,6 +983,54 @@ public sealed partial class TerminalCanvas : Control
         InvalidateVisual();
     }
 
+    private bool TryExtendWordDrag((int Row, int Col) end)
+    {
+        if (_wordDrag is not { } word || _dragStartRow is not { } origin ||
+            _clickSpanAnchor is not { } click || _boundSession is not { } terminal) return false;
+        var target = terminal.ScreenBuffer.CaptureDragEndRow(end.Row, _scrollOffset, out var requestedRow);
+        var frame = terminal.ScreenBuffer.GetAlignedDragSnapshot(_scrollOffset, origin, target,
+            out var originRow, out var targetRow);
+        // Align both physical rows in one current snapshot. Do not select a
+        // replacement row or resurrect the origin after an intervening rewrite.
+        if (originRow is not { } first || !frame.Lines[first].AsSpan().SequenceEqual(word.Origin))
+        {
+            _dragAnchorLost = true;
+            ClearTerminalSelection();
+            InvalidateVisual();
+            return true;
+        }
+        if (targetRow is not { } last || last != requestedRow)
+        {
+            _dragAnchorLost = true;
+            ClearTerminalSelection();
+            InvalidateVisual();
+            return true;
+        }
+        if ((uint)end.Col >= (uint)frame.Columns || !AreOrdinaryWordRows(frame, first, last) ||
+            TerminalClickSelection.Resolve(frame.Lines[last], end.Col, 2) is not { } range)
+            return false;
+        var before = last < first || last == first && end.Col < word.Start;
+        _clickSpanAnchor = (first, click.Col);
+        _selStart = (first, before ? word.End : word.Start);
+        _selEnd = (last, before ? range.Start : range.End);
+        _dragEndRow = target;
+        _wordDrag = word with { Endpoint = frame.Lines[last] };
+        InvalidateVisual();
+        return true;
+    }
+
+    private static bool AreOrdinaryWordRows(TerminalRenderSnapshot frame, int first, int last) =>
+        Math.Abs(first - last) <= 32 && Enumerable.Range(Math.Min(first, last), Math.Abs(first - last) + 1)
+            .All(row => IsOrdinaryWordRow(frame, row));
+
+    private static bool IsOrdinaryWordCell(TerminalCell cell) =>
+        char.IsAsciiLetterOrDigit(cell.Char) || cell.Char == '_';
+
+    private static bool IsOrdinaryWordRow(TerminalRenderSnapshot snapshot, int row) =>
+        (snapshot.RowWraps.Count == 0 || snapshot.RowWraps[row] == default) &&
+        snapshot.Lines[row].All(cell => cell.Char is >= ' ' and <= '~' && cell.CombiningSuffix is null &&
+            (cell.Flags & (TerminalCellFlags.WideContinuation | TerminalCellFlags.ScalarContinuation)) == 0);
+
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
         base.OnPointerReleased(e);
@@ -977,6 +1041,34 @@ public sealed partial class TerminalCanvas : Control
         CancelCompilerPress();
         CancelPrintedWebPress();
         if (!_selecting) return;
+        var completingWord = _wordDrag is not null;
+        if (_wordDrag is { } word)
+        {
+            if (!ReferenceEquals(e.Pointer, _selectionPointer) || !ReferenceEquals(e.Pointer.Captured, this) ||
+                e.InitialPressMouseButton != MouseButton.Left) return;
+            // A release may race output even without another pointer move.
+            // Freeze text from the SAME aligned frame that proves both row
+            // receipts and ordinary geometry, not a second capture that could
+            // accidentally authorize replacement text.
+            if (_dragStartRow is { } origin && _dragEndRow is { } destination &&
+                _boundSession is { } wordTerminal && ReferenceEquals(wordTerminal, Session))
+            {
+                var offset = _scrollOffset;
+                var frame = wordTerminal.ScreenBuffer.GetAlignedDragSnapshot(offset, origin, destination,
+                    out var mapped, out var mappedEnd);
+                if (mapped is { } row && mappedEnd is { } endRow &&
+                    frame.Lines[row].AsSpan().SequenceEqual(word.Origin) &&
+                    frame.Lines[endRow].AsSpan().SequenceEqual(word.Endpoint ?? word.Origin) &&
+                    AreOrdinaryWordRows(frame, row, endRow) &&
+                    TryGetOrderedSelection(mapped, mappedEnd, out var sr, out var sc, out var er, out var ec))
+                    _completedSelectionText = VtScreenBuffer.CaptureTextInSnapshot(frame, sr, sc, er, ec, offset).Text;
+                else
+                    ClearTerminalSelection();
+            }
+            else
+                ClearTerminalSelection();
+            _wordDrag = null;
+        }
         ProjectDraggingSelection();
         _selecting = false;
         _selectionPointer = null;
@@ -991,7 +1083,7 @@ public sealed partial class TerminalCanvas : Control
         if (click is not null || webClick is not null || (_selStart == _selEnd && _clickSpanAnchor is null &&
             ReferenceEquals(_dragStartRow, _dragEndRow)))
             ClearTerminalSelection();
-        else if (_boundSession is { } terminal)
+        else if (!completingWord && _boundSession is { } terminal)
             _completedSelectionText = CaptureTerminalSelection(terminal)?.Text;
         InvalidateVisual();
     }
@@ -1343,6 +1435,7 @@ public sealed partial class TerminalCanvas : Control
         if (_selecting) _dragAnchorLost = true;
         _dragStartRow = _dragEndRow = null;
         _selStart = _selEnd = _clickSpanAnchor = null;
+        _wordDrag = null;
         if (!preserveRetained) _retainedSelection = null;
         _completedSelectionText = null;
     }

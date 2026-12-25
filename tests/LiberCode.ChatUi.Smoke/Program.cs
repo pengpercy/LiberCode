@@ -1964,9 +1964,15 @@ if (only == "native-terminal-fractional-wheel")
     ChatControlChecks.TerminalFractionalWheel();
     return 0;
 }
+if (only == "native-terminal-word-drag")
+{
+    ChatControlChecks.NativeTerminalWordDrag();
+    return 0;
+}
 if (only == "native-terminal-selection-scroll-drag")
 {
     ChatControlChecks.TerminalSelectionScrollDrag();
+    Console.WriteLine("native terminal selection scroll drag accepted: existing row anchoring across output");
     return 0;
 }
 if (only == "native-terminal-csi-line-break")
