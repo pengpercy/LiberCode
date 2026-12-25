@@ -11,6 +11,7 @@ using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using LiberCode.ViewModels;
+using LiberCode.Contracts;
 using LiberCode.Core.Orchestration;
 using LiberCode.Core.Persistence;
 using LiberCode.Core.Projects;
@@ -30,9 +31,12 @@ internal sealed record WorkspacePaletteItem(string Label, string Category, strin
     internal string StableId { get; init; } = "";
     internal (int Quality, bool IsUser)? MessageRank { get; init; }
     internal string BranchTerm { get; init; } = "";
+    internal string? LocalThreadContext { get; init; }
     internal string? ThreadId { get; init; }
     internal bool MatchesLinkedPullRequest { get; init; }
     internal PalettePicker? OpensPicker { get; init; }
+    internal bool OpensFiles { get; init; }
+    internal int WorkspaceFocusDirection { get; init; }
     internal bool RestorePreviousFocus { get; init; }
     internal bool CanRun => Available?.Invoke() != false;
 }
@@ -50,6 +54,8 @@ internal sealed partial class WorkspaceCommandPalette : Window
     private CancellationTokenSource? _messageSearch;
     private string _renderedQuery = "";
     private (Key Key, PhysicalKey Physical)? _heldOpeningShortcut;
+    private bool _backspaceDown;
+    private bool _backspaceClaimed;
     private IReadOnlyDictionary<string, string> _pullRequestBadges = new Dictionary<string, string>();
     private bool _badgeRefreshQueued;
     private bool _catalogRefreshPending;
@@ -102,7 +108,7 @@ internal sealed partial class WorkspaceCommandPalette : Window
             if (args.Container is ListBoxItem { DataContext: WorkspacePaletteItem item } container)
             {
                 AutomationProperties.SetName(container, item.Label);
-                AutomationProperties.SetHelpText(container, Describe(item));
+                AutomationProperties.SetHelpText(container, DescribeAccessible(item));
             }
         };
         _items.AddHandler(PointerPressedEvent, TrackPointerIntent, RoutingStrategies.Tunnel, handledEventsToo: true);
@@ -137,8 +143,11 @@ internal sealed partial class WorkspaceCommandPalette : Window
         KeyboardNavigation.SetTabNavigation(layout, KeyboardNavigationMode.Cycle);
         Content = layout;
         _query.TextChanged += (_, _) => Refresh();
+        _query.LostFocus += (_, _) => ResetBackspaceHold();
+        _query.DetachedFromVisualTree += (_, _) => ResetBackspaceHold();
         Closed += (_, _) =>
         {
+            ResetBackspaceHold();
             if (_files is { } unclaimed) _workspace.RetirePaletteFiles(unclaimed);
             _files = null;
             ClearPointerIntent();
@@ -163,12 +172,14 @@ internal sealed partial class WorkspaceCommandPalette : Window
         AddHandler(KeyUpEvent, (_, args) =>
         {
             if (args.Key == Key.P) _fileChordDown = false;
+            if (IsBackspaceKey(args)) ResetBackspaceHold();
             if (IsOpeningKey(args)) _heldOpeningShortcut = null;
         }, RoutingStrategies.Tunnel, handledEventsToo: true);
         Deactivated += (_, _) =>
         {
             _heldOpeningShortcut = null;
             _fileChordDown = false;
+            ResetBackspaceHold();
             ClearPointerIntent();
             PostCatalogRefresh();
         };
@@ -182,6 +193,9 @@ internal sealed partial class WorkspaceCommandPalette : Window
 
     private static string Describe(WorkspacePaletteItem item) => item.Shortcut is { } key
         ? $"{item.Category} · {key}" : item.Detail is { Length: > 0 } detail ? $"{item.Category} · {detail}" : item.Category;
+
+    private static string DescribeAccessible(WorkspacePaletteItem item) => item.LocalThreadContext is { } context
+        ? $"{Describe(item)} · {context}" : Describe(item);
 
     private Control Row(WorkspacePaletteItem item)
     {
@@ -200,6 +214,21 @@ internal sealed partial class WorkspaceCommandPalette : Window
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 12,
             Margin = new Thickness(5, 4), Children = { label, detail } };
         Grid.SetColumn(detail, 1);
+        if (item.LocalThreadContext is { } context)
+        {
+            // Keep the existing category/PR badge column intact. Place the
+            // passive checkout context beneath the title instead of forcing
+            // it into the narrow trailing status area.
+            var subtitle = new TextBlock
+            {
+                Text = context, FontSize = 11, Classes = { "muted" },
+                TextTrimming = TextTrimming.CharacterEllipsis
+            };
+            ToolTip.SetTip(subtitle, context);
+            grid.Children.Remove(label);
+            var titleAndContext = new StackPanel { Spacing = 2, Children = { label, subtitle } };
+            grid.Children.Insert(0, titleAndContext);
+        }
         if (item is { Kind: 1, ThreadId: { } })
         {
             var badge = new TextBlock
@@ -228,7 +257,7 @@ internal sealed partial class WorkspaceCommandPalette : Window
             grid.Children.Add(key);
         }
         AutomationProperties.SetName(grid, item.Label);
-        AutomationProperties.SetHelpText(grid, Describe(item));
+        AutomationProperties.SetHelpText(grid, DescribeAccessible(item));
         return grid;
     }
 
@@ -286,6 +315,12 @@ internal sealed partial class WorkspaceCommandPalette : Window
             { Project: { } project } => ThreadChoices(project),
             { } picker => ProjectChoices(picker.SwitchConversation)
         };
+        if (_intent == PaletteIntent.Command && _picker is null && _renderedQuery.Length == 0)
+        {
+            // The blank root keeps its existing command ranking. Append only
+            // bounded ordinary local recents, not project or search results.
+            list = list.Concat(WorkspaceResults(_workspace.PaletteRecentThreads(_threadPicks, DateTimeOffset.UtcNow))).ToArray();
+        }
         var searchBodies = _picker is null && !_renderedQuery.StartsWith('>') && _displayQuery.CanSearchMessages;
         if (searchBodies && prior.Length > 0)
         {
@@ -325,6 +360,14 @@ internal sealed partial class WorkspaceCommandPalette : Window
 
     private void PullRequestContextChanged(object? sender, PropertyChangedEventArgs args)
     {
+        if (args.PropertyName == nameof(MainWindowViewModel.ActiveThread) && CanLiveRefreshCatalog &&
+            _renderedQuery.Length == 0 && string.IsNullOrEmpty(_query.Text))
+        {
+            // Only the blank Recent projection depends on the current thread.
+            // Preserve the existing deferred refresh and pointer ownership.
+            _catalogRefreshPending = true;
+            PostCatalogRefresh();
+        }
         if (args.PropertyName is nameof(MainWindowViewModel.ActiveThread) or nameof(MainWindowViewModel.DraftProject) or
             nameof(MainWindowViewModel.IsDiffLoading) or nameof(MainWindowViewModel.InspectorGitHubStatus) or
             nameof(MainWindowViewModel.ActiveRightPanelTab) or nameof(MainWindowViewModel.IsRightPanelOpen))
@@ -624,12 +667,19 @@ internal sealed partial class WorkspaceCommandPalette : Window
         return secondary > label ? secondary * 2 : label >= 0 ? label * 2 + 1 : -1;
     }
 
-    private IEnumerable<WorkspacePaletteItem> WorkspaceResults()
+    private IEnumerable<WorkspacePaletteItem> WorkspaceResults(IReadOnlyList<ThreadRecord>? recentThreads = null)
     {
         var query = new ThreadSearchQuery(_query.Text ?? "");
-        var links = _workspace.PalettePullRequestThreads(query.LiteralQuery);
-        foreach (var thread in _workspace.PaletteThreads())
+        var links = recentThreads is null ? _workspace.PalettePullRequestThreads(query.LiteralQuery) : null;
+        // This lookup is presentation only. It does not add a candidate,
+        // read a checkout, expose a historical machine label, or affect rank.
+        var registered = _workspace.Projects.GroupBy(project => project.Id, StringComparer.Ordinal)
+            .Where(group => group.Count() == 1).Select(group => group.Single())
+            .Where(project => !project.IsArchived && !project.IsRemote)
+            .ToDictionary(project => project.Id, StringComparer.Ordinal);
+        foreach (var thread in recentThreads ?? _workspace.PaletteThreads())
         {
+            var recentOwner = registered.GetValueOrDefault(thread.ProjectId);
             var id = thread.ThreadId;
             var linked = links?.Contains(id) == true;
             var title = thread.Title;
@@ -638,17 +688,29 @@ internal sealed partial class WorkspaceCommandPalette : Window
             row = new(title, UiText.T("会话"), ScratchProjectIdentity.PaletteProjectTerm(thread.ProjectId, thread.ProjectName), null,
                 () =>
                 {
+                    if (recentThreads is not null)
+                    {
+                        // Blank recents are explicit destinations, not a
+                        // remembered search query or a new ranking receipt.
+                        _ = _workspace.OpenPaletteRecentThreadAsync(thread, recentOwner);
+                        return;
+                    }
                     if (linked && _workspace.PalettePullRequestThreads(query.LiteralQuery)?.Contains(id) != true) return;
                     // Keep the v1 pick, but do not count a stronger branch/project match as a title open.
                     var titleWins = !linked && row is not null && StrongTitleTier(Score(row, query));
                     var origin = new PalettePickOrigin(id, thread.ProjectId, thread.ProjectName, title, branch, titleWins);
                     _ = _workspace.OpenPaletteThreadFromQueryAsync(origin, linked ? null : query);
                 },
-                () => _workspace.FindPaletteThread(id) is not null, Kind: 1, LastActivity: thread.LastActivityAt,
+                () => recentThreads is null ? _workspace.FindPaletteThread(id) is not null :
+                    _workspace.IsPaletteRecentThreadCurrent(thread, recentOwner), Kind: 1, LastActivity: thread.LastActivityAt,
                 IsPinned: thread.IsPinned, IsSettled: thread.IsSettled)
-                { BranchTerm = branch, ThreadId = id, MatchesLinkedPullRequest = linked, StableId = $"thread:{id}" };
+                {
+                    BranchTerm = branch, ThreadId = id, MatchesLinkedPullRequest = linked, StableId = $"thread:{id}",
+                    LocalThreadContext = LocalThreadContext(recentOwner)
+                };
             yield return row;
         }
+        if (recentThreads is not null) yield break;
         foreach (var project in _workspace.Projects.Where(project => !project.IsArchived && !project.IsRemote &&
             project.Id != ScratchProjectIdentity.Id))
         {
@@ -664,6 +726,29 @@ internal sealed partial class WorkspaceCommandPalette : Window
                 if (Available()) _workspace.OpenProjectSettings(project);
             }, Available, path, Kind: 2) { StableId = $"project-settings:{project.Id}" };
         }
+    }
+
+    private static string? LocalThreadContext(ProjectOption? project)
+    {
+        if (project is null) return null;
+        var local = UiText.T("本机");
+        if (project.Id == ScratchProjectIdentity.Id) return local;
+        var title = project.Name;
+        // Fail closed to the proven local label for unsuitable display text.
+        // Do not normalize names or incorporate this subtitle in Keywords.
+        if (title.Length is < 1 or > 128 || title.AsSpan().Trim().Length != title.Length) return local;
+        var remaining = title.AsSpan();
+        while (!remaining.IsEmpty)
+        {
+            if (System.Text.Rune.DecodeFromUtf16(remaining, out var rune, out var consumed) !=
+                    System.Buffers.OperationStatus.Done || rune == System.Text.Rune.ReplacementChar ||
+                System.Text.Rune.GetUnicodeCategory(rune) is System.Globalization.UnicodeCategory.Control or
+                    System.Globalization.UnicodeCategory.Format or System.Globalization.UnicodeCategory.LineSeparator or
+                    System.Globalization.UnicodeCategory.ParagraphSeparator)
+                return local;
+            remaining = remaining[consumed..];
+        }
+        return $"{title} · {local}";
     }
 
     // This detail is intentionally not a search term. Registered local
@@ -705,8 +790,41 @@ internal sealed partial class WorkspaceCommandPalette : Window
             ? held.Physical == e.PhysicalKey
             : held.Key == e.Key);
 
+    private static bool IsBackspaceKey(KeyEventArgs e) =>
+        e.Key == Key.Back || e.PhysicalKey == PhysicalKey.Backspace;
+
+    private void ResetBackspaceHold() => (_backspaceDown, _backspaceClaimed) = (false, false);
+
     private void HandlePaletteKeys(object? sender, KeyEventArgs e)
     {
+        // Observe even ordinary deletion and IME/modified downs while the
+        // query owns focus. One held deletion must not pop after erasing its
+        // final character. A claimed pop cannot edit the restored parent.
+        if (_intent == PaletteIntent.Command && _query.IsKeyboardFocusWithin && IsBackspaceKey(e))
+        {
+            var fresh = !_backspaceDown;
+            _backspaceDown = true;
+            if (e.Handled || e.Key is Key.ImeProcessed or Key.DeadCharProcessed || Composing) return;
+            if (IsOpeningKey(e))
+            {
+                e.Handled = true;
+                return;
+            }
+            if (e.Key != Key.Back) return;
+            if (_backspaceClaimed)
+            {
+                e.Handled = true;
+                return;
+            }
+            if (fresh && e.KeyModifiers == KeyModifiers.None && IsVisible && _query.IsEffectivelyVisible &&
+                _picker is not null && _parents.Count != 0 && string.IsNullOrEmpty(_query.Text))
+            {
+                _backspaceClaimed = true;
+                e.Handled = true;
+                GoBack();
+            }
+            return;
+        }
         if (e.Key is Key.ImeProcessed or Key.DeadCharProcessed || Composing) return;
         if (IsOpeningKey(e))
         {
@@ -795,6 +913,11 @@ internal sealed partial class WorkspaceCommandPalette : Window
     {
         if (Composing || _renderedQuery != (_query.Text ?? "") || item?.CanRun != true ||
             !_items.Items.Cast<object>().Any(current => ReferenceEquals(current, item))) return;
+        if (item.OpensFiles)
+        {
+            if (_intent == PaletteIntent.Command && _picker is null) SwitchToFiles();
+            return;
+        }
         if (item.OpensPicker is { } next)
         {
             _parents.Push((_picker, _renderedQuery));
@@ -858,7 +981,19 @@ internal sealed partial class WorkspaceCommandPalette : Window
                 ws.IsSettingsOpen = true;
             }));
         }
+        // Keep existing catalog indices stable and reuse the physical Mod+P mode,
+        // including its loaded-local-only snapshot and explicit selection guard.
+        commands.Add(new(UiText.T("转到文件"), UiText.T("文件"),
+            "转到文件 go to file open file file picker find file quick open", ws.ShortcutModifier + "P", static () => { })
+            { OpensFiles = true });
+        AddWorkspaceFocus(1, "聚焦下一个工作区区域", "focus next workspace area", "F6");
+        AddWorkspaceFocus(-1, "聚焦上一个工作区区域", "focus previous workspace area", "Shift+F6");
         return commands;
+
+        void AddWorkspaceFocus(int direction, string label, string keywords, string shortcut) =>
+            commands.Add(new(UiText.T(label), UiText.T("显示"), label + " " + keywords +
+                " accessibility navigation focus F6", shortcut, static () => { })
+                { WorkspaceFocusDirection = direction });
 
         void AddEffortStep(int direction, string label, string keywords)
         {

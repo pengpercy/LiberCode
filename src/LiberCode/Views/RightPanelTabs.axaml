@@ -18,6 +18,8 @@
         <Style Selector=":is(SelectableTextBlock).selectedSourceRow">
             <Setter Property="Background" Value="{DynamicResource AccentSelectionBrush}" />
         </Style>
+        <!-- Preserve the native code-column hit surface across colored run boundaries. -->
+        <Style Selector="SelectableTextBlock.diffSyntaxHitSurface"><Setter Property="Background" Value="Transparent" /></Style>
         <Style Selector="Button.panel-drop-before"><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" /><Setter Property="BorderThickness" Value="2,0,0,0" /></Style>
         <Style Selector="Button.panel-drop-after"><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" /><Setter Property="BorderThickness" Value="0,0,2,0" /></Style>
         <Style Selector="Button.xlsxGridCell.selected">
@@ -259,6 +261,11 @@
                                 </Button.Flyout>
                             </Button>
                         </StackPanel>
+                        <TextBlock x:Name="InspectorDiffCurrentFileContext" Grid.Column="1"
+                                   Classes="muted mono" FontSize="11.5" MaxHeight="18"
+                                   TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
+                                   VerticalAlignment="Center" HorizontalAlignment="Stretch" Focusable="False"
+                                   IsVisible="False" />
                         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
                             <TextBlock Text="{Binding DiffTotalAddedLabel}" Classes="mono" FontSize="12" Foreground="{DynamicResource DiffAdditionTextBrush}" VerticalAlignment="Center" />
                             <TextBlock Text="{Binding DiffTotalRemovedLabel}" Classes="mono" FontSize="12" Foreground="{DynamicResource DiffDeletionTextBrush}" VerticalAlignment="Center" />
@@ -610,7 +617,7 @@
                                                     <TextBlock Grid.Column="1" Classes="muted mono" Text="{Binding Number}" FontSize="11"
                                                                AutomationProperties.Name="{Binding ReviewNumber}"
                                                                HorizontalAlignment="Right" Margin="0,0,8,0" VerticalAlignment="Center" />
-                                                    <SelectableTextBlock Grid.Column="2" Classes="mono" Text="{Binding DisplaySource}" FontSize="11.5"
+                                                    <local:DiffSyntaxTextBlock Grid.Column="2" Classes="mono" Text="{Binding DisplaySource}" FontSize="11.5"
                                                                          TextWrapping="Wrap" Margin="4,2,10,2" />
                                                 </Grid>
                                             </DataTemplate>
@@ -892,11 +899,15 @@
                                                 MaxWidth="160" Classes.selected="{Binding IsSelected}" Classes.preview="{Binding IsPreview}"
                                                 Tag="{Binding File}" ToolTip.Tip="{Binding FullPath}" AutomationProperties.Name="{Binding AccessibleName}" Click="SelectInspectorFileTabClick">
                                             <Button.ContextMenu>
-                                                <ContextMenu Opened="InspectorFileTabMenuOpened">
+                                                <ContextMenu Opened="InspectorFileTabMenuOpened" Closed="InspectorFileTabMenuClosed">
+                                                    <MenuItem Name="CopyInspectorFileTabPath" Header="{local:UiString '复制路径'}"
+                                                              Tag="{Binding File}" IsVisible="False" Click="CopyInspectorFileTabPathClick" />
                                                     <MenuItem Name="KeepInspectorFileOpen" Header="{local:UiString '保持打开'}"
                                                               Tag="{Binding File}" IsVisible="False" Click="KeepInspectorFileTabClick" />
                                                     <MenuItem Header="{local:UiString '关闭文件'}" Tag="{Binding File}"
                                                               Click="CloseInspectorFileTabClick" />
+                                                    <MenuItem Name="CloseOtherInspectorFileTabs" Header="{local:UiString '关闭其他文件'}"
+                                                              Tag="{Binding File}" IsVisible="False" Click="CloseOtherInspectorFileTabsClick" />
                                                 </ContextMenu>
                                             </Button.ContextMenu>
                                             <TextBlock Classes="inspector-file-tab-caption" Text="{Binding Caption}" TextTrimming="CharacterEllipsis" />
@@ -906,7 +917,22 @@
                             </ItemsControl>
                         </ScrollViewer>
                     <Border BorderBrush="{DynamicResource ToolbarDividerBrush}" BorderThickness="0,0,0,1" Padding="8,6">
-                        <Grid ColumnDefinitions="Auto,*,Auto,Auto" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="6">
+                        <Grid ColumnDefinitions="Auto,*,Auto,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto" ColumnSpacing="6">
+                            <WrapPanel x:Name="InspectorStyledReadingToolbar" Grid.Row="4" Grid.ColumnSpan="4"
+                                       IsVisible="False" IsEnabled="False" Margin="0,6,0,0" ItemSpacing="3" LineSpacing="3">
+                                <Button x:Name="InspectorStyledReadingDecrease" Classes="ghost tool" Width="26" Height="26"
+                                        Content="−" Click="ChangeInspectorStyledReadingSize" GettingFocus="KeepStyledReadingSelection"
+                                        ToolTip.Tip="{local:UiString '缩小阅读字号'}" AutomationProperties.Name="{local:UiString '缩小阅读字号'}" />
+                                <TextBlock x:Name="InspectorStyledReadingPercent" Width="48" TextAlignment="Center"
+                                           Classes="muted mono" Text="100%" FontSize="11" VerticalAlignment="Center"
+                                           AutomationProperties.LiveSetting="Polite" />
+                                <Button x:Name="InspectorStyledReadingIncrease" Classes="ghost tool" Width="26" Height="26"
+                                        Content="+" Click="ChangeInspectorStyledReadingSize" GettingFocus="KeepStyledReadingSelection"
+                                        ToolTip.Tip="{local:UiString '放大阅读字号'}" AutomationProperties.Name="{local:UiString '放大阅读字号'}" />
+                                <Button x:Name="InspectorStyledReadingReset" Classes="ghost" MinWidth="50" Height="26" Padding="8,0"
+                                        Content="{local:UiString '重置阅读字号'}" Click="ChangeInspectorStyledReadingSize" GettingFocus="KeepStyledReadingSelection"
+                                        ToolTip.Tip="{local:UiString '恢复默认阅读字号'}" AutomationProperties.Name="{local:UiString '恢复默认阅读字号'}" />
+                            </WrapPanel>
                             <ComboBox x:Name="InspectorEpubChapterChoice" Grid.Row="3" Grid.ColumnSpan="4"
                                       Margin="0,6,0,0" MaxWidth="360" MaxDropDownHeight="240" HorizontalAlignment="Left"
                                       IsVisible="{Binding HasInspectorEpubChoices}" ItemsSource="{Binding InspectorEpubChoices}"
@@ -1292,7 +1318,7 @@
                                                                          Sheet="{Binding InspectorDelimitedGridSheet}" />
                                             </StackPanel>
                                             <StackPanel IsVisible="{Binding IsInspectorXlsxGridVisible}" Spacing="6" Margin="6">
-                                                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                                                <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8">
                                                     <TextBlock x:Name="InspectorXlsxSelectedCellAddress" Classes="mono"
                                                                Text="{Binding #InspectorXlsxGrid.SelectedAddress}" VerticalAlignment="Center" />
                                                     <TextBlock x:Name="InspectorXlsxSelectedCellValue" Grid.Column="1"
@@ -1300,8 +1326,13 @@
                                                     <Button x:Name="InspectorXlsxCopyCell" Grid.Column="2" Classes="ghost"
                                                             Content="{local:UiString '复制'}" AutomationProperties.Name="{local:UiString '复制'}"
                                                             Click="CopyInspectorXlsxCell" IsEnabled="{Binding #InspectorXlsxGrid.CanCopyCell}" />
+                                                    <Button x:Name="InspectorXlsxCopyRange" Grid.Column="3" Classes="ghost"
+                                                            Content="{local:UiString '复制范围'}" AutomationProperties.Name="{local:UiString '复制范围'}"
+                                                            Click="CopyInspectorXlsxRange" IsVisible="{Binding AllowInspectorXlsxRangeCopy}"
+                                                            IsEnabled="{Binding #InspectorXlsxGrid.CanCopyRange}" />
                                                 </Grid>
-                                                <local:InspectorXlsxGrid x:Name="InspectorXlsxGrid" Sheet="{Binding InspectorXlsxGridSheet}" />
+                                                <local:InspectorXlsxGrid x:Name="InspectorXlsxGrid" Sheet="{Binding InspectorXlsxGridSheet}"
+                                                                         AllowCachedRangeCopy="{Binding AllowInspectorXlsxRangeCopy}" />
                                             </StackPanel>
                                             <StackPanel IsVisible="{Binding HasInspectorHtmlDocument}" Spacing="4">
                                                 <TextBlock Classes="muted" Margin="6,4" Text="{local:UiString '静态 HTML 表格预览（保留原始源码）'}" />

@@ -145,6 +145,7 @@ Esc 关闭	Esc to close
 当前设备 · local	Current device · local
 打开本地文件夹	Open local folder
 本地文件夹	Local folder
+本机	Local
 浏览磁盘上的文件夹	Browse a folder on disk
 搜索项目来源…	Search project sources…
 搜索已登记项目…	Search projects…
@@ -195,6 +196,7 @@ Esc 关闭	Esc to close
 关闭标签	Close tab
 重新打开关闭的面板	Reopen closed panel
 关闭文件	Close file
+关闭其他文件	Close others
 关闭保存错误	Dismiss save error
 停靠到底部	Dock below
 拉取请求	Pull requests
@@ -293,6 +295,7 @@ Esc 关闭	Esc to close
 按此项目筛选	Filter by project
 自动收尾	Auto-settle
 复制	Copy
+复制范围	Copy range
 剪切	Cut
 粘贴	Paste
 全选	Select All
@@ -1687,6 +1690,9 @@ Webhook 地址	Webhook URL
 在对话中引用 (@)	Mention in Chat (@)
 刷新文件树	Refresh File Tree
 搜索文件	Search files
+转到文件	Go to file
+聚焦下一个工作区区域	Focus Next Workspace Area
+聚焦上一个工作区区域	Focus Previous Workspace Area
 仅显示已加载的文件。	Showing loaded files only.
 尚未加载当前项目的文件。	Files for this project aren’t loaded yet.
 还有更多匹配项，请缩小搜索范围。	More matches available. Refine your search.
@@ -2739,3 +2745,7 @@ SQLite 只读快照。每表最多显示 32 行，计数最多 200，单元格�
 展开所有文件夹	Expand all folders
 折叠所有文件夹	Collapse all folders
 无法将文件提及添加到对话。	Unable to add file mention to the conversation.
+缩小阅读字号	Decrease reading size
+放大阅读字号	Increase reading size
+恢复默认阅读字号	Reset reading size
+重置阅读字号	Reset size

@@ -170,6 +170,7 @@ internal static partial class ChatControlChecks
             Require(string.IsNullOrEmpty(workspace.ComposerText) && workspace.Attachments.Count == 0 && !Active() &&
                 store.GetThread(a.ThreadId)!.Turns.Count == 0 && store.ReadComposerQueue().Count == 0,
                 "a stale source visit may not add text or files in another conversation, send, or queue a turn");
+            Console.WriteLine("native file tree mention accepted: exact existing private file drag, single append, copy path and stale owner guards");
 
             void ActivateCopyPath()
             {

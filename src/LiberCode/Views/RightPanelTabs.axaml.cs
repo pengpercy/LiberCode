@@ -76,8 +76,11 @@ public partial class RightPanelTabs : UserControl
         WireDiffReadingInput();
         WireDiffBodyPresentation();
         WireDiffWrap();
+        WireDiffCurrentFileContext();
+        WireDiffSyntax();
         WireInspectorSourceViewport();
         WireInspectorRasterZoom();
+        WireInspectorStyledReadingSize();
         WireReadOnlyMarkdown();
         WireFileTreePathHints();
         WireInspectorFileTabReorder();
@@ -105,6 +108,8 @@ public partial class RightPanelTabs : UserControl
             RetirePrSummaryFootnoteScope();
             RetireMarkdownHeadingNavigation();
             RetireFileTreeCopyPath();
+            RetireInspectorFileTabCopyPath();
+            RetireInspectorFileTabCloseOthers();
             RetireDiffJumpOpening();
             RetireIssueCommentIntent();
             CloseFileTreePathHint();
@@ -120,6 +125,8 @@ public partial class RightPanelTabs : UserControl
             RetirePrSummaryFootnoteScope();
             ClearProjectContentKeyboardSelection();
             RetireFileTreeCopyPath();
+            RetireInspectorFileTabCopyPath();
+            RetireInspectorFileTabCloseOthers();
             RetireDiffJumpOpening();
             RetireIssueCommentIntent();
             CloseFileTreePathHint();
@@ -414,8 +421,12 @@ public partial class RightPanelTabs : UserControl
     {
         if (sender is MainWindowViewModel workspace && ReferenceEquals(workspace, _workspace))
         {
+            RetireInvalidFileTabMiddlePress();
             ObserveInspectorRasterZoom(args.PropertyName);
+            ObserveInspectorStyledReadingSize(args.PropertyName);
             ObserveDiffWrap(args.PropertyName);
+            ObserveDiffCurrentFileContext();
+            ObserveDiffSyntax(args.PropertyName);
             if (args.PropertyName is nameof(MainWindowViewModel.SelectedPullRequest) or
                 nameof(MainWindowViewModel.ActivePullRequestSubTab) or nameof(MainWindowViewModel.IsPrDescriptionExpanded) or
                 nameof(MainWindowViewModel.ActiveRightPanelTab) or nameof(MainWindowViewModel.IsRightPanelOpen) or
@@ -433,6 +444,8 @@ public partial class RightPanelTabs : UserControl
                         LocalIssueThreadPickerSearch.Focus();
                 }, DispatcherPriority.Loaded);
             RetireInvalidFileTreeCopyPath();
+            RetireInvalidInspectorFileTabCopyPath();
+            RetireInvalidInspectorFileTabCloseOthers();
             if (args.PropertyName is nameof(MainWindowViewModel.FileContentSearchResults) or
                 nameof(MainWindowViewModel.FileContentSearchQuery) or nameof(MainWindowViewModel.IsFileContentSearchMode) or
                 nameof(MainWindowViewModel.IsFileTreeVisible) or nameof(MainWindowViewModel.IsFilesTab) or

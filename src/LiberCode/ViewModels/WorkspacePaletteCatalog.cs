@@ -29,6 +29,43 @@ public sealed partial class MainWindowViewModel
         catch (System.Data.Common.DbException) { return []; }
     }
 
+    internal IReadOnlyList<ThreadRecord> PaletteRecentThreads(IReadOnlyList<PaletteThreadPick> picks, DateTimeOffset now)
+    {
+        // Reuse only existing local scope and persisted activity/open receipts.
+        // Ordinary sidebar visits do not create a new receipt here.
+        var local = Projects.GroupBy(project => project.Id, StringComparer.Ordinal)
+            .Where(group => group.Count() == 1).Select(group => group.Single())
+            .Where(project => !project.IsArchived && !project.IsRemote)
+            .Select(project => project.Id).ToHashSet(StringComparer.Ordinal);
+        var opened = picks.Where(pick => pick.At <= now).GroupBy(pick => pick.ThreadId, StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.Max(pick => pick.At), StringComparer.Ordinal);
+        var activeId = ActiveThread?.ThreadId;
+        return PaletteThreads().Where(thread => thread.ThreadId != activeId &&
+                thread is { LocalSideChatParentId: null, ImportedConversation: null } && local.Contains(thread.ProjectId))
+            .Select(thread =>
+            {
+                var activity = PaletteProjectResultTimestamp(thread);
+                var open = opened.GetValueOrDefault(thread.ThreadId);
+                return (Thread: thread, Used: open > activity ? open : activity);
+            })
+            .OrderByDescending(row => row.Used)
+            .ThenByDescending(row => row.Thread.ThreadId, StringComparer.Ordinal)
+            .Take(12).Select(row => row.Thread).ToArray();
+    }
+
+    private bool OwnsPaletteRecentThread(ThreadRecord thread, ProjectOption? owner) =>
+        owner is { IsArchived: false, IsRemote: false } && owner.Id == thread.ProjectId &&
+        thread is { LocalSideChatParentId: null, ImportedConversation: null } &&
+        Projects.Contains(owner) && Projects.Count(project => project.Id == owner.Id) == 1;
+
+    internal bool IsPaletteRecentThreadCurrent(ThreadRecord thread, ProjectOption? owner) =>
+        ActiveThread?.ThreadId != thread.ThreadId && ReferenceEquals(FindPaletteThread(thread.ThreadId), thread) &&
+        OwnsPaletteRecentThread(thread, owner);
+
+    internal Task<bool> OpenPaletteRecentThreadAsync(ThreadRecord thread, ProjectOption? owner) =>
+        IsPaletteRecentThreadCurrent(thread, owner) ? OpenPaletteDestinationAsync(thread.ThreadId, thread,
+            eligible: current => OwnsPaletteRecentThread(current, owner)) : Task.FromResult(false);
+
     internal bool HasSwitchablePaletteThreads() => PaletteThreads().Any(t => t.ProjectId != ScratchProjectId);
 
     internal bool IsPaletteProject(ProjectOption project) =>

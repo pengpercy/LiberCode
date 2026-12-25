@@ -25,7 +25,8 @@ public partial class RightPanelTabs
         var current = CurrentSourceWrapOwner();
         var extension = current is null ? null : Path.GetExtension(current.File.FullPath);
         var language = string.Equals(extension, ".ts", StringComparison.OrdinalIgnoreCase) ? "typescript" :
-            string.Equals(extension, ".cs", StringComparison.OrdinalIgnoreCase) ? "csharp" : null;
+            string.Equals(extension, ".cs", StringComparison.OrdinalIgnoreCase) ? "csharp" :
+            string.Equals(extension, ".java", StringComparison.OrdinalIgnoreCase) ? "java" : null;
         if (current is null || language is null || current.Source.Length is 0 or > MaximumSourceSyntaxCharacters)
         {
             RetireInspectorSourceSyntax();

@@ -24,6 +24,7 @@ public partial class RightPanelTabs
     private void WireInspectorFileTabReorder()
     {
         var strip = InspectorOpenFileTabsScroll;
+        WireInspectorFileTabMiddleClose();
         strip.AddHandler(PointerPressedEvent, BeginFileTabPress, RoutingStrategies.Tunnel);
         strip.AddHandler(PointerMovedEvent, MoveFileTabPress, RoutingStrategies.Tunnel, handledEventsToo: true);
         strip.AddHandler(PointerReleasedEvent, ReleaseFileTabPress, RoutingStrategies.Tunnel, handledEventsToo: true);

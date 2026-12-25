@@ -45,12 +45,41 @@ public sealed class OdsOrdinaryGridTests
         Assert.Equal(bytes, archive.ToArray());
     }
 
+    [Fact]
+    public void CompleteHorizontalMergesReuseCachedRowsAndExactRangeNavigation()
+    {
+        const string cover = "<table:covered-table-cell/>";
+        var cells = "<table:table-cell table:number-columns-spanned=\"3\"><text:p>Left</text:p></table:table-cell>" +
+            cover + cover + VisibleCell +
+            "<table:table-cell table:number-columns-spanned=\"3\"><text:p>Right</text:p></table:table-cell>" +
+            cover + cover + VisibleCell;
+        using var archive = Package(Sheet("Merged", "<table:table-row>" + cells + "</table:table-row>"));
+        var before = archive.ToArray();
+        var result = OdsPreviewReader.Read(archive);
+        Assert.False(result.Truncated);
+        var grid = Assert.Single(result.GridSheets);
+        Assert.Same(Assert.Single(result.Sheets).Rows, grid.Rows);
+        var navigation = Assert.IsType<XlsxSheetNavigation>(grid.Navigation);
+        Assert.Equal(new XlsxGridCell(1, 1), navigation.Select(new(1, 2)));
+        Assert.Equal(new XlsxGridCell(1, 5), navigation.Select(new(1, 7)));
+        Assert.Equal("Left", grid.ValueAt(new(1, 1)));
+        Assert.Equal("", grid.ValueAt(new(1, 2)));
+        var initial = new XlsxGridSelection(new(1, 1), new(1, 1));
+        var d1 = navigation.Extend(initial, 0, 1);
+        Assert.Equal(new XlsxGridSelection(new(1, 1), new(1, 4)), d1);
+        var e1 = navigation.Extend(d1, 0, 1);
+        Assert.Equal(new XlsxGridSelection(new(1, 1), new(1, 5)), e1);
+        Assert.Equal(new XlsxGridRectangle(1, 1, 1, 7), navigation.Cover(e1));
+        Assert.Equal(new XlsxGridCell(1, 8), navigation.CollapseMove(e1, 0, 1));
+        Assert.Equal(before, archive.ToArray());
+    }
+
     [Theory]
     [InlineData(" table:visibility=\"filter\"", "", "<table:table-row><table:table-cell><text:p>Visible</text:p></table:table-cell></table:table-row>")]
     [InlineData(" table:style-name=\"unresolved-style\"", "", "<table:table-row><table:table-cell><text:p>Visible</text:p></table:table-cell></table:table-row>")]
     [InlineData("", "<table:table-column table:visibility=\"collapse\"/>", "<table:table-row><table:table-cell><text:p>Visible</text:p></table:table-cell></table:table-row>")]
     [InlineData("", "", "<table:table-row table:visibility=\"collapse\"><table:table-cell><text:p>Visible</text:p></table:table-cell></table:table-row>")]
-    [InlineData("", "", "<table:table-row><table:table-cell table:number-columns-spanned=\"2\"><text:p>Visible</text:p></table:table-cell><table:covered-table-cell/></table:table-row>")]
+    [InlineData("", "", "<table:table-row><table:table-cell table:number-columns-spanned=\"3\"><text:p>Visible</text:p></table:table-cell><table:covered-table-cell/></table:table-row>")]
     [InlineData("", "", "<table:table-row><table:table-cell><text:p>Visible</text:p></table:table-cell><table:covered-table-cell/></table:table-row>")]
     [InlineData("", "", "<table:table-row><table:table-cell table:formula=\"of:=1+1\" office:value-type=\"string\" office:string-value=\"Visible\"/></table:table-row>")]
     [InlineData("", "", "<table:table-row><table:table-cell><text:p><text:a xlink:href=\"https://fixture.invalid/inert\">Visible</text:a></text:p></table:table-cell></table:table-row>")]

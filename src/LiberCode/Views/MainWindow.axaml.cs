@@ -510,6 +510,8 @@ public partial class MainWindow : Window
             DeleteConversationOverlay.IsVisible) return;
         var previous = FocusManager?.GetFocusedElement() as Control;
         if (previous == Terminal || previous?.GetVisualAncestors().OfType<TerminalDrawer>().Any() == true) return;
+        var focusContext = workspace.ComposerContextId;
+        var focusVisit = workspace.ComposerDraftVisit;
         if (_commandPalette is { } open)
         {
             open.Activate();
@@ -534,6 +536,12 @@ public partial class MainWindow : Window
             if (!IsVisible || !ReferenceEquals(_workspace, workspace) || palette.CommittedLocalProject) return;
             if (selected?.CanRun == true)
             {
+                if (selected.WorkspaceFocusDirection is 1 or -1)
+                {
+                    CycleWorkspaceFocusAfterPalette(workspace, previous, focusContext, focusVisit,
+                        selected.WorkspaceFocusDirection);
+                    return;
+                }
                 selected.Execute();
                 if (!selected.RestorePreviousFocus) return;
             }
@@ -1591,6 +1599,8 @@ public partial class MainWindow : Window
             }
             args.Handled = workspace.TryRunProjectShortcut(args, terminalFocused, composingText);
             if (args.Handled || composingText) return;
+            // Existing configured shortcuts already had first refusal.
+            if (TryFocusProjectContentShortcut(workspace, args)) return;
             var scratchModifiers = OperatingSystem.IsMacOS() ? KeyModifiers.Meta | KeyModifiers.Alt :
                 KeyModifiers.Control | KeyModifiers.Alt;
             if (args.Key == Key.N && args.KeyModifiers == scratchModifiers && !terminalFocused &&

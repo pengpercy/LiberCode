@@ -274,17 +274,24 @@ public partial class Composer
 
     private static bool HasFileMentionDrag(IDataTransfer data) => data.Formats.Contains(RightPanelTabs.FileMentionTransferFormat);
 
-    private static MainWindowViewModel.FileMentionDrag? MatchFileMentionDrop(MainWindowViewModel workspace, IDataTransfer data)
+    private MainWindowViewModel.FileMentionDrag? MatchFileMentionDrop(MainWindowViewModel workspace, IDataTransfer data)
     {
         if (!workspace.IsFileMentionDragActive) return null;
-        return workspace.MatchFileMentionDrag(data.TryGetValue(RightPanelTabs.FileMentionGrantFormat),
+        var drag = workspace.MatchFileMentionDrag(data.TryGetValue(RightPanelTabs.FileMentionGrantFormat),
             data.TryGetValue(RightPanelTabs.FileMentionTransferFormat));
+        return drag?.Folder is { } folder && (folder.Window is not Window { IsVisible: true, IsActive: true } ||
+            !ReferenceEquals(TopLevel.GetTopLevel(this), folder.Window)) ? null : drag;
     }
 
     private async Task InsertFileMentionDropAsync(MainWindowViewModel workspace, MainWindowViewModel.FileMentionDrag drag)
     {
         // Receipt is consumed even if this draft changes before file verification completes.
         if (!workspace.TryReceiveFileMentionDrop(drag)) return;
+        if (drag.Folder is not null)
+        {
+            await InsertFolderMentionDropAsync(workspace, drag);
+            return;
+        }
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(3));
         try
         {
@@ -300,6 +307,49 @@ public partial class Composer
             ApplyMarkdownEdit(text.Length, text.Length, insertion, end, end);
         }
         catch (OperationCanceledException) { }
+    }
+
+    private async Task InsertFolderMentionDropAsync(MainWindowViewModel workspace, MainWindowViewModel.FileMentionDrag drag)
+    {
+        // The owned directory row is an explicit, passive path-text selection.
+        // Reuse the existing local folder metadata admission, never enumerate
+        // or open the folder, and never pass the absolute link to the composer.
+        var text = MessageInput.Text ?? "";
+        var revision = _structuredEditRevision;
+        var scope = _draftUndoScopeRevision;
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+        var token = deadline.Token;
+        bool Current() => drag.Folder is { Window: Window { IsVisible: true, IsActive: true } window } &&
+            ReferenceEquals(TopLevel.GetTopLevel(this), window) &&
+            this.IsAttachedToVisualTree() && ReferenceEquals(DataContext, workspace) &&
+            MessageInput.IsEffectivelyVisible && MessageInput.IsEffectivelyEnabled && CanApplyStructuredEdit() &&
+            !ImeOwnsEditorKey(Key.None) && !IsModelSearchComposing &&
+            workspace.OwnsFolderMentionDrop(drag) && scope == _draftUndoScopeRevision && revision == _structuredEditRevision &&
+            (MessageInput.Text ?? "") == text && workspace.ComposerText == text;
+        try
+        {
+            if (!Current()) return;
+            var pending = Task.Run(() => LocalComposerFolderDrop.TryReadLink(drag.Root, drag.Path, token), token);
+            string? verified;
+            try { verified = await pending.WaitAsync(token); }
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
+            {
+                _ = pending.ContinueWith(static task => { _ = task.Exception; }, CancellationToken.None,
+                    TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+                return;
+            }
+            if (verified is null || token.IsCancellationRequested || !Current()) return;
+            var insertion = (text.Length == 0 || char.IsWhiteSpace(text[^1]) ? "" : " ") + drag.Markdown + " ";
+            if ((long)text.Length + insertion.Length > ComposerSubmissionValidator.ProviderTurnLimit) return;
+            // Focus can synchronously change the owner/draft (for example a
+            // focus observer switches conversation). Revalidate after it before
+            // ApplyMarkdownEdit's native replacement; its own Focus is now inert.
+            if ((!MessageInput.IsFocused && !MessageInput.Focus()) || !Current() || token.IsCancellationRequested ||
+                !MessageInput.IsFocused || !ReferenceEquals(TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement(), MessageInput)) return;
+            var end = text.Length + insertion.Length;
+            ApplyMarkdownEdit(text.Length, text.Length, insertion, end, end);
+        }
+        finally { workspace.FinishFolderMentionDrop(drag); }
     }
 
     private static bool HasDropAttachment(IDataTransfer data) => data.Formats.Contains(DataFormat.File) || data.Formats.Contains(DataFormat.Bitmap);
