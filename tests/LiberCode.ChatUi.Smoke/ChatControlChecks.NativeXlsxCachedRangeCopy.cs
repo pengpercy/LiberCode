@@ -23,7 +23,7 @@ internal static partial class ChatControlChecks
     // Product-quality native UI only: frozen Spreadsheet.tsx:701-728 exposes
     // copy of a selected range. This proves only ordinary cached visible
     // unmerged local XLSX rectangles, never formula evaluation or browser parity.
-    internal static void NativeXlsxCachedRangeCopy()
+    internal static void NativeXlsxCachedRangeCopy(bool keyboard = false)
     {
         const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
         const string project = "xlsx-cached-range-copy", draft = "Keep original unsent draft.";
@@ -101,6 +101,15 @@ internal static partial class ChatControlChecks
             var toggle = panel.FindControl<Button>("InspectorXlsxGridToggle")!;
             var clipboard = window.Clipboard ?? throw new InvalidOperationException("Missing isolated native clipboard.");
             vm.SelectInspectorTabCommand.Execute("Files");
+            if (keyboard)
+            {
+                WaitFor(() => panel.IsAttachedToVisualTree() && panel.IsEffectivelyVisible &&
+                    ReferenceEquals(panel.DataContext, vm) && ReferenceEquals(window.Content, panel) &&
+                    ReferenceEquals(TopLevel.GetTopLevel(panel), window) && panel.Bounds.Width > 0 &&
+                    vm.IsFilesTab && vm.ActiveThread?.ThreadId == thread.ThreadId,
+                    "actual original direct Files panel is mounted with its exact owner");
+                Console.WriteLine($"native XLSX range key panel preflight: direct mounted Files owner, bounds={panel.Bounds}, filesTab={vm.IsFilesTab}");
+            }
             Write(sentinel);
             Require(Read() == sentinel, "actual clipboard sentinel established");
             OpenGrid(ordinaryName, ordinary);
@@ -133,6 +142,40 @@ internal static partial class ChatControlChecks
             Require(grid.SelectedAddress == "A1:B2" && SelectedExactly("A1", "B1", "A2", "B2") &&
                 Unchanged(), "clipboard handoff leaves selected geometry, workbook, draft and session unchanged");
 
+            if (keyboard)
+            {
+                // The physical positive click above must have placed focus on
+                // the existing explicit action, not on its sibling grid.
+                Require(ReferenceEquals(window.FocusManager?.GetFocusedElement(), copy) && copy.IsFocused &&
+                    ReferenceEquals(RangeCopy(), copy) && grid.SelectedAddress == "A1:B2",
+                    "actual explicit button outside the grid owns physical input while ordinary range remains selected");
+                Write(sentinel);
+                CopyKey(RawInputModifiers.Control);
+                Require(Read() == sentinel && Unchanged(), "primary+C outside the current worksheet has no cached range copy authority");
+                Press(Cell("A1"), "physical new keyboard-copy A1 anchor");
+                Arrow(Key.Right, PhysicalKey.ArrowRight, RawInputModifiers.Shift);
+                Arrow(Key.Down, PhysicalKey.ArrowDown, RawInputModifiers.Shift);
+                Require(grid.SelectedAddress == "A1:B2" && RangeCopy() is { IsEffectivelyEnabled: true } &&
+                    SelectedExactly("A1", "B1", "A2", "B2") && ReferenceEquals(grid.Sheet, sheet) &&
+                    Read() == sentinel && Unchanged(), "actual current keyboard range re-established after successful existing explicit clipboard action");
+                CopyKey(RawInputModifiers.Control | RawInputModifiers.Shift);
+                CopyKey(RawInputModifiers.Control | RawInputModifiers.Alt);
+                Require(Read() == sentinel && grid.SelectedAddress == "A1:B2" && Unchanged(),
+                    "mixed modifiers do not invoke native cached range copy");
+                var focused = window.FocusManager?.GetFocusedElement();
+                Require(focused is Visual focusVisual && (ReferenceEquals(focusVisual, grid) ||
+                    grid.IsVisualAncestorOf(focusVisual)), "actual current grid still owns physical keyboard focus before primary+C");
+                Console.WriteLine("native XLSX range key preflight: exact current physically focused A1:B2, existing explicit TSV success, unrelated and mixed modifiers untouched");
+                CopyKey(RawInputModifiers.Control);
+                if (Read() == sentinel && ReferenceEquals(window.FocusManager?.GetFocusedElement(), focused) &&
+                    grid.SelectedAddress == "A1:B2" && SelectedExactly("A1", "B1", "A2", "B2") &&
+                    RangeCopy() is { IsEffectivelyEnabled: true } && Unchanged())
+                    Console.WriteLine("native XLSX range key old outcome: real primary+C leaves clipboard sentinel despite available exact cached TSV action");
+                Require(Read() == expected && ReferenceEquals(window.FocusManager?.GetFocusedElement(), focused) &&
+                    grid.SelectedAddress == "A1:B2" && SelectedExactly("A1", "B1", "A2", "B2") && Unchanged(),
+                    "native XLSX range key red: actual grid-focused primary+C copies exactly the admitted cached TSV without focus or selection change");
+            }
+
             // Cardinality is not sufficient: separator/control characters,
             // covered merges and hidden spans must not become rich ranges.
             Refuse("C1", Key.Right, PhysicalKey.ArrowRight, "C1:D1", "embedded\ttab");
@@ -160,10 +203,24 @@ internal static partial class ChatControlChecks
                 RangeCopy() is not { IsEffectivelyEnabled: true } && Read() == sentinel && Unchanged(),
                 "actual physical cached-edge rectangle over 64KiB cannot write clipboard");
 
+            if (keyboard)
+            {
+                CopyKey(RawInputModifiers.Control);
+                Require(Read() == sentinel && grid.SelectedAddress == "A1:T3" && Unchanged(),
+                    "physical primary+C refuses an existing over-budget cached rectangle");
+            }
+
             Back(); OpenGrid(ordinaryName, ordinary);
             Require(grid.SelectedAddress == "A1" && singleCopy.IsEffectivelyEnabled &&
                 RangeCopy() is not { IsEffectivelyEnabled: true }, "new ordinary workbook visit resets range to current single cell");
             Write(sentinel);
+            if (keyboard)
+            {
+                Press(Cell("A1"), "physical existing single-cell keyboard boundary");
+                CopyKey(RawInputModifiers.Control);
+                Require(Read() == sentinel && grid.SelectedAddress == "A1" && Unchanged(),
+                    "new range shortcut does not broaden the existing single-cell keyboard authority");
+            }
             Press(singleCopy, "existing native cached single-cell copy after range visit");
             WaitFor(() => Read() == "Alpha", "existing single-cell copy remains exact");
             Press(Cell("A1"), "physical new ordinary A1 anchor");
@@ -180,6 +237,34 @@ internal static partial class ChatControlChecks
             Pump(100);
             Require(Read() == sentinel && Unchanged(),
                 "late event from retired hidden rectangle control cannot write clipboard or mutate originals/session");
+            if (keyboard)
+            {
+                FindTextBlock? row = null;
+                Point? hitPoint = null;
+                WaitFor(() =>
+                {
+                    row = fileLines.GetVisualDescendants().OfType<FindTextBlock>().SingleOrDefault(text =>
+                        text.IsEffectivelyVisible && text.IsSourceLine && text.Text == "ordinary unrelated peer note");
+                    if (row is null || !row.IsEffectivelyEnabled) return false;
+                    var rect = row.TextLayout.HitTestTextRange(0, 1).FirstOrDefault();
+                    if (rect.Width <= 0 || rect.Height <= 0 ||
+                        row.TranslatePoint(new Point(rect.X + rect.Width / 2, rect.Y + rect.Height / 2), window) is not { } point ||
+                        window.InputHitTest(point) is not Visual hit || !(ReferenceEquals(hit, row) || row.IsVisualAncestorOf(hit))) return false;
+                    hitPoint = point;
+                    return true;
+                }, "actual current text peer glyph owns nonmutating physical pointer input");
+                window.MouseMove(hitPoint!.Value);
+                window.MouseDown(hitPoint.Value, MouseButton.Left);
+                window.MouseUp(hitPoint.Value, MouseButton.Left);
+                Pump(100);
+                Require(row!.IsFocused && ReferenceEquals(window.FocusManager?.GetFocusedElement(), row) &&
+                    string.IsNullOrEmpty(row.SelectedText) && Read() == sentinel,
+                    "actual peer source owns physical focus without selected text or clipboard change");
+                CopyKey(RawInputModifiers.Control);
+                Require(Read() == sentinel && grid.Sheet is null && Unchanged(),
+                    "actual primary+C after peer retirement cannot copy old workbook bytes");
+                Console.WriteLine("native XLSX range key accepted: actual focused primary+C exact cached TSV, mixed and outside input unchanged, invalid and retired ranges refused");
+            }
             Console.WriteLine("native XLSX range copy accepted: physical exact 2x2 TSV including blank, delimiter/control/merge/hidden/budget refusal, single-cell and stale peer guards, all originals unchanged");
 
             void Refuse(string start, Key key, PhysicalKey physical, string range, string cached)
@@ -192,6 +277,18 @@ internal static partial class ChatControlChecks
                 Require(grid.SelectedAddress == range && !singleCopy.IsEffectivelyEnabled &&
                     RangeCopy() is not { IsEffectivelyEnabled: true } && Read() == sentinel && Unchanged(),
                     "physical boundary range " + range + " refuses cached TSV copy");
+                if (keyboard)
+                {
+                    CopyKey(RawInputModifiers.Control);
+                    Require(Read() == sentinel && grid.SelectedAddress == range && Unchanged(),
+                        "actual primary+C refuses existing inadmissible cached range " + range);
+                }
+            }
+            void CopyKey(RawInputModifiers modifiers)
+            {
+                window.KeyPress(Key.C, modifiers, PhysicalKey.C, null);
+                window.KeyRelease(Key.C, modifiers, PhysicalKey.C, null);
+                Pump(100);
             }
             IEnumerable<Button> Cells() => grid.GetVisualDescendants().OfType<Button>().Where(button =>
                 button.IsEffectivelyVisible && button.Classes.Contains("xlsxGridCell"));

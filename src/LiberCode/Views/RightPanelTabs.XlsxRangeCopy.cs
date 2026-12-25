@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
@@ -10,7 +11,22 @@ public partial class RightPanelTabs
 {
     private async void CopyInspectorXlsxRange(object? sender, RoutedEventArgs args)
     {
-        if (sender is not Button { IsEffectivelyVisible: true, IsEffectivelyEnabled: true } button ||
+        if (sender is Button button) await CopyInspectorXlsxRangeAsync(button, args, null);
+    }
+
+    private async void CopyInspectorXlsxRangeKey(object? sender, KeyEventArgs args)
+    {
+        var primary = OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control;
+        if (args.Handled || args.Key != Key.C || args.KeyModifiers != primary ||
+            args.Source is not InputElement { IsFocused: true } focused ||
+            !(ReferenceEquals(focused, InspectorXlsxGrid) || focused is Button cell &&
+              cell.Classes.Contains("xlsxGridCell") && InspectorXlsxGrid.IsVisualAncestorOf(cell))) return;
+        await CopyInspectorXlsxRangeAsync(InspectorXlsxCopyRange, args, focused);
+    }
+
+    private async Task CopyInspectorXlsxRangeAsync(Button button, RoutedEventArgs args, InputElement? keyboardFocus)
+    {
+        if (!button.IsEffectivelyVisible || !button.IsEffectivelyEnabled ||
             !ReferenceEquals(button, InspectorXlsxCopyRange) ||
             _workspace is not { } workspace || workspace.ActiveInspectorFile is not { } file ||
             InspectorXlsxGrid.CaptureRangeCopy() is not { } copy ||
@@ -36,7 +52,12 @@ public partial class RightPanelTabs
             button.IsAttachedToVisualTree() && button.IsEffectivelyVisible && button.IsEffectivelyEnabled &&
             this.IsVisualAncestorOf(button) && this.IsVisualAncestorOf(InspectorXlsxGrid) &&
             InspectorXlsxGrid.IsAttachedToVisualTree() && InspectorXlsxGrid.OwnsRangeCopy(copy) &&
-            ReferenceEquals(window.Clipboard, clipboard);
+            ReferenceEquals(window.Clipboard, clipboard) &&
+            (keyboardFocus is null || keyboardFocus.IsFocused && keyboardFocus.IsEffectivelyVisible &&
+                keyboardFocus.IsEffectivelyEnabled && keyboardFocus.IsAttachedToVisualTree() &&
+                ReferenceEquals(window.FocusManager?.GetFocusedElement(), keyboardFocus) &&
+                ReferenceEquals(TopLevel.GetTopLevel(keyboardFocus), window) &&
+                (ReferenceEquals(keyboardFocus, InspectorXlsxGrid) || InspectorXlsxGrid.IsVisualAncestorOf(keyboardFocus)));
 
         if (!Current()) return;
         args.Handled = true;

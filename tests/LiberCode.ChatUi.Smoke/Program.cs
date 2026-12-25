@@ -52,6 +52,11 @@ if (only == "native-xlsx-shift-click")
     ChatControlChecks.NativeXlsxShiftClick();
     return 0;
 }
+if (only == "native-xlsx-range-copy-key")
+{
+    ChatControlChecks.NativeXlsxCachedRangeCopy(keyboard: true);
+    return 0;
+}
 if (only == "native-xlsx-cached-range-copy")
 {
     ChatControlChecks.NativeXlsxCachedRangeCopy();

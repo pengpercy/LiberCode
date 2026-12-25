@@ -84,6 +84,7 @@ public partial class RightPanelTabs : UserControl
         WireReadOnlyMarkdown();
         WireFileTreePathHints();
         WireInspectorFileTabReorder();
+        InspectorXlsxGrid.AddHandler(KeyDownEvent, CopyInspectorXlsxRangeKey, RoutingStrategies.Tunnel);
         FilesContentSearchField.AddHandler(KeyDownEvent, RouteProjectContentSearchKey, RoutingStrategies.Tunnel);
         FilesContentSearchField.LostFocus += (_, _) => ClearProjectContentKeyboardSelection();
         FilesContentSearchRows.DetachedFromVisualTree += (_, _) => ClearProjectContentKeyboardSelection();
