@@ -2,10 +2,12 @@ using System.Globalization;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Presenters;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using LiberCode.Core.Preview;
 using LiberCode.ViewModels;
 
@@ -132,7 +134,18 @@ public partial class RightPanelTabs
         }
         dialog.Closed += (_, _) => lifetime.Cancel();
         cancel.Click += (_, _) => dialog.Close();
-        dialog.KeyDown += (_, args) => { if (args.Key == Key.Escape) { args.Handled = true; dialog.Close(); } };
+        dialog.KeyDown += (_, args) =>
+        {
+            if (args.Key != Key.Escape) return;
+            // The focused review note owns candidate cancellation. Do not
+            // discard the entire authored note while composition is active.
+            if (note.IsFocused && args.Source is Visual origin &&
+                (ReferenceEquals(origin, note) || note.IsVisualAncestorOf(origin)) &&
+                note.GetVisualDescendants().OfType<TextPresenter>()
+                    .Any(presenter => presenter.PreeditText is { Length: > 0 })) return;
+            args.Handled = true;
+            dialog.Close();
+        };
         dialog.Opened += (_, _) => note.Focus();
         copy.Click += async (_, _) =>
         {

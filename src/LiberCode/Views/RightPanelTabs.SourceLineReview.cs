@@ -2,6 +2,7 @@ using System.ComponentModel;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Presenters;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
@@ -144,6 +145,9 @@ public partial class RightPanelTabs
         editor.KeyDown += (_, args) =>
         {
             if (args.Key != Key.Escape || !OwnsRow()) return;
+            // An IME Escape dismisses its candidate, not the authored note.
+            if (editor.GetVisualDescendants().OfType<TextPresenter>()
+                    .Any(presenter => presenter.PreeditText is { Length: > 0 })) return;
             args.Handled = true;
             Cancel();
         };

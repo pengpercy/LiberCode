@@ -1365,9 +1365,15 @@ if (only == "native-claude-guide-stop")
     ChatControlChecks.NativeClaudeGuideStop();
     return 0;
 }
+if (only == "native-source-review-note-ime-escape")
+{
+    ChatControlChecks.NativeSourceReviewNoteImeEscape();
+    return 0;
+}
 if (only == "native-file-review-copy")
 {
     ChatControlChecks.NativeFileReviewCopy();
+    Console.WriteLine("native file review copy regression completed: existing native assertions returned");
     return 0;
 }
 if (only == "native-pending-file-copy")
