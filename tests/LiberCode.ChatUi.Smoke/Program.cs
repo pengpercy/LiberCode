@@ -1393,6 +1393,11 @@ if (only == "native-inspector-source-wrap-physical-bar")
     ChatControlChecks.NativeInspectorSourceWrapPhysicalBar();
     return 0;
 }
+if (only == "native-observed-source-wrap-retention")
+{
+    ChatControlChecks.NativeObservedSourceWrapRetention();
+    return 0;
+}
 if (only == "native-inspector-java-source-syntax")
 {
     ChatControlChecks.NativeInspectorJavaSourceSyntax();
