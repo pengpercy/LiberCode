@@ -1591,6 +1591,8 @@ public partial class MainWindow : Window
             }
             args.Handled = workspace.TryRunProjectShortcut(args, terminalFocused, composingText);
             if (args.Handled || composingText) return;
+            // Existing configured shortcuts already had first refusal.
+            if (TryFocusProjectContentShortcut(workspace, args)) return;
             var scratchModifiers = OperatingSystem.IsMacOS() ? KeyModifiers.Meta | KeyModifiers.Alt :
                 KeyModifiers.Control | KeyModifiers.Alt;
             if (args.Key == Key.N && args.KeyModifiers == scratchModifiers && !terminalFocused &&

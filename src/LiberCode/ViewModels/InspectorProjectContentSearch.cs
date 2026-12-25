@@ -58,6 +58,20 @@ public sealed partial class MainWindowViewModel
 
     public bool CanSearchProjectContent => CaptureProjectSearchScope() is not null;
 
+    // This shortcut can only use the already committed ordinary local tree.
+    // The returned guard captures that exact tree, scope and registered project.
+    internal Func<bool>? CaptureProjectContentShortcutOwner()
+    {
+        if (!ProjectContentSearch.IsSupported || CaptureProjectSearchScope() is not { } scope ||
+            _fileTreeReload is not { HasSnapshot: true } tree || CurrentProject is not { } project)
+            return null;
+        bool Owns() => !IsInspectorTextEditing && !IsWorkspaceTextCreationOpen && !IsFileTreeRefreshOverBudget &&
+            ActiveThread is { ImportedConversation: null, LocalSideChatParentId: null } &&
+            !tree.Sequence.IsPending && OwnsFileTreeReload(tree) && ReferenceEquals(CurrentProject, project) &&
+            CaptureProjectSearchScope() == scope;
+        return Owns() ? Owns : null;
+    }
+
     public bool CanRetryStaleProjectContentSearch =>
         _staleProjectSearchRetry is { } retry && OwnsProjectSearchRetry(retry);
 
