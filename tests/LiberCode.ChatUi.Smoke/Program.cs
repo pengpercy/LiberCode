@@ -1980,6 +1980,11 @@ if (only == "native-terminal-emphasis-web-link")
     ChatControlChecks.NativeTerminalEmphasisWebLink();
     return 0;
 }
+if (only == "native-terminal-balanced-web-links")
+{
+    ChatControlChecks.NativeTerminalBalancedWebLinks();
+    return 0;
+}
 if (only == "native-terminal-printed-web-link")
 {
     ChatControlChecks.NativeTerminalPrintedWebLink();
