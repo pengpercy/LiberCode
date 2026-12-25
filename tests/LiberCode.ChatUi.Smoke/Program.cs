@@ -4209,6 +4209,11 @@ if (only == "native-docx-stale-preview")
     ChatControlChecks.NativeDocxExternalRevision(checkStale: true);
     return 0;
 }
+if (only == "native-docx-unrelated-change")
+{
+    ChatControlChecks.NativeDocxUnrelatedChange();
+    return 0;
+}
 if (only == "native-docx-external-revision")
 {
     ChatControlChecks.NativeDocxExternalRevision();
