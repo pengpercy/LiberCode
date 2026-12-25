@@ -132,10 +132,17 @@ public static class OdsPreviewReader
         internal bool Truncated;
         internal bool PrefixExhausted;
         internal bool Ordinary = true;
+        internal bool HasRepeats;
+        internal readonly List<XlsxGridRectangle> HorizontalMerges = [];
         internal OdsSheetPreview Snapshot()
         {
             var rows = Rows.AsReadOnly();
-            var grid = Ordinary && !Truncated && XlsxSheetNavigation.CreatePlain(rows) is { } navigation
+            // Mixing repeated coordinates with merged structures is deliberately
+            // outside this bounded direct-cell subset; retain cached text.
+            var navigation = !Ordinary || Truncated ? null : HorizontalMerges.Count == 0
+                ? XlsxSheetNavigation.CreatePlain(rows)
+                : HasRepeats ? null : XlsxSheetNavigation.CreateHorizontalMerges(rows, HorizontalMerges);
+            var grid = navigation is not null
                 ? new XlsxSheetPreview(name, rows, false) { Navigation = navigation } : null;
             return new(name, rows, Truncated) { OrdinaryGrid = grid };
         }
@@ -158,6 +165,7 @@ public static class OdsPreviewReader
         List<string>? row = null;
         Cell? cell = null;
         var rowRepeat = 0;
+        var coveredRemaining = 0;
         var characterBudget = MaximumPreviewCharacters;
         var sawWorkbook = false;
         var ordinaryWorkbook = true;
@@ -205,6 +213,8 @@ public static class OdsPreviewReader
                             break;
                         }
                         rowRepeat = RepeatCount(xml, "number-rows-repeated", MaximumRows);
+                        sheet.HasRepeats |= rowRepeat != 1;
+                        coveredRemaining = 0;
                         row = new(MaximumColumns);
                         break;
                     case Node.Cell when row is not null && sheet is not null:
@@ -214,8 +224,37 @@ public static class OdsPreviewReader
                             break;
                         }
                         var covered = xml.LocalName == "covered-table-cell";
-                        cell = new(RepeatCount(xml, "number-columns-repeated", MaximumColumns),
-                            covered ? "" : CachedValue(xml), covered);
+                        var cellRepeat = RepeatCount(xml, "number-columns-repeated", MaximumColumns);
+                        cell = new(cellRepeat, covered ? "" : CachedValue(xml), covered);
+                        sheet.HasRepeats |= cellRepeat != 1;
+                        if (sheet.Ordinary)
+                        {
+                            // A horizontal merge is admitted only with explicit,
+                            // empty direct covered-cell records, no implied holes.
+                            // Every coordinate is accounted for exactly once.
+                            if (covered)
+                            {
+                                if (coveredRemaining <= 0) sheet.Ordinary = false;
+                                else coveredRemaining--;
+                            }
+                            else if (coveredRemaining != 0) sheet.Ordinary = false;
+                            else
+                            {
+                                var span = RepeatCount(xml, "number-columns-spanned", MaximumColumns);
+                                if (span > 1)
+                                {
+                                    if (rowRepeat != 1 || cellRepeat != 1 || row.Count + span > MaximumColumns ||
+                                        sheet.HorizontalMerges.Count >= 2048)
+                                        sheet.Ordinary = false;
+                                    else
+                                    {
+                                        var rowNumber = sheet.Rows.Count + 1;
+                                        sheet.HorizontalMerges.Add(new(rowNumber, row.Count + 1, rowNumber, row.Count + span));
+                                        coveredRemaining = span - 1;
+                                    }
+                                }
+                            }
+                        }
                         break;
                     case Node.Paragraph when cell is { Covered: false }:
                         if (cell.HasParagraph) AppendText("\n");
@@ -271,6 +310,8 @@ public static class OdsPreviewReader
             }
             else if (node == Node.Row && row is not null && sheet is not null)
             {
+                if (coveredRemaining != 0) sheet.Ordinary = false;
+                coveredRemaining = 0;
                 var count = Math.Min(rowRepeat, MaximumRows - sheet.Rows.Count);
                 var cost = row.Sum(value => value.Length);
                 if (cost != 0 && characterBudget / cost < count)
@@ -292,10 +333,10 @@ public static class OdsPreviewReader
         }
     }
 
-    // Strict coordinate-related subset. Unknown/hidden/merged/external or
-    // repeated structured data keeps the existing text preview; ordinary direct
-    // row/cell repeats use only the complete bounded cached expansion. It is not
-    // silently projected to potentially misleading spreadsheet addresses.
+    // Strict coordinate-related subset. Unknown/hidden/vertical/external or
+    // repeated merged data keeps the existing text preview; ordinary direct
+    // row/cell repeats and explicitly covered horizontal merges are admitted
+    // only with complete bounded cached coordinates.
     private static bool OrdinaryGridElement(XmlReader xml, Node node, Node parent)
     {
         bool OrdinaryAttributes(params (string Namespace, string Name)[] allowed)
@@ -331,10 +372,13 @@ public static class OdsPreviewReader
             Node.Sheet => OrdinaryAttributes((Table, "name"), (Table, "visibility")) && Visible(),
             Node.Row => parent == Node.Sheet && OrdinaryAttributes((Table, "visibility"),
                 (Table, "number-rows-repeated")) && Visible() && BoundedRepeat("number-rows-repeated", MaximumRows),
+            Node.Cell when xml.LocalName == "covered-table-cell" => xml.IsEmptyElement && OrdinaryAttributes(),
             Node.Cell => xml.LocalName == "table-cell" && OrdinaryAttributes(
-                (Table, "number-columns-repeated"), (Office, "value-type"), (Office, "value"),
-                (Office, "boolean-value"), (Office, "date-value"), (Office, "time-value"),
-                (Office, "string-value"), (Office, "currency")) && BoundedRepeat("number-columns-repeated", MaximumColumns),
+                (Table, "number-columns-repeated"), (Table, "number-columns-spanned"), (Table, "number-rows-spanned"),
+                (Office, "value-type"), (Office, "value"), (Office, "boolean-value"), (Office, "date-value"),
+                (Office, "time-value"), (Office, "string-value"), (Office, "currency")) &&
+                BoundedRepeat("number-columns-repeated", MaximumColumns) &&
+                BoundedRepeat("number-columns-spanned", MaximumColumns) && One("number-rows-spanned"),
             Node.Paragraph => OrdinaryAttributes(),
             Node.Inline => xml.LocalName != "a" && OrdinaryAttributes((Text, "c")),
             Node.Ignore => parent == Node.Sheet && xml.NamespaceURI == Table &&

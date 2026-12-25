@@ -1689,6 +1689,11 @@ if (only == "native-explicit-compaction-followup")
     ChatControlChecks.NativeExplicitCompactionFollowUp();
     return 0;
 }
+if (only == "native-ods-horizontal-merges")
+{
+    await ChatControlChecks.NativeOdsHorizontalMerges();
+    return 0;
+}
 if (only == "native-ods-repeated-grid")
 {
     await ChatControlChecks.NativeOdsRepeatedGrid();

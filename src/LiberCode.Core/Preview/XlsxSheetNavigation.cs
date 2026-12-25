@@ -265,6 +265,32 @@ public sealed class XlsxSheetNavigation
         return new(new bool[rows.Count + 1], new bool[columns + 1], []);
     }
 
+    // ODS shares the existing cached-cell navigation only when its parser has
+    // established complete horizontal coverage. Revalidate all coordinates at
+    // this boundary; never admit unknown columns, overlaps or clipped merges.
+    internal static XlsxSheetNavigation? CreateHorizontalMerges(IReadOnlyList<IReadOnlyList<string>> rows,
+        IReadOnlyList<XlsxGridRectangle> regions)
+    {
+        var plain = CreatePlain(rows);
+        if (plain is null || regions.Count is < 1 or > 2048) return null;
+        foreach (var region in regions)
+        {
+            if (region.Top < 1 || region.Top > rows.Count || region.Bottom != region.Top ||
+                region.Left < 1 || region.Right <= region.Left || region.Right > rows[region.Top - 1].Count)
+                return null;
+            var first = new XlsxGridCell(region.Top, region.Left);
+            var last = new XlsxGridCell(region.Top, region.Right);
+            var merge = new Merge(first, last);
+            for (var col = region.Left; col <= region.Right; col++)
+            {
+                if (col != region.Left && rows[region.Top - 1][col - 1].Length != 0 ||
+                    !plain._merges.TryAdd(new(region.Top, col), merge))
+                    return null;
+            }
+        }
+        return plain;
+    }
+
     internal static XlsxSheetNavigation? Read(XElement sheet, XNamespace ns,
         IReadOnlyList<IReadOnlyList<string>> rows, CancellationToken token)
     {
