@@ -110,6 +110,7 @@ public sealed partial class TerminalCanvas
 
     protected override void OnPointerExited(PointerEventArgs e)
     {
+        CancelCompilerPress();
         CancelPrintedWebPress();
         ClearCompilerHover();
         base.OnPointerExited(e);

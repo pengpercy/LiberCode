@@ -5,6 +5,9 @@ using Avalonia.Styling;
 using LiberCode;
 using LiberCode.ChatUi.Smoke;
 
+if (args is ["--only", "native-desktop-exit-pending-draft"] or ["--only", "native-desktop-exit-pending-draft", "--dark"] or ["--dark", "--only", "native-desktop-exit-pending-draft"])
+    return ChatControlChecks.NativeDesktopExitPendingDraft(args.Contains("--dark", StringComparer.Ordinal));
+
 if (args.FirstOrDefault() == "--scheduled-background-lease-probe")
     return await ChatControlChecks.ScheduledBackgroundLeaseProbe(args);
 
@@ -42,6 +45,16 @@ if (only == "native-palette-empty-backspace")
 if (only == "native-palette-local-thread-subtitle")
 {
     ChatControlChecks.NativePaletteLocalThreadSubtitle();
+    return 0;
+}
+if (only == "native-xlsx-shift-click")
+{
+    ChatControlChecks.NativeXlsxShiftClick();
+    return 0;
+}
+if (only == "native-xlsx-range-copy-key")
+{
+    ChatControlChecks.NativeXlsxCachedRangeCopy(keyboard: true);
     return 0;
 }
 if (only == "native-xlsx-cached-range-copy")
@@ -972,9 +985,34 @@ if (only == "native-terminal-meta-letter")
     ChatControlChecks.NativeTerminalMetaLetter();
     return 0;
 }
+if (only == "native-terminal-function-keys")
+{
+    ChatControlChecks.NativeTerminalFunctionKeys();
+    return 0;
+}
 if (only == "native-terminal-alt-vertical")
 {
     ChatControlChecks.NativeTerminalAltVertical();
+    return 0;
+}
+if (only == "native-terminal-shift-tab")
+{
+    ChatControlChecks.NativeTerminalShiftTab();
+    return 0;
+}
+if (only == "native-terminal-normal-navigation")
+{
+    ChatControlChecks.NativeTerminalNormalNavigation();
+    return 0;
+}
+if (only == "native-terminal-home-end")
+{
+    ChatControlChecks.NativeTerminalHomeEnd();
+    return 0;
+}
+if (only == "native-terminal-plain-insert")
+{
+    ChatControlChecks.NativeTerminalPlainInsert();
     return 0;
 }
 if (only == "native-terminal-insert-copy-routing")
@@ -1097,6 +1135,7 @@ if (only == "native-side-citation")
 if (only == "native-side-reply-keys")
 {
     ChatControlChecks.NativeSideReplyKeys();
+    Console.WriteLine("native side reply key regression completed: existing native assertions returned");
     return 0;
 }
 if (only == "native-side-model-picker")
@@ -1191,6 +1230,11 @@ if (only == "native-scheduled-webhook-trigger-placement")
     return 0;
 }
 
+if (only == "native-scheduled-weekday")
+{
+    ChatControlChecks.NativeScheduledWeekday();
+    return 0;
+}
 if (only == "native-scheduled-interval")
 {
     ChatControlChecks.NativeScheduledInterval();
@@ -1321,9 +1365,15 @@ if (only == "native-claude-guide-stop")
     ChatControlChecks.NativeClaudeGuideStop();
     return 0;
 }
+if (only == "native-source-review-note-ime-escape")
+{
+    ChatControlChecks.NativeSourceReviewNoteImeEscape();
+    return 0;
+}
 if (only == "native-file-review-copy")
 {
     ChatControlChecks.NativeFileReviewCopy();
+    Console.WriteLine("native file review copy regression completed: existing native assertions returned");
     return 0;
 }
 if (only == "native-pending-file-copy")
@@ -1334,6 +1384,11 @@ if (only == "native-pending-file-copy")
 if (only == "native-thread-find-themed-highlight")
 {
     ChatControlChecks.NativeThreadFindThemedHighlight();
+    return 0;
+}
+if (only == "native-thread-find-deferred-focus")
+{
+    ChatControlChecks.NativeThreadFindDeferredFocus();
     return 0;
 }
 if (only == "native-thread-find-modal-routes")
@@ -1349,6 +1404,12 @@ if (only == "native-inspector-source-find")
 if (only == "native-inspector-source-find-case")
 {
     ChatControlChecks.NativeInspectorSourceFindCase();
+    Console.WriteLine("native inspector source Find case regression completed: existing native assertions returned");
+    return 0;
+}
+if (only == "native-observed-source-find-retention")
+{
+    ChatControlChecks.NativeObservedSourceFindRetention();
     return 0;
 }
 if (only == "native-inspector-source-observed-append")
@@ -1356,9 +1417,15 @@ if (only == "native-inspector-source-observed-append")
     ChatControlChecks.NativeInspectorSourceObservedAppend();
     return 0;
 }
+if (only == "native-inspector-source-find-buttons")
+{
+    ChatControlChecks.NativeInspectorSourceFindButtons();
+    return 0;
+}
 if (only == "native-inspector-source-find-navigation")
 {
     ChatControlChecks.NativeInspectorSourceFindNavigation();
+    Console.WriteLine("native inspector source Find navigation regression completed: existing native assertions returned");
     return 0;
 }
 if (only == "native-inspector-source-selection")
@@ -1386,6 +1453,11 @@ if (only == "native-inspector-source-wrap-physical-bar")
     ChatControlChecks.NativeInspectorSourceWrapPhysicalBar();
     return 0;
 }
+if (only == "native-observed-source-wrap-retention")
+{
+    ChatControlChecks.NativeObservedSourceWrapRetention();
+    return 0;
+}
 if (only == "native-inspector-java-source-syntax")
 {
     ChatControlChecks.NativeInspectorJavaSourceSyntax();
@@ -1394,6 +1466,11 @@ if (only == "native-inspector-java-source-syntax")
 if (only == "native-inspector-csharp-source-syntax")
 {
     ChatControlChecks.NativeInspectorCSharpSourceSyntax();
+    return 0;
+}
+if (only == "native-inspector-source-syntax-drag")
+{
+    ChatControlChecks.NativeInspectorSourceSyntaxDrag();
     return 0;
 }
 if (only == "native-inspector-source-syntax")
@@ -1611,9 +1688,25 @@ if (only == "native-files-markdown-list-bidi")
     ChatControlChecks.NativeFilesMarkdownListBidi();
     return 0;
 }
+if (only == "native-rendered-markdown-find-ime")
+{
+    ChatControlChecks.NativeRenderedMarkdownFindIme();
+    return 0;
+}
 if (only == "native-rendered-markdown-find")
 {
     ChatControlChecks.NativeRenderedMarkdownFind();
+    Console.WriteLine("native rendered Markdown Find pointer regression completed: existing native assertions returned");
+    return 0;
+}
+if (only == "native-inline-review-input-send-isolation")
+{
+    ChatControlChecks.NativeInlineReviewInputSendIsolation();
+    return 0;
+}
+if (only == "native-inspector-file-input-send-isolation")
+{
+    ChatControlChecks.NativeInspectorFileInputSendIsolation();
     return 0;
 }
 if (only == "native-inspector-editor-find")
@@ -1917,9 +2010,15 @@ if (only == "native-terminal-fractional-wheel")
     ChatControlChecks.TerminalFractionalWheel();
     return 0;
 }
+if (only == "native-terminal-word-drag")
+{
+    ChatControlChecks.NativeTerminalWordDrag();
+    return 0;
+}
 if (only == "native-terminal-selection-scroll-drag")
 {
     ChatControlChecks.TerminalSelectionScrollDrag();
+    Console.WriteLine("native terminal selection scroll drag accepted: existing row anchoring across output");
     return 0;
 }
 if (only == "native-terminal-csi-line-break")
@@ -2025,6 +2124,26 @@ if (only == "native-terminal-wrapped-compiler-location")
 if (only == "native-terminal-printed-path-copy")
 {
     ChatControlChecks.NativeTerminalPrintedPathCopy();
+    return 0;
+}
+if (only == "native-compiler-redraw-gesture")
+{
+    ChatControlChecks.NativeCompilerGestureOwnership(redraw: true);
+    return 0;
+}
+if (only == "native-compiler-modifier-gesture")
+{
+    ChatControlChecks.NativeCompilerGestureOwnership(redraw: false);
+    return 0;
+}
+if (only == "native-compiler-unrelated-feed-prior-policy")
+{
+    ChatControlChecks.NativeCompilerGestureOwnership(redraw: false, unrelatedFeed: true, expectPreviousUnrelatedNavigation: true);
+    return 0;
+}
+if (only == "native-compiler-unrelated-feed-gesture")
+{
+    ChatControlChecks.NativeCompilerGestureOwnership(redraw: false, unrelatedFeed: true);
     return 0;
 }
 if (only == "native-terminal-compiler-location")
@@ -3963,6 +4082,11 @@ if (only == "native-lifecycle-output-notice")
     ChatControlChecks.NativeLifecycleOutputNotice();
     return 0;
 }
+if (only == "native-project-action-edit-retains-shortcut")
+{
+    ChatControlChecks.NativeProjectActionEditRetainsShortcut();
+    return 0;
+}
 if (only == "native-project-action-shortcut")
 {
     ChatControlChecks.NativeProjectActionShortcut();
@@ -4246,6 +4370,11 @@ if (only == "native-docx-external-revision")
     ChatControlChecks.NativeDocxExternalRevision();
     return 0;
 }
+if (only == "native-inspector-raster-modal")
+{
+    ChatControlChecks.NativeInspectorRasterModal();
+    return 0;
+}
 if (only == "native-inspector-raster-inline-zoom")
 {
     ChatControlChecks.NativeInspectorRasterInlineZoom();
@@ -4314,6 +4443,16 @@ if (only == "native-auto-large-markdown")
 if (only == "native-auto-large-markdown-settings")
 {
     ChatControlChecks.NativeAutoLargeMarkdown(settingsGesture: true);
+    return 0;
+}
+if (only == "native-local-markdown-table-wrap")
+{
+    ChatControlChecks.NativeLocalMarkdownTableWrap(large: false);
+    return 0;
+}
+if (only == "native-large-markdown-table-wrap")
+{
+    ChatControlChecks.NativeLocalMarkdownTableWrap(large: true);
     return 0;
 }
 if (only == "native-large-markdown-table-section")
@@ -4467,6 +4606,11 @@ if (only == "native-inspector-tabs")
 if (only == "server-settings-favorites")
 {
     ChatControlChecks.ServerSettingsFavorites();
+    return 0;
+}
+if (only == "native-model-favorite-double-toggle")
+{
+    ChatControlChecks.NativeModelFavoriteDoubleToggle();
     return 0;
 }
 if (only == "native-model-mentions")

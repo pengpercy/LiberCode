@@ -13,6 +13,36 @@ public partial class RightPanelTabs
         _workspace is { IsFilesTab: true, IsInspectorTextEditing: true, ActiveInspectorFile: not null } &&
         InspectorTextEditor.IsEffectivelyVisible && InspectorTextEditor.IsEffectivelyEnabled;
 
+    internal TextBox? FocusedInspectorFileInput(MainWindowViewModel workspace, KeyEventArgs args)
+    {
+        if (!ReferenceEquals(_workspace, workspace) || !ReferenceEquals(DataContext, workspace) ||
+            workspace is not { IsRightPanelOpen: true, IsFilesTab: true, IsFileViewerVisible: true, ActiveInspectorFile: not null } ||
+            !IsEffectivelyVisible || TopLevel.GetTopLevel(this) is not MainWindow { IsActive: true } host ||
+            host.FocusManager?.GetFocusedElement() is not TextBox { IsFocused: true, IsEffectivelyVisible: true,
+                IsEffectivelyEnabled: true } input || !this.IsVisualAncestorOf(input) ||
+            args.Source is not Visual source || !(ReferenceEquals(source, input) || input.IsVisualAncestorOf(source)))
+            return null;
+
+        // These are the exact currently mounted local source/editor Find
+        // controls and owned inline source note, not every inspector text box.
+        if (ReferenceEquals(input, InspectorTextEditor) || ReferenceEquals(input, InspectorEditorFind) ||
+            ReferenceEquals(input, InspectorSourceFind) || ReferenceEquals(input, InspectorMarkdownFind))
+            return input;
+
+        // Line notes are dynamically mounted by the source row. Prove the
+        // real editor is the child of its exact current presentation host.
+        // Never identify a note from its name alone or grant it a send/copy.
+        if (input.Name != "SourceLineReviewEditor" ||
+            input.GetVisualParent() is not StackPanel review || !review.Children.Contains(input) ||
+            input.GetVisualAncestors().OfType<ContentControl>().FirstOrDefault(control =>
+                control.Name == "SourceLineReviewHost") is not { DataContext: InspectorFileLine, IsEffectivelyVisible: true } noteHost ||
+            !ReferenceEquals(noteHost.Content, review) || !FileLines.IsVisualAncestorOf(noteHost))
+            return null;
+        // A still-mounted note is never a main composer, even if its
+        // underlying source owner is being retired during a view update.
+        return input;
+    }
+
     internal bool TryFocusInspectorEditorFind(Visual focused)
     {
         if (TryFocusRenderedMarkdownFind(focused) || TryFocusMarkdownSourceFind(focused)) return true;

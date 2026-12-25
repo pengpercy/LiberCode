@@ -22,6 +22,15 @@ public sealed partial class MainWindowViewModel
     private ObservedSourceOwner? _observedSourceOwner;
     private WorkspaceTextSnapshot? _observedSourceSnapshot;
     private ObservedSourceWatch? _observedSourceWatch;
+    private (ObservedSourceOwner Owner, string Before, string After)? _publishingObservedSourceAppend;
+
+    // This receipt exists only during the accepted append's display notification.
+    // It conveys no filesystem authority and is not reusable for another refresh.
+    internal bool IsPublishingObservedSourceAppend(InlineFileReference file, string before, string after) =>
+        _publishingObservedSourceAppend is { } receipt && ReferenceEquals(receipt.Owner.File, file) &&
+        ReferenceEquals(receipt.Before, before) && ReferenceEquals(receipt.After, after) &&
+        ReferenceEquals(_observedSourceOwner, receipt.Owner) &&
+        ReferenceEquals(InspectorSelectableSource, after) && OwnsObservedInspectorSource(receipt.Owner);
 
     private void CaptureObservedInspectorSource(InlineFileReference file, int request, ReviewSnapshot? review,
         bool isUtf8, bool utf8Bom, string? source)
@@ -141,7 +150,9 @@ public sealed partial class MainWindowViewModel
             _liveFileText = FormatInspectorText(new(next.Text, false));
             InspectorSelectableSource = next.Text;
             OnPropertyChanged(nameof(InspectorFileText));
-            OnPropertyChanged(nameof(InspectorFileLines));
+            _publishingObservedSourceAppend = (owner.Selection, baseline.Text, next.Text);
+            try { OnPropertyChanged(nameof(InspectorFileLines)); }
+            finally { _publishingObservedSourceAppend = null; }
         }
         catch (OperationCanceledException) { }
         finally

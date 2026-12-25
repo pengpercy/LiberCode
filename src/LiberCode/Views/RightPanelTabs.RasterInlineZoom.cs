@@ -23,6 +23,7 @@ public partial class RightPanelTabs
 
     private void WireInspectorRasterZoom()
     {
+        WireInspectorRasterSnapshotDialog();
         // An ancestor may hide a retained Files surface without detaching it.
         // Observe the actual visual chain using Avalonia's public properties.
         InspectorFileViewport.AttachedToVisualTree += (_, _) => StartInspectorRasterVisibilityWatch();
@@ -53,6 +54,7 @@ public partial class RightPanelTabs
 
     private void StopInspectorRasterVisibilityWatch()
     {
+        RetireInspectorRasterExpand();
         ++_rasterVisibilityGeneration;
         foreach (var visual in _rasterVisibilityAncestors) visual.PropertyChanged -= InspectorRasterAncestorVisibilityChanged;
         _rasterVisibilityAncestors = [];
@@ -67,6 +69,7 @@ public partial class RightPanelTabs
             // This property notification may precede effective visibility.
             // Retire the borrowed image now, never wait for deferred layout.
             ++_rasterVisibilityGeneration;
+            RetireInspectorRasterExpand();
             RetireInspectorRasterZoom();
             InspectorRasterZoomToolbar.IsVisible = false;
             return;
@@ -106,6 +109,8 @@ public partial class RightPanelTabs
 
     private void ObserveInspectorRasterZoom(string? property)
     {
+        if (_inspectorRasterExpand is { } expand && !OwnsInspectorRasterExpand(expand))
+            RetireInspectorRasterExpand();
         // Back can retain InspectorImage. A new route/visit or hidden surface
         // must still drop the borrowed bitmap and the old gesture owner now.
         if (property is null or nameof(MainWindowViewModel.ActiveInspectorFile)
@@ -138,6 +143,7 @@ public partial class RightPanelTabs
         InspectorRasterZoomToolbar.IsVisible = _workspace is { } workspace && RasterZoomSurfaceIsCurrent(workspace);
         if (_inspectorRasterZoom is null)
             InspectorRasterZoomReadout.Text = UiText.T("适应");
+        RefreshInspectorRasterExpand();
     }
 
     private void ChangeInspectorRasterZoom(object? sender, RoutedEventArgs args)

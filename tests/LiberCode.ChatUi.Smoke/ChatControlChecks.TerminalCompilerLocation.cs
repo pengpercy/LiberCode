@@ -17,7 +17,9 @@ internal static partial class ChatControlChecks
     internal static void TerminalCompilerLocation(bool checkAddress = false, bool checkMixedLinks = false, bool checkGrepFallback = false,
         bool checkQuotedEnoent = false, bool checkWrappedSource = false)
     {
-        var temp = Directory.CreateTempSubdirectory("libercode-terminal-compiler-location-");
+        // The quoted hard-row fixture must fit a bounded native viewport even
+        // when the test runner supplies a private, nested temporary profile.
+        var temp = Directory.CreateTempSubdirectory(checkQuotedEnoent ? "lq-" : "libercode-terminal-compiler-location-");
         try
         {
             var root = temp.CreateSubdirectory("checkout").FullName;
@@ -27,6 +29,13 @@ internal static partial class ChatControlChecks
             File.WriteAllText(outside, "// outside scope");
             using var engine = new SqliteOrchestrationEngine(Path.Combine(temp.FullName, "workspace.sqlite"));
             engine.WriteSetting("project.location:terminal-fixture", root);
+            if (checkQuotedEnoent)
+            {
+                // Use a supported persistent typography preference so the
+                // real headless terminal has enough physical columns.
+                engine.WriteSetting("appearance.type-enabled", "1");
+                engine.WriteSetting("appearance.type-terminal", "9");
+            }
             var conversation = engine.CreateThread("terminal-fixture", "Terminal fixture", "Compiler output", Selection);
             var workspace = new MainWindowViewModel(engine) { ActiveThread = conversation };
             using var tab = new TerminalTab("fixture-terminal", "Inert compiler output", "");
@@ -40,6 +49,14 @@ internal static partial class ChatControlChecks
 
             var drawer = new TerminalDrawer { DataContext = workspace };
             var window = new Window { Width = checkQuotedEnoent ? 1620 : 745, Height = 350, Content = drawer };
+            if (checkQuotedEnoent)
+            {
+                Require(workspace.Settings.TypographyEnabled && workspace.Settings.Typography.TerminalFontSize == 9d,
+                    "the quoted fixture uses the real persisted supported terminal typography preference");
+                // This isolated drawer host mirrors MainWindow's ordinary
+                // dynamic typography resource; it never changes the VT grid directly.
+                window.Resources["WorkspaceTerminalFontSize"] = workspace.Settings.Typography.TerminalFontSize;
+            }
             var browser = new List<Uri>();
             ChatBrowserLink.SetLauncher(window, browser.Add);
             window.Show();
@@ -50,6 +67,9 @@ internal static partial class ChatControlChecks
                 Pump(100);
                 var canvas = drawer.FindControl<TerminalCanvas>("PrimaryTerminalCanvas")!;
                 Require(ReferenceEquals(canvas.Session, tab), "actual terminal canvas shows synthetic compiler output without a shell");
+                if (checkQuotedEnoent)
+                    Require(canvas.TerminalFontSize == 9d,
+                        "the real mounted terminal resolves the supported nine-point typography resource");
                 var mod = OperatingSystem.IsMacOS() ? RawInputModifiers.Meta : RawInputModifiers.Control;
                 if (checkMixedLinks)
                 {
@@ -209,6 +229,11 @@ internal static partial class ChatControlChecks
                     tab.ScreenBuffer.FeedText("\u001b[2J\u001b[H" + row + "\r\n" + foreign);
                     Pump(100);
                     var rendered = tab.ScreenBuffer.GetSnapshot(0);
+                    Console.WriteLine($"W1112 quoted preflight geometry: columns={rendered.Columns}, row={row.Length}, foreign={foreign.Length}, " +
+                        $"linuxCompatible={!OperatingSystem.IsWindows()}, focus={canvas.IsFocused}, session={ReferenceEquals(canvas.Session, tab)}, " +
+                        $"row0={rendered.Lines.Length > 0 && new string(rendered.Lines[0].Take(row.Length).Select(cell => cell.Char).ToArray()) == row}, " +
+                        $"row1={rendered.Lines.Length > 1 && new string(rendered.Lines[1].Take(foreign.Length).Select(cell => cell.Char).ToArray()) == foreign}, " +
+                        $"witness={File.ReadAllText(spaced) == witness}, source={workspace.ActiveInspectorFile?.FullPath == source}");
                     Require(!OperatingSystem.IsWindows() && canvas.IsFocused && ReferenceEquals(canvas.Session, tab) &&
                         rendered.Columns > Math.Max(row.Length, foreign.Length) &&
                         new string(rendered.Lines[0].Take(row.Length).Select(cell => cell.Char).ToArray()) == row &&

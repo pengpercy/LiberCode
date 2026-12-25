@@ -99,6 +99,22 @@ public partial class RightPanelTabs
     private void RefreshInspectorSourceWrap()
     {
         var current = CurrentSourceWrapOwner();
+        if (current is { } next && _sourceWrapOwner is { } prior && _sourceNoWrap &&
+            !SameSourceWrap(prior, next) && ReferenceEquals(prior.Workspace, next.Workspace) &&
+            ReferenceEquals(prior.File, next.File) && MainWindowViewModel.SameSourceViewport(prior.Key, next.Key) &&
+            next.Workspace.IsPublishingObservedSourceAppend(next.File, prior.Source, next.Source))
+        {
+            // Only this accepted same-owner append carries the reader's existing
+            // presentation mode forward. Pending anchors and the old thumb
+            // gesture cannot grant authority over a replacement source.
+            _sourceWrapOwner = next;
+            _sourceWrapAnchor = null;
+            // Keep a held pointer only as a cancellation sentinel until its
+            // existing release/capture-lost event, never as a current owner.
+            _sourceScrollbarGestureOwner = null;
+            ApplySourceWrap();
+            return;
+        }
         if (current is null || (_sourceWrapOwner is { } previous && !SameSourceWrap(previous, current)))
             RetireInspectorSourceWrap();
         if (current is null) return;

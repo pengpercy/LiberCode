@@ -242,6 +242,28 @@ public sealed class InspectorXlsxGrid : UserControl
                 };
                 AutomationProperties.SetName(cell, target.Address);
                 ToolTip.SetTip(cell, anchor == target ? text : anchor.Address);
+                // Shift on the actual current XLSX cell extends from the
+                // existing anchor, using the same bounded cached selection
+                // and clipboard validation as keyboard range selection.
+                // Consume the native press before Button's normal click;
+                // no deferred pointer state survives a visit or rebuild.
+                cell.AddHandler(PointerPressedEvent, (_, args) =>
+                {
+                    if (args.Handled || args.Pointer.Type != PointerType.Mouse || args.ClickCount != 1 ||
+                        args.KeyModifiers != KeyModifiers.Shift ||
+                        args.GetCurrentPoint(cell).Properties.PointerUpdateKind != PointerUpdateKind.LeftButtonPressed ||
+                        !AllowCachedRangeCopy || FirstRowAsHeader || !IsEffectivelyVisible || !IsEffectivelyEnabled ||
+                        !cell.IsAttachedToVisualTree() || !cell.IsEffectivelyVisible || !cell.IsEffectivelyEnabled ||
+                        !ReferenceEquals(TopLevel.GetTopLevel(cell), TopLevel.GetTopLevel(this)) ||
+                        !ReferenceEquals(Sheet, sheet) || _cells.GetValueOrDefault(target) != cell ||
+                        args.Source is not Visual source ||
+                        !(ReferenceEquals(cell, source) || cell.IsVisualAncestorOf(source)) ||
+                        _selected is not { } current) return;
+                    var range = new XlsxGridSelection(current.Anchor, target);
+                    if (navigation.Cover(range) is null) return;
+                    args.Handled = true;
+                    SelectRange(range, takeFocus: true);
+                }, RoutingStrategies.Tunnel);
                 cell.Click += (_, _) =>
                 {
                     if (ReferenceEquals(Sheet, sheet) && _cells.GetValueOrDefault(target) == cell &&

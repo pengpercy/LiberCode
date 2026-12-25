@@ -97,7 +97,10 @@ public sealed partial class TerminalCanvas : Control
 
     private bool _selecting;
     private int _terminalAttachmentVisit;
-    private (TerminalTab Session, (int Row, int Col) Cell, TerminalCompilerLink Link, int ScreenRevision, int ScrollOffset)? _compilerPress;
+    private sealed record CompilerPress(TerminalTab Session, MainWindowViewModel Workspace, TopLevel Window,
+        IPointer Pointer, (int Row, int Col) Cell, VtScreenBuffer.DragRowAnchor Row, TerminalCompilerLink Link,
+        long DraftVisit, int AttachmentVisit, int ScreenRevision, int ScrollOffset);
+    private CompilerPress? _compilerPress;
     private sealed record PrintedWebPress(TerminalTab Session, MainWindowViewModel Workspace, TopLevel Window,
         IPointer Pointer, (int Row, int Col) Cell, VtScreenBuffer.DragRowAnchor Row, TerminalPrintedWebLink Link,
         long DraftVisit, int AttachmentVisit, int ScreenRevision, int ScrollOffset);
@@ -159,6 +162,65 @@ public sealed partial class TerminalCanvas : Control
              WorkspaceFilePreviewRoute.Resolve(link.Path, scope.Checkout, [scope.Checkout]).Kind != WorkspaceFilePreviewKind.File))
             return null;
         return link;
+    }
+
+    private CompilerPress? BeginCompilerPress(PointerPressedEventArgs e, (int Row, int Col) cell)
+    {
+        if (!ContainsPrintedWebPoint(e.GetPosition(this)) || e.ClickCount != 1 ||
+            e.KeyModifiers != TerminalLocationModifier || _boundSession is not { } session ||
+            DataContext is not MainWindowViewModel workspace || TopLevel.GetTopLevel(this) is not { } window ||
+            !IsEffectivelyVisible || e.GetCurrentPoint(this).Properties.PointerUpdateKind != PointerUpdateKind.LeftButtonPressed)
+            return null;
+        var revision = Volatile.Read(ref _printedWebScreenRevision);
+        var scroll = _scrollOffset;
+        if (session.ScreenBuffer.CaptureDragRow(cell.Row, scroll) is not { } row ||
+            CompilerLinkAt(session, cell) is not { } link || revision != Volatile.Read(ref _printedWebScreenRevision)) return null;
+        return new(session, workspace, window, e.Pointer, cell, row, link, workspace.ComposerDraftVisit,
+            _terminalAttachmentVisit, revision, scroll);
+    }
+
+    private void ArmCompilerPress(CompilerPress press)
+    {
+        _compilerPress = press;
+        press.Window.AddHandler(KeyUpEvent, CompilerPressModifierReleased, RoutingStrategies.Tunnel, handledEventsToo: true);
+        if (press.Window is Window window) window.Deactivated += CompilerPressWindowDeactivated;
+    }
+
+    private void CancelCompilerPress()
+    {
+        var press = _compilerPress;
+        _compilerPress = null;
+        if (press is null) return;
+        press.Window.RemoveHandler(KeyUpEvent, CompilerPressModifierReleased);
+        if (press.Window is Window window) window.Deactivated -= CompilerPressWindowDeactivated;
+    }
+
+    private void CompilerPressModifierReleased(object? sender, KeyEventArgs e)
+    {
+        if (e.KeyModifiers != TerminalLocationModifier ||
+            (OperatingSystem.IsMacOS() ? e.Key is Key.LWin or Key.RWin : e.Key is Key.LeftCtrl or Key.RightCtrl))
+            CancelCompilerPress();
+    }
+
+    private void CompilerPressWindowDeactivated(object? sender, EventArgs e) => CancelCompilerPress();
+
+    private bool OwnsCompilerPress(CompilerPress press, bool requirePressRevision)
+    {
+        // While the pointer is held, retire the gesture on any intervening
+        // terminal feed, even output on a different row or an identical repaint.
+        // This deliberately matches the conservative printed-web policy; during
+        // streaming output, a fresh click may be needed. After a valid release,
+        // ordinary compiler locations still tolerate unrelated output while the
+        // original row and compiler hit remain current.
+        var strict = requirePressRevision || press.Link.IsGrepToken || press.Link.IsUnixQuotedEnoent ||
+            press.Link.IsWrappedLocalDiagnostic;
+        return ReferenceEquals(_boundSession, press.Session) && ReferenceEquals(DataContext, press.Workspace) &&
+            ReferenceEquals(TopLevel.GetTopLevel(this), press.Window) && IsEffectivelyVisible &&
+            press.DraftVisit == press.Workspace.ComposerDraftVisit && press.AttachmentVisit == _terminalAttachmentVisit &&
+            press.ScrollOffset == _scrollOffset && (!strict || press.ScreenRevision == Volatile.Read(ref _printedWebScreenRevision)) &&
+            press.Session.ScreenBuffer.FindDragRow(press.Row, _scrollOffset) == press.Cell.Row &&
+            CompilerLinkAt(press.Session, press.Cell) == press.Link &&
+            (!strict || press.ScreenRevision == Volatile.Read(ref _printedWebScreenRevision));
     }
 
     private PrintedWebPress? BeginPrintedWebPress(PointerPressedEventArgs e, (int Row, int Col) cell)
@@ -224,6 +286,8 @@ public sealed partial class TerminalCanvas : Control
     }
 
     private (int Row, int Col)? _clickSpanAnchor;
+    private sealed record WordDrag(int Start, int End, TerminalCell[] Origin, TerminalCell[]? Endpoint = null);
+    private WordDrag? _wordDrag;
     private VtScreenBuffer.DragRowAnchor? _dragStartRow;
     private VtScreenBuffer.DragRowAnchor? _dragEndRow;
     private IPointer? _selectionPointer;
@@ -291,6 +355,7 @@ public sealed partial class TerminalCanvas : Control
         {
             if (selectAllVisit is not { } visit || !OwnsTerminalMenuVisit(visit)) return;
             selectAllVisit = null;
+            CancelCompilerPress();
             CancelPrintedWebPress();
             ClearTerminalSelection();
             if (visit.Session.ScreenBuffer.CaptureRetainedSelection() is { } capture && OwnsTerminalMenuVisit(visit))
@@ -301,6 +366,7 @@ public sealed partial class TerminalCanvas : Control
         {
             if (bottomVisit is not { } visit || !OwnsTerminalMenuVisit(visit) || ScrollbackViewport().Offset <= 0) return;
             bottomVisit = null;
+            CancelCompilerPress();
             CancelPrintedWebPress();
             ResetScrollbackPosition();
         };
@@ -337,6 +403,7 @@ public sealed partial class TerminalCanvas : Control
         DataContextChanged += RetireCompilerHover;
         DataContextChanged += (_, _) =>
         {
+            CancelCompilerPress();
             CancelPrintedWebPress();
             RetireTerminalMouse();
             selectAllVisit = null;
@@ -359,7 +426,7 @@ public sealed partial class TerminalCanvas : Control
         if (change.Property != TerminalFontSizeProperty) return;
 
         MeasureCellMetrics();
-        _compilerPress = null;
+        CancelCompilerPress();
         CancelPrintedWebPress();
         ClearCompilerHover();
         _wheelRowRemainder = 0;
@@ -451,6 +518,7 @@ public sealed partial class TerminalCanvas : Control
         if (_scrollOffset == next) return;
         _scrollOffset = next;
         _wheelRowRemainder = 0;
+        CancelCompilerPress();
         CancelPrintedWebPress();
         ClearCompilerHover();
         ClearTerminalSelection(preserveRetained: true);
@@ -480,7 +548,7 @@ public sealed partial class TerminalCanvas : Control
         _cursorTimer = null;
         ClearCompilerHover();
         _terminalAttachmentVisit++;
-        _compilerPress = null;
+        CancelCompilerPress();
         CancelPrintedWebPress();
         var pointer = _selectionPointer;
         _selectionPointer = null;
@@ -516,6 +584,7 @@ public sealed partial class TerminalCanvas : Control
     protected override void OnSizeChanged(SizeChangedEventArgs e)
     {
         base.OnSizeChanged(e);
+        CancelCompilerPress();
         CancelPrintedWebPress();
         ClearCompilerHover();
         SyncViewportSize();
@@ -805,6 +874,7 @@ public sealed partial class TerminalCanvas : Control
         if (ReferenceEquals(e.Source, this))
         {
             StopCursorBlink();
+            CancelCompilerPress();
             RetireTerminalMouse();
             ReportTerminalFocus(focused: false);
             InvalidateVisual();
@@ -827,6 +897,7 @@ public sealed partial class TerminalCanvas : Control
 
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
+        CancelCompilerPress();
         CancelPrintedWebPress();
         ClearCompilerHover();
         base.OnPointerPressed(e);
@@ -836,12 +907,8 @@ public sealed partial class TerminalCanvas : Control
         {
             var cell = PointToCell(e.GetPosition(this));
             if (BeginPrintedWebPress(e, cell) is { } webPress) ArmPrintedWebPress(webPress);
-            var revision = Volatile.Read(ref _printedWebScreenRevision);
-            var scroll = _scrollOffset;
-            _compilerPress = _printedWebPress is null && e.ClickCount == 1 && e.KeyModifiers == TerminalLocationModifier &&
-                _boundSession is { } candidate && CompilerLinkAt(candidate, cell) is { } link &&
-                (!link.IsWrappedLocalDiagnostic || revision == Volatile.Read(ref _printedWebScreenRevision))
-                    ? (candidate, cell, link, revision, scroll) : null;
+            if (_printedWebPress is null && BeginCompilerPress(e, cell) is { } compilerPress)
+                ArmCompilerPress(compilerPress);
             _selecting = true;
             _retainedSelection = null;
             _completedSelectionText = null;
@@ -850,15 +917,23 @@ public sealed partial class TerminalCanvas : Control
             _selStart = cell;
             _selEnd = cell;
             _clickSpanAnchor = null;
+            _wordDrag = null;
             if (e.ClickCount is 2 or 3 && _boundSession is { } session)
             {
-                var snapshot = session.ScreenBuffer.GetSnapshot(_scrollOffset);
+                var snapshot = session.ScreenBuffer.GetAlignedDragSnapshot(_scrollOffset, _dragStartRow, null,
+                    out var mapped, out _);
                 if ((uint)cell.Row < (uint)snapshot.Lines.Length &&
                     TerminalClickSelection.Resolve(snapshot.Lines[cell.Row], cell.Col, e.ClickCount) is { } span)
                 {
                     _selStart = (cell.Row, span.Start);
                     _selEnd = (cell.Row, span.End);
                     _clickSpanAnchor = cell;
+                    // Extend only the proven ordinary native word mode. Wrapped
+                    // rows, Unicode and other click modes retain their old path.
+                    if (OperatingSystem.IsLinux() && e.ClickCount == 2 && e.Pointer.Type == PointerType.Mouse &&
+                        e.KeyModifiers == KeyModifiers.None && mapped == cell.Row &&
+                        IsOrdinaryWordRow(snapshot, cell.Row) && IsOrdinaryWordCell(snapshot.Lines[cell.Row][cell.Col]))
+                        _wordDrag = new(span.Start, span.End, snapshot.Lines[cell.Row]);
                 }
             }
             _selectionPointer = e.Pointer;
@@ -879,10 +954,18 @@ public sealed partial class TerminalCanvas : Control
         }
         if (!ProjectDraggingSelection()) return;
         var end = PointToCell(e.GetPosition(this));
-        if (_compilerPress is { } press && end != press.Cell) _compilerPress = null;
+        if (_compilerPress is { } press && (end != press.Cell ||
+            !ContainsPrintedWebPoint(e.GetPosition(this)) || !ReferenceEquals(e.Pointer, press.Pointer)))
+            CancelCompilerPress();
         if (_printedWebPress is { } webPress && (end != webPress.Cell ||
             !ContainsPrintedWebPoint(e.GetPosition(this)) || !ReferenceEquals(e.Pointer, webPress.Pointer)))
             CancelPrintedWebPress();
+        if (_wordDrag is not null)
+        {
+            if (!ReferenceEquals(e.Pointer, _selectionPointer) || !ReferenceEquals(e.Pointer.Captured, this)) return;
+            if (TryExtendWordDrag(end)) return;
+            _wordDrag = null;
+        }
         if (_clickSpanAnchor is { } anchor)
         {
             if (end == anchor) return;
@@ -900,6 +983,54 @@ public sealed partial class TerminalCanvas : Control
         InvalidateVisual();
     }
 
+    private bool TryExtendWordDrag((int Row, int Col) end)
+    {
+        if (_wordDrag is not { } word || _dragStartRow is not { } origin ||
+            _clickSpanAnchor is not { } click || _boundSession is not { } terminal) return false;
+        var target = terminal.ScreenBuffer.CaptureDragEndRow(end.Row, _scrollOffset, out var requestedRow);
+        var frame = terminal.ScreenBuffer.GetAlignedDragSnapshot(_scrollOffset, origin, target,
+            out var originRow, out var targetRow);
+        // Align both physical rows in one current snapshot. Do not select a
+        // replacement row or resurrect the origin after an intervening rewrite.
+        if (originRow is not { } first || !frame.Lines[first].AsSpan().SequenceEqual(word.Origin))
+        {
+            _dragAnchorLost = true;
+            ClearTerminalSelection();
+            InvalidateVisual();
+            return true;
+        }
+        if (targetRow is not { } last || last != requestedRow)
+        {
+            _dragAnchorLost = true;
+            ClearTerminalSelection();
+            InvalidateVisual();
+            return true;
+        }
+        if ((uint)end.Col >= (uint)frame.Columns || !AreOrdinaryWordRows(frame, first, last) ||
+            TerminalClickSelection.Resolve(frame.Lines[last], end.Col, 2) is not { } range)
+            return false;
+        var before = last < first || last == first && end.Col < word.Start;
+        _clickSpanAnchor = (first, click.Col);
+        _selStart = (first, before ? word.End : word.Start);
+        _selEnd = (last, before ? range.Start : range.End);
+        _dragEndRow = target;
+        _wordDrag = word with { Endpoint = frame.Lines[last] };
+        InvalidateVisual();
+        return true;
+    }
+
+    private static bool AreOrdinaryWordRows(TerminalRenderSnapshot frame, int first, int last) =>
+        Math.Abs(first - last) <= 32 && Enumerable.Range(Math.Min(first, last), Math.Abs(first - last) + 1)
+            .All(row => IsOrdinaryWordRow(frame, row));
+
+    private static bool IsOrdinaryWordCell(TerminalCell cell) =>
+        char.IsAsciiLetterOrDigit(cell.Char) || cell.Char == '_';
+
+    private static bool IsOrdinaryWordRow(TerminalRenderSnapshot snapshot, int row) =>
+        (snapshot.RowWraps.Count == 0 || snapshot.RowWraps[row] == default) &&
+        snapshot.Lines[row].All(cell => cell.Char is >= ' ' and <= '~' && cell.CombiningSuffix is null &&
+            (cell.Flags & (TerminalCellFlags.WideContinuation | TerminalCellFlags.ScalarContinuation)) == 0);
+
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
         base.OnPointerReleased(e);
@@ -907,36 +1038,52 @@ public sealed partial class TerminalCanvas : Control
         var click = _compilerPress;
         var ownsCompilerCapture = ReferenceEquals(e.Pointer.Captured, this) && ReferenceEquals(e.Pointer, _selectionPointer);
         var webClick = ReferenceEquals(e.Pointer.Captured, this) ? _printedWebPress : null;
-        _compilerPress = null;
+        CancelCompilerPress();
         CancelPrintedWebPress();
         if (!_selecting) return;
+        var completingWord = _wordDrag is not null;
+        if (_wordDrag is { } word)
+        {
+            if (!ReferenceEquals(e.Pointer, _selectionPointer) || !ReferenceEquals(e.Pointer.Captured, this) ||
+                e.InitialPressMouseButton != MouseButton.Left) return;
+            // A release may race output even without another pointer move.
+            // Freeze text from the SAME aligned frame that proves both row
+            // receipts and ordinary geometry, not a second capture that could
+            // accidentally authorize replacement text.
+            if (_dragStartRow is { } origin && _dragEndRow is { } destination &&
+                _boundSession is { } wordTerminal && ReferenceEquals(wordTerminal, Session))
+            {
+                var offset = _scrollOffset;
+                var frame = wordTerminal.ScreenBuffer.GetAlignedDragSnapshot(offset, origin, destination,
+                    out var mapped, out var mappedEnd);
+                if (mapped is { } row && mappedEnd is { } endRow &&
+                    frame.Lines[row].AsSpan().SequenceEqual(word.Origin) &&
+                    frame.Lines[endRow].AsSpan().SequenceEqual(word.Endpoint ?? word.Origin) &&
+                    AreOrdinaryWordRows(frame, row, endRow) &&
+                    TryGetOrderedSelection(mapped, mappedEnd, out var sr, out var sc, out var er, out var ec))
+                    _completedSelectionText = VtScreenBuffer.CaptureTextInSnapshot(frame, sr, sc, er, ec, offset).Text;
+                else
+                    ClearTerminalSelection();
+            }
+            else
+                ClearTerminalSelection();
+            _wordDrag = null;
+        }
         ProjectDraggingSelection();
         _selecting = false;
         _selectionPointer = null;
         e.Pointer.Capture(null);
-        if (click is { } press && e.InitialPressMouseButton == MouseButton.Left &&
-            e.KeyModifiers == TerminalLocationModifier && ReferenceEquals(_boundSession, press.Session) &&
-            PointToCell(e.GetPosition(this)) == press.Cell && CompilerLinkAt(press.Session, press.Cell) == press.Link &&
-            (!press.Link.IsWrappedLocalDiagnostic || ownsCompilerCapture && press.ScrollOffset == _scrollOffset &&
-                press.ScreenRevision == Volatile.Read(ref _printedWebScreenRevision)) &&
-            DataContext is MainWindowViewModel workspace)
-        {
-            var visit = _terminalAttachmentVisit;
-            var revision = Volatile.Read(ref _printedWebScreenRevision);
-            var scroll = _scrollOffset;
-            _ = workspace.OpenTerminalCompilerLocationAsync(press.Session, press.Link,
-                () => visit == _terminalAttachmentVisit && ReferenceEquals(_boundSession, press.Session) &&
-                    ReferenceEquals(DataContext, workspace) && IsEffectivelyVisible &&
-                    (!(press.Link.IsGrepToken || press.Link.IsUnixQuotedEnoent || press.Link.IsWrappedLocalDiagnostic) ||
-                        revision == Volatile.Read(ref _printedWebScreenRevision) &&
-                        (!press.Link.IsWrappedLocalDiagnostic || revision == press.ScreenRevision && scroll == press.ScrollOffset) &&
-                        scroll == _scrollOffset && CompilerLinkAt(press.Session, press.Cell) == press.Link));
-        }
+        if (click is { } press && ownsCompilerCapture && ReferenceEquals(e.Pointer, press.Pointer) &&
+            e.InitialPressMouseButton == MouseButton.Left && e.KeyModifiers == TerminalLocationModifier &&
+            ContainsPrintedWebPoint(e.GetPosition(this)) && PointToCell(e.GetPosition(this)) == press.Cell &&
+            OwnsCompilerPress(press, requirePressRevision: true))
+            _ = press.Workspace.OpenTerminalCompilerLocationAsync(press.Session, press.Link,
+                () => OwnsCompilerPress(press, requirePressRevision: false));
         if (webClick is not null) OpenPrintedWebPress(webClick, e);
         if (click is not null || webClick is not null || (_selStart == _selEnd && _clickSpanAnchor is null &&
             ReferenceEquals(_dragStartRow, _dragEndRow)))
             ClearTerminalSelection();
-        else if (_boundSession is { } terminal)
+        else if (!completingWord && _boundSession is { } terminal)
             _completedSelectionText = CaptureTerminalSelection(terminal)?.Text;
         InvalidateVisual();
     }
@@ -947,7 +1094,7 @@ public sealed partial class TerminalCanvas : Control
         if (ReferenceEquals(_mouseDown?.Pointer, e.Pointer)) RetireTerminalMouse();
         if (!ReferenceEquals(_selectionPointer, e.Pointer)) return;
         _selectionPointer = null;
-        _compilerPress = null;
+        CancelCompilerPress();
         CancelPrintedWebPress();
         _selecting = false;
         ClearTerminalSelection();
@@ -956,6 +1103,7 @@ public sealed partial class TerminalCanvas : Control
 
     protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
     {
+        CancelCompilerPress();
         CancelPrintedWebPress();
         ClearCompilerHover();
         base.OnPointerWheelChanged(e);
@@ -1060,6 +1208,7 @@ public sealed partial class TerminalCanvas : Control
                     _scrollOffset = Math.Clamp(
                         _scrollOffset + (e.Key == Key.PageUp ? page : -page), 0, maxScroll);
                 }
+                CancelCompilerPress();
                 CancelPrintedWebPress();
                 ClearCompilerHover();
                 ClearTerminalSelection(preserveRetained: true);
@@ -1118,8 +1267,28 @@ public sealed partial class TerminalCanvas : Control
         {
             Key.Enter => "\r",
             Key.Back => "\x7F",
+            // xterm-256color advertises kcbt (CSI Z). Keep this exact local
+            // Shift-only chord distinct from ordinary Tab and other modifiers.
+            Key.Tab when OperatingSystem.IsLinux() && mods == KeyModifiers.Shift && !e.Handled && IsFocused &&
+                IsEffectivelyVisible && ReferenceEquals(e.Source, this) && TopLevel.GetTopLevel(this) is not null &&
+                ReferenceEquals(_boundSession, Session) && _boundSession is { RemoteHost: null, LifecycleRoute: null,
+                    InteractiveRoute: null or { Host: null } } => "\x1B[Z",
             Key.Tab => "\t",
             Key.Escape => "\x1B",
+            // The local Linux PTY advertises xterm-256color. Send its plain
+            // function keys only for the exact current focused canvas; other
+            // modifiers, transports and workspace commands stay unchanged.
+            >= Key.F1 and <= Key.F12 when OperatingSystem.IsLinux() && mods == KeyModifiers.None && !e.Handled &&
+                IsFocused && IsEffectivelyVisible && ReferenceEquals(e.Source, this) &&
+                TopLevel.GetTopLevel(this) is not null && ReferenceEquals(_boundSession, Session) &&
+                _boundSession is { RemoteHost: null, LifecycleRoute: null, InteractiveRoute: null or { Host: null } } =>
+                    e.Key switch
+                    {
+                        Key.F1 => "\u001bOP", Key.F2 => "\u001bOQ", Key.F3 => "\u001bOR", Key.F4 => "\u001bOS",
+                        Key.F5 => "\u001b[15~", Key.F6 => "\u001b[17~", Key.F7 => "\u001b[18~", Key.F8 => "\u001b[19~",
+                        Key.F9 => "\u001b[20~", Key.F10 => "\u001b[21~", Key.F11 => "\u001b[23~", Key.F12 => "\u001b[24~",
+                        _ => null
+                    },
             Key.Up when OperatingSystem.IsLinux() && mods == KeyModifiers.Alt && IsFocused && !e.Handled =>
                 TerminalCursorKeyEncoding.EncodeLinuxAltVertical('A'),
             Key.Down when OperatingSystem.IsLinux() && mods == KeyModifiers.Alt && IsFocused && !e.Handled =>
@@ -1132,8 +1301,22 @@ public sealed partial class TerminalCanvas : Control
                 _boundSession.ScreenBuffer.EncodeMacHorizontalCursorKey('D', mods == KeyModifiers.Meta),
             Key.Right => TerminalCursorKeyEncoding.Encode('C', appCursor, mods == KeyModifiers.Control, mods == KeyModifiers.Alt),
             Key.Left => TerminalCursorKeyEncoding.Encode('D', appCursor, mods == KeyModifiers.Control, mods == KeyModifiers.Alt),
+            // The local Linux xterm-256color application cursor mode uses
+            // SS3 for plain Home/End, just as for the cursor arrows. Keep all
+            // modified history shortcuts and other transports unchanged.
+            Key.Home or Key.End when appCursor && OperatingSystem.IsLinux() && mods == KeyModifiers.None &&
+                !e.Handled && IsFocused && IsEffectivelyVisible && ReferenceEquals(e.Source, this) &&
+                TopLevel.GetTopLevel(this) is not null && ReferenceEquals(_boundSession, Session) &&
+                _boundSession is { RemoteHost: null, LifecycleRoute: null, InteractiveRoute: null or { Host: null } } =>
+                    e.Key == Key.Home ? "\x1BOH" : "\x1BOF",
             Key.Home => "\x1B[H",
             Key.End => "\x1B[F",
+            // Plain local Insert is xterm-256color kich1, not a clipboard
+            // gesture. Exact modified Insert routes remain separate.
+            Key.Insert when OperatingSystem.IsLinux() && mods == KeyModifiers.None && !e.Handled && IsFocused &&
+                IsEffectivelyVisible && ReferenceEquals(e.Source, this) && TopLevel.GetTopLevel(this) is not null &&
+                ReferenceEquals(_boundSession, Session) && _boundSession is { RemoteHost: null, LifecycleRoute: null,
+                    InteractiveRoute: null or { Host: null } } => "\x1B[2~",
             Key.Insert when OperatingSystem.IsLinux() && mods == (KeyModifiers.Control | KeyModifiers.Alt) => "\x1B[2;7~",
             Key.Delete => "\x1B[3~",
             Key.PageUp => "\x1B[5~",
@@ -1252,6 +1435,7 @@ public sealed partial class TerminalCanvas : Control
         if (_selecting) _dragAnchorLost = true;
         _dragStartRow = _dragEndRow = null;
         _selStart = _selEnd = _clickSpanAnchor = null;
+        _wordDrag = null;
         if (!preserveRetained) _retainedSelection = null;
         _completedSelectionText = null;
     }

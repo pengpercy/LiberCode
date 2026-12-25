@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Presenters;
 using Avalonia.Input;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -35,6 +36,11 @@ public partial class RightPanelTabs
         {
             if (args.Handled || !InspectorMarkdownFindBar.IsEffectivelyVisible ||
                 InspectorMarkdownHost.Child is not MarkdownBody body) return;
+            // Candidate confirmation/cancellation belongs to the focused input
+            // method, not rendered Find navigation or closing the query.
+            if ((args.Key is Key.Enter or Key.Escape) &&
+                InspectorMarkdownFind.GetVisualDescendants().OfType<TextPresenter>()
+                    .Any(presenter => presenter.PreeditText is { Length: > 0 })) return;
             if (args.Key == Key.Escape && args.KeyModifiers == KeyModifiers.None)
             {
                 args.Handled = true;
