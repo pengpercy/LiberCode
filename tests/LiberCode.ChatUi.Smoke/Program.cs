@@ -1130,6 +1130,7 @@ if (only == "native-side-citation")
 if (only == "native-side-reply-keys")
 {
     ChatControlChecks.NativeSideReplyKeys();
+    Console.WriteLine("native side reply key regression completed: existing native assertions returned");
     return 0;
 }
 if (only == "native-side-model-picker")
@@ -1685,6 +1686,11 @@ if (only == "native-rendered-markdown-find")
 {
     ChatControlChecks.NativeRenderedMarkdownFind();
     Console.WriteLine("native rendered Markdown Find pointer regression completed: existing native assertions returned");
+    return 0;
+}
+if (only == "native-inspector-file-input-send-isolation")
+{
+    ChatControlChecks.NativeInspectorFileInputSendIsolation();
     return 0;
 }
 if (only == "native-inspector-editor-find")

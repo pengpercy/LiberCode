@@ -13,6 +13,23 @@ public partial class RightPanelTabs
         _workspace is { IsFilesTab: true, IsInspectorTextEditing: true, ActiveInspectorFile: not null } &&
         InspectorTextEditor.IsEffectivelyVisible && InspectorTextEditor.IsEffectivelyEnabled;
 
+    internal TextBox? FocusedInspectorFileInput(MainWindowViewModel workspace, KeyEventArgs args)
+    {
+        if (!ReferenceEquals(_workspace, workspace) || !ReferenceEquals(DataContext, workspace) ||
+            workspace is not { IsRightPanelOpen: true, IsFilesTab: true, IsFileViewerVisible: true, ActiveInspectorFile: not null } ||
+            !IsEffectivelyVisible || TopLevel.GetTopLevel(this) is not MainWindow { IsActive: true } host ||
+            host.FocusManager?.GetFocusedElement() is not TextBox { IsFocused: true, IsEffectivelyVisible: true,
+                IsEffectivelyEnabled: true } input || !this.IsVisualAncestorOf(input) ||
+            args.Source is not Visual source || !(ReferenceEquals(source, input) || input.IsVisualAncestorOf(source)))
+            return null;
+
+        // These are the exact currently mounted local source/editor Find
+        // controls, not every text box or command in the inspector.
+        return ReferenceEquals(input, InspectorTextEditor) || ReferenceEquals(input, InspectorEditorFind) ||
+            ReferenceEquals(input, InspectorSourceFind) || ReferenceEquals(input, InspectorMarkdownFind)
+            ? input : null;
+    }
+
     internal bool TryFocusInspectorEditorFind(Visual focused)
     {
         if (TryFocusRenderedMarkdownFind(focused) || TryFocusMarkdownSourceFind(focused)) return true;

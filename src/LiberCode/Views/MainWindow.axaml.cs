@@ -1554,6 +1554,12 @@ public partial class MainWindow : Window
                     args.Handled = !reply.GetVisualDescendants().OfType<TextPresenter>()
                         .Any(presenter => presenter.PreeditText is { Length: > 0 });
                     return;
+                case Key.Enter when Inspector.FocusedInspectorFileInput(workspace, args) is { } fileInput:
+                    // A local file editor or its Find input is not a composer.
+                    // Keep its text unchanged, and leave active preedit to the input method.
+                    args.Handled = !fileInput.GetVisualDescendants().OfType<TextPresenter>()
+                        .Any(presenter => presenter.PreeditText is { Length: > 0 });
+                    return;
                 case Key.Enter when !workspace.IsOverlayOpen && !workspace.IsModelPickerOpen && !Sidebar.IsSearchFocused && !Timeline.IsFindFocused: workspace.SendPromptCommand.Execute(null); break;
                 default:
                     TryProjectActionShortcut();
