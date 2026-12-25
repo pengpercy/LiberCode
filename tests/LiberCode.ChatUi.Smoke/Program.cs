@@ -4281,6 +4281,11 @@ if (only == "native-html-static-table")
     ChatControlChecks.NativeHtmlStaticTable();
     return 0;
 }
+if (only == "native-html-literal-png")
+{
+    ChatControlChecks.NativeHtmlLiteralPng();
+    return 0;
+}
 if (only == "native-html-static-table-safety")
 {
     ChatControlChecks.NativeHtmlStaticTableSafety();

@@ -8,6 +8,7 @@ public abstract record StaticHtmlBlock;
 public sealed record StaticHtmlTable(IReadOnlyList<IReadOnlyList<string>> Rows) : StaticHtmlBlock;
 public sealed record StaticHtmlOrderedList(IReadOnlyList<string> Items) : StaticHtmlBlock;
 public sealed record StaticHtmlText(string Text) : StaticHtmlBlock;
+public sealed record StaticHtmlPng(DocxEmbeddedPngPreview Image) : StaticHtmlBlock;
 
 /// <summary>Recognizes only a bounded, narrow static fragment. No DOM, browser, URI,
 /// CSS, resource loading, or active markup; unsupported or malformed input stays source.</summary>
@@ -72,7 +73,12 @@ public sealed record StaticHtmlDocument(IReadOnlyList<StaticHtmlBlock> Blocks)
 
     private sealed class Reader(string source)
     {
-        private int _position, _tags, _cells;
+        private const int MaximumPngAttempts = 2;
+        private const int MaximumPngOutput = 64 * 1024;
+        private const int MaximumPngPixels = 1024 * 1024;
+        private const string LiteralPngPrefix = "data:image/png;base64,";
+        private int _position, _tags, _cells, _pngAttempts;
+        private int _pngOutputLeft = MaximumPngOutput, _pngPixelsLeft = MaximumPngPixels;
         private readonly List<StaticHtmlBlock> _blocks = [];
 
         internal StaticHtmlDocument? Parse()
@@ -110,13 +116,44 @@ public sealed record StaticHtmlDocument(IReadOnlyList<StaticHtmlBlock> Blocks)
                         _position = end + closing.Length;
                         break;
                     case "img":
-                        // Void resource, no decoding or interpretation of any attribute.
+                        // All ordinary resource-bearing images stay inert. A single
+                        // literal src attribute may carry bounded cached PNG pixels.
+                        // No URI parsing, entity decoding, CSS, or resource loading.
                         if (!Only(tag, "src", "alt", "width", "height", "onerror")) return null;
+                        ReadLiteralPng(tag);
                         break;
                     default:
                         return null;
                 }
             }
+        }
+
+        private void ReadLiteralPng(Tag tag)
+        {
+            if (tag.Attributes.Count != 1 || !tag.Attributes.TryGetValue("src", out var value) ||
+                !value.StartsWith(LiteralPngPrefix, StringComparison.Ordinal) ||
+                ++_pngAttempts > MaximumPngAttempts || _pngPixelsLeft <= 0 || _pngOutputLeft <= 0) return;
+
+            // ReadTag already bounds every raw attribute to 4096 characters.
+            // Permit only ASCII CR/LF wrapping, then require canonical base64,
+            // including padding and trailing bits. Never HTML-decode this value.
+            var encoded = new StringBuilder(value.Length - LiteralPngPrefix.Length);
+            foreach (var c in value.AsSpan(LiteralPngPrefix.Length))
+            {
+                if (c is '\r' or '\n') continue;
+                if (!(char.IsAsciiLetterOrDigit(c) || c is '+' or '/' or '=')) return;
+                encoded.Append(c);
+            }
+            if (encoded.Length == 0 || encoded.Length % 4 != 0) return;
+            var base64 = encoded.ToString();
+            var bytes = new byte[base64.Length / 4 * 3];
+            if (!Convert.TryFromBase64String(base64, bytes, out var written) ||
+                !base64.AsSpan().SequenceEqual(Convert.ToBase64String(bytes, 0, written).AsSpan()) ||
+                !DocxEmbeddedPngs.TrySanitize(bytes.AsSpan(0, written), _pngPixelsLeft, _pngOutputLeft,
+                    CancellationToken.None, out var canonical, out var width, out var height)) return;
+            _pngOutputLeft -= canonical.Length;
+            _pngPixelsLeft -= width * height;
+            _blocks.Add(new StaticHtmlPng(new(canonical, width, height)));
         }
 
         private bool ReadTable()

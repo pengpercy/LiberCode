@@ -5,7 +5,7 @@ using LiberCode.Core.Preview;
 
 namespace LiberCode.Controls;
 
-/// <summary>Passive native text and grids only; source selection and editing remain separate.</summary>
+/// <summary>Passive native text, grids and admitted cached PNGs; source selection and editing remain separate.</summary>
 public sealed class InspectorStaticHtml : UserControl
 {
     public static readonly StyledProperty<StaticHtmlDocument?> DocumentProperty =
@@ -39,6 +39,12 @@ public sealed class InspectorStaticHtml : UserControl
             else if (block is StaticHtmlOrderedList list)
                 foreach (var item in list.Items) body.Children.Add(Text(item));
             else if (block is StaticHtmlText text) body.Children.Add(Text(text.Text));
+            else if (block is StaticHtmlPng png)
+                body.Children.Add(new InspectorDocxPngImage
+                {
+                    Preview = png.Image, IsHitTestVisible = false, Focusable = false,
+                    MaxWidth = 640, MaxHeight = 320, Stretch = Stretch.Uniform
+                });
         }
         Content = body;
     }
