@@ -1349,6 +1349,12 @@ if (only == "native-inspector-source-find")
 if (only == "native-inspector-source-find-case")
 {
     ChatControlChecks.NativeInspectorSourceFindCase();
+    Console.WriteLine("native inspector source Find case regression completed: existing native assertions returned");
+    return 0;
+}
+if (only == "native-observed-source-find-retention")
+{
+    ChatControlChecks.NativeObservedSourceFindRetention();
     return 0;
 }
 if (only == "native-inspector-source-observed-append")
@@ -1359,6 +1365,7 @@ if (only == "native-inspector-source-observed-append")
 if (only == "native-inspector-source-find-navigation")
 {
     ChatControlChecks.NativeInspectorSourceFindNavigation();
+    Console.WriteLine("native inspector source Find navigation regression completed: existing native assertions returned");
     return 0;
 }
 if (only == "native-inspector-source-selection")

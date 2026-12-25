@@ -74,7 +74,7 @@ public partial class RightPanelTabs
         if (name == nameof(MainWindowViewModel.InspectorFileLines))
         {
             RetireInspectorSourceSyntax();
-            ClearPreviewFind();
+            if (!KeepPreviewFindForObservedAppend()) ClearPreviewFind();
             if (_sourceSelection is { } selection &&
                 !ReferenceEquals(selection.Text, _workspace?.InspectorSelectableSource)) ClearSourceSelection();
         }
