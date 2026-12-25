@@ -47,6 +47,11 @@ if (only == "native-palette-local-thread-subtitle")
     ChatControlChecks.NativePaletteLocalThreadSubtitle();
     return 0;
 }
+if (only == "native-xlsx-shift-click")
+{
+    ChatControlChecks.NativeXlsxShiftClick();
+    return 0;
+}
 if (only == "native-xlsx-cached-range-copy")
 {
     ChatControlChecks.NativeXlsxCachedRangeCopy();
