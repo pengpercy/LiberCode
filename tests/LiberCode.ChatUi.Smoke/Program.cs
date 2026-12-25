@@ -4030,6 +4030,11 @@ if (only == "native-lifecycle-output-notice")
     ChatControlChecks.NativeLifecycleOutputNotice();
     return 0;
 }
+if (only == "native-project-action-edit-retains-shortcut")
+{
+    ChatControlChecks.NativeProjectActionEditRetainsShortcut();
+    return 0;
+}
 if (only == "native-project-action-shortcut")
 {
     ChatControlChecks.NativeProjectActionShortcut();
