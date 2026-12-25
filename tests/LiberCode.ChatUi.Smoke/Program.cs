@@ -3512,6 +3512,11 @@ if (only == "native-thread-details-recorded-snapshot")
     ChatControlChecks.NativeThreadDetailsRecordedSnapshot();
     return 0;
 }
+if (only == "native-authored-plain-web-link")
+{
+    await ChatControlChecks.NativeAuthoredPlainWebLink();
+    return 0;
+}
 if (only == "native-authored-strike-copy")
 {
     await ChatControlChecks.NativeAuthoredStrikeCopy();

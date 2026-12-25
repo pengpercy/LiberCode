@@ -58,18 +58,23 @@ public sealed partial class FindTextBlock
     }
 
     private AuthoredStrikeProjection? _authoredStrike;
+    private AuthoredWebLinkProjection? _authoredWebLinks;
 
     private void RenderChatPlainText(string? source)
     {
         _findSpans = null;
         _inlineLabels = null;
-        _authoredStrike = RenderAuthoredStrikethrough && source is not null ? AuthoredStrikeProjection.TryCreate(source) : null;
+        _authoredWebLinks = RenderAuthoredStrikethrough && source is not null
+            ? AuthoredWebLinkProjection.TryCreate(source) : null;
+        _authoredStrike = _authoredWebLinks is null && RenderAuthoredStrikethrough && source is not null
+            ? AuthoredStrikeProjection.TryCreate(source) : null;
         source = _authoredStrike?.Display ?? source;
         var inlines = new InlineCollection();
         if (!string.IsNullOrEmpty(source))
         {
             var plain = 0;
             var offset = 0;
+            var projectedIndex = 0;
             TranscriptMarkdown.CodeFence? fence = null;
             for (var i = 0; i < source.Length;)
             {
@@ -90,6 +95,20 @@ public sealed partial class FindTextBlock
                         i = lineEnd + 1;
                         continue;
                     }
+                }
+                if (_authoredWebLinks is { } projection && projectedIndex < projection.Links.Count &&
+                    projection.Links[projectedIndex].RawStart == i)
+                {
+                    var link = projection.Links[projectedIndex++];
+                    if (i > plain)
+                    {
+                        AddProse(source, plain, i);
+                        offset += i - plain;
+                    }
+                    AddInlineLabel(offset++, link.Label);
+                    inlines.Add(new InlineUIContainer(ChatBrowserLink.Build(this, link.Label, link.Destination)));
+                    plain = i = link.RawEnd;
+                    continue;
                 }
                 if (ChatWebUrls.EndOfInertTag(source, i) is var tagEnd && tagEnd > i) { i = tagEnd; continue; }
                 if (TranscriptMarkdown.TryReadInlineCode(source, i, out _, out var codeEnd)) { i = codeEnd; continue; }

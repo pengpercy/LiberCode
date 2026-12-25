@@ -149,6 +149,8 @@ public sealed partial class FindTextBlock : SelectableTextBlock
         var selected = SelectedText;
         if (selected.Length == 0) return selected;
         var start = Math.Min(SelectionStart, SelectionEnd);
+        if (_authoredWebLinks is { } webLinks)
+            return webLinks.CopyRawRange(AuthoredDisplayOffset(start), AuthoredDisplayOffset(Math.Max(SelectionStart, SelectionEnd)));
         if (_authoredStrike is { } authored)
             return authored.CopyRawRange(AuthoredDisplayOffset(start), AuthoredDisplayOffset(Math.Max(SelectionStart, SelectionEnd)));
         // The gutter isn't a selected character. Include the displayed item
