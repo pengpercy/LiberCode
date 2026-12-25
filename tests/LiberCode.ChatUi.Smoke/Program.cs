@@ -987,6 +987,11 @@ if (only == "native-terminal-shift-tab")
     ChatControlChecks.NativeTerminalShiftTab();
     return 0;
 }
+if (only == "native-terminal-home-end")
+{
+    ChatControlChecks.NativeTerminalHomeEnd();
+    return 0;
+}
 if (only == "native-terminal-plain-insert")
 {
     ChatControlChecks.NativeTerminalPlainInsert();

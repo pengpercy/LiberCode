@@ -1209,6 +1209,14 @@ public sealed partial class TerminalCanvas : Control
                 _boundSession.ScreenBuffer.EncodeMacHorizontalCursorKey('D', mods == KeyModifiers.Meta),
             Key.Right => TerminalCursorKeyEncoding.Encode('C', appCursor, mods == KeyModifiers.Control, mods == KeyModifiers.Alt),
             Key.Left => TerminalCursorKeyEncoding.Encode('D', appCursor, mods == KeyModifiers.Control, mods == KeyModifiers.Alt),
+            // The local Linux xterm-256color application cursor mode uses
+            // SS3 for plain Home/End, just as for the cursor arrows. Keep all
+            // modified history shortcuts and other transports unchanged.
+            Key.Home or Key.End when appCursor && OperatingSystem.IsLinux() && mods == KeyModifiers.None &&
+                !e.Handled && IsFocused && IsEffectivelyVisible && ReferenceEquals(e.Source, this) &&
+                TopLevel.GetTopLevel(this) is not null && ReferenceEquals(_boundSession, Session) &&
+                _boundSession is { RemoteHost: null, LifecycleRoute: null, InteractiveRoute: null or { Host: null } } =>
+                    e.Key == Key.Home ? "\x1BOH" : "\x1BOF",
             Key.Home => "\x1B[H",
             Key.End => "\x1B[F",
             // Plain local Insert is xterm-256color kich1, not a clipboard
