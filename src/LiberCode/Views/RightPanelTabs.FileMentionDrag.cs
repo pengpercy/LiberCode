@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.VisualTree;
 using LiberCode.ViewModels;
 
 namespace LiberCode.Views;
@@ -27,7 +28,7 @@ public partial class RightPanelTabs
         _wiredFileMentionRows.Add(row, new object());
         row.AddHandler(PointerPressedEvent, (_, input) =>
         {
-            _fileMentionPress = row.DataContext is FileTreeNode { IsDirectory: false } node && DataContext is MainWindowViewModel vm &&
+            _fileMentionPress = row.DataContext is FileTreeNode node && (!node.IsDirectory || OperatingSystem.IsLinux()) && DataContext is MainWindowViewModel vm &&
                 input.Pointer.Type == PointerType.Mouse && input.GetCurrentPoint(row).Properties.IsLeftButtonPressed
                 ? new(row, node, vm, input, input.GetPosition(this)) : null;
         }, RoutingStrategies.Tunnel);
@@ -61,21 +62,27 @@ public partial class RightPanelTabs
         if (Math.Abs(delta.X) + Math.Abs(delta.Y) < 7) return;
 
         _fileMentionPress = null;
-        if (press.Owner.BeginFileMentionDrag(press.Node) is not { } drag) return;
+        var folderWindow = press.Node.IsDirectory && InspectorFileTreeRows.IsVisualAncestorOf(press.Button) &&
+            TopLevel.GetTopLevel(press.Button) is Window { IsVisible: true, IsActive: true } window &&
+            ReferenceEquals(TopLevel.GetTopLevel(this), window) ? window : null;
+        if (press.Owner.BeginFileMentionDrag(press.Node, folderWindow) is not { } drag) return;
         args.Handled = true;
+        var completedMove = false;
         try
         {
             args.Pointer.Capture(null);
             var transfer = new DataTransfer();
             transfer.Add(DataTransferItem.Create(FileMentionTransferFormat, drag.Markdown));
             transfer.Add(DataTransferItem.Create(FileMentionGrantFormat, drag.Token));
-            if (FileMentionDragTransport is { } transport) await transport(press.Start, transfer, DragDropEffects.Move);
-            else await DragDrop.DoDragDropAsync(press.Start, transfer, DragDropEffects.Move);
+            var result = FileMentionDragTransport is { } transport
+                ? await transport(press.Start, transfer, DragDropEffects.Move)
+                : await DragDrop.DoDragDropAsync(press.Start, transfer, DragDropEffects.Move);
+            completedMove = result == DragDropEffects.Move;
         }
         catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException or OperationCanceledException)
         {
             // Cancellation or unavailable system drag never changes the draft.
         }
-        finally { press.Owner.EndFileMentionDrag(drag); }
+        finally { press.Owner.EndFileMentionDrag(drag, completedMove); }
     }
 }
