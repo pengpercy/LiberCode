@@ -1804,6 +1804,11 @@ if (only == "native-ods-rectangular-merges")
     await ChatControlChecks.NativeOdsRectangularMerges();
     return 0;
 }
+if (only == "native-git-option-like-ref-refusal")
+{
+    ChatControlChecks.NativeGitOptionLikeRefRefusal();
+    return 0;
+}
 if (only == "native-ods-whole-sheet-copy")
 {
     ChatControlChecks.NativeOdsWholeSheetCopy();
