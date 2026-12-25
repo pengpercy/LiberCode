@@ -2871,6 +2871,11 @@ if (only == "native-usage-shortcut-settings")
     ChatControlChecks.NativeUsageShortcutSettings();
     return 0;
 }
+if (only == "native-t3-theme-canvas-strict")
+{
+    ChatControlChecks.NativeT3ThemeCanvasStrict();
+    return 0;
+}
 if (only == "native-editor-theme-canvas-fallback")
 {
     ChatControlChecks.NativeEditorThemeCanvasFallback();

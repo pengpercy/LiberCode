@@ -1797,7 +1797,7 @@ dd112cba2e9a34be	apps/web/src/threadSelectionStore.test.ts	20	verified	T3NativeS
 057b63c6c052b19c	apps/web/src/threadSelectionStore.test.ts	36	verified	T3NativeSidebarRangeMarks	保留区间外已有标记，并补齐范围内中间会话；不执行批量动作。
 508f130efb585216	apps/web/src/timestampFormat.test.ts	10	partial_verified	usage-limit	相同纽约三个相对日用例覆盖本机用量重置标签，包括夏令时边界；不等同网页通用日期组件。
 08b6facae3d2cd42	apps/web/src/vscodeThemeImport.test.ts	63	gap_confirmed		无 VS Code JSONC 主题导入。
-f5a0d51ba86b0c65	apps/web/src/vscodeThemeImport.test.ts	73	gap_confirmed		无 T3 原生主题 schema。
+f5a0d51ba86b0c65	apps/web/src/vscodeThemeImport.test.ts	73	partial_verified	native-t3-theme-canvas-strict; native-editor-theme-canvas-fallback	Linux 原生实际主题导入支持有界、严格 JSON 的 T3 v1 name/appearance/colors.canvas 单色子集，规范化名称≤48、明暗与现有画布推导一致；拒绝注释、尾逗号、重复键、额外角色、错误版本或颜色，保留既有 VS Code JSONC 导入。真实导入、局部画布应用、独立 SQLite 重开及重置验证；不声称完整 T3 主题角色、派生配色、变体、导出或浏览器等价。
 9b62801c666bcce0	apps/web/src/vscodeThemeImport.test.ts	88	gap_confirmed		无 VS Code 角色映射。
 9dbbe82b24f84ebe	apps/web/src/vscodeThemeImport.test.ts	99	gap_confirmed		无导入缺失角色的可读配色派生。
 a0526d8e398cc5ef	apps/web/src/vscodeThemeImport.test.ts	112	partial_verified	ChatUi.Smoke/native-editor-theme-canvas-fallback; ChatUi.Smoke/native-editor-theme-import-file; ChatUi.Smoke/native-editor-theme-import-paste	Native owned theme import accepts both exact frozen untyped and hc-light inputs, derives light editor canvas from the exact accepted background, validates optional foreground but does not apply it as a global palette, and rejects unknown or unsafe metadata. Broader web theme derivation is not claimed.

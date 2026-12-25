@@ -36,8 +36,12 @@ public sealed record ImportedEditorTheme(string Name, uint CanvasRgb)
             {
                 CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true, MaxDepth = 10
             });
-            if (!Fields(document.RootElement, 4, out var root) ||
-                root.Keys.Any(k => k is not ("name" or "colors" or "tokenColors" or "type")) ||
+            if (!Fields(document.RootElement, 4, out var root)) return false;
+            // The native theme format is strict JSON, unlike the existing VS Code JSONC subset.
+            // Recognize only the exact supported canvas schema; do not import additional roles.
+            if (root.ContainsKey("version"))
+                return TryReadNativeCanvas(data, out theme);
+            if (root.Keys.Any(k => k is not ("name" or "colors" or "tokenColors" or "type")) ||
                 (root.TryGetValue("type", out var type) && !IsLiteralType(type)) ||
                 !root.TryGetValue("name", out var n) || n.ValueKind != JsonValueKind.String ||
                 !TryNormalizeName(n.GetString(), out var name) ||
@@ -54,6 +58,26 @@ public sealed record ImportedEditorTheme(string Name, uint CanvasRgb)
         {
             return false;
         }
+    }
+
+    private static bool TryReadNativeCanvas(ReadOnlyMemory<byte> data, [NotNullWhen(true)] out ImportedEditorTheme? theme)
+    {
+        theme = null;
+        using var strict = JsonDocument.Parse(data, new JsonDocumentOptions { MaxDepth = 10 });
+        if (!Fields(strict.RootElement, 4, out var root) || root.Count != 4 ||
+            !root.TryGetValue("version", out var version) || version.ValueKind != JsonValueKind.Number ||
+            version.GetRawText() != "1" ||
+            !root.TryGetValue("name", out var rawName) || rawName.ValueKind != JsonValueKind.String ||
+            !TryNormalizeName(rawName.GetString(), out var name) || name.Length > 48 ||
+            !root.TryGetValue("appearance", out var appearance) || appearance.ValueKind != JsonValueKind.String ||
+            appearance.GetString() is not ("light" or "dark") ||
+            !root.TryGetValue("colors", out var rawColors) || !Fields(rawColors, 1, out var colors) ||
+            !colors.TryGetValue("canvas", out var canvas) || !Rgb(canvas, out var rgb))
+            return false;
+        var candidate = new ImportedEditorTheme(name, rgb);
+        if (candidate.IsDark != (appearance.GetString() == "dark")) return false;
+        theme = candidate;
+        return true;
     }
 
     internal static bool TryNormalizeName(string? raw, [NotNullWhen(true)] out string? name)
