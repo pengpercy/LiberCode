@@ -1027,14 +1027,21 @@ if (only == "native-managed-worktree-deletion-advisory")
     ChatControlChecks.NativeManagedWorktreeDeletionAdvisory();
     return 0;
 }
+if (only == "native-sidebar-delete-reentry")
+{
+    ChatControlChecks.NativeSidebarDeleteReentry();
+    return 0;
+}
 if (only == "native-sidebar-delete-fallback")
 {
     ChatControlChecks.NativeSidebarDeleteFallback();
+    Console.WriteLine("native sidebar delete fallback regression completed: existing native assertions returned");
     return 0;
 }
 if (only == "native-thread-schedule-deletion")
 {
     ChatControlChecks.ScheduleConversationDeletion();
+    Console.WriteLine("native thread schedule deletion regression completed: existing native assertions returned");
     return 0;
 }
 if (only == "native-terminal-inline-reference")

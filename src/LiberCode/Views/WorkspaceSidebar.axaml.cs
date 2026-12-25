@@ -62,6 +62,7 @@ public partial class WorkspaceSidebar : UserControl
     private bool _routeRevealPosted;
     private bool _routeRevealAwaitingArrange;
     private int _selectionAnimation;
+    private bool _deletionInFlight;
     private Rect? _selectionPosition;
     private readonly TranslateTransform _selectionOffset = new();
 
@@ -1411,9 +1412,19 @@ public partial class WorkspaceSidebar : UserControl
 
     private async void ConfirmDeletion(MainWindowViewModel workspace, Button invoker, IReadOnlyList<ThreadRecord> threads)
     {
-        if (TopLevel.GetTopLevel(this) is MainWindow owner &&
-            await owner.ConfirmConversationDeletionAsync(threads, invoker) && ReferenceEquals(Workspace, workspace))
-            workspace.RemoveThreads(threads, archive: false);
+        // The overlay releases its own pending confirmation before restoring
+        // focus and resuming this continuation. Keep the native sidebar intent
+        // owned until the existing deletion finishes, not merely until the
+        // dialog closes. Reentrant menu actions cannot replace that intent.
+        if (_deletionInFlight || !ReferenceEquals(Workspace, workspace) ||
+            TopLevel.GetTopLevel(this) is not MainWindow owner) return;
+        _deletionInFlight = true;
+        try
+        {
+            if (await owner.ConfirmConversationDeletionAsync(threads, invoker) && ReferenceEquals(Workspace, workspace))
+                workspace.RemoveThreads(threads, archive: false);
+        }
+        finally { _deletionInFlight = false; }
     }
 
     private async void ChooseSnooze(ThreadRecord thread, Action<DateTimeOffset>? question)
