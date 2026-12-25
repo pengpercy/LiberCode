@@ -1175,6 +1175,12 @@ public sealed partial class TerminalCanvas : Control
         {
             Key.Enter => "\r",
             Key.Back => "\x7F",
+            // xterm-256color advertises kcbt (CSI Z). Keep this exact local
+            // Shift-only chord distinct from ordinary Tab and other modifiers.
+            Key.Tab when OperatingSystem.IsLinux() && mods == KeyModifiers.Shift && !e.Handled && IsFocused &&
+                IsEffectivelyVisible && ReferenceEquals(e.Source, this) && TopLevel.GetTopLevel(this) is not null &&
+                ReferenceEquals(_boundSession, Session) && _boundSession is { RemoteHost: null, LifecycleRoute: null,
+                    InteractiveRoute: null or { Host: null } } => "\x1B[Z",
             Key.Tab => "\t",
             Key.Escape => "\x1B",
             Key.Up when OperatingSystem.IsLinux() && mods == KeyModifiers.Alt && IsFocused && !e.Handled =>
