@@ -1309,6 +1309,11 @@ if (only == "native-pending-file-copy")
     ChatControlChecks.NativePendingFileCopy();
     return 0;
 }
+if (only == "native-thread-find-themed-highlight")
+{
+    ChatControlChecks.NativeThreadFindThemedHighlight();
+    return 0;
+}
 if (only == "native-inspector-source-find")
 {
     ChatControlChecks.NativeInspectorSourceFind();

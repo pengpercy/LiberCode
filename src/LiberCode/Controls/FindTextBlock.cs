@@ -39,7 +39,11 @@ public sealed partial class FindTextBlock : SelectableTextBlock
 
     static FindTextBlock() => AffectsRender<FindTextBlock>(FindQueryProperty);
 
-    public FindTextBlock() => ContextRequested += ShowTextMenu;
+    public FindTextBlock()
+    {
+        ContextRequested += ShowTextMenu;
+        ActualThemeVariantChanged += (_, _) => InvalidateVisual();
+    }
 
     // File lines keep native selection, keyboard and context-menu behavior. The preview
     // supplies a single literal range in display coordinates, without chat text folding.
@@ -426,14 +430,14 @@ public sealed partial class FindTextBlock : SelectableTextBlock
         if (IsSourceLine && _findSpans is null && _sourceSelectionMark is null) { base.RenderTextLayout(context, origin); return; }
         var query = IsSourceLine ? FindQuery : FindQuery?.Trim();
         if (query is { Length: > 0 } &&
-            this.TryFindResource("WarningSurfaceBrush", out var resource) && resource is IBrush brush)
+            this.TryFindResource("WarningSurfaceBrush", ActualThemeVariant, out var resource) && resource is IBrush brush)
         {
             foreach (var (offset, matchLength) in FindSpans())
                 foreach (var rect in TextLayout.HitTestTextRange(offset, matchLength))
                 {
                     var bounds = new Rect(rect.X + origin.X, rect.Y + origin.Y, rect.Width, rect.Height);
                     context.FillRectangle(brush, bounds);
-                    if (ActiveFindOffset == offset && this.TryFindResource("AccentBrush", out var accent) && accent is IBrush underline)
+                    if (ActiveFindOffset == offset && this.TryFindResource("AccentBrush", ActualThemeVariant, out var accent) && accent is IBrush underline)
                         context.FillRectangle(underline, new Rect(bounds.X, bounds.Bottom - 2, bounds.Width, 2));
                 }
         }
