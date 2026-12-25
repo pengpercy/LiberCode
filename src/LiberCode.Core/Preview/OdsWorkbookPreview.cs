@@ -129,6 +129,7 @@ public static class OdsPreviewReader
     private sealed class Sheet(string name)
     {
         internal readonly List<IReadOnlyList<string>> Rows = [];
+        internal readonly List<OdsCachedCellTypes.Row> CellTypes = [];
         internal bool Truncated;
         internal bool PrefixExhausted;
         internal bool Ordinary = true;
@@ -146,18 +147,23 @@ public static class OdsPreviewReader
             var navigation = !Ordinary || Truncated || PendingCovers.Count != 0 ? null : RectangularMerges.Count == 0
                 ? XlsxSheetNavigation.CreatePlain(rows)
                 : HasRepeats ? null : XlsxSheetNavigation.CreateRectangularMerges(rows, RectangularMerges);
-            var grid = navigation is not null
-                ? new XlsxSheetPreview(name, rows, false) { Navigation = navigation } : null;
+            var grid = navigation is not null && CellTypes.Count == rows.Count
+                ? new XlsxSheetPreview(name, rows, false)
+                {
+                    Navigation = navigation,
+                    OdsCellTypes = new OdsCachedCellTypes(CellTypes)
+                } : null;
             return new(name, rows, Truncated) { OrdinaryGrid = grid };
         }
     }
 
-    private sealed class Cell(int repeat, string fallback, bool covered)
+    private sealed class Cell(int repeat, string fallback, bool covered, OdsCachedCellKind kind)
     {
         internal readonly StringBuilder Value = new();
         internal readonly int Repeat = repeat;
         internal readonly string Fallback = fallback;
         internal readonly bool Covered = covered;
+        internal readonly OdsCachedCellKind Kind = kind;
         internal bool HasParagraph;
     }
 
@@ -167,6 +173,7 @@ public static class OdsPreviewReader
         var ancestors = new Node[MaximumXmlDepth];
         Sheet? sheet = null;
         List<string>? row = null;
+        ulong floatColumns = 0, textColumns = 0;
         Cell? cell = null;
         var rowRepeat = 0;
         var characterBudget = MaximumPreviewCharacters;
@@ -218,6 +225,7 @@ public static class OdsPreviewReader
                         rowRepeat = RepeatCount(xml, "number-rows-repeated", MaximumRows);
                         sheet.HasRepeats |= rowRepeat != 1;
                         row = new(MaximumColumns);
+                        floatColumns = textColumns = 0;
                         break;
                     case Node.Cell when row is not null && sheet is not null:
                         if (row.Count == MaximumColumns)
@@ -227,7 +235,11 @@ public static class OdsPreviewReader
                         }
                         var covered = xml.LocalName == "covered-table-cell";
                         var cellRepeat = RepeatCount(xml, "number-columns-repeated", MaximumColumns);
-                        cell = new(cellRepeat, covered ? "" : CachedValue(xml), covered);
+                        var fallback = covered ? "" : CachedValue(xml);
+                        // Never infer types from displayed text. A formula or
+                        // unsupported structure cannot become an ordinary grid.
+                        var kind = covered || !sheet.Ordinary ? OdsCachedCellKind.Unknown : CachedCellKind(xml, fallback);
+                        cell = new(cellRepeat, fallback, covered, kind);
                         sheet.HasRepeats |= cellRepeat != 1;
                         if (sheet.Ordinary)
                         {
@@ -322,7 +334,17 @@ public static class OdsPreviewReader
                 var value = cell.Value.ToString();
                 var count = Math.Min(cell.Repeat, MaximumColumns - row.Count);
                 if (count < cell.Repeat) sheet.Truncated = true;
-                for (var index = 0; index < count; index++) row.Add(value);
+                for (var index = 0; index < count; index++)
+                {
+                    // MaximumColumns is 50; each bit names exactly one
+                    // admitted cached coordinate, including explicit repeats.
+                    var bit = 1UL << row.Count;
+                    // A formatted or contradictory paragraph must not
+                    // inherit numeric provenance from a different raw value.
+                    if (cell.Kind == OdsCachedCellKind.ExplicitFloat && value == cell.Fallback) floatColumns |= bit;
+                    else if (cell.Kind == OdsCachedCellKind.ExplicitText) textColumns |= bit;
+                    row.Add(value);
+                }
                 cell = null;
             }
             else if (node == Node.Row && row is not null && sheet is not null)
@@ -338,7 +360,12 @@ public static class OdsPreviewReader
                 if (count < rowRepeat) sheet.Truncated = true;
                 characterBudget -= cost * count;
                 var previewRow = row.AsReadOnly();
-                for (var index = 0; index < count; index++) sheet.Rows.Add(previewRow);
+                var types = new OdsCachedCellTypes.Row(floatColumns, textColumns);
+                for (var index = 0; index < count; index++)
+                {
+                    sheet.Rows.Add(previewRow);
+                    sheet.CellTypes.Add(types);
+                }
                 row = null;
             }
             else if (node == Node.Sheet && sheet is not null)
@@ -439,6 +466,23 @@ public static class OdsPreviewReader
         };
         // table:formula and xlink:href are intentionally never read.
         return attribute is null ? "" : reader.GetAttribute(attribute, Office) ?? "";
+    }
+
+    private static OdsCachedCellKind CachedCellKind(XmlReader reader, string fallback)
+    {
+        // Admit only exact explicit text or a finite invariant decimal float
+        // cached value. Currency, percentage, exponent, missing/malformed
+        // declarations remain unknown in this limited copy metadata subset.
+        return reader.GetAttribute("value-type", Office) switch
+        {
+            "string" => OdsCachedCellKind.ExplicitText,
+            "float" when fallback.Length is > 0 and <= 64 &&
+                fallback.All(character => char.IsAsciiDigit(character) || character is '+' or '-' or '.') &&
+                fallback.Count(char.IsAsciiDigit) <= 28 &&
+                decimal.TryParse(fallback, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
+                    CultureInfo.InvariantCulture, out _) => OdsCachedCellKind.ExplicitFloat,
+            _ => OdsCachedCellKind.Unknown
+        };
     }
 
     private static int RepeatCount(XmlReader reader, string name, int bound, string ns = Table)

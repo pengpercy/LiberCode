@@ -7,6 +7,9 @@ namespace LiberCode.Core.Preview;
 public sealed record XlsxSheetPreview(string Name, IReadOnlyList<IReadOnlyList<string>> Rows, bool Truncated)
 {
     public XlsxSheetNavigation? Navigation { get; init; }
+    // Only the ODS parser can attach immutable type provenance. Ordinary
+    // XLSX, CSV and other grid snapshots retain null.
+    public OdsCachedCellTypes? OdsCellTypes { get; internal init; }
     public string ValueAt(XlsxGridCell cell) =>
         cell.Row > 0 && cell.Row <= Rows.Count && cell.Column > 0 && cell.Column <= Rows[cell.Row - 1].Count
             ? Rows[cell.Row - 1][cell.Column - 1] : "";

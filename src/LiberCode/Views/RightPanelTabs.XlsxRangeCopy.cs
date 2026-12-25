@@ -14,6 +14,11 @@ public partial class RightPanelTabs
         if (sender is Button button) await CopyInspectorXlsxRangeAsync(button, args, null);
     }
 
+    private async void CopyInspectorOdsWholeSheet(object? sender, RoutedEventArgs args)
+    {
+        if (sender is Button button) await CopyInspectorXlsxRangeAsync(button, args, null, wholeSheet: true);
+    }
+
     private async void CopyInspectorXlsxRangeKey(object? sender, KeyEventArgs args)
     {
         var primary = OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control;
@@ -21,16 +26,20 @@ public partial class RightPanelTabs
             args.Source is not InputElement { IsFocused: true } focused ||
             !(ReferenceEquals(focused, InspectorXlsxGrid) || focused is Button cell &&
               cell.Classes.Contains("xlsxGridCell") && InspectorXlsxGrid.IsVisualAncestorOf(cell))) return;
-        await CopyInspectorXlsxRangeAsync(InspectorXlsxCopyRange, args, focused);
+        if (InspectorXlsxGrid.CaptureWholeSheetCopy() is not null)
+            await CopyInspectorXlsxRangeAsync(InspectorOdsCopyWholeSheet, args, focused, wholeSheet: true);
+        else await CopyInspectorXlsxRangeAsync(InspectorXlsxCopyRange, args, focused);
     }
 
-    private async Task CopyInspectorXlsxRangeAsync(Button button, RoutedEventArgs args, InputElement? keyboardFocus)
+    private async Task CopyInspectorXlsxRangeAsync(Button button, RoutedEventArgs args, InputElement? keyboardFocus,
+        bool wholeSheet = false)
     {
         if (!button.IsEffectivelyVisible || !button.IsEffectivelyEnabled ||
-            !ReferenceEquals(button, InspectorXlsxCopyRange) ||
+            !ReferenceEquals(button, wholeSheet ? InspectorOdsCopyWholeSheet : InspectorXlsxCopyRange) ||
             _workspace is not { } workspace || workspace.ActiveInspectorFile is not { } file ||
-            InspectorXlsxGrid.CaptureRangeCopy() is not { } copy ||
-            workspace.CaptureInspectorXlsxRangeOwner(copy.Sheet) is not { } owner ||
+            (wholeSheet ? InspectorXlsxGrid.CaptureWholeSheetCopy() : InspectorXlsxGrid.CaptureRangeCopy()) is not { } copy ||
+            (wholeSheet ? workspace.CaptureInspectorOdsWholeSheetOwner(copy.Sheet) :
+                workspace.CaptureInspectorXlsxRangeOwner(copy.Sheet)) is not { } owner ||
             TopLevel.GetTopLevel(this) is not Window { IsVisible: true, IsActive: true } window ||
             window.Clipboard is not { } clipboard) return;
         var visit = workspace.ComposerDraftVisit;
@@ -43,7 +52,9 @@ public partial class RightPanelTabs
                 IsViewingNativeAgent: false, IsOverlayOpen: false, IsSettingsOpen: false, IsModelPickerOpen: false } &&
             ReferenceEquals(workspace.ActiveInspectorFile, file) && workspace.ComposerDraftVisit == visit &&
             string.Equals(workspace.InspectorViewportCheckout, checkout, StringComparison.Ordinal) &&
-            ReferenceEquals(workspace.CaptureInspectorXlsxRangeOwner(copy.Sheet), owner) &&
+            ReferenceEquals(wholeSheet ? workspace.CaptureInspectorOdsWholeSheetOwner(copy.Sheet) :
+                workspace.CaptureInspectorXlsxRangeOwner(copy.Sheet), owner) &&
+            (!wholeSheet || ReferenceEquals(InspectorXlsxGrid.WholeSheetOwner, owner)) &&
             this.IsAttachedToVisualTree() && IsEffectivelyVisible && window.IsVisible && window.IsActive &&
             ReferenceEquals(TopLevel.GetTopLevel(this), window) &&
             ReferenceEquals(TopLevel.GetTopLevel(button), window) &&
@@ -51,7 +62,8 @@ public partial class RightPanelTabs
             ReferenceEquals(button.DataContext, workspace) && ReferenceEquals(InspectorXlsxGrid.DataContext, workspace) &&
             button.IsAttachedToVisualTree() && button.IsEffectivelyVisible && button.IsEffectivelyEnabled &&
             this.IsVisualAncestorOf(button) && this.IsVisualAncestorOf(InspectorXlsxGrid) &&
-            InspectorXlsxGrid.IsAttachedToVisualTree() && InspectorXlsxGrid.OwnsRangeCopy(copy) &&
+            InspectorXlsxGrid.IsAttachedToVisualTree() &&
+            (wholeSheet ? InspectorXlsxGrid.OwnsWholeSheetCopy(copy) : InspectorXlsxGrid.OwnsRangeCopy(copy)) &&
             ReferenceEquals(window.Clipboard, clipboard) &&
             (keyboardFocus is null || keyboardFocus.IsFocused && keyboardFocus.IsEffectivelyVisible &&
                 keyboardFocus.IsEffectivelyEnabled && keyboardFocus.IsAttachedToVisualTree() &&

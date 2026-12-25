@@ -10,6 +10,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.VisualTree;
 using LiberCode.Core.Preview;
+using LiberCode.ViewModels;
 
 namespace LiberCode.Controls;
 
@@ -23,6 +24,23 @@ public sealed class InspectorXlsxGrid : UserControl
     public static readonly StyledProperty<bool> AllowCachedRangeCopyProperty =
         AvaloniaProperty.Register<InspectorXlsxGrid, bool>(nameof(AllowCachedRangeCopy));
     public bool AllowCachedRangeCopy { get => GetValue(AllowCachedRangeCopyProperty); set => SetValue(AllowCachedRangeCopyProperty, value); }
+    public static readonly StyledProperty<bool> AllowCachedWholeSheetCopyProperty =
+        AvaloniaProperty.Register<InspectorXlsxGrid, bool>(nameof(AllowCachedWholeSheetCopy));
+    public bool AllowCachedWholeSheetCopy { get => GetValue(AllowCachedWholeSheetCopyProperty); set => SetValue(AllowCachedWholeSheetCopyProperty, value); }
+    public static readonly DirectProperty<InspectorXlsxGrid, bool> CanCopyWholeSheetProperty =
+        AvaloniaProperty.RegisterDirect<InspectorXlsxGrid, bool>(nameof(CanCopyWholeSheet), grid => grid.CanCopyWholeSheet);
+    private bool _canCopyWholeSheet;
+    private CachedRangeCopy? _wholeSheetCopy;
+    private object? _wholeSheetReceiptOwner;
+    public static readonly StyledProperty<object?> WholeSheetOwnerProperty =
+        AvaloniaProperty.Register<InspectorXlsxGrid, object?>(nameof(WholeSheetOwner));
+    public object? WholeSheetOwner { get => GetValue(WholeSheetOwnerProperty); set => SetValue(WholeSheetOwnerProperty, value); }
+    private long _wholeSheetEpoch;
+    public bool CanCopyWholeSheet => _canCopyWholeSheet;
+    internal CachedRangeCopy? CaptureWholeSheetCopy() => AllowCachedWholeSheetCopy && IsEffectivelyVisible && IsEffectivelyEnabled &&
+        WholeSheetOwner is not null && ReferenceEquals(WholeSheetOwner, _wholeSheetReceiptOwner) ? _wholeSheetCopy : null;
+    internal bool OwnsWholeSheetCopy(CachedRangeCopy copy) => ReferenceEquals(CaptureWholeSheetCopy(), copy) &&
+        ReferenceEquals(Sheet, copy.Sheet) && _selected == copy.Selection;
     public bool FirstRowAsHeader { get => GetValue(FirstRowAsHeaderProperty); set => SetValue(FirstRowAsHeaderProperty, value); }
     public static readonly DirectProperty<InspectorXlsxGrid, string> SelectedAddressProperty =
         AvaloniaProperty.RegisterDirect<InspectorXlsxGrid, string>(nameof(SelectedAddress), grid => grid.SelectedAddress);
@@ -88,6 +106,11 @@ public sealed class InspectorXlsxGrid : UserControl
             PublishRangeCopy();
             return;
         }
+        if (change.Property == AllowCachedWholeSheetCopyProperty || change.Property == WholeSheetOwnerProperty)
+        {
+            RetireWholeSheetCopy();
+            return;
+        }
         if (change.Property != SheetProperty && change.Property != FirstRowAsHeaderProperty) return;
         RetireRangeCopy();
         var navigation = Sheet?.Navigation;
@@ -106,9 +129,30 @@ public sealed class InspectorXlsxGrid : UserControl
         SelectRange(new(cell.Value, cell.Value), takeFocus);
     }
 
-    private void SelectRange(XlsxGridSelection range, bool takeFocus)
+    private void SelectRange(XlsxGridSelection range, bool takeFocus, CachedRangeCopy? wholeSheet = null)
     {
+        var epoch = _wholeSheetEpoch + 1;
+        var wholeOwner = WholeSheetOwner;
+        var wholeWorkspace = wholeSheet is null ? null : DataContext as MainWindowViewModel;
+        var wholeWindow = wholeSheet is null ? null : TopLevel.GetTopLevel(this) as Window;
+        var wholeFocus = wholeWindow?.FocusManager?.GetFocusedElement();
+        bool CurrentWhole() => wholeSheet is null ||
+            epoch == _wholeSheetEpoch && AllowCachedWholeSheetCopy &&
+            wholeOwner is not null && ReferenceEquals(WholeSheetOwner, wholeOwner) &&
+            wholeWorkspace is not null && ReferenceEquals(DataContext, wholeWorkspace) &&
+            ReferenceEquals(wholeWorkspace.CaptureInspectorOdsWholeSheetOwner(wholeSheet.Sheet), wholeOwner) &&
+            !FirstRowAsHeader && ReferenceEquals(Sheet, wholeSheet.Sheet) &&
+            this.IsAttachedToVisualTree() && IsEffectivelyVisible && IsEffectivelyEnabled &&
+            wholeWindow is { IsActive: true, IsVisible: true } &&
+            ReferenceEquals(TopLevel.GetTopLevel(this), wholeWindow);
+        bool CurrentWholeSelection() => CurrentWhole() &&
+            (wholeSheet is null || _selected == wholeSheet.Selection);
+        bool WholeFocusUnchanged() => wholeSheet is null ||
+            wholeFocus is not null && ReferenceEquals(wholeWindow?.FocusManager?.GetFocusedElement(), wholeFocus);
         RetireRangeCopy();
+        // Retiring a previous whole receipt can synchronously select a
+        // different cached sheet. Never overwrite its fresh selection.
+        if (!CurrentWhole() || !WholeFocusUnchanged()) return;
         _selected = range;
         var rowIndex = Array.IndexOf(_rows, range.Focus.Row);
         var colIndex = Array.IndexOf(_cols, range.Focus.Column);
@@ -119,11 +163,37 @@ public sealed class InspectorXlsxGrid : UserControl
         _firstColumn = RetainVisibleIndex(_firstColumn, colIndex, VisibleColumns);
         if (previousRow != _firstRow || previousColumn != _firstColumn) BuildCells();
         else RefreshSelection();
-        PublishSelection();
+        if (!CurrentWholeSelection()) return;
+        if (wholeSheet is null) PublishSelection();
+        else
+        {
+            // Each direct-property notification can reenter sheet selection,
+            // so stop publishing immediately when the exact owner retires.
+            SetAndRaise(SelectedAddressProperty, ref _selectedAddress, range.Address);
+            if (!CurrentWholeSelection()) return;
+            SetAndRaise(SelectedValueProperty, ref _selectedValue, "");
+            if (!CurrentWholeSelection()) return;
+            SetAndRaise(CanCopyCellProperty, ref _canCopyCell, false);
+            if (!CurrentWholeSelection()) return;
+            PublishRangeCopy();
+        }
+        if (!CurrentWholeSelection()) return;
         if (takeFocus)
         {
+            if (!WholeFocusUnchanged()) return;
             if (_cells.TryGetValue(range.Focus, out var selectedButton)) selectedButton.BringIntoView();
+            if (!CurrentWholeSelection() || !WholeFocusUnchanged()) return;
             Focus();
+        }
+        // Only a deliberate, fully admitted primary+A creates a whole-sheet
+        // receipt. Equal manual rectangles, reentrant selection or retirement
+        // cannot confer the same clipboard authority.
+        if (wholeSheet is not null && CurrentWholeSelection() && IsFocused &&
+            ReferenceEquals(wholeWindow?.FocusManager?.GetFocusedElement(), this))
+        {
+            _wholeSheetCopy = wholeSheet;
+            _wholeSheetReceiptOwner = wholeOwner;
+            SetAndRaise(CanCopyWholeSheetProperty, ref _canCopyWholeSheet, true);
         }
     }
 
@@ -140,8 +210,20 @@ public sealed class InspectorXlsxGrid : UserControl
     // read. Its identity is retired even when a later selection has equal values.
     private void RetireRangeCopy()
     {
+        ++_wholeSheetEpoch;
+        _wholeSheetCopy = null;
+        _wholeSheetReceiptOwner = null;
         _rangeCopy = null;
         SetAndRaise(CanCopyRangeProperty, ref _canCopyRange, false);
+        SetAndRaise(CanCopyWholeSheetProperty, ref _canCopyWholeSheet, false);
+    }
+
+    private void RetireWholeSheetCopy()
+    {
+        ++_wholeSheetEpoch;
+        _wholeSheetCopy = null;
+        _wholeSheetReceiptOwner = null;
+        SetAndRaise(CanCopyWholeSheetProperty, ref _canCopyWholeSheet, false);
     }
 
     private void PublishRangeCopy()
@@ -293,10 +375,28 @@ public sealed class InspectorXlsxGrid : UserControl
 
     private void OnGridKey(object? sender, KeyEventArgs args)
     {
-        if (args.Handled || (args.KeyModifiers != KeyModifiers.None && args.KeyModifiers != KeyModifiers.Shift &&
-            args.KeyModifiers != (KeyModifiers.Control | KeyModifiers.Shift)) || !IsEffectivelyVisible ||
-            Sheet?.Navigation is not { } navigation || _selected is not { } current ||
-            args.Source is not Visual source || !(ReferenceEquals(this, source) || this.IsVisualAncestorOf(source))) return;
+        if (args.Handled || !IsEffectivelyVisible || Sheet?.Navigation is not { } navigation ||
+            _selected is not { } current || args.Source is not Visual source ||
+            !(ReferenceEquals(this, source) || this.IsVisualAncestorOf(source))) return;
+        var primary = OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control;
+        if (args.Key == Key.A && args.KeyModifiers == primary && AllowCachedWholeSheetCopy && WholeSheetOwner is not null && !FirstRowAsHeader &&
+            IsEffectivelyEnabled && source is InputElement { IsFocused: true } focused &&
+            (ReferenceEquals(focused, this) || focused is Button cell && cell.Classes.Contains("xlsxGridCell")) &&
+            TopLevel.GetTopLevel(this) is Window { IsActive: true, IsVisible: true } window &&
+            ReferenceEquals(window.FocusManager?.GetFocusedElement(), focused) && Sheet is { Truncated: false } sheet)
+        {
+            // This ODS-only formatter uses immutable declared cell types;
+            // never reuse the raw XLSX range serializer for signed strings.
+            var whole = new XlsxGridSelection(new(1, 1), new(navigation.RowCount, navigation.ColumnCount));
+            if (whole.IsRange && OdsWholeSheetClipboard.TryFormat(sheet) is { } text)
+            {
+                args.Handled = true;
+                SelectRange(whole, takeFocus: true, wholeSheet: new(sheet, whole, text));
+            }
+            return;
+        }
+        if (args.KeyModifiers != KeyModifiers.None && args.KeyModifiers != KeyModifiers.Shift &&
+            args.KeyModifiers != (KeyModifiers.Control | KeyModifiers.Shift)) return;
         var delta = args.Key switch
         {
             Key.Up => (-1, 0), Key.Down => (1, 0),

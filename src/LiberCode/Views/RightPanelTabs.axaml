@@ -1345,9 +1345,15 @@
                                                             Content="{local:UiString '复制范围'}" AutomationProperties.Name="{local:UiString '复制范围'}"
                                                             Click="CopyInspectorXlsxRange" IsVisible="{Binding AllowInspectorXlsxRangeCopy}"
                                                             IsEnabled="{Binding #InspectorXlsxGrid.CanCopyRange}" />
+                                                    <Button x:Name="InspectorOdsCopyWholeSheet" Grid.Column="3" Classes="ghost"
+                                                            Content="{local:UiString '复制工作表'}" AutomationProperties.Name="{local:UiString '复制工作表'}"
+                                                            Click="CopyInspectorOdsWholeSheet" IsVisible="{Binding #InspectorXlsxGrid.CanCopyWholeSheet}"
+                                                            IsEnabled="{Binding #InspectorXlsxGrid.CanCopyWholeSheet}" />
                                                 </Grid>
                                                 <local:InspectorXlsxGrid x:Name="InspectorXlsxGrid" Sheet="{Binding InspectorXlsxGridSheet}"
-                                                                         AllowCachedRangeCopy="{Binding AllowInspectorXlsxRangeCopy}" />
+                                                                         AllowCachedRangeCopy="{Binding AllowInspectorXlsxRangeCopy}"
+                                                                         AllowCachedWholeSheetCopy="{Binding AllowInspectorOdsWholeSheetCopy}"
+                                                                         WholeSheetOwner="{Binding InspectorOdsWholeSheetOwnerToken}" />
                                             </StackPanel>
                                             <StackPanel IsVisible="{Binding HasInspectorHtmlDocument}" Spacing="4">
                                                 <TextBlock Classes="muted" Margin="6,4" Text="{local:UiString '静态 HTML 表格预览（保留原始源码）'}" />

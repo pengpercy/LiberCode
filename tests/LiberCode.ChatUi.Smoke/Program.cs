@@ -1804,6 +1804,11 @@ if (only == "native-ods-rectangular-merges")
     await ChatControlChecks.NativeOdsRectangularMerges();
     return 0;
 }
+if (only == "native-ods-whole-sheet-copy")
+{
+    ChatControlChecks.NativeOdsWholeSheetCopy();
+    return 0;
+}
 if (only == "native-ods-horizontal-merges")
 {
     await ChatControlChecks.NativeOdsHorizontalMerges();
