@@ -4541,6 +4541,11 @@ if (only == "server-settings-favorites")
     ChatControlChecks.ServerSettingsFavorites();
     return 0;
 }
+if (only == "native-model-favorite-double-toggle")
+{
+    ChatControlChecks.NativeModelFavoriteDoubleToggle();
+    return 0;
+}
 if (only == "native-model-mentions")
 {
     ChatControlChecks.NativeModelMentions();
