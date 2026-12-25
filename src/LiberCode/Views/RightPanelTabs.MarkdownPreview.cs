@@ -132,7 +132,7 @@ public partial class RightPanelTabs
                 visit == workspace.InspectorTaskScope &&
                 string.Equals(source, workspace.InspectorTextDraft, StringComparison.Ordinal),
             InertAttachment = true, EditLocalTask = workspace.CaptureInspectorTaskEdit(),
-            LocalFilesListDirection = true, LocalImageSlot = Reserve, SourceText = source
+            LocalFilesListDirection = true, WrapLocalFileTableText = true, LocalImageSlot = Reserve, SourceText = source
         };
         exactBody = body;
         if (read is null || slots.Count == 0) return body;
@@ -192,7 +192,7 @@ public partial class RightPanelTabs
                 : new MarkdownBody
                 {
                     InertAttachment = true, ReadOnlyLocalTasks = true, LocalFilesListDirection = true,
-                    MinHeight = 18, SourceText = row.Source
+                    WrapLocalFileTableText = true, MinHeight = 18, SourceText = row.Source
                 });
         AttachedToVisualTree += (_, _) =>
         {

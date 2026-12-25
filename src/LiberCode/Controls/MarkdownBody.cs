@@ -261,6 +261,7 @@ public sealed partial class MarkdownBody : ContentControl
 
     // Local Files previews opt in independently of assistant transcript layout.
     internal bool LocalFilesListDirection { get; init; }
+    internal bool WrapLocalFileTableText { get; init; }
 
     // Only the local Files editor provides an owner-bound mutation for a complete draft.
     internal Func<int, bool, bool>? EditLocalTask { get; init; }
@@ -935,7 +936,11 @@ public sealed partial class MarkdownBody : ContentControl
         var separators = SplitCells(lines[index + 1]);
         var table = new Grid { ColumnDefinitions = new ColumnDefinitions(string.Join(",", columns.Select(_ => "Auto"))) };
         var tableRows = new List<FindTextBlock[]>();
-        var wrapText = Turn is not null && OpenChatLinksExternally && !InertAttachment;
+        // Only explicitly hosted local file previews share the native chat's
+        // bounded word-wrapped table layout. Other inert attachments, embedded
+        // views and chat behavior stay unchanged.
+        var wrapText = Turn is not null && OpenChatLinksExternally && !InertAttachment ||
+            WrapLocalFileTableText && InertAttachment;
         var wrappingCells = new List<Border>();
         var copying = false;
         Func<Task> copyPng = CopyPng;

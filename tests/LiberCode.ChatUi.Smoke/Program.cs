@@ -4429,6 +4429,16 @@ if (only == "native-auto-large-markdown-settings")
     ChatControlChecks.NativeAutoLargeMarkdown(settingsGesture: true);
     return 0;
 }
+if (only == "native-local-markdown-table-wrap")
+{
+    ChatControlChecks.NativeLocalMarkdownTableWrap(large: false);
+    return 0;
+}
+if (only == "native-large-markdown-table-wrap")
+{
+    ChatControlChecks.NativeLocalMarkdownTableWrap(large: true);
+    return 0;
+}
 if (only == "native-large-markdown-table-section")
 {
     ChatControlChecks.NativeLargeMarkdownTableSection();
