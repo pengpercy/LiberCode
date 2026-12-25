@@ -1699,6 +1699,11 @@ if (only == "native-rendered-markdown-find")
     Console.WriteLine("native rendered Markdown Find pointer regression completed: existing native assertions returned");
     return 0;
 }
+if (only == "native-inline-review-input-send-isolation")
+{
+    ChatControlChecks.NativeInlineReviewInputSendIsolation();
+    return 0;
+}
 if (only == "native-inspector-file-input-send-isolation")
 {
     ChatControlChecks.NativeInspectorFileInputSendIsolation();

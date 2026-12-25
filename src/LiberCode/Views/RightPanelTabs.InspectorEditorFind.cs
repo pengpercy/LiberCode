@@ -24,10 +24,23 @@ public partial class RightPanelTabs
             return null;
 
         // These are the exact currently mounted local source/editor Find
-        // controls, not every text box or command in the inspector.
-        return ReferenceEquals(input, InspectorTextEditor) || ReferenceEquals(input, InspectorEditorFind) ||
-            ReferenceEquals(input, InspectorSourceFind) || ReferenceEquals(input, InspectorMarkdownFind)
-            ? input : null;
+        // controls and owned inline source note, not every inspector text box.
+        if (ReferenceEquals(input, InspectorTextEditor) || ReferenceEquals(input, InspectorEditorFind) ||
+            ReferenceEquals(input, InspectorSourceFind) || ReferenceEquals(input, InspectorMarkdownFind))
+            return input;
+
+        // Line notes are dynamically mounted by the source row. Prove the
+        // real editor is the child of its exact current presentation host.
+        // Never identify a note from its name alone or grant it a send/copy.
+        if (input.Name != "SourceLineReviewEditor" ||
+            input.GetVisualParent() is not StackPanel review || !review.Children.Contains(input) ||
+            input.GetVisualAncestors().OfType<ContentControl>().FirstOrDefault(control =>
+                control.Name == "SourceLineReviewHost") is not { DataContext: InspectorFileLine, IsEffectivelyVisible: true } noteHost ||
+            !ReferenceEquals(noteHost.Content, review) || !FileLines.IsVisualAncestorOf(noteHost))
+            return null;
+        // A still-mounted note is never a main composer, even if its
+        // underlying source owner is being retired during a view update.
+        return input;
     }
 
     internal bool TryFocusInspectorEditorFind(Visual focused)
