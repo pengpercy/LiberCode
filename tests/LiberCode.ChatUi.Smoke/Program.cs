@@ -1403,6 +1403,11 @@ if (only == "native-inspector-csharp-source-syntax")
     ChatControlChecks.NativeInspectorCSharpSourceSyntax();
     return 0;
 }
+if (only == "native-inspector-source-syntax-drag")
+{
+    ChatControlChecks.NativeInspectorSourceSyntaxDrag();
+    return 0;
+}
 if (only == "native-inspector-source-syntax")
 {
     ChatControlChecks.NativeInspectorSourceSyntax();
