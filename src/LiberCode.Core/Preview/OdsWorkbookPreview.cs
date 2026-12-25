@@ -133,15 +133,19 @@ public static class OdsPreviewReader
         internal bool PrefixExhausted;
         internal bool Ordinary = true;
         internal bool HasRepeats;
-        internal readonly List<XlsxGridRectangle> HorizontalMerges = [];
+        internal readonly List<XlsxGridRectangle> RectangularMerges = [];
+        // Every reserved future coordinate must be consumed by one explicit
+        // empty covered cell. No row or column placeholders are inferred.
+        internal readonly HashSet<XlsxGridCell> PendingCovers = [];
+        internal readonly int[] PendingByRow = new int[MaximumRows + 1];
         internal OdsSheetPreview Snapshot()
         {
             var rows = Rows.AsReadOnly();
             // Mixing repeated coordinates with merged structures is deliberately
             // outside this bounded direct-cell subset; retain cached text.
-            var navigation = !Ordinary || Truncated ? null : HorizontalMerges.Count == 0
+            var navigation = !Ordinary || Truncated || PendingCovers.Count != 0 ? null : RectangularMerges.Count == 0
                 ? XlsxSheetNavigation.CreatePlain(rows)
-                : HasRepeats ? null : XlsxSheetNavigation.CreateHorizontalMerges(rows, HorizontalMerges);
+                : HasRepeats ? null : XlsxSheetNavigation.CreateRectangularMerges(rows, RectangularMerges);
             var grid = navigation is not null
                 ? new XlsxSheetPreview(name, rows, false) { Navigation = navigation } : null;
             return new(name, rows, Truncated) { OrdinaryGrid = grid };
@@ -165,7 +169,6 @@ public static class OdsPreviewReader
         List<string>? row = null;
         Cell? cell = null;
         var rowRepeat = 0;
-        var coveredRemaining = 0;
         var characterBudget = MaximumPreviewCharacters;
         var sawWorkbook = false;
         var ordinaryWorkbook = true;
@@ -214,7 +217,6 @@ public static class OdsPreviewReader
                         }
                         rowRepeat = RepeatCount(xml, "number-rows-repeated", MaximumRows);
                         sheet.HasRepeats |= rowRepeat != 1;
-                        coveredRemaining = 0;
                         row = new(MaximumColumns);
                         break;
                     case Node.Cell when row is not null && sheet is not null:
@@ -229,28 +231,43 @@ public static class OdsPreviewReader
                         sheet.HasRepeats |= cellRepeat != 1;
                         if (sheet.Ordinary)
                         {
-                            // A horizontal merge is admitted only with explicit,
-                            // empty direct covered-cell records, no implied holes.
-                            // Every coordinate is accounted for exactly once.
+                            var rowNumber = sheet.Rows.Count + 1;
+                            var coordinate = new XlsxGridCell(rowNumber, row.Count + 1);
                             if (covered)
                             {
-                                if (coveredRemaining <= 0) sheet.Ordinary = false;
-                                else coveredRemaining--;
+                                if (rowRepeat != 1 || cellRepeat != 1 || !sheet.PendingCovers.Remove(coordinate))
+                                    sheet.Ordinary = false;
+                                else sheet.PendingByRow[rowNumber]--;
                             }
-                            else if (coveredRemaining != 0) sheet.Ordinary = false;
+                            else if (sheet.PendingCovers.Contains(coordinate)) sheet.Ordinary = false;
                             else
                             {
-                                var span = RepeatCount(xml, "number-columns-spanned", MaximumColumns);
-                                if (span > 1)
+                                var columns = RepeatCount(xml, "number-columns-spanned", MaximumColumns);
+                                var rows = RepeatCount(xml, "number-rows-spanned", MaximumRows);
+                                if (columns > 1 || rows > 1)
                                 {
-                                    if (rowRepeat != 1 || cellRepeat != 1 || row.Count + span > MaximumColumns ||
-                                        sheet.HorizontalMerges.Count >= 2048)
+                                    if (sheet.HasRepeats || rowNumber + rows - 1 > MaximumRows ||
+                                        row.Count + columns > MaximumColumns || sheet.RectangularMerges.Count >= 2048)
                                         sheet.Ordinary = false;
                                     else
                                     {
-                                        var rowNumber = sheet.Rows.Count + 1;
-                                        sheet.HorizontalMerges.Add(new(rowNumber, row.Count + 1, rowNumber, row.Count + span));
-                                        coveredRemaining = span - 1;
+                                        var region = new XlsxGridRectangle(rowNumber, coordinate.Column,
+                                            rowNumber + rows - 1, row.Count + columns);
+                                        // A later row may intersect a reservation from an earlier
+                                        // merge. Reject the entire grid, even if its cached text is valid.
+                                        for (var r = region.Top; r <= region.Bottom && sheet.Ordinary; r++)
+                                        for (var c = region.Left; c <= region.Right; c++)
+                                        {
+                                            var position = new XlsxGridCell(r, c);
+                                            if (position == coordinate) continue;
+                                            if (!sheet.PendingCovers.Add(position))
+                                            {
+                                                sheet.Ordinary = false;
+                                                break;
+                                            }
+                                            sheet.PendingByRow[r]++;
+                                        }
+                                        if (sheet.Ordinary) sheet.RectangularMerges.Add(region);
                                     }
                                 }
                             }
@@ -310,8 +327,7 @@ public static class OdsPreviewReader
             }
             else if (node == Node.Row && row is not null && sheet is not null)
             {
-                if (coveredRemaining != 0) sheet.Ordinary = false;
-                coveredRemaining = 0;
+                if (sheet.PendingByRow[sheet.Rows.Count + 1] != 0) sheet.Ordinary = false;
                 var count = Math.Min(rowRepeat, MaximumRows - sheet.Rows.Count);
                 var cost = row.Sum(value => value.Length);
                 if (cost != 0 && characterBudget / cost < count)
@@ -333,9 +349,9 @@ public static class OdsPreviewReader
         }
     }
 
-    // Strict coordinate-related subset. Unknown/hidden/vertical/external or
+    // Strict coordinate-related subset. Unknown/hidden/external or
     // repeated merged data keeps the existing text preview; ordinary direct
-    // row/cell repeats and explicitly covered horizontal merges are admitted
+    // row/cell repeats and explicitly covered rectangular merges are admitted
     // only with complete bounded cached coordinates.
     private static bool OrdinaryGridElement(XmlReader xml, Node node, Node parent)
     {
@@ -378,7 +394,7 @@ public static class OdsPreviewReader
                 (Office, "value-type"), (Office, "value"), (Office, "boolean-value"), (Office, "date-value"),
                 (Office, "time-value"), (Office, "string-value"), (Office, "currency")) &&
                 BoundedRepeat("number-columns-repeated", MaximumColumns) &&
-                BoundedRepeat("number-columns-spanned", MaximumColumns) && One("number-rows-spanned"),
+                BoundedRepeat("number-columns-spanned", MaximumColumns) && BoundedRepeat("number-rows-spanned", MaximumRows),
             Node.Paragraph => OrdinaryAttributes(),
             Node.Inline => xml.LocalName != "a" && OrdinaryAttributes((Text, "c")),
             Node.Ignore => parent == Node.Sheet && xml.NamespaceURI == Table &&
