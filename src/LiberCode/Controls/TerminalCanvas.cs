@@ -1183,6 +1183,20 @@ public sealed partial class TerminalCanvas : Control
                     InteractiveRoute: null or { Host: null } } => "\x1B[Z",
             Key.Tab => "\t",
             Key.Escape => "\x1B",
+            // The local Linux PTY advertises xterm-256color. Send its plain
+            // function keys only for the exact current focused canvas; other
+            // modifiers, transports and workspace commands stay unchanged.
+            >= Key.F1 and <= Key.F12 when OperatingSystem.IsLinux() && mods == KeyModifiers.None && !e.Handled &&
+                IsFocused && IsEffectivelyVisible && ReferenceEquals(e.Source, this) &&
+                TopLevel.GetTopLevel(this) is not null && ReferenceEquals(_boundSession, Session) &&
+                _boundSession is { RemoteHost: null, LifecycleRoute: null, InteractiveRoute: null or { Host: null } } =>
+                    e.Key switch
+                    {
+                        Key.F1 => "\u001bOP", Key.F2 => "\u001bOQ", Key.F3 => "\u001bOR", Key.F4 => "\u001bOS",
+                        Key.F5 => "\u001b[15~", Key.F6 => "\u001b[17~", Key.F7 => "\u001b[18~", Key.F8 => "\u001b[19~",
+                        Key.F9 => "\u001b[20~", Key.F10 => "\u001b[21~", Key.F11 => "\u001b[23~", Key.F12 => "\u001b[24~",
+                        _ => null
+                    },
             Key.Up when OperatingSystem.IsLinux() && mods == KeyModifiers.Alt && IsFocused && !e.Handled =>
                 TerminalCursorKeyEncoding.EncodeLinuxAltVertical('A'),
             Key.Down when OperatingSystem.IsLinux() && mods == KeyModifiers.Alt && IsFocused && !e.Handled =>

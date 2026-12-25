@@ -972,6 +972,11 @@ if (only == "native-terminal-meta-letter")
     ChatControlChecks.NativeTerminalMetaLetter();
     return 0;
 }
+if (only == "native-terminal-function-keys")
+{
+    ChatControlChecks.NativeTerminalFunctionKeys();
+    return 0;
+}
 if (only == "native-terminal-alt-vertical")
 {
     ChatControlChecks.NativeTerminalAltVertical();
