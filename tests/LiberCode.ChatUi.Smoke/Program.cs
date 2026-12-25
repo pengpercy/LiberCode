@@ -1216,6 +1216,11 @@ if (only == "native-scheduled-webhook-trigger-placement")
     return 0;
 }
 
+if (only == "native-scheduled-weekday")
+{
+    ChatControlChecks.NativeScheduledWeekday();
+    return 0;
+}
 if (only == "native-scheduled-interval")
 {
     ChatControlChecks.NativeScheduledInterval();
