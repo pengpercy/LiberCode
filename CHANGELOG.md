@@ -1,5 +1,47 @@
 # Changelog
 
+## 0.1.65
+
+### 中文
+
+#### 内置终端按键与选区交互
+
+- 聚焦的 Linux 本地终端支持编码反向 `Shift+Tab`、常规功能键、`Insert` 键以及应用光标模式下的 `Home`/`End` 序列。
+- 终端双击并拖拽选区期间保持按词选择状态。
+- 终端输出更新、失焦或修饰键释放时自动注销过期的编译器位置点击手势，防止误跳转。
+
+#### 检查器查找、输入法（IME）与快捷键隔离
+
+- 隔离检查器文件编辑器、查找输入框以及内联审查输入框，防止误触主输入框发送快捷键。
+- 输入法组合预编辑期间按 `Escape` 仅取消候选词，不丢弃已输入的源码/文件审查备注，且不误触发已渲染 Markdown 的 Find 导航。
+- 只读源码预览新增 Find 上一个 / 下一个导航按钮，并在观测到文件追加写入时保持聚焦中的 Find 状态与不折行模式。
+
+#### 光栅图弹窗、XLSX 选区与 Markdown 预览
+
+- 支持在只读弹窗中打开已缓存的光栅图预览。
+- 缓存 Excel（`.xlsx`）网格支持 `Shift+Click` 扩展选区及通过键盘快捷键复制已选单元格区域。
+- 本地 Markdown 预览中的表格文本支持自动折行。
+
+### English
+
+#### Built-in terminal key encoding and selection
+
+- Encode reverse `Shift+Tab`, plain function keys, plain `Insert`, and application cursor mode `Home`/`End` in focused local Linux terminals.
+- Preserve word-level selection during terminal double-click drag gestures.
+- Retire stale terminal compiler click gestures when output changes, focus is lost, or modifiers are released.
+
+#### Inspector Find, IME handling, and shortcut isolation
+
+- Isolate inspector file inputs and inline review inputs from the main composer send shortcut.
+- Preserve authored source/file review notes on `Escape` and ignore rendered Markdown Find navigation while IME preedit is active.
+- Added previous and next source Find buttons, and retain focused Find and no-wrap mode across observed file appends.
+
+#### Raster snapshot dialog, XLSX selection, and Markdown preview
+
+- Open cached raster image previews in a dedicated read-only modal dialog.
+- Support `Shift+Click` selection extension and keyboard range copying in cached XLSX grids.
+- Wrap table cell text in local Markdown previews.
+
 ## 0.1.64
 
 ### 中文
