@@ -35,6 +35,7 @@ internal sealed record WorkspacePaletteItem(string Label, string Category, strin
     internal string? ThreadId { get; init; }
     internal bool MatchesLinkedPullRequest { get; init; }
     internal PalettePicker? OpensPicker { get; init; }
+    internal bool OpensFiles { get; init; }
     internal bool RestorePreviousFocus { get; init; }
     internal bool CanRun => Available?.Invoke() != false;
 }
@@ -911,6 +912,11 @@ internal sealed partial class WorkspaceCommandPalette : Window
     {
         if (Composing || _renderedQuery != (_query.Text ?? "") || item?.CanRun != true ||
             !_items.Items.Cast<object>().Any(current => ReferenceEquals(current, item))) return;
+        if (item.OpensFiles)
+        {
+            if (_intent == PaletteIntent.Command && _picker is null) SwitchToFiles();
+            return;
+        }
         if (item.OpensPicker is { } next)
         {
             _parents.Push((_picker, _renderedQuery));
@@ -974,6 +980,11 @@ internal sealed partial class WorkspaceCommandPalette : Window
                 ws.IsSettingsOpen = true;
             }));
         }
+        // Keep existing catalog indices stable and reuse the physical Mod+P mode,
+        // including its loaded-local-only snapshot and explicit selection guard.
+        commands.Add(new(UiText.T("转到文件"), UiText.T("文件"),
+            "转到文件 go to file open file file picker find file quick open", ws.ShortcutModifier + "P", static () => { })
+            { OpensFiles = true });
         return commands;
 
         void AddEffortStep(int direction, string label, string keywords)
