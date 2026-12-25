@@ -5,6 +5,9 @@ using Avalonia.Styling;
 using LiberCode;
 using LiberCode.ChatUi.Smoke;
 
+if (args is ["--only", "native-desktop-exit-pending-draft"] or ["--only", "native-desktop-exit-pending-draft", "--dark"] or ["--dark", "--only", "native-desktop-exit-pending-draft"])
+    return ChatControlChecks.NativeDesktopExitPendingDraft(args.Contains("--dark", StringComparer.Ordinal));
+
 if (args.FirstOrDefault() == "--scheduled-background-lease-probe")
     return await ChatControlChecks.ScheduledBackgroundLeaseProbe(args);
 
