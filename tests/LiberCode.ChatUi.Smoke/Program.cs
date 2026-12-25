@@ -1824,6 +1824,11 @@ if (only == "native-xlsx-grid-jump")
     await ChatControlChecks.NativeXlsxGridJump();
     return 0;
 }
+if (only == "native-xlsx-merge-contraction")
+{
+    ChatControlChecks.NativeXlsxMergeContraction();
+    return 0;
+}
 if (only == "native-xlsx-grid-rectangle")
 {
     await ChatControlChecks.NativeXlsxGridRectangle();
