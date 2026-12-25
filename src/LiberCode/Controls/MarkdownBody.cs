@@ -28,6 +28,38 @@ public sealed partial class MarkdownBody : ContentControl
         if (!string.IsNullOrWhiteSpace(visibleLabel)) AutomationProperties.SetName(heading, visibleLabel);
     }
 
+    // Zero means the opt-in is disabled; the existing desktop density stays
+    // unchanged. Only settled main-transcript headings consume this value.
+    public static readonly AttachedProperty<double> TranscriptHeadingBaseSizeProperty =
+        AvaloniaProperty.RegisterAttached<MarkdownBody, Control, double>(
+            "TranscriptHeadingBaseSize", 0, inherits: true,
+            validate: value => value == 0 || double.IsFinite(value) && value is >= 11 and <= 22);
+
+    private void SetHeadingTypography(FindTextBlock heading, int level)
+    {
+        void Update()
+        {
+            var basis = heading.GetValue(TranscriptHeadingBaseSizeProperty);
+            if (basis == 0 || !Classes.Contains("mainTranscriptSelection"))
+            {
+                heading.FontSize = level == 1 ? 18 : 15;
+                return;
+            }
+            // T3 resolves headings from the opt-in base independently of
+            // the code and terminal overrides. Native legacy sizes are above.
+            var (normal, minimum) = level switch
+            {
+                1 => (21, 16), 2 => (19, 14), 3 => (17, 13), _ => (15, 12)
+            };
+            heading.FontSize = Math.Max(minimum, Math.Floor(normal * basis / 16 + 0.5));
+        }
+        Update();
+        heading.PropertyChanged += (_, change) =>
+        {
+            if (change.Property == TranscriptHeadingBaseSizeProperty) Update();
+        };
+    }
+
     public static readonly AttachedProperty<double> CodeBlockFontSizeProperty =
         AvaloniaProperty.RegisterAttached<MarkdownBody, Control, double>(
             "CodeBlockFontSize", 12, inherits: true,
@@ -625,7 +657,7 @@ public sealed partial class MarkdownBody : ContentControl
             {
                 var heading = InlineText(title, files, isProse: false, inert: true);
                 SetRenderedHeadingSemantics(heading, 1);
-                heading.FontSize = 18;
+                SetHeadingTypography(heading, 1);
                 heading.FontWeight = FontWeight.SemiBold;
                 heading.Margin = new Thickness(0, 5, 0, 0);
                 body.Children.Add(heading);
@@ -635,7 +667,7 @@ public sealed partial class MarkdownBody : ContentControl
             {
                 var heading = InlineText(line[(level + 1)..], files, isProse: false, allowWebReferences: true);
                 SetRenderedHeadingSemantics(heading, level);
-                heading.FontSize = level == 1 ? 18 : 15;
+                SetHeadingTypography(heading, level);
                 heading.FontWeight = FontWeight.SemiBold;
                 heading.Margin = new Thickness(0, 5, 0, 0);
                 body.Children.Add(heading);
@@ -729,7 +761,7 @@ public sealed partial class MarkdownBody : ContentControl
             if (block.HeadingLevel > 0)
             {
                 text.Classes.Add("markdownGithubAlertHeading");
-                text.FontSize = block.HeadingLevel == 1 ? 18 : 15;
+                SetHeadingTypography(text, block.HeadingLevel);
                 text.FontWeight = FontWeight.SemiBold;
             }
             content.Children.Add(text);

@@ -714,6 +714,7 @@ public partial class MainWindow : Window
         if (settings?.TypographyEnabled != true)
         {
             // Preserve the desktop's established density until the user opts in.
+            ClearValue(MarkdownBody.TranscriptHeadingBaseSizeProperty);
             ClearValue(MarkdownBody.CodeBlockFontSizeProperty);
             ClearValue(MarkdownBody.CodeWordBreakProperty);
             Resources.Remove(TerminalTypographyResource);
@@ -722,6 +723,7 @@ public partial class MainWindow : Window
         }
 
         var typography = settings.Typography;
+        SetValue(MarkdownBody.TranscriptHeadingBaseSizeProperty, typography.BaseFontSize);
         SetValue(MarkdownBody.CodeBlockFontSizeProperty, typography.CodeFontSize);
         SetValue(MarkdownBody.CodeWordBreakProperty, typography.CodeWordBreak);
         Resources[TerminalTypographyResource] = typography.TerminalFontSize;

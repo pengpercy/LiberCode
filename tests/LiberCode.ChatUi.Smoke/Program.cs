@@ -194,6 +194,11 @@ if (only == "native-inline-code-partial-copy")
     await ChatControlChecks.NativeInlineCodePartialCopy();
     return 0;
 }
+if (only == "native-typography-heading-metrics")
+{
+    await ChatControlChecks.NativeTypographyHeadingMetrics();
+    return 0;
+}
 if (only == "native-heading-markdown-clipboard")
 {
     await ChatControlChecks.NativeHeadingMarkdownClipboard();
