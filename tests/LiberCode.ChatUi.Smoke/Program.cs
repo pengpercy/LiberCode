@@ -1809,6 +1809,11 @@ if (only == "native-git-option-like-ref-refusal")
     ChatControlChecks.NativeGitOptionLikeRefRefusal();
     return 0;
 }
+if (only == "native-git-repository-after-negative")
+{
+    ChatControlChecks.NativeGitRepositoryAfterNegativeObservation();
+    return 0;
+}
 if (only == "native-ods-whole-sheet-copy")
 {
     ChatControlChecks.NativeOdsWholeSheetCopy();
