@@ -1756,7 +1756,7 @@ a8f79b825aa9acd0	apps/web/src/terminal/ghostty/core.test.ts	454	verified	T3Nativ
 c17e6214d7a1ddc4	apps/web/src/terminal/ghostty/keyCodes.test.ts	7	gap_confirmed	-	原生不使用固定 Ghostty 物理键枚举。
 70802aaedb3d7c12	apps/web/src/terminal/ghostty/keyCodes.test.ts	31	gap_confirmed	-	系统文字输入与上游 Shift 已消耗位判定不同。
 9a496554d35707e1	apps/web/src/terminal/ghostty/keyCodes.test.ts	41	gap_confirmed	-	无 Kitty 基础字符映射和协商。
-c30c9e774b931f61	apps/web/src/terminal/ghostty/surface.test.ts	272	partial_verified	-	源码映射 Ctrl+A 和普通导航，未离线模拟完整表面事件。
+c30c9e774b931f61	apps/web/src/terminal/ghostty/surface.test.ts	272	verified	native-terminal-normal-navigation	Linux native mounted focused ordinary local terminal sends exactly the complete frozen Ctrl+A, PageUp, PageDown, Home, End vector (01, ESC[5~, ESC[6~, ESC[H, ESC[F) once each, with no selection and a silent peer. Actual routed physical-key smoke and inert frame recorders; no web event helper, physical OS keyboard, shell or PTY execution claimed.
 66a80dc176557f05	apps/web/src/terminal/ghostty/surface.test.ts	291	verified	ChatControlChecks.NativeTerminalPhysicalCopy; ChatControlChecks.NativeTerminalShiftPaging (native-terminal-context-bottom)	Linux 原生终端用 Ctrl+Shift 和物理 C 对俄语字母 С 的默认映射复制实际拖选文本，不向终端输入；验证普通 Ctrl+C 及 AltGr、IME 和无选区行为。合成按键及内存剪贴板，非实机键盘验证。附增量：右键全选当前窗格保留历史，备用屏只复制自身文本，原选区不跨屏，并以物理 C 键的俄语映射复制。
 c224ae78d53165eb	apps/web/src/terminal/ghostty/surface.test.ts	306	verified	NativeTerminalInsertCopyRouting	Linux 已挂载终端真实按键：无选区 Ctrl+Shift+C、Ctrl+Insert 不发输入，Ctrl+C 仍发送 03，Ctrl+Alt+Insert 发送精确 ESC[2;7~。
 7ace228df3188f15	apps/web/src/terminal/ghostty/surface.test.ts	318	partial_verified	-	源码 Mac Cmd+C 受选区保护，未直接触发测试。
