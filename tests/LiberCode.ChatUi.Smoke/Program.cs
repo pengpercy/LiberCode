@@ -987,6 +987,11 @@ if (only == "native-terminal-shift-tab")
     ChatControlChecks.NativeTerminalShiftTab();
     return 0;
 }
+if (only == "native-terminal-plain-insert")
+{
+    ChatControlChecks.NativeTerminalPlainInsert();
+    return 0;
+}
 if (only == "native-terminal-insert-copy-routing")
 {
     ChatControlChecks.NativeTerminalInsertCopyRouting();

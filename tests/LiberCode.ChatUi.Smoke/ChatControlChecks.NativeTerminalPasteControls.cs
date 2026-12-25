@@ -53,14 +53,19 @@ internal static partial class ChatControlChecks
                 sink.Frames.Clear();
 
                 Insert(RawInputModifiers.None);
+                WaitFor(() => sink.Frames.Count > 0, "plain Insert reaches its exact local terminal frame");
+                Require(Exact(sink.Frames.ToArray(), "\u001b[2~"),
+                    "plain Insert sends only the standard terminal frame, not the clipboard text");
+                sink.Frames.Clear();
                 Insert(RawInputModifiers.Control);
                 Insert(RawInputModifiers.Shift | RawInputModifiers.Alt);
                 Pump(120);
-                Require(sink.Frames.IsEmpty, "ordinary Insert, empty-selection Ctrl+Insert and extra-modified Shift+Insert never paste");
+                Require(sink.Frames.IsEmpty, "empty-selection Ctrl+Insert and extra-modified Shift+Insert never paste");
 
                 Insert(RawInputModifiers.Control | RawInputModifiers.Alt);
                 WaitFor(() => sink.Frames.Count > 0, "Ctrl+Alt+Insert still reaches the existing terminal input route");
                 Require(Exact(sink.Frames.ToArray(), "\u001b[2;7~"), "Ctrl+Alt+Insert preserves its exact modified CSI");
+                Console.WriteLine("native terminal Shift+Insert regression accepted: clipboard paste, plain Insert frame, empty copy and extra-modifier guards, exact modified CSI");
                 return;
 
                 void Insert(RawInputModifiers modifiers)

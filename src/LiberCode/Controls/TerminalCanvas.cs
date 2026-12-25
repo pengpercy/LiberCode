@@ -1211,6 +1211,12 @@ public sealed partial class TerminalCanvas : Control
             Key.Left => TerminalCursorKeyEncoding.Encode('D', appCursor, mods == KeyModifiers.Control, mods == KeyModifiers.Alt),
             Key.Home => "\x1B[H",
             Key.End => "\x1B[F",
+            // Plain local Insert is xterm-256color kich1, not a clipboard
+            // gesture. Exact modified Insert routes remain separate.
+            Key.Insert when OperatingSystem.IsLinux() && mods == KeyModifiers.None && !e.Handled && IsFocused &&
+                IsEffectivelyVisible && ReferenceEquals(e.Source, this) && TopLevel.GetTopLevel(this) is not null &&
+                ReferenceEquals(_boundSession, Session) && _boundSession is { RemoteHost: null, LifecycleRoute: null,
+                    InteractiveRoute: null or { Host: null } } => "\x1B[2~",
             Key.Insert when OperatingSystem.IsLinux() && mods == (KeyModifiers.Control | KeyModifiers.Alt) => "\x1B[2;7~",
             Key.Delete => "\x1B[3~",
             Key.PageUp => "\x1B[5~",
