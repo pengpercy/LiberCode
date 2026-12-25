@@ -1676,9 +1676,15 @@ if (only == "native-files-markdown-list-bidi")
     ChatControlChecks.NativeFilesMarkdownListBidi();
     return 0;
 }
+if (only == "native-rendered-markdown-find-ime")
+{
+    ChatControlChecks.NativeRenderedMarkdownFindIme();
+    return 0;
+}
 if (only == "native-rendered-markdown-find")
 {
     ChatControlChecks.NativeRenderedMarkdownFind();
+    Console.WriteLine("native rendered Markdown Find pointer regression completed: existing native assertions returned");
     return 0;
 }
 if (only == "native-inspector-editor-find")
