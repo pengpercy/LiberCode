@@ -956,7 +956,7 @@
                                        AutomationProperties.LiveSetting="Polite"
                                        Text="{local:UiString '暂时无法读取最新版，正在显示上次成功加载的预览。'}" />
                             <Grid x:Name="InspectorSourceFindBar" Grid.Row="1" Grid.ColumnSpan="4" IsVisible="False"
-                                  ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="6" Margin="0,6,0,0">
+                                  ColumnDefinitions="*,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="6" Margin="0,6,0,0">
                                 <TextBox x:Name="InspectorSourceFind" MaxLength="160"
                                          AutomationProperties.Name="{local:UiString '在预览行中查找'}"
                                          PlaceholderText="{local:UiString '在预览行中查找'}" />
@@ -967,6 +967,18 @@
                                            Classes="muted mono" AutomationProperties.LiveSetting="Polite" />
                                 <TextBlock x:Name="InspectorSourceFindStatus" Grid.Column="3" VerticalAlignment="Center"
                                            Classes="muted" AutomationProperties.LiveSetting="Polite" />
+                                <Button x:Name="InspectorSourceFindPrevious" Grid.Column="4" Classes="ghost tool"
+                                        Width="24" Height="24" IsEnabled="False"
+                                        AutomationProperties.Name="{local:UiString '上一处匹配'}"
+                                        ToolTip.Tip="{local:UiString '上一处匹配'}">
+                                    <local:SymbolIcon Classes="icon xs" IconKey="UpIcon" />
+                                </Button>
+                                <Button x:Name="InspectorSourceFindNext" Grid.Column="5" Classes="ghost tool"
+                                        Width="24" Height="24" IsEnabled="False"
+                                        AutomationProperties.Name="{local:UiString '下一处匹配'}"
+                                        ToolTip.Tip="{local:UiString '下一处匹配'}">
+                                    <local:SymbolIcon Classes="icon xs" IconKey="DownIcon" />
+                                </Button>
                             </Grid>
                             <Grid x:Name="InspectorMarkdownFindBar" Grid.Row="1" Grid.ColumnSpan="4" IsVisible="False"
                                   ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="6" Margin="0,6,0,0">

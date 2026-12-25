@@ -36,6 +36,8 @@ public partial class RightPanelTabs
             if (change.Property == TextBox.TextProperty) UpdatePreviewFind();
         };
         InspectorSourceFindCase.IsCheckedChanged += (_, _) => UpdatePreviewFind();
+        InspectorSourceFindPrevious.Click += (_, _) => StepPreviewFind(-1);
+        InspectorSourceFindNext.Click += (_, _) => StepPreviewFind(1);
         InspectorSourceFindBar.AddHandler(KeyDownEvent, PreviewFindKey, RoutingStrategies.Tunnel);
         FileLines.DetachedFromVisualTree += (_, _) => ClearPreviewFind();
         FileLines.LayoutUpdated += (_, _) => CompletePreviewFindAppend();
@@ -84,6 +86,7 @@ public partial class RightPanelTabs
         InspectorSourceFindStatus.Text = "";
         InspectorSourceFindCount.Text = "";
         AutomationProperties.SetName(InspectorSourceFindCount, "");
+        SetPreviewFindNavigation(false);
         Dispatcher.UIThread.Post(CompletePreviewFindAppend, DispatcherPriority.Loaded);
         return true;
     }
@@ -190,7 +193,8 @@ public partial class RightPanelTabs
             ClearPreviewFind();
             if (target.IsEffectivelyVisible && FileLines.IsVisualAncestorOf(target)) target.Focus();
         }
-        else if (InspectorSourceFindCase.IsFocused && args.Key == Key.A &&
+        else if ((InspectorSourceFindCase.IsFocused || InspectorSourceFindPrevious.IsFocused ||
+                  InspectorSourceFindNext.IsFocused) && args.Key == Key.A &&
                  args.KeyModifiers == (OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control))
         {
             // Restore actual row ownership. Subsequent Copy still goes through the normal
@@ -199,6 +203,31 @@ public partial class RightPanelTabs
             if (target.Focus() && target.IsFocused && FileLines.IsVisualAncestorOf(target) && OwnsPreviewFind(owner))
                 SelectWholeSource(target, owner.File, owner.Source);
         }
+    }
+
+    private void StepPreviewFind(int step)
+    {
+        if (_previewFindAppend is not null || _previewMatch is null ||
+            _previewFindOwner is not { } owner || !OwnsPreviewFind(owner) ||
+            !InspectorSourceFindBar.IsEffectivelyVisible ||
+            !InspectorSourceFindPrevious.IsEffectivelyEnabled || !InspectorSourceFindNext.IsEffectivelyEnabled ||
+            InspectorSourceFind.GetVisualDescendants().OfType<TextPresenter>().Any(p => p.PreeditText is { Length: > 0 }))
+            return;
+
+        // A physical navigation button may take focus from the editor.
+        // Restore the actual query field before revealing, but a synchronous
+        // focus change can retire the owner or publish a different query.
+        var revision = _previewReveal;
+        if (!InspectorSourceFind.Focus() || !InspectorSourceFind.IsFocused ||
+            revision != _previewReveal || _previewFindAppend is not null || !OwnsPreviewFind(owner))
+            return;
+        UpdatePreviewFind(step);
+    }
+
+    private void SetPreviewFindNavigation(bool canStep)
+    {
+        InspectorSourceFindPrevious.IsEnabled = canStep;
+        InspectorSourceFindNext.IsEnabled = canStep;
     }
 
     private void UpdatePreviewFind(int step = 0, bool keepMatch = false, bool reveal = true)
@@ -248,6 +277,7 @@ public partial class RightPanelTabs
         var offset = Offsets(line.Text).ElementAt(hit.Occurrence);
         _previewFindHit = row;
         row.MarkPreviewSpan(query, offset);
+        SetPreviewFindNavigation(true);
         InspectorSourceFindStatus.Text = $"L{line.Number}";
         InspectorSourceFindCount.Text = $"{hit.Index + 1}/{hit.Total}";
         AutomationProperties.SetName(InspectorSourceFindCount,
@@ -276,6 +306,7 @@ public partial class RightPanelTabs
     private void ClearPreviewFindCount()
     {
         _previewMatch = null;
+        SetPreviewFindNavigation(false);
         InspectorSourceFindStatus.Text = "";
         InspectorSourceFindCount.Text = "";
         AutomationProperties.SetName(InspectorSourceFindCount, "");

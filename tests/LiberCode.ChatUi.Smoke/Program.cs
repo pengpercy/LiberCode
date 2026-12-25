@@ -1400,6 +1400,11 @@ if (only == "native-inspector-source-observed-append")
     ChatControlChecks.NativeInspectorSourceObservedAppend();
     return 0;
 }
+if (only == "native-inspector-source-find-buttons")
+{
+    ChatControlChecks.NativeInspectorSourceFindButtons();
+    return 0;
+}
 if (only == "native-inspector-source-find-navigation")
 {
     ChatControlChecks.NativeInspectorSourceFindNavigation();
