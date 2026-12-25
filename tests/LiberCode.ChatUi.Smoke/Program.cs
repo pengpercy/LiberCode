@@ -3476,6 +3476,11 @@ if (only == "native-borrow-unowned-dirty-pr-worktree")
     ChatControlChecks.NativeBorrowUnownedDirtyPullRequestWorktree();
     return 0;
 }
+if (only == "native-existing-pr-worktree-stale-origin")
+{
+    ChatControlChecks.NativeExistingPrWorktreeStaleOrigin();
+    return 0;
+}
 if (only == "native-open-existing-dirty-pr-worktree")
 {
     ChatControlChecks.NativeOpenExistingDirtyPullRequestWorktree();
