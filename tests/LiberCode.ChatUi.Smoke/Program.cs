@@ -4348,6 +4348,11 @@ if (only == "native-docx-external-revision")
     ChatControlChecks.NativeDocxExternalRevision();
     return 0;
 }
+if (only == "native-inspector-raster-modal")
+{
+    ChatControlChecks.NativeInspectorRasterModal();
+    return 0;
+}
 if (only == "native-inspector-raster-inline-zoom")
 {
     ChatControlChecks.NativeInspectorRasterInlineZoom();

@@ -1197,6 +1197,9 @@
                                     <Grid x:Name="InspectorRasterFitHost">
                                         <Image x:Name="InspectorRasterFitImage" Source="{Binding InspectorImage}" Margin="6,0" MaxHeight="420"
                                                HorizontalAlignment="Left" Stretch="Uniform" IsVisible="{Binding !IsStaticPreview}" />
+                                        <!-- Canvas has no child-driven measure, so the per-visit image action
+                                             cannot alter the existing fractional-width fitted image size. -->
+                                        <Canvas x:Name="InspectorRasterOpenLayer" ClipToBounds="True" IsVisible="False" />
                                     </Grid>
                                     <Grid x:Name="InspectorRasterZoomHost" IsVisible="False" Height="420" Margin="6,0" ClipToBounds="True" />
                                 </Grid>
