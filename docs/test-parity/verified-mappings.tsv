@@ -796,7 +796,7 @@ b9254ad73dba2dc6	apps/web/src/components/chat/threadFind.test.ts	23	partial_veri
 c0a94f9703009335	apps/web/src/components/chat/threadFindHighlights.browser.test.tsx	56	gap_confirmed	-	原生虚拟行不具备网页视口 Highlight Registry 和离屏 Range 重新登记契约。
 279780d802eff6dd	apps/web/src/components/chat/threadFindStore.test.ts	29	verified	native-find-reopen-visible-occurrence	原生会话查找保持原始查询空格；滚到同一普通回复第二处命中后，再按快捷键精确选中该处并聚焦，不触发重滚动。
 35535e9b4785ce3d	apps/web/src/components/chat/threadFindStore.test.ts	52	partial_verified	RightPanelTabs.axaml; MessagesTimeline.axaml.cs	原生侧聊与主视口回调分离；不是同一双注册时间线的共享 store。
-6aec50614c0ec305	apps/web/src/components/chat/threadFindStore.test.ts	72	gap_confirmed	-	原生主会话切换会关闭查找，但无 T3 对不同网页路由的保留策略。
+6aec50614c0ec305	apps/web/src/components/chat/threadFindStore.test.ts	72	verified	native-thread-find-modal-routes	Linux 原生深浅主题：实际 Mod+F 输入 x，同一会话侧栏重选及真实 Settings、Usage（独立入口、实际用量页）保留原查询、命中和可见高亮；切换另一会话及重开后进入无会话项目草稿均关闭并清空查找。两会话历史、三个独立草稿及队列不变。仅对应冻结四个原生导航语义，不声明网页路由内部实现或其他平台实机。
 a40a896a1ee0287b	apps/web/src/components/chat/threadFindStore.test.ts	89	verified	T3SearchResultLiteralFindTests	侧栏消息查找打开会话内查找时保留原文分解重音，避免同前缀误命中。
 d2a5093d098ddc9b	apps/web/src/components/chat/timelineMinimapItems.test.ts	12	verified	tests/LiberCode.Core.Tests/T3TimelineMinimapTextTests.cs; tests/LiberCode.ChatUi.Smoke/ChatControlChecks.NativeTimelineTooltipScroll.cs::native-timeline-tooltip-scroll	Native timeline hover and keyboard focus show the exact frozen quote text and README.md/math.ts labels; the canonical link is projected to text without opening or resolving it.
 cf52b1801f8e0b88	apps/web/src/components/chat/timelineMinimapItems.test.ts	39	verified	T3TimelineMinimapTextTests	原生缩略图和用户气泡一致保留单个波浪号。
