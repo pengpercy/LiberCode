@@ -899,13 +899,15 @@
                                                 MaxWidth="160" Classes.selected="{Binding IsSelected}" Classes.preview="{Binding IsPreview}"
                                                 Tag="{Binding File}" ToolTip.Tip="{Binding FullPath}" AutomationProperties.Name="{Binding AccessibleName}" Click="SelectInspectorFileTabClick">
                                             <Button.ContextMenu>
-                                                <ContextMenu Opened="InspectorFileTabMenuOpened" Closed="InspectorFileTabCopyPathMenuClosed">
+                                                <ContextMenu Opened="InspectorFileTabMenuOpened" Closed="InspectorFileTabMenuClosed">
                                                     <MenuItem Name="CopyInspectorFileTabPath" Header="{local:UiString '复制路径'}"
                                                               Tag="{Binding File}" IsVisible="False" Click="CopyInspectorFileTabPathClick" />
                                                     <MenuItem Name="KeepInspectorFileOpen" Header="{local:UiString '保持打开'}"
                                                               Tag="{Binding File}" IsVisible="False" Click="KeepInspectorFileTabClick" />
                                                     <MenuItem Header="{local:UiString '关闭文件'}" Tag="{Binding File}"
                                                               Click="CloseInspectorFileTabClick" />
+                                                    <MenuItem Name="CloseOtherInspectorFileTabs" Header="{local:UiString '关闭其他文件'}"
+                                                              Tag="{Binding File}" IsVisible="False" Click="CloseOtherInspectorFileTabsClick" />
                                                 </ContextMenu>
                                             </Button.ContextMenu>
                                             <TextBlock Classes="inspector-file-tab-caption" Text="{Binding Caption}" TextTrimming="CharacterEllipsis" />

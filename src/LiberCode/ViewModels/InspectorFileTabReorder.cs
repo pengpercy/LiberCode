@@ -89,6 +89,65 @@ public sealed partial class MainWindowViewModel
             ReferenceEquals(tab.File, source);
     }
 
+    // Close only other already-owned local file tabs, without changing the
+    // active editor or entering its save/close path. Capture exact visit/order
+    // at menu-open and recheck every individual existing close command.
+    internal (Func<bool> Current, Func<Func<bool>, Task> Close)? CaptureInspectorFileTabCloseOthers(InlineFileReference source)
+    {
+        if (!ReferenceEquals(ActiveInspectorFile, source) || OpenFiles.Count < 2 ||
+            IsSavingInspectorText || CaptureOwnedInspectorFileTab(source) is not { } ownsTab ||
+            CurrentProject is not { } project) return null;
+
+        var scope = CaptureOpenFileScope();
+        var epoch = _fileTreeRevealViewEpoch;
+        var request = _inspectorOpenFileRequest;
+        var edit = CaptureInspectorEditKey();
+        var preview = _previewInspectorFile;
+        var files = OpenFiles.ToArray();
+        var tabs = InspectorOpenFileTabs.ToArray();
+        var others = files.Where(file => !ReferenceEquals(file, source)).ToArray();
+        // The existing save guard compares full paths. Never hand it another
+        // reference with the active editor's path.
+        if (others.Length != files.Length - 1 ||
+            others.Any(file => file.FullPath == source.FullPath)) return null;
+
+        bool Exact(InlineFileReference[] expectedFiles, InspectorOpenFileTab[] expectedTabs,
+            int expectedRequest, InlineFileReference? expectedPreview) =>
+            CanReorderInspectorFileTabs() && !IsViewingNativeAgent && !IsSavingInspectorText &&
+            ReferenceEquals(CurrentProject, project) && scope == CaptureOpenFileScope() &&
+            epoch == _fileTreeRevealViewEpoch && expectedRequest == _inspectorOpenFileRequest &&
+            edit == CaptureInspectorEditKey() && ReferenceEquals(ActiveInspectorFile, source) &&
+            ReferenceEquals(_previewInspectorFile, expectedPreview) &&
+            OpenFiles.SequenceEqual(expectedFiles, ReferenceEqualityComparer.Instance) &&
+            InspectorOpenFileTabs.SequenceEqual(expectedTabs, ReferenceEqualityComparer.Instance) &&
+            HasExactInspectorFileTabProjection();
+
+        bool Current() => ownsTab() && Exact(files, tabs, request, preview);
+        async Task Close(Func<bool> mounted)
+        {
+            if (!mounted() || !Current()) return;
+            var remainingFiles = files;
+            var remainingTabs = tabs;
+            var expectedRequest = request;
+            var expectedPreview = preview;
+            foreach (var other in others)
+            {
+                if (!mounted() || !Exact(remainingFiles, remainingTabs, expectedRequest, expectedPreview) ||
+                    !CloseFileCommand.CanExecute(other)) return;
+                await CloseFileCommand.ExecuteAsync(other);
+                remainingFiles = remainingFiles.Where(file => !ReferenceEquals(file, other)).ToArray();
+                remainingTabs = remainingTabs.Where(tab => !ReferenceEquals(tab.File, other)).ToArray();
+                expectedRequest++;
+                if (ReferenceEquals(expectedPreview, other)) expectedPreview = null;
+                // Stop after any refused close, extra request, selector change,
+                // or replacement of the captured editor/tab projection.
+                if (!Exact(remainingFiles, remainingTabs, expectedRequest, expectedPreview)) return;
+            }
+        }
+
+        return (Current, Close);
+    }
+
     private bool CanReorderInspectorFileTabs() => OwnsInspectorFileTabs() &&
         !IsStaticPreview && !IsImportedPreview && !IsOverlayOpen && !IsSettingsOpen && !IsModelPickerOpen &&
         CurrentProject is { IsRemote: false, IsArchived: false };

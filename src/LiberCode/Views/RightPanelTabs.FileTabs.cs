@@ -24,11 +24,18 @@ public partial class RightPanelTabs
         if (sender is ContextMenu menu)
         {
             OpenInspectorFileTabCopyPathMenu(menu);
+            OpenInspectorFileTabCloseOthersMenu(menu);
             foreach (var item in menu.Items.OfType<MenuItem>())
                 if (item.Name == "KeepInspectorFileOpen")
                     item.IsVisible = item.Tag is InlineFileReference file &&
                         DataContext is MainWindowViewModel workspace && workspace.CanKeepInspectorFileTab(file);
         }
+    }
+
+    private void InspectorFileTabMenuClosed(object? sender, RoutedEventArgs args)
+    {
+        InspectorFileTabCopyPathMenuClosed(sender, args);
+        InspectorFileTabCloseOthersMenuClosed(sender);
     }
 
     private void KeepInspectorFileTabClick(object? sender, RoutedEventArgs args)

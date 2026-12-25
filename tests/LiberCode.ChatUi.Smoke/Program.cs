@@ -4364,6 +4364,16 @@ if (only == "native-inspector-file-tab-copy-path")
     ChatControlChecks.NativeInspectorFileTabCopyPath();
     return 0;
 }
+if (only == "native-inspector-file-tab-close-others-clean")
+{
+    ChatControlChecks.NativeInspectorFileTabCloseOthers(conflict: false);
+    return 0;
+}
+if (only == "native-inspector-file-tab-close-others-conflict")
+{
+    ChatControlChecks.NativeInspectorFileTabCloseOthers(conflict: true);
+    return 0;
+}
 if (only == "native-inspector-file-tab-middle-close")
 {
     ChatControlChecks.NativeInspectorFileTabMiddleClose();
