@@ -153,7 +153,7 @@ public sealed record ProjectFileResult(ProjectFile? File = null, string? Error =
         }
     }
 
-    private static ProjectFileResult Parse(string content)
+    internal static ProjectFileResult Parse(string content)
     {
         try
         {
