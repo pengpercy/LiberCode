@@ -1066,7 +1066,7 @@
                                 </Button>
                                 <Button Name="SaveInspectorText" Classes="ghost tool" Height="24"
                                         Content="{local:UiString '保存'}" Command="{Binding SaveInspectorTextCommand}"
-                                        IsVisible="{Binding IsInspectorTextEditing}" IsEnabled="{Binding !IsSavingInspectorText}" />
+                                        IsVisible="{Binding IsInspectorTextEditing}" IsEnabled="{Binding CanSaveInspectorText}" />
                                 <Button Name="CancelInspectorTextEdit" Classes="ghost tool" Height="24"
                                         Content="{local:UiString '取消'}" Command="{Binding CancelInspectorTextEditCommand}"
                                         IsVisible="{Binding IsInspectorTextEditing}" IsEnabled="{Binding !IsSavingInspectorText}" />

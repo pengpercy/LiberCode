@@ -519,7 +519,8 @@ public partial class RightPanelTabs : UserControl
         if (args.PropertyName is nameof(MainWindowViewModel.ActiveInspectorFile) or nameof(MainWindowViewModel.IsInspectorTextEditing)
             or nameof(MainWindowViewModel.ActiveThread) or nameof(MainWindowViewModel.DraftProject))
             RefreshInspectorMarkdown(reset: true);
-        else if (args.PropertyName == nameof(MainWindowViewModel.InspectorTextDraft))
+        else if (args.PropertyName is nameof(MainWindowViewModel.InspectorTextDraft) or
+                 nameof(MainWindowViewModel.CanPreviewInspectorMarkdown))
             RefreshInspectorMarkdown(reset: false);
         else if (_workspace?.IsInspectorTextEditing != true && args.PropertyName is
             (nameof(MainWindowViewModel.CanPreviewLargeMarkdown) or nameof(MainWindowViewModel.IsFilesTab)

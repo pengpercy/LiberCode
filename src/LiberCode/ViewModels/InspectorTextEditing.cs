@@ -18,6 +18,9 @@ public sealed partial class MainWindowViewModel
     private Func<WorkspaceTextSnapshot, string, CancellationToken, Task<WorkspaceTextSaveOutcome>>
         _writeInspectorText = WorkspaceTextEdit.SaveAsync;
     private CancellationTokenSource? _inspectorEditCancellation;
+    // A rejoining editor displays the retained draft but has no admitted
+    // write snapshot until its own retired save receipt settles.
+    private CancellationTokenSource? _inspectorPendingRejoin;
     private TaskCompletionSource? _inspectorTextSaveCompletion;
     private TaskCompletionSource<WorkspaceTextSnapshot?>? _inspectorTextWriteReceipt;
     private CancellationTokenSource? _inspectorAutosaveCancellation;
@@ -27,17 +30,19 @@ public sealed partial class MainWindowViewModel
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(CanStartInspectorTextEdit))]
     private bool _canEditInspectorText;
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(CanStartInspectorTextEdit), nameof(CanReloadInspectorText),
-        nameof(CanReopenClosedInspectorTab))]
+        nameof(CanReopenClosedInspectorTab), nameof(CanSaveInspectorText))]
     private bool _isInspectorTextEditing;
-    [ObservableProperty] [NotifyPropertyChangedFor(nameof(CanReloadInspectorText))]
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(CanReloadInspectorText), nameof(CanSaveInspectorText))]
     private bool _isSavingInspectorText;
-    [ObservableProperty] private bool _isInspectorTextWriteLocked;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(CanReloadInspectorText), nameof(CanSaveInspectorText))]
+    private bool _isInspectorTextWriteLocked;
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(CanReloadInspectorText))]
     private string _inspectorTextDraft = "";
     [ObservableProperty] private string _inspectorTextSaveStatus = "";
     [ObservableProperty] private bool _hasInspectorTextSaveFailure;
 
     public bool CanStartInspectorTextEdit => CanEditInspectorText && !IsInspectorTextEditing && IsInspectorSvgSourceEditAllowed;
+    public bool CanSaveInspectorText => IsInspectorTextEditing && !IsSavingInspectorText && !IsInspectorTextWriteLocked;
 
     private InspectorEditKey? CaptureInspectorEditKey() =>
         !IsStaticPreview && CurrentProject is { IsRemote: false } project && ActiveInspectorFile is { } file
@@ -51,6 +56,7 @@ public sealed partial class MainWindowViewModel
             CaptureInspectorEditKey() is not { } key) return;
         var cancel = CancellationTokenSource.CreateLinkedTokenSource(_hostLifetime.Token);
         _inspectorEditCancellation = cancel;
+        var token = cancel.Token;
         _inspectorEditKey = key;
         if (_inspectorSvgOwner is not null) NotifyInspectorSvg();
         if (_inspectorEditCancellation != cancel || CaptureInspectorEditKey() != key) return;
@@ -59,12 +65,45 @@ public sealed partial class MainWindowViewModel
         {
             if (_inspectorEditDrafts.TryGetValue(key, out var draft))
             {
-                // If the retired editor was writing, let that specific write settle.
-                // Never rebase on unrelated bytes from a different editor or process.
-                var confirmed = draft.OwnSave is { } receipt ? await receipt.WaitAsync(cancel.Token) : null;
-                if (_inspectorEditCancellation != cancel || CaptureInspectorEditKey() != key) return;
-                var current = await WorkspaceTextEdit.ReadAsync(key.Path, key.Root, cancel.Token);
-                if (_inspectorEditCancellation != cancel || CaptureInspectorEditKey() != key) return;
+                // The newest retained text is already ours. Reveal it immediately
+                // in the native editor while its exact earlier receipt is pending,
+                // but do not admit a write snapshot or a mutable editor yet.
+                var rejoining = draft.OwnSave is { IsCompleted: false };
+                var file = ActiveInspectorFile;
+                var visit = ComposerDraftVisit;
+                bool CurrentEdit() => _inspectorEditCancellation == cancel && !token.IsCancellationRequested &&
+                    CaptureInspectorEditKey() == key;
+                bool CurrentSurface() => CurrentEdit() && ReferenceEquals(file, ActiveInspectorFile) &&
+                    visit == ComposerDraftVisit && IsRightPanelOpen && IsFilesTab && IsFileViewerVisible;
+                bool CurrentPending() => CurrentSurface() && _inspectorPendingRejoin == cancel;
+                if (rejoining)
+                {
+                    if (!CurrentSurface())
+                    {
+                        if (_inspectorEditCancellation == cancel) ResetInspectorTextEdit(keepDraft: true);
+                        return;
+                    }
+                    _inspectorPendingRejoin = cancel;
+                    if (!CurrentPending()) return;
+                    IsInspectorTextWriteLocked = true;
+                    if (!CurrentPending()) return;
+                    InspectorTextDraft = draft.Draft;
+                    if (!CurrentPending()) return;
+                    IsInspectorTextEditing = true;
+                    if (!CurrentPending()) return;
+                    InspectorTextSaveStatus = GitPublicationText(
+                        "正在恢复草稿，等待上一笔保存…", "Restoring draft; waiting for the previous save…");
+                    if (!CurrentPending()) return;
+                }
+
+                // Never rebase on unrelated bytes from a different editor or
+                // process. The existing receipt and actual disk checks decide
+                // whether the retired snapshot may become writable.
+                var confirmed = draft.OwnSave is { } receipt ? await receipt.WaitAsync(token) : null;
+                if (rejoining ? !CurrentPending() : !CurrentEdit()) return;
+                var current = await WorkspaceTextEdit.ReadAsync(key.Path, key.Root, token);
+                if (rejoining ? !CurrentPending() : !CurrentEdit()) return;
+                if (rejoining && InspectorTextDraft != draft.Draft) return;
                 if (current is not null && current.Text == draft.Draft)
                 {
                     _inspectorEditSnapshot = current;
@@ -72,8 +111,33 @@ public sealed partial class MainWindowViewModel
                 }
                 else
                     _inspectorEditSnapshot = confirmed is not null && current == confirmed ? confirmed : draft.Snapshot;
-                InspectorTextDraft = draft.Draft;
-                IsInspectorTextEditing = true;
+                if (rejoining)
+                {
+                    // Only this still-owned receipt may unlock the already
+                    // mounted draft. Do not replace its text on acknowledgement.
+                    InspectorTextSaveStatus = "";
+                    if (!CurrentPending()) return;
+                    _inspectorPendingRejoin = null;
+                    IsInspectorTextWriteLocked = false;
+                    if (!CurrentSurface())
+                    {
+                        if (_inspectorEditCancellation == cancel) ResetInspectorTextEdit(keepDraft: true);
+                        return;
+                    }
+                    // The same editor was mounted before a snapshot existed.
+                    // Re-enable only its admitted Markdown preview capability.
+                    OnPropertyChanged(nameof(CanPreviewInspectorMarkdown));
+                    if (!CurrentSurface())
+                    {
+                        if (_inspectorEditCancellation == cancel) ResetInspectorTextEdit(keepDraft: true);
+                        return;
+                    }
+                }
+                else
+                {
+                    InspectorTextDraft = draft.Draft;
+                    IsInspectorTextEditing = true;
+                }
                 ScheduleInspectorTextAutosave();
                 return;
             }
@@ -92,6 +156,13 @@ public sealed partial class MainWindowViewModel
             IsInspectorTextEditing = true;
         }
         catch (OperationCanceledException) when (cancel.IsCancellationRequested) { }
+        finally
+        {
+            // An interrupted pending admission has no snapshot and must not
+            // replace/discard the retained draft or retire a newer editor.
+            if (_inspectorPendingRejoin == cancel && _inspectorEditCancellation == cancel)
+                ResetInspectorTextEdit(keepDraft: true);
+        }
     }
 
     partial void OnInspectorTextDraftChanged(string value)
@@ -102,7 +173,7 @@ public sealed partial class MainWindowViewModel
 
     private void ScheduleInspectorTextAutosave()
     {
-        if (!IsInspectorTextEditing || IsSavingInspectorText ||
+        if (!IsInspectorTextEditing || IsSavingInspectorText || _inspectorPendingRejoin is not null ||
             _inspectorEditSnapshot is not { } snapshot || _inspectorEditCancellation is not { } edit) return;
         StopInspectorTextAutosave();
         if (InspectorTextDraft == snapshot.Text)
@@ -148,7 +219,7 @@ public sealed partial class MainWindowViewModel
 
     private async Task SaveInspectorTextCoreAsync(bool closeEditor)
     {
-        if (!IsInspectorTextEditing || IsSavingInspectorText || _inspectorEditKey is not { } key ||
+        if (!IsInspectorTextEditing || IsSavingInspectorText || _inspectorPendingRejoin is not null || _inspectorEditKey is not { } key ||
             CaptureInspectorEditKey() != key || _inspectorEditSnapshot is not { } snapshot ||
             _inspectorEditCancellation is not { } cancel) return;
         StopInspectorTextAutosave();
@@ -326,7 +397,8 @@ public sealed partial class MainWindowViewModel
     }
 
     internal bool NeedsInspectorCloseFlush => IsInspectorTextEditing &&
-        (IsSavingInspectorText || _inspectorEditSnapshot is { } snapshot && InspectorTextDraft != snapshot.Text);
+        (_inspectorPendingRejoin is not null || IsSavingInspectorText ||
+            _inspectorEditSnapshot is { } snapshot && InspectorTextDraft != snapshot.Text);
 
     internal async Task<bool> FlushInspectorForWindowCloseAsync()
     {
@@ -359,6 +431,10 @@ public sealed partial class MainWindowViewModel
     {
         if (!IsInspectorTextEditing || ActiveInspectorFile?.FullPath != file.FullPath)
             return true;
+        // Closing/navigating through the normal save-and-close route must
+        // not mistake an unadmitted draft for a clean editor. Cancel remains
+        // available to stop waiting without discarding that retained draft.
+        if (_inspectorPendingRejoin is not null) return false;
         var key = CaptureInspectorEditKey();
         while (IsSavingInspectorText)
         {
@@ -379,8 +455,11 @@ public sealed partial class MainWindowViewModel
     private void CancelInspectorTextEdit()
     {
         if (IsSavingInspectorText) return;
-        ResetInspectorTextEdit(keepDraft: false);
-        // Cancel discards only unsaved edits; any completed autosave is now the preview source.
+        // Cancel a pending rejoin without discarding the newer retained text
+        // or claiming the old receipt is a completed save.
+        var awaitingReceipt = _inspectorPendingRejoin is not null;
+        ResetInspectorTextEdit(keepDraft: awaitingReceipt);
+        // Otherwise Cancel discards only unsaved edits; completed saves are now the preview source.
         ReloadInspectorFilePreview(ActiveInspectorFile);
     }
 
@@ -395,8 +474,10 @@ public sealed partial class MainWindowViewModel
             else if (!keepDraft)
                 _inspectorEditDrafts.Remove(key);
         }
+        var wasPendingRejoin = _inspectorPendingRejoin is not null;
         _inspectorEditKey = null;
         _inspectorEditSnapshot = null;
+        _inspectorPendingRejoin = null;
         _inspectorTextReloadRequest = null;
         _inspectorTextWriteReceipt = null;
         HasInspectorTextSaveFailure = false;
@@ -408,6 +489,8 @@ public sealed partial class MainWindowViewModel
         IsInspectorTextWriteLocked = false;
         IsInspectorTextEditing = false;
         InspectorTextDraft = "";
+        if (wasPendingRejoin && _inspectorEditCancellation is null)
+            InspectorTextSaveStatus = "";
         if (_inspectorSvgOwner is not null) NotifyInspectorSvg();
     }
 }

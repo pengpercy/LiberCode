@@ -32,7 +32,7 @@ public sealed partial class MainWindowViewModel
 
     // This renderer is not virtualized. Never offer a partial preview as a writable file.
     internal bool CanPreviewInspectorMarkdown =>
-        IsInspectorTextEditing && _inspectorEditSnapshot is not null && _inspectorEditKey is { } key &&
+        IsInspectorTextEditing && _inspectorPendingRejoin is null && _inspectorEditSnapshot is not null && _inspectorEditKey is { } key &&
         IsInspectorMarkdownPath(key.Path) &&
         FitsEditableMarkdownPreview(InspectorTextDraft);
 
