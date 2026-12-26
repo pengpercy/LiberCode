@@ -15,11 +15,32 @@ internal static partial class ChatControlChecks
 {
     // Frozen gitHubPullRequestJson.test.ts:629 / :635. Existing one verified
     // PR list observation, no additional provider fields or operations.
-    internal static void NativePrActivityReviewEvents()
+    internal static void NativePrActivityReviewEvents(bool repositoryScopeOnly = false)
+    {
+        var priorRepo = Environment.GetEnvironmentVariable("GH_REPO");
+        var priorHost = Environment.GetEnvironmentVariable("GH_HOST");
+        try
+        {
+            Environment.SetEnvironmentVariable("GH_REPO", null);
+            Environment.SetEnvironmentVariable("GH_HOST", null);
+            RunNativePrActivityReviewEvents(repositoryScopeOnly);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("GH_REPO", priorRepo);
+            Environment.SetEnvironmentVariable("GH_HOST", priorHost);
+        }
+    }
+
+    private static void RunNativePrActivityReviewEvents(bool repositoryScopeOnly)
     {
         const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
         using var fixture = new TempInspectorFindDirectory();
         var checkout = fixture.Root.CreateSubdirectory("checkout").FullName;
+        const string originalOrigin = "https://github.com/owner/reviews.git";
+        const string replacementOrigin = "https://github.com/owner/replacement.git";
+        Git("init", "-q", "-b", "main");
+        Git("remote", "add", "origin", originalOrigin);
         var db = Path.Combine(fixture.Root.FullName, "fixture.sqlite");
         using var store = new SqliteOrchestrationEngine(db);
         store.WriteSetting("providers.enableUpdateChecks", "false");
@@ -36,16 +57,24 @@ internal static partial class ChatControlChecks
         TaskCompletionSource<(int, string, string)>? oldHeld = null, peerHeld = null;
         TaskCompletionSource<(int, string, string)>? reentryHeld = null, reentryPeerHeld = null;
         var response = "";
-        var fake = new GitHubSourceControlService(new ProjectMachine("fixture", (directory, exe, args, _, _, _) =>
+        var observedRoute = "";
+        TaskCompletionSource<(int, string, string)>? repositoryHeld = null;
+        var fake = new GitHubSourceControlService(new ProjectMachine(command: (directory, exe, args, input, env, token) =>
         {
             Require(directory == checkout, "PR review events read only the exact bound checkout");
-            if (exe == "git" && args[0] == "remote")
-                return Task.FromResult((0, "origin https://github.com/owner/reviews.git (fetch)", ""));
-            if (exe == "git") return Task.FromResult((1, "", ""));
+            if (exe == "git")
+            {
+                Require(args.SequenceEqual(["remote", "-v"]) || args.SequenceEqual(["rev-parse", "--show-toplevel"]) ||
+                    args.Count == 3 && args[0] == "config" && args[1] == "--get-regexp",
+                    "only existing local repository metadata probes are allowed");
+                return ProjectMachine.Local.RunAsync(directory, exe, args, token, input, env);
+            }
+            var route = args.Zip(args.Skip(1)).Single(pair => pair.First == "--repo").Second;
             Require(exe == "gh" && args.Take(2).SequenceEqual(["pr", "list"]) &&
-                args.Zip(args.Skip(1)).Any(pair => pair is ("--repo", "github.com/owner/reviews")) &&
+                (route == "github.com/owner/reviews" || repositoryScopeOnly && route == "github.com/owner/replacement") &&
                 args.Any(arg => arg.Split(',').Contains("reviews")),
                 "only the existing verified opted-in PR list can supply review display events");
+            observedRoute = route;
             Interlocked.Increment(ref reads);
             if (Interlocked.Exchange(ref holdNext, null) is { } held) return held.Task;
             // No upper-level PR author; avoid the unrelated avatar route.
@@ -75,6 +104,10 @@ internal static partial class ChatControlChecks
                    "reviews":[{"author":{"login":"missing-review"},"body":"missing","state":"APPROVED","submittedAt":"2026-07-03T00:00:00Z"}]}
                 ]
                 """;
+            if (route == "github.com/owner/replacement")
+                response = response.Replace("github.com/owner/reviews/", "github.com/owner/replacement/", StringComparison.Ordinal)
+                    .Replace("\"state\":\"OPEN\"", "\"state\":\"CLOSED\"", StringComparison.Ordinal)
+                    .Replace("\"body\":\"first\"", "\"body\":\"fresh replacement review\"", StringComparison.Ordinal);
             return Task.FromResult((0, response, ""));
         }));
         typeof(MainWindowViewModel).GetField("_inspectorGitHub", hidden)!.SetValue(vm, fake);
@@ -107,6 +140,67 @@ internal static partial class ChatControlChecks
                 "bodyless approval and change request display their own inert state labels and exact chronology");
             Require(first.Comments is [{ Body: "second" }] && first.Model.ReviewVerdicts is { Count: 2 } &&
                 first.Model.BodyReviewFindings is { Count: 1 }, "review display does not change ordinary comments or action evidence");
+
+            if (repositoryScopeOnly)
+            {
+                var originalResponse = response;
+                repositoryHeld = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                Interlocked.Exchange(ref holdNext, repositoryHeld);
+                typeof(MainWindowViewModel).GetMethod("RefreshLiveInspector", hidden)!.Invoke(vm, null);
+                Await(() => reads == 2 && observedRoute == "github.com/owner/reviews" &&
+                    ReferenceEquals(vm.SelectedPullRequest, first), "exact old-repo request held after local before observation");
+                Git("remote", "set-url", "origin", replacementOrigin);
+                Require(Git("remote", "get-url", "origin").Trim() == replacementOrigin &&
+                    vm.ActiveThread?.ThreadId == thread.ThreadId,
+                    "actual fetch origin changed while exact same path and conversation remain current");
+                Console.WriteLine("native PR Activity repository preflight: actual initial review, held old-repo read and changed real local origin");
+                repositoryHeld.TrySetResult((0, originalResponse, ""));
+                Await(() => vm.SelectedPullRequest?.Number == 11 && !ReferenceEquals(vm.SelectedPullRequest, first) &&
+                    Mounted().Any(row => row.Body == "second"), "ordinary old-repo card retains existing accepted response behavior");
+                Require(vm.SelectedPullRequest!.Comments is [{ Body: "second" }] &&
+                    vm.SelectedPullRequest.Model.ReviewVerdicts is { Count: 2 } &&
+                    vm.SelectedPullRequest.Model.BodyReviewFindings is { Count: 1 },
+                    "ordinary comment, review verdict and draft evidence contracts unchanged");
+                if (Mounted().Any(row => row.Body == "first" || row.IsActivityApproval))
+                    Console.WriteLine("native PR Activity repository old outcome: held old-origin review events remain visible after actual origin changed");
+                Require(Mounted().Select(row => row.Body).SequenceEqual(["second"]) &&
+                    !VisibleText("已批准", "Approved") && !VisibleText("要求修改", "Changes requested"),
+                    "native PR Activity repository red: old-origin transient reviews must not mount after local repository changes during the read");
+
+                typeof(MainWindowViewModel).GetMethod("RefreshLiveInspector", hidden)!.Invoke(vm, null);
+                Await(() => reads == 3 && observedRoute == "github.com/owner/replacement" &&
+                    vm.InspectorRecentPullRequests.Any(row => row.Url == "https://github.com/owner/replacement/pull/11"),
+                    "new exact local repository response supplies fresh closed PR");
+                if (vm.SelectedPullRequest is null)
+                {
+                    Click(window, ButtonMatching(button => ReferenceEquals(button.Command, vm.SelectPullRequestCommand) &&
+                        button.CommandParameter is PullRequestItemViewModel row && row.Number == 11));
+                    Await(() => vm.SelectedPullRequest?.Number == 11, "fresh exact selected row opens");
+                }
+                if (!vm.IsPrActivitySubTab) Activity();
+                Oldest();
+                Await(() => vm.SelectedPullRequest?.Url == "https://github.com/owner/replacement/pull/11" && vm.SelectedPullRequest.Model.State == "CLOSED" &&
+                    Mounted().Select(row => row.Body).SequenceEqual(["fresh replacement review", "second", ""]),
+                    "fresh exact before/after repository admits review events on a closed PR");
+                var fresh = vm.SelectedPullRequest!;
+                var replacementResponse = response;
+                repositoryHeld = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                Interlocked.Exchange(ref holdNext, repositoryHeld);
+                typeof(MainWindowViewModel).GetMethod("RefreshLiveInspector", hidden)!.Invoke(vm, null);
+                Await(() => reads == 4 && observedRoute == "github.com/owner/replacement" &&
+                    ReferenceEquals(vm.SelectedPullRequest, fresh), "held replacement request owns fresh owner");
+                Git("remote", "remove", "origin");
+                repositoryHeld.TrySetResult((0, replacementResponse, ""));
+                Await(() => vm.SelectedPullRequest?.Number == 11 && !ReferenceEquals(vm.SelectedPullRequest, fresh) &&
+                    Mounted().Any(row => row.Body == "second"), "ordinary replacement card remains on existing passive list");
+                Require(Mounted().Select(row => row.Body).SequenceEqual(["second"]) &&
+                    !VisibleText("已批准", "Approved") && !VisibleText("要求修改", "Changes requested") &&
+                    vm.SelectedPullRequest!.Model.ReviewVerdicts is { Count: 2 } &&
+                    store.ReadComposerDraft(thread.ThreadId) == "Keep unsent draft." && reads == 4 && launches.Count == 0,
+                    "unavailable actual after-observation refuses transient reviews, keeps ordinary evidence and draft, no extra hosting requests");
+                Console.WriteLine("native PR Activity repository accepted: changed and unavailable local after-observation refuse old transient reviews; fresh closed PR exact and ordinary evidence retained");
+                return;
+            }
 
             Click(window, ButtonMatching(button => button.Name == "PrActivitySortButton"));
             Await(() => Mounted().Select(row => row.Body).SequenceEqual(["", "second", "first"]),
@@ -268,12 +362,25 @@ internal static partial class ChatControlChecks
         }
         finally
         {
+            repositoryHeld?.TrySetResult((1, "", "fixture closed"));
             oldHeld?.TrySetResult((1, "", "fixture closed"));
             peerHeld?.TrySetResult((1, "", "fixture closed"));
             reentryHeld?.TrySetResult((1, "", "fixture closed"));
             reentryPeerHeld?.TrySetResult((1, "", "fixture closed"));
             window.Close();
             typeof(MainWindowViewModel).GetMethod("CloseOrchestration", hidden)!.Invoke(vm, null);
+        }
+
+        string Git(params string[] args)
+        {
+            // The headless fixture runs on Avalonia's UI synchronization
+            // context, while the real process helper awaits async exit and pipes.
+            // Start that same bounded local Git operation off the dispatcher.
+            using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            var result = Task.Run(() => ProjectMachine.Local.RunAsync(checkout, "git", args, budget.Token))
+                .WaitAsync(TimeSpan.FromSeconds(8)).GetAwaiter().GetResult();
+            Require(result.ExitCode == 0, "local fixture git metadata: " + string.Join(' ', args));
+            return result.StdOut;
         }
 
         static void Await(Func<bool> condition, string description)

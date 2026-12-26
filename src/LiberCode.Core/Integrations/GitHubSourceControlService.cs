@@ -152,14 +152,20 @@ public sealed class GitHubSourceControlService(ProjectMachine? machine = null)
         if (error is not null)
             return ([], error, error is GitHubTimeout or GitHubNetworkUnavailable ? repo : null);
         var repoDisplay = repo is not null && repo.Contains('/') ? string.Join('/', repo.Split('/').TakeLast(2)) : "";
-        var rows = ParseObservedPullRequestDetailsJson(stdout, repoDisplay, repo, includeReviewVerdicts && repo is not null);
-        if (before is { } scope && string.Equals(repo, scope.Repository, StringComparison.OrdinalIgnoreCase) &&
+        var exactLocalObservation = before is { } scope && string.Equals(repo, scope.Repository, StringComparison.OrdinalIgnoreCase) &&
             await ObserveLocalPullRequestScopeAsync(workingDirectory, ct) is { } after &&
-            _machine.SamePath(scope.Checkout, after.Checkout) && string.Equals(scope.Repository, after.Repository, StringComparison.OrdinalIgnoreCase))
+            _machine.SamePath(scope.Checkout, after.Checkout) && string.Equals(scope.Repository, after.Repository, StringComparison.OrdinalIgnoreCase);
+        // An explicit repository for the list is not proof that this checkout
+        // still belongs to it when the reply arrives. Existing ordinary list,
+        // review verdicts, draft and branch evidence keep their contracts.
+        // The passive transient event projection requires the same successful
+        // local before/after observation as the existing checkout evidence.
+        var rows = ParseObservedPullRequestDetailsJson(stdout, repoDisplay, repo, includeReviewVerdicts && exactLocalObservation);
+        if (exactLocalObservation && before is { } boundScope)
         {
             foreach (var group in rows.GroupBy(row => row.Number))
                 if (group.Take(2).ToArray() is [var selected] &&
-                    CreateLocalPullRequestEvidence(selected, scope.Checkout, scope.Repository) is { } evidence)
+                    CreateLocalPullRequestEvidence(selected, boundScope.Checkout, boundScope.Repository) is { } evidence)
                     _boundLocalPullRequests.Add(selected, evidence);
         }
         return (rows, null, repo);
