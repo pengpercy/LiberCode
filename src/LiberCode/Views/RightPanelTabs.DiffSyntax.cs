@@ -27,6 +27,9 @@ public partial class RightPanelTabs
     private readonly Dictionary<DiffFileGroupViewModel, Dictionary<DiffLine, IReadOnlyList<MarkdownCodeSpan>>?> _diffSyntaxMaps =
         new(ReferenceEqualityComparer.Instance);
 
+    private readonly Dictionary<DiffFileGroupViewModel, Dictionary<DiffLine, (int Start, int Length)>?> _diffWordMaps =
+        new(ReferenceEqualityComparer.Instance);
+
     private void WireDiffSyntax()
     {
         // Stable layouts do not revisit their text rows. New bodies register
@@ -41,7 +44,7 @@ public partial class RightPanelTabs
     {
         if (row.Children.OfType<DiffSyntaxTextBlock>().SingleOrDefault(text => Grid.GetColumn(text) == 2) is not { } text ||
             row.GetVisualAncestors().OfType<StackPanel>().FirstOrDefault(host => host.Name == "DiffChangeFileRow") is not
-                { DataContext: DiffFileGroupViewModel file } || !IsTypeScriptDiff(file)) return;
+                { DataContext: DiffFileGroupViewModel }) return;
         if (_diffSyntaxMounted.TryAdd(text, row))
         {
             text.DetachedFromVisualTree += DiffSyntaxTextDetached;
@@ -61,14 +64,14 @@ public partial class RightPanelTabs
         text.PropertyChanged -= DiffSyntaxTextChanged;
         _diffSyntaxPending.Remove(text);
         TrackDiffSyntaxFile(text, null);
-        text.SetDiffSyntax(null, null, null, null);
+        ClearDiffTextMarks(text);
     }
 
     private void DiffSyntaxTextChanged(object? sender, AvaloniaPropertyChangedEventArgs args)
     {
         if (sender is not DiffSyntaxTextBlock text || !_diffSyntaxMounted.ContainsKey(text) ||
             args.Property != DataContextProperty && args.Property != TextBlock.TextProperty) return;
-        text.SetDiffSyntax(null, null, null, null);
+        ClearDiffTextMarks(text);
         _diffSyntaxPending.Add(text);
         QueueDiffSyntax();
     }
@@ -111,9 +114,10 @@ public partial class RightPanelTabs
         _diffSyntaxFileReferences.Clear();
         _diffSyntaxRowFiles.Clear();
         _diffSyntaxMaps.Clear();
+        _diffWordMaps.Clear();
         foreach (var text in _diffSyntaxMounted.Keys)
         {
-            text.SetDiffSyntax(null, null, null, null);
+            ClearDiffTextMarks(text);
             _diffSyntaxPending.Add(text);
         }
     }
@@ -146,6 +150,7 @@ public partial class RightPanelTabs
                 _diffSyntaxFileReferences.Remove(previous);
                 previous.PropertyChanged -= DiffSyntaxFileChanged;
                 _diffSyntaxMaps.Remove(previous);
+                _diffWordMaps.Remove(previous);
             }
             else _diffSyntaxFileReferences[previous] = remaining;
         }
@@ -167,10 +172,11 @@ public partial class RightPanelTabs
              nameof(DiffFileGroupViewModel.FullVersions) or nameof(DiffFileGroupViewModel.IsReadingFullVersions) or
              nameof(DiffFileGroupViewModel.IgnoreWhitespaceInPreview) or nameof(DiffFileGroupViewModel.PresentedRows))) return;
         _diffSyntaxMaps.Remove(file);
+        _diffWordMaps.Remove(file);
         foreach (var (text, owner) in _diffSyntaxRowFiles)
         {
             if (!ReferenceEquals(owner, file)) continue;
-            text.SetDiffSyntax(null, null, null, null);
+            ClearDiffTextMarks(text);
             _diffSyntaxPending.Add(text);
         }
         QueueDiffSyntax();
@@ -180,35 +186,66 @@ public partial class RightPanelTabs
     {
         if (!_diffSyntaxMounted.TryGetValue(text, out var row) || row.DataContext is not DiffLine line ||
             row.GetVisualAncestors().OfType<StackPanel>().FirstOrDefault(host => host.Name == "DiffChangeFileRow") is not
-                { DataContext: DiffFileGroupViewModel file } host || !IsTypeScriptDiff(file) ||
+                { DataContext: DiffFileGroupViewModel file } host ||
             !ReferenceEquals(text.DataContext, line) || !text.IsAttachedToVisualTree() || !row.IsVisualAncestorOf(text) ||
             !DiffReviewFileList.IsVisualAncestorOf(host) || !ReferenceEquals(TopLevel.GetTopLevel(text), scope.Window))
         {
             TrackDiffSyntaxFile(text, null);
-            text.SetDiffSyntax(null, null, null, null);
+            ClearDiffTextMarks(text);
             return;
         }
         TrackDiffSyntaxFile(text, file);
         if (!scope.Owner.CanUseInspectorDiffWrapFile(file) || file.IgnoreWhitespaceInPreview ||
             line.CutNote is not null || text.Text != line.Source || !text.IsEffectivelyVisible)
         {
-            text.SetDiffSyntax(null, null, null, null);
+            ClearDiffTextMarks(text);
             return;
         }
+        if (!IsTypeScriptDiff(file))
+        {
+            text.SetDiffSyntax(null, null, null, null);
+            if (!_diffWordMaps.TryGetValue(file, out var wordMap))
+            {
+                if (_diffWordMaps.Count >= MaximumDiffSyntaxFiles)
+                {
+                    ClearDiffTextMarks(text);
+                    return;
+                }
+                _diffWordMaps[file] = wordMap = BuildDiffWordMap(file);
+            }
+            if (wordMap is null || !wordMap.TryGetValue(line, out var span))
+            {
+                ClearDiffTextMarks(text);
+                return;
+            }
+            bool OwnsWord() => ReferenceEquals(_diffSyntaxScope, scope) && CaptureDiffSyntaxScope() == scope &&
+                _diffSyntaxMounted.TryGetValue(text, out var mounted) && ReferenceEquals(mounted, row) &&
+                ReferenceEquals(row.DataContext, line) && ReferenceEquals(text.DataContext, line) &&
+                ReferenceEquals(host.DataContext, file) && text.Text == line.Source &&
+                text.IsAttachedToVisualTree() && text.IsEffectivelyVisible && row.IsVisualAncestorOf(text) &&
+                host.IsVisualAncestorOf(row) && DiffReviewFileList.IsVisualAncestorOf(host) &&
+                ReferenceEquals(TopLevel.GetTopLevel(text), scope.Window) &&
+                scope.Owner.CanUseInspectorDiffWrapFile(file) && !file.IgnoreWhitespaceInPreview &&
+                _diffWordMaps.TryGetValue(file, out var current) && ReferenceEquals(current, wordMap);
+            if (OwnsWord()) text.SetDiffWordMark(line, line.Source, span, line.IsAddition, OwnsWord);
+            else ClearDiffTextMarks(text);
+            return;
+        }
+        text.SetDiffWordMark(null, null, null, false, null);
         if (!_diffSyntaxMaps.TryGetValue(file, out var map))
         {
             // Bound the retained syntax maps as well as each literal patch.
             // If the cap is reached, remaining files stay ordinary text.
             if (_diffSyntaxMaps.Count >= MaximumDiffSyntaxFiles)
             {
-                text.SetDiffSyntax(null, null, null, null);
+                ClearDiffTextMarks(text);
                 return;
             }
             _diffSyntaxMaps[file] = map = BuildDiffSyntaxMap(file);
         }
         if (map is null || !map.TryGetValue(line, out var spans))
         {
-            text.SetDiffSyntax(null, null, null, null);
+            ClearDiffTextMarks(text);
             return;
         }
         bool Owns() => ReferenceEquals(_diffSyntaxScope, scope) && CaptureDiffSyntaxScope() == scope &&
@@ -221,7 +258,82 @@ public partial class RightPanelTabs
             scope.Owner.CanUseInspectorDiffWrapFile(file) && !file.IgnoreWhitespaceInPreview &&
             _diffSyntaxMaps.TryGetValue(file, out var current) && ReferenceEquals(current, map);
         if (Owns()) text.SetDiffSyntax(line, line.Source, spans, Owns);
-        else text.SetDiffSyntax(null, null, null, null);
+        else ClearDiffTextMarks(text);
+    }
+
+    private static void ClearDiffTextMarks(DiffSyntaxTextBlock text)
+    {
+        text.SetDiffSyntax(null, null, null, null);
+        text.SetDiffWordMark(null, null, null, false, null);
+    }
+
+    // Single contiguous complete displayed patch, equal-sized replacement
+    // runs only. Preserve every row even beyond the 64-pair ink budget.
+    // ASCII-only literal bounds avoid splitting combining/emoji/bidi glyphs.
+    private static Dictionary<DiffLine, (int Start, int Length)>? BuildDiffWordMap(DiffFileGroupViewModel file)
+    {
+        var raw = file.Lines;
+        if (file.AddedLines <= 0 || file.RemovedLines <= 0 || raw.Count is 0 or > 250 ||
+            file.PresentedRows.Count != raw.Count ||
+            !file.PresentedRows.Zip(raw).All(pair => ReferenceEquals(pair.First, pair.Second)) ||
+            !int.TryParse(raw[0].Number, NumberStyles.None, CultureInfo.InvariantCulture, out var first) ||
+            first < 1 || first > int.MaxValue - raw.Count || raw[0].Marker != " " && first != 1)
+            return null;
+
+        var oldNumber = first;
+        var newNumber = first;
+        var removed = 0;
+        var added = 0;
+        var characters = 0;
+        foreach (var line in raw)
+        {
+            if (line.Source.Length > 1024 || line.CutNote is not null) return null;
+            characters += line.Source.Length + 1;
+            if (characters > MaximumDiffSyntaxCharacters) return null;
+            var expected = line.IsRemoval ? oldNumber : newNumber;
+            if (line.Number != expected.ToString(CultureInfo.InvariantCulture)) return null;
+            if (line.IsRemoval) { oldNumber++; removed++; }
+            else if (line.IsAddition) { newNumber++; added++; }
+            else if (line.Marker == " ") { oldNumber++; newNumber++; }
+            else return null;
+        }
+        if (removed != file.RemovedLines || added != file.AddedLines) return null;
+
+        var result = new Dictionary<DiffLine, (int Start, int Length)>(ReferenceEqualityComparer.Instance);
+        var pairs = 0;
+        for (var cursor = 0; cursor < raw.Count;)
+        {
+            if (!raw[cursor].IsRemoval) { cursor++; continue; }
+            var begin = cursor;
+            while (cursor < raw.Count && raw[cursor].IsRemoval) cursor++;
+            var middle = cursor;
+            while (cursor < raw.Count && raw[cursor].IsAddition) cursor++;
+            if (middle - begin != cursor - middle) continue;
+            for (var i = 0; i < middle - begin && pairs < 64; i++, pairs++)
+            {
+                var before = raw[begin + i];
+                var after = raw[middle + i];
+                var a = before.Source;
+                var b = after.Source;
+                if (a.Any(c => c is < ' ' or > '~') || b.Any(c => c is < ' ' or > '~')) continue;
+                var prefix = 0;
+                var min = Math.Min(a.Length, b.Length);
+                while (prefix < min && a[prefix] == b[prefix]) prefix++;
+                var suffix = 0;
+                while (suffix < min - prefix && a[a.Length - 1 - suffix] == b[b.Length - 1 - suffix]) suffix++;
+                var aLength = a.Length - prefix - suffix;
+                var bLength = b.Length - prefix - suffix;
+                // Context at both ends, one nonempty bounded replacement on
+                // each side. Insert/delete-only and whitespace-only edits
+                // deliberately remain ordinary whole-line background.
+                if (prefix == 0 || suffix == 0 || aLength <= 0 || bLength <= 0 ||
+                    a.Substring(prefix, aLength).All(char.IsWhiteSpace) ||
+                    b.Substring(prefix, bLength).All(char.IsWhiteSpace)) continue;
+                result.Add(before, (prefix, aLength));
+                result.Add(after, (prefix, bLength));
+            }
+        }
+        return result;
     }
 
     private static Dictionary<DiffLine, IReadOnlyList<MarkdownCodeSpan>>? BuildDiffSyntaxMap(DiffFileGroupViewModel file)

@@ -738,6 +738,11 @@ if (only == "native-deferred-diff-reveal")
     ChatControlChecks.NativeDeferredDiffReveal();
     return 0;
 }
+if (only == "native-diff-word-mark")
+{
+    ChatControlChecks.NativeDiffWordMark();
+    return 0;
+}
 if (only == "native-diff-typescript-syntax")
 {
     ChatControlChecks.NativeDiffTypeScriptSyntax();
