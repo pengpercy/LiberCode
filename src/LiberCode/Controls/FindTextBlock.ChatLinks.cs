@@ -57,6 +57,7 @@ public sealed partial class FindTextBlock
         set => SetValue(RenderAuthoredStrikethroughProperty, value);
     }
 
+    private AuthoredContextLabelProjection? _authoredContextLabels;
     private AuthoredStrikeProjection? _authoredStrike;
     private AuthoredWebLinkProjection? _authoredWebLinks;
     private AuthoredFileCodeProjection? _authoredFileCode;
@@ -65,13 +66,15 @@ public sealed partial class FindTextBlock
     {
         _findSpans = null;
         _inlineLabels = null;
-        _authoredWebLinks = RenderAuthoredStrikethrough && source is not null
+        _authoredContextLabels = RenderAuthoredStrikethrough && source is not null
+            ? AuthoredContextLabelProjection.TryCreate(source) : null;
+        _authoredWebLinks = _authoredContextLabels is null && RenderAuthoredStrikethrough && source is not null
             ? AuthoredWebLinkProjection.TryCreate(source) : null;
-        _authoredFileCode = _authoredWebLinks is null && RenderAuthoredStrikethrough && source is not null
+        _authoredFileCode = _authoredContextLabels is null && _authoredWebLinks is null && RenderAuthoredStrikethrough && source is not null
             ? AuthoredFileCodeProjection.TryCreate(source) : null;
-        _authoredStrike = _authoredWebLinks is null && _authoredFileCode is null && RenderAuthoredStrikethrough && source is not null
+        _authoredStrike = _authoredContextLabels is null && _authoredWebLinks is null && _authoredFileCode is null && RenderAuthoredStrikethrough && source is not null
             ? AuthoredStrikeProjection.TryCreate(source) : null;
-        source = _authoredStrike?.Display ?? source;
+        source = _authoredContextLabels?.Display ?? _authoredStrike?.Display ?? source;
         var inlines = new InlineCollection();
         if (!string.IsNullOrEmpty(source))
         {
@@ -130,7 +133,8 @@ public sealed partial class FindTextBlock
                 if (!ChatWebUrls.TryReadBare(source, i, out var end, out var uri)) { i++; continue; }
 
                 // A display projection must not synthesize a new link target.
-                if (_authoredStrike is { } projected && !projected.IsUnchangedRawLink(i, end, uri))
+                if ((_authoredStrike is { } projected && !projected.IsUnchangedRawLink(i, end, uri)) ||
+                    (_authoredContextLabels is { } context && !context.IsUnchangedRawLink(i, end, uri)))
                 {
                     i = end;
                     continue;

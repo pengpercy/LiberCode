@@ -40,7 +40,12 @@ public static class ThreadFind
         foreach (var match in AttachmentHits(turnId, attachments, query, cancellation))
             yield return match;
         var authoredSource = UserMessagePresentation.WithoutTrailingBlankLines(user);
-        if (AuthoredWebLinkProjection.TryCreate(authoredSource, cancellation) is { } webLinks)
+        if (AuthoredContextLabelProjection.TryCreate(authoredSource, cancellation) is { } contextLabels)
+        {
+            foreach (var match in Blocks([contextLabels.Display], isUser: true))
+                yield return match with { Offset = contextLabels.RawOccurrenceOffset(match.Offset) };
+        }
+        else if (AuthoredWebLinkProjection.TryCreate(authoredSource, cancellation) is { } webLinks)
         {
             foreach (var match in Blocks([webLinks.Display], isUser: true))
                 yield return match with { Offset = webLinks.RawOccurrenceOffset(match.Offset) };

@@ -149,6 +149,8 @@ public sealed partial class FindTextBlock : SelectableTextBlock
         var selected = SelectedText;
         if (selected.Length == 0) return selected;
         var start = Math.Min(SelectionStart, SelectionEnd);
+        if (_authoredContextLabels is { } contextLabels)
+            return contextLabels.CopyRawRange(AuthoredDisplayOffset(start), AuthoredDisplayOffset(Math.Max(SelectionStart, SelectionEnd)));
         if (_authoredWebLinks is { } webLinks)
             return webLinks.CopyRawRange(AuthoredDisplayOffset(start), AuthoredDisplayOffset(Math.Max(SelectionStart, SelectionEnd)));
         if (_authoredFileCode is { } fileCode)
@@ -398,7 +400,7 @@ public sealed partial class FindTextBlock : SelectableTextBlock
                 System.Diagnostics.Trace.TraceWarning("Unable to copy chat selection.");
             return;
         }
-        if (SelectionOwner?.HasBlockSelection != true && _inlineLabels is null && _authoredStrike is null &&
+        if (SelectionOwner?.HasBlockSelection != true && _inlineLabels is null && _authoredStrike is null && _authoredContextLabels is null &&
             SelectionListMarker is null)
         {
             if (!CanCopy) return;

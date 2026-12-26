@@ -3581,6 +3581,16 @@ if (only == "native-thread-details-recorded-snapshot")
     ChatControlChecks.NativeThreadDetailsRecordedSnapshot();
     return 0;
 }
+if (only == "native-authored-context-label")
+{
+    await ChatControlChecks.NativeAuthoredContextLabel();
+    return 0;
+}
+if (only == "native-authored-context-projection")
+{
+    ChatControlChecks.NativeAuthoredContextProjection();
+    return 0;
+}
 if (only == "native-authored-linked-sender-file")
 {
     ChatControlChecks.NativeAuthoredLinkedSenderFileCode();
