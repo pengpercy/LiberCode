@@ -4004,6 +4004,14 @@ if (only == "native-citation-history-seek")
     ChatControlChecks.T3NativeCitationHistorySeek();
     return 0;
 }
+if (only == "native-provider-model-rows")
+{
+    ChatControlChecks.NativeProviderModelRows();
+    ChatControlChecks.T3ProviderFormDraftProjection();
+    ChatControlChecks.NativeClaudeAutoCompactWindow();
+    Console.WriteLine("native provider model rows accepted: stable native row identity, independent SQLite, stale editor and existing provider-form regressions");
+    return 0;
+}
 if (only == "native-claude-auto-compact-window")
 {
     ChatControlChecks.NativeClaudeAutoCompactWindow();

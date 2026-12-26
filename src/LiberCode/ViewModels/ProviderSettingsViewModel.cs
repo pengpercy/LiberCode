@@ -179,6 +179,7 @@ public sealed partial class SettingsViewModel
         ProviderAuthMethodId = Driver == ProviderDriverKind.AcpRegistry ? config.LoginMethod : "";
         ProviderAcpV2Preview = config.AcpV2Preview;
         ProviderCustomModels = config.CustomModels;
+        OpenProviderCustomModelRows(SelectedProvider!, config.CustomModels);
         LoginOptions = BuildLoginOptions();
         OnPropertyChanged(nameof(LoginOptions));
         var loginMethod = Driver switch
@@ -197,6 +198,7 @@ public sealed partial class SettingsViewModel
         _loadingProvider = false;
         NotifyProviderFields();
         IsProviderInstanceOpen = true;
+        OnPropertyChanged(nameof(CanAddProviderCustomModel));
         _providerOrderInitialConfiguration = ReadProviderDraft(instance).Configuration;
         RefreshProviderModelOrder();
         if (ShowRegistryBrowser && _registryAgents.Count == 0) RefreshAcpRegistryCommand.Execute(null);
@@ -250,7 +252,20 @@ public sealed partial class SettingsViewModel
     partial void OnProviderRegionChanged(string value) => InvalidateProviderCheck();
     partial void OnProviderRegistryIdChanged(string value) => InvalidateProviderCheck();
     partial void OnProviderAuthMethodIdChanged(string value) => OnPropertyChanged(nameof(CanSignInToProvider));
-    partial void OnProviderCustomModelsChanged(string value) => InvalidateProviderCheck();
+    partial void OnProviderCustomModelsChanged(string value)
+    {
+        // Invalidation notifies feedback and detection properties synchronously.
+        // Those callbacks may open another editor (even with the same backing
+        // text) or replace this one's collection before we resume.
+        var owner = _customModelRowsOwner;
+        var rows = _providerCustomModelRows;
+        var owned = OwnsCustomModelRows();
+        if (value != ProviderCustomModels) return;
+        InvalidateProviderCheck();
+        if (owned && OwnsCustomModelRows() && ReferenceEquals(owner, _customModelRowsOwner) &&
+            ReferenceEquals(rows, _providerCustomModelRows) && value == ProviderCustomModels)
+            ReconcileProviderCustomModelRows(value);
+    }
     partial void OnProviderServerChanged(string value) { InvalidateProviderCheck(); NotifyProviderFields(); }
     partial void OnProviderLoginOptionChanged(ProviderLoginOption? value)
     {
@@ -298,7 +313,7 @@ public sealed partial class SettingsViewModel
 
     private async Task DetectProviderCoreAsync(bool refreshAntigravityModels)
     {
-        if (!IsProviderInstanceOpen || SelectedProvider is not { } selected) return;
+        if (!IsProviderInstanceOpen || SelectedProvider is not { } selected || !CanReadProviderCustomModelDraft()) return;
         CancelProviderDetection();
         var instance = ReadProviderDraft(selected.Instance);
         if (ShowRegistryBrowser && instance.Configuration!.RegistryVersion.Length == 0)
@@ -358,7 +373,7 @@ public sealed partial class SettingsViewModel
     [RelayCommand]
     private void SaveProviderInstance()
     {
-        if (SelectedProvider is not { } selected) return;
+        if (!IsProviderInstanceOpen || SelectedProvider is not { } selected || !CanReadProviderCustomModelDraft()) return;
         var instance = ReadProviderDraft(selected.Instance);
         if (ShowRegistryBrowser && instance.Configuration!.RegistryVersion.Length == 0)
         {
