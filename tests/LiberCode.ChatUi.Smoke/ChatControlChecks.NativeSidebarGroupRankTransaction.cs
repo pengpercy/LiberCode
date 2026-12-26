@@ -1,0 +1,239 @@
+using LiberCode.Contracts;
+using LiberCode.Core.Orchestration;
+using LiberCode.Core.Persistence;
+using LiberCode.Core.Projects;
+
+namespace LiberCode.ChatUi.Smoke;
+
+internal static partial class ChatControlChecks
+{
+    // Core-only real SQLite gate for native group rank transaction. A separate
+    // physical heading gesture is needed before claiming a user-facing feature.
+    internal static void NativeSidebarGroupRankTransaction()
+    {
+        const string project = "fixture-active-group-rank";
+        const string peerProject = "fixture-active-group-rank-peer";
+        using var fixture = new TempInspectorFindDirectory();
+        var root = fixture.Root.CreateSubdirectory("project").FullName;
+        var peerRoot = fixture.Root.CreateSubdirectory("peer").FullName;
+        var path = Path.Combine(fixture.Root.FullName, "rank.sqlite");
+        using var store = new SqliteOrchestrationEngine(path);
+        using var peer = SqliteOrchestrationEngine.OpenCurrentSchema(path);
+        store.WriteSetting("project.location:" + project, root);
+        store.WriteSetting("project.location:" + peerProject, peerRoot);
+        store.WriteSetting(SidebarProjectScope.SettingKey, project);
+        var a = Make("a"); var b = Make("b"); var g1 = Make("g1"); var g2 = Make("g2");
+        var h1 = Make("h1"); var c = Make("c"); var pin = Make("pin"); var settled = Make("settled");
+        var foreign = store.CreateThread(peerProject, "Peer", "foreign", Selection);
+        var all = new[] { a, b, g1, g2, h1, c, pin, settled, foreign };
+        var initial = all.Select((thread, i) => KeyValuePair.Create(thread.ThreadId,
+            new ThreadUiState(thread == pin, thread == settled, false, null, true, i * 10,
+                "literal-branch", null) { SettledAt = thread == settled ? DateTimeOffset.UtcNow : null })).ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
+        // Place all three outsiders between real participant ranks so the
+        // cold global projection must preserve their exact slots too.
+        initial[pin.ThreadId] = initial[pin.ThreadId] with { SortIndex = 5 };
+        initial[settled.ThreadId] = initial[settled.ThreadId] with { SortIndex = 45 };
+        initial[foreign.ThreadId] = initial[foreign.ThreadId] with { SortIndex = 35 };
+        store.WriteThreadUiStates(initial);
+        foreach (var thread in all) store.WriteComposerDraft(thread.ThreadId, "draft:" + thread.Title);
+        string? document = SidebarActiveGroupDocument.SetEnabled(null, Guid.Empty, true);
+        Require(document is not null, "real local group document starts enabled");
+        document = AddGroup(document!, g1.ThreadId, "G");
+        document = AddGroup(document!, g2.ThreadId, "G");
+        document = AddGroup(document!, h1.ThreadId, "H");
+        Require(SidebarActiveGroupDocument.TryRead(document, out var groupState), "exact parsed group membership");
+        var groups = groupState.Projects.Single();
+        var g = groups.Groups.Single(group => group.Name == "G").Id;
+        var h = groups.Groups.Single(group => group.Name == "H").Id;
+        store.WriteSetting(SidebarActiveGroupDocument.Key, document!);
+        var firstOrder = new[] { a, b, g1, g2, h1, c };
+        var movedOrder = new[] { a, b, h1, g1, g2, c };
+        var globalInitial = new[] { a, pin, b, g1, g2, foreign, h1, settled, c };
+        var globalMoved = new[] { a, pin, b, h1, g1, foreign, g2, settled, c };
+        var observed = ReadRows(firstOrder);
+        Require(ExactOrder(firstOrder) && ExactGlobalOrder(globalInitial) && ExactOtherFields(initial) && Durable(document!),
+            "independent real SQLite shelf, members, other ranks and drafts preflight");
+        Console.WriteLine("native sidebar group rank preflight: six active ranked rows, G two members and H one, independent SQLite writer and unchanged pinned/settled/peer/drafts");
+        Require(store.CaptureSidebarGroupRankDrag(project, root, groupState.Revision, g, observed.Where(row => row.ThreadId != g2.ThreadId).ToArray(), ReadGlobal()) is null,
+            "omitting a group member or any active row never obtains a rank capability");
+        Require(store.CaptureSidebarGroupRankDrag(project, root, groupState.Revision, g, observed.Reverse().ToArray(), ReadGlobal()) is null,
+            "stale order or duplicate bounds cannot obtain a rank capability");
+        var staleGlobal = ReadGlobal();
+        peer.WriteThreadUiStates([KeyValuePair.Create(foreign.ThreadId, initial[foreign.ThreadId] with { SortIndex = 36 })]);
+        var changedOutside = peer.ReadThreadUiStates();
+        Require(store.CaptureSidebarGroupRankDrag(project, root, groupState.Revision, g, observed, staleGlobal) is null &&
+                SameStates(changedOutside) && ExactGlobalOrder(globalInitial) && Durable(document!),
+            "outsider rank changes before capture, even without a global slot change, cannot match an old witness");
+        peer.WriteThreadUiStates([KeyValuePair.Create(foreign.ThreadId, initial[foreign.ThreadId])]);
+        Require(store.CaptureSidebarGroupRankDrag(project, root, groupState.Revision, g,
+                ReadRows(firstOrder), ReadGlobal().Where(row => row.ThreadId != foreign.ThreadId).ToArray()) is null &&
+                SameStates(initial), "omitting an outsider cannot obtain a global order capability");
+
+        peer.WriteThreadUiStates([KeyValuePair.Create(foreign.ThreadId, initial[foreign.ThreadId] with { SortIndex = 30 })]);
+        var colliding = peer.ReadThreadUiStates();
+        Require(store.CaptureSidebarGroupRankDrag(project, root, groupState.Revision, g, ReadRows(firstOrder), ReadGlobal()) is null &&
+                SameStates(colliding) && Durable(document!),
+            "fresh exact global order still refuses a participant rank shared with an outsider");
+        peer.WriteThreadUiStates([KeyValuePair.Create(foreign.ThreadId, initial[foreign.ThreadId])]);
+        peer.WriteThreadUiStates([KeyValuePair.Create(c.ThreadId, initial[c.ThreadId] with { SortIndex = int.MaxValue })]);
+        var sentinel = peer.ReadThreadUiStates();
+        Require(store.CaptureSidebarGroupRankDrag(project, root, groupState.Revision, g, ReadRows(firstOrder), ReadGlobal()) is null &&
+                SameStates(sentinel) && Durable(document!), "rank sentinel cannot participate in a dense rank move");
+        peer.WriteThreadUiStates([KeyValuePair.Create(c.ThreadId, initial[c.ThreadId])]);
+        Require(SameStates(initial) && ExactGlobalOrder(globalInitial), "all independent witness mutations restored");
+        Console.WriteLine("native sidebar group rank global guards: stale-before-capture outsider rank, absent outsider, shared rank and sentinel all refuse without writes");
+
+        using (var wrongTarget = Capture(g, firstOrder))
+        {
+            Require(store.TryCommitSidebarGroupRankDrag(wrongTarget, Guid.Empty) is null &&
+                store.TryCommitSidebarGroupRankDrag(wrongTarget, h) is null && ExactOrder(firstOrder) && Durable(document!),
+                "non-group target consumes exact one-use capability without rank writes");
+        }
+
+        using (var stale = Capture(g, firstOrder))
+        {
+            peer.WriteThreadUiStates([KeyValuePair.Create(b.ThreadId, initial[b.ThreadId] with { SortIndex = 11 })]);
+            var changed = peer.ReadThreadUiStates().ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
+            Require(store.TryCommitSidebarGroupRankDrag(stale, h) is null && SameStates(changed) && Durable(document!),
+                "real second SQLite writer's changed bound refuses the old intent atomically");
+            peer.WriteThreadUiStates([KeyValuePair.Create(b.ThreadId, initial[b.ThreadId])]);
+        }
+        using (var aba = Capture(g, firstOrder))
+        {
+            peer.WriteThreadUiStates([KeyValuePair.Create(g2.ThreadId, initial[g2.ThreadId] with { SortIndex = 31 })]);
+            peer.WriteThreadUiStates([KeyValuePair.Create(g2.ThreadId, initial[g2.ThreadId])]);
+            Require(SameStates(initial) && Durable(document!) && store.TryCommitSidebarGroupRankDrag(aba, h) is null && SameStates(initial),
+                "two actual peer commits return exact bytes/ranks to original but retire the held native data-version capability");
+        }
+        using (var groupStale = Capture(g, firstOrder))
+        {
+            var renamed = SidebarActiveGroupDocument.Rename(document, groupState.Revision, project, h, "H newer");
+            Require(renamed is not null, "second writer has independently valid changed group document");
+            peer.WriteSetting(SidebarActiveGroupDocument.Key, renamed!);
+            Require(store.TryCommitSidebarGroupRankDrag(groupStale, h) is null && SameStates(initial) && Durable(renamed!),
+                "new document revision invalidates entire rank move without rewriting group membership");
+            peer.WriteSetting(SidebarActiveGroupDocument.Key, document!);
+        }
+        using (var filtered = Capture(g, firstOrder))
+        {
+            peer.WriteSetting("workspace.sidebar.hidden-thread-tags", "hidden");
+            Require(store.TryCommitSidebarGroupRankDrag(filtered, h) is null && SameStates(initial) && Durable(document!),
+                "another writer's changed shelf filter retires a previously complete observation");
+            Require(store.CaptureSidebarGroupRankDrag(project, root, groupState.Revision, g, ReadRows(firstOrder), ReadGlobal()) is null,
+                "fresh capture also refuses hidden tag shelf scope");
+            peer.WriteSetting("workspace.sidebar.hidden-thread-tags", "");
+        }
+        // Same exact order, but interleaved members cannot be treated as a
+        // contiguous raw group just because the projected sidebar groups them.
+        peer.WriteThreadUiStates([KeyValuePair.Create(g2.ThreadId, initial[g2.ThreadId] with { SortIndex = 40 }),
+            KeyValuePair.Create(h1.ThreadId, initial[h1.ThreadId] with { SortIndex = 30 })]);
+        Require(store.CaptureSidebarGroupRankDrag(project, root, groupState.Revision, g,
+                ReadRows([a, b, g1, h1, g2, c]), ReadGlobal()) is null,
+            "interleaved underlying group members cannot authorize an ambiguous rank move");
+        peer.WriteThreadUiStates([KeyValuePair.Create(g2.ThreadId, initial[g2.ThreadId]), KeyValuePair.Create(h1.ThreadId, initial[h1.ThreadId])]);
+        Console.WriteLine("native sidebar group rank stale guards: second writer bound and rank ABA, changed document and hidden filter, incomplete/interleaved shelf all refuse exact writes");
+
+        // Obtain actual passive unpin receipts using the existing lifecycle
+        // API, *before* the rank lease. The UPDATE trigger must retire moved
+        // rows' old receipts, but not a row whose rank is outside the plan.
+        var pinnedMoved = initial[g1.ThreadId] with { IsPinned = true };
+        var pinnedUntouched = initial[a.ThreadId] with { IsPinned = true };
+        store.WriteThreadUiStates([KeyValuePair.Create(g1.ThreadId, pinnedMoved),
+            KeyValuePair.Create(a.ThreadId, pinnedUntouched)]);
+        var movedUndo = store.TryUnpinSidebarThreadWithUndo(g1 with { IsPinned = true }, pinnedMoved)
+            ?? throw new InvalidOperationException("Actual moved-row unpin receipt refused.");
+        var untouchedUndo = store.TryUnpinSidebarThreadWithUndo(a with { IsPinned = true }, pinnedUntouched)
+            ?? throw new InvalidOperationException("Actual unchanged-row unpin receipt refused.");
+        var movedKey = "sidebar.passiveSettleReceipt:" + g1.ThreadId;
+        var untouchedKey = "sidebar.passiveSettleReceipt:" + a.ThreadId;
+        var untouchedToken = peer.ReadSetting(untouchedKey);
+        Require(!string.IsNullOrEmpty(peer.ReadSetting(movedKey)) && !string.IsNullOrEmpty(untouchedToken) &&
+            SameStates(initial) && Durable(document!), "real lifecycle receipts exist independently before the rank move");
+
+        using (var fresh = Capture(g, firstOrder))
+        {
+            Require(peer.TryCommitSidebarGroupRankDrag(fresh, h) is null && SameStates(initial),
+                "a different SQLite engine cannot consume another engine's rank capability");
+            var changed = store.TryCommitSidebarGroupRankDrag(fresh, h);
+            Require(changed is { Count: 3 } && changed[h1.ThreadId] == 20 && changed[g1.ThreadId] == 30 && changed[g2.ThreadId] == 40 &&
+                ExactOrder(movedOrder) && ExactGlobalOrder(globalMoved) && ExactOtherFields(initial) && Durable(document!),
+                "same-owner fresh G moves as a contiguous block past H, only three dense rank slots change");
+            Require(peer.ReadSetting(movedKey) is null && peer.ReadSetting(untouchedKey) == untouchedToken,
+                "rank UPDATE trigger retires only the moved row's old passive Undo token");
+            Require(store.TryCommitSidebarGroupRankDrag(fresh, h) is null, "the accepted capability is single-use");
+        }
+        using (var reverse = Capture(g, movedOrder))
+        {
+            var changed = store.TryCommitSidebarGroupRankDrag(reverse, h);
+            Require(changed is { Count: 3 } && SameStates(initial) && ExactOrder(firstOrder) && ExactGlobalOrder(globalInitial) && Durable(document!),
+                "fresh reverse group movement restores exact ranks without modifying member order, other threads or drafts");
+        }
+        using (var cancelled = Capture(g, firstOrder))
+        {
+            cancelled.Dispose();
+            Require(store.TryCommitSidebarGroupRankDrag(cancelled, h) is null && SameStates(initial),
+                "disposing a cancelled pointer lease cannot be replayed");
+        }
+        // Exact rank ABA is intentionally insufficient to revive an Undo
+        // receipt whose token was deleted by the first real rank UPDATE.
+        Require(peer.ReadSetting(movedKey) is null && peer.ReadSetting(untouchedKey) == untouchedToken &&
+            peer.TryUndoSidebarUnpin(movedUndo) is null && SameStates(initial),
+            "reversed ranks do not resurrect moved-row passive Undo");
+        Require(peer.TryUndoSidebarUnpin(untouchedUndo) == pinnedUntouched &&
+            peer.ReadThreadUiStates()[a.ThreadId] == pinnedUntouched && peer.ReadSetting(untouchedKey) is null,
+            "unchanged-row real passive Undo still works and consumes its own receipt");
+        store.WriteThreadUiStates([KeyValuePair.Create(a.ThreadId, initial[a.ThreadId])]);
+        Require(SameStates(initial) && ExactGlobalOrder(globalInitial) && Durable(document!),
+            "fixture restores initial observable shelf and drafts after exercising surviving Undo");
+        Console.WriteLine("native sidebar group rank transaction accepted: actual SQLite two-writer and ABA refusal, whole-group dense slot move and reverse, scoped rank writes and stale Undo retirement");
+
+        ThreadRecord Make(string title) => store.CreateThread(project, "Fixture", title, Selection);
+        string AddGroup(string raw, string id, string name)
+        {
+            Require(SidebarActiveGroupDocument.TryRead(raw, out var rev), "exact current group revision");
+            return SidebarActiveGroupDocument.Move(raw, rev.Revision, project, id, null, name, null)
+                ?? throw new InvalidOperationException("Fixture group construction refused.");
+        }
+        SidebarSnoozeTarget[] ReadRows(ThreadRecord[] order)
+        {
+            var state = peer.ReadThreadUiStates();
+            return order.Select(thread => new SidebarSnoozeTarget(thread.ThreadId, project,
+                thread.Status, thread.LastActivityAt, state[thread.ThreadId])).ToArray();
+        }
+        SqliteOrchestrationEngine.SidebarGroupRankDrag Capture(Guid source, ThreadRecord[] order) =>
+            store.CaptureSidebarGroupRankDrag(project, root, groupState.Revision, source, ReadRows(order), ReadGlobal())
+                ?? throw new InvalidOperationException("Fresh exact group rank capture unexpectedly refused.");
+        SqliteOrchestrationEngine.SidebarGroupRankOrderEntry[] ReadGlobal()
+        {
+            // Match the actual cold workspace startup projection, not an
+            // order invented in the fixture by sorting the active shelf.
+            var state = peer.ReadThreadUiStates();
+            return peer.ListThreads().OrderBy(thread => state.GetValueOrDefault(thread.ThreadId)?.SortIndex ?? int.MaxValue)
+                .Select(thread => new SqliteOrchestrationEngine.SidebarGroupRankOrderEntry(
+                    thread.ThreadId, state.GetValueOrDefault(thread.ThreadId)?.SortIndex)).ToArray();
+        }
+        bool ExactGlobalOrder(ThreadRecord[] expected) =>
+            ReadGlobal().Select(row => row.ThreadId).SequenceEqual(expected.Select(thread => thread.ThreadId));
+        bool SameStates(IReadOnlyDictionary<string, ThreadUiState> expected)
+        {
+            var actual = peer.ReadThreadUiStates();
+            return actual.Count == expected.Count && expected.All(pair => actual.GetValueOrDefault(pair.Key) == pair.Value);
+        }
+        bool ExactOtherFields(IReadOnlyDictionary<string, ThreadUiState> expected)
+        {
+            var actual = peer.ReadThreadUiStates();
+            return actual.Count == expected.Count && expected.All(pair => actual.GetValueOrDefault(pair.Key) is { } value &&
+                (firstOrder.Any(thread => thread.ThreadId == pair.Key) ? (value with { SortIndex = pair.Value.SortIndex }) == pair.Value : value == pair.Value));
+        }
+        bool ExactOrder(ThreadRecord[] expected)
+        {
+            var actual = peer.ReadThreadUiStates();
+            return firstOrder.OrderBy(thread => actual[thread.ThreadId].SortIndex).Select(thread => thread.ThreadId)
+                .SequenceEqual(expected.Select(thread => thread.ThreadId));
+        }
+        bool Durable(string expectedDocument) => peer.ReadSetting(SidebarActiveGroupDocument.Key) == expectedDocument &&
+            peer.ReadSetting("project.location:" + project) == root && peer.ReadSetting("project.location:" + peerProject) == peerRoot &&
+            peer.ReadComposerQueue().Count == 0 && all.All(thread => peer.GetThread(thread.ThreadId)?.Turns.Count == 0 &&
+                peer.ReadComposerDraft(thread.ThreadId) == "draft:" + thread.Title);
+    }
+}

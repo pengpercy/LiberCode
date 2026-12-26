@@ -3,6 +3,18 @@
              xmlns:views="using:LiberCode.Views" xmlns:converters="using:Avalonia.Data.Converters" x:Class="LiberCode.Views.WorkspaceSidebar"
              x:DataType="vm:MainWindowViewModel">
     <UserControl.Styles>
+        <Style Selector="Border.sidebarGroupRankGrip">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="3" />
+        </Style>
+        <Style Selector="Border.sidebarGroupRankGrip.dragSource">
+            <Setter Property="Opacity" Value="0.45" />
+        </Style>
+        <Style Selector="Border.sidebarGroupRankGrip.dragTarget">
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+        </Style>
         <Style Selector="Border.searchField">
             <Setter Property="Background" Value="{DynamicResource SubtleSurfaceBrush}" />
             <Setter Property="BorderBrush" Value="Transparent" />
@@ -425,19 +437,30 @@
                         <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="vm:SidebarActiveGroupSection">
                                 <StackPanel>
-                                    <ToggleButton x:Name="SidebarActiveGroupDisclosure" IsVisible="{Binding !!Name}"
-                                                  IsChecked="{Binding !IsCollapsed, Mode=OneWay}" Click="ToggleSidebarGroupDisclosure"
-                                                  ContextRequested="OpenSidebarActiveGroupHeaderMenu"
-                                                  Classes="shelfDisclosure" Theme="{StaticResource ShelfDisclosureTheme}"
-                                                  HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
-                                                  AutomationProperties.Name="{Binding Name}" Margin="2,4,2,2">
-                                        <Grid ColumnDefinitions="16,*" Margin="6,2" ColumnSpacing="4">
-                                            <local:SymbolIcon Classes="icon xs" IconKey="ChevronIcon" IsVisible="{Binding IsCollapsed}" />
-                                            <local:SymbolIcon Classes="icon xs" IconKey="DownIcon" IsVisible="{Binding !IsCollapsed}" />
-                                            <TextBlock Grid.Column="1" x:Name="SidebarActiveGroupHeader" Text="{Binding Name}"
-                                                       Classes="muted" FontSize="12" TextTrimming="CharacterEllipsis" />
-                                        </Grid>
-                                    </ToggleButton>
+                                    <Grid x:Name="SidebarActiveGroupRankHeader" IsVisible="{Binding !!Name}" ColumnDefinitions="*,Auto">
+                                        <ToggleButton x:Name="SidebarActiveGroupDisclosure"
+                                                      IsChecked="{Binding !IsCollapsed, Mode=OneWay}" Click="ToggleSidebarGroupDisclosure"
+                                                      ContextRequested="OpenSidebarActiveGroupHeaderMenu"
+                                                      Classes="shelfDisclosure" Theme="{StaticResource ShelfDisclosureTheme}"
+                                                      HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                                                      AutomationProperties.Name="{Binding Name}" Margin="2,4,2,2">
+                                            <Grid ColumnDefinitions="16,*" Margin="6,2" ColumnSpacing="4">
+                                                <local:SymbolIcon Classes="icon xs" IconKey="ChevronIcon" IsVisible="{Binding IsCollapsed}" />
+                                                <local:SymbolIcon Classes="icon xs" IconKey="DownIcon" IsVisible="{Binding !IsCollapsed}" />
+                                                <TextBlock Grid.Column="1" x:Name="SidebarActiveGroupHeader" Text="{Binding Name}"
+                                                           Classes="muted" FontSize="12" TextTrimming="CharacterEllipsis" />
+                                            </Grid>
+                                        </ToggleButton>
+                                        <Border x:Name="SidebarActiveGroupRankGrip" Grid.Column="1" Width="20" Height="24" Classes="sidebarGroupRankGrip"
+                                                IsVisible="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).CanReorderSidebarActiveGroups}"
+                                                Cursor="SizeNorthSouth" Focusable="False"
+                                                ToolTip.Tip="{local:UiString '拖动会话分组'}" AutomationProperties.Name="{local:UiString '拖动会话分组'}"
+                                                PointerPressed="BeginSidebarGroupRankGrip" PointerMoved="MoveSidebarGroupRankGrip"
+                                                PointerReleased="ReleaseSidebarGroupRankGrip" PointerCaptureLost="LoseSidebarGroupRankGrip">
+                                            <TextBlock Text="⋮⋮" FontSize="12" Classes="muted" HorizontalAlignment="Center"
+                                                       VerticalAlignment="Center" IsHitTestVisible="False" />
+                                        </Border>
+                                    </Grid>
                                     <ItemsControl ItemsSource="{Binding Rows}" ItemTemplate="{StaticResource SessionRow}"
                                                   IsVisible="{Binding !IsCollapsed}" />
                                 </StackPanel>

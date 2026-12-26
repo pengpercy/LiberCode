@@ -285,6 +285,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
                 RefreshPrLinkedThreadSummaries(selected);
         };
         PropertyChanged += OnQueueGuidePropertyChanged;
+        PropertyChanged += OnSidebarGroupRankAvailabilityChanged;
         PropertyChanged += OnSideQueuedFollowUpScopeChanged;
         Attachments.CollectionChanged += (_, _) =>
         {

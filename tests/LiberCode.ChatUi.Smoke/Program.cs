@@ -1810,6 +1810,11 @@ if (only == "native-git-option-like-ref-refusal")
     ChatControlChecks.NativeGitOptionLikeRefRefusal();
     return 0;
 }
+if (only == "native-sidebar-group-rank-transaction")
+{
+    ChatControlChecks.NativeSidebarGroupRankTransaction();
+    return 0;
+}
 if (only == "native-git-repository-after-negative")
 {
     ChatControlChecks.NativeGitRepositoryAfterNegativeObservation();
@@ -3741,6 +3746,11 @@ if (only == "native-host-pressure")
 if (only == "native-sidebar-named-tree-header-focus")
 {
     ChatControlChecks.NativeSidebarNamedTreeHeaderFocus();
+    return 0;
+}
+if (only == "native-sidebar-group-rank-drag")
+{
+    ChatControlChecks.NativeSidebarGroupRankDrag();
     return 0;
 }
 if (only == "native-sidebar-active-group-keys")

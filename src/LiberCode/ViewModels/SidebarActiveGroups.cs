@@ -240,9 +240,13 @@ public sealed partial class MainWindowViewModel
             _sidebarActiveGroupSections.Zip(sections).All(pair => pair.First.Name == pair.Second.Name &&
                 pair.First.FoldKey == pair.Second.FoldKey && pair.First.IsCollapsed == pair.Second.IsCollapsed &&
                 pair.First.Rows.SequenceEqual(pair.Second.Rows, ReferenceEqualityComparer.Instance)))
+        {
+            RefreshSidebarGroupRankAvailability();
             return;
+        }
         _sidebarActiveGroupSections = sections;
         OnPropertyChanged(nameof(SidebarActiveGroupSections));
         OnPropertyChanged(nameof(HasSidebarActiveGroupSections));
+        RefreshSidebarGroupRankAvailability();
     }
 }
