@@ -69,9 +69,11 @@ internal static class OpenCodeServerTurn
             !OrdinaryDisplay(text, true))
             return null;
 
-        // Never reinterpret a path or guess a range. The exact literal
-        // wrapper retains its numbered display. A native headerless read
-        // may omit the wrapper only for a canonical one-based run.
+        // Never reinterpret a path or guess a range. A native headerless
+        // read requires a canonical one-based run. A validated explicit
+        // range starting at one (filePath-only input above) can use the
+        // whole-read display for multiple body rows; one-line or later
+        // starts keep the numbered wrapper.
         var normalized = text.Replace("\r\n", "\n", StringComparison.Ordinal);
         if (normalized.Contains('\r')) return null;
         var lines = normalized.Split('\n');
@@ -93,7 +95,12 @@ internal static class OpenCodeServerTurn
                 number != (long)first + i - 1 || (colon + 1 < line.Length && line[colon + 1] != ' '))
                 return null;
         }
-        return normalized;
+        // Exact filePath-only input has no bounded offset or limit. The
+        // explicit matching wrapper and all numbered rows were validated
+        // above. Preserve the existing numbered fallback for single-line,
+        // empty or later-starting excerpts; do not infer EOF or file access.
+        return first == 1 && lines.Length >= 3 && ReadHeaderlessExcerpt(lines[1..]) is { } whole
+            ? whole : normalized;
     }
 
     // Only called by the exact native completed read projection above.

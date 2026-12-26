@@ -3268,6 +3268,16 @@ if (only == "native-raw-github-release-notes")
     ChatControlChecks.NativeRawGitHubReleaseNotes();
     return 0;
 }
+if (only == "native-opencode-whole-read-boundary")
+{
+    ChatControlChecks.NativeOpenCodeWholeReadBoundary();
+    return 0;
+}
+if (only == "native-opencode-whole-read-excerpt")
+{
+    ChatControlChecks.NativeOpenCodeWholeReadExcerpt();
+    return 0;
+}
 if (only == "native-opencode-headerless-read-excerpt")
 {
     ChatControlChecks.NativeOpenCodeHeaderlessReadExcerpt();
