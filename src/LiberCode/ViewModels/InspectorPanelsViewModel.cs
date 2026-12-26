@@ -141,6 +141,7 @@ public sealed partial class PullRequestItemViewModel : ObservableObject
     public bool OffersDetailsChecksDraft { get; init; }
     internal InspectorReviewDraftSource? ReviewDraftSource { get; set; }
     internal PalettePullRequestObservation? PaletteObservation { get; set; }
+    internal bool HasUnambiguousPrSeenHeadObservation { get; set; }
     public bool OffersBodyReviewDraft => ReviewDraftSource is not null && Model.BodyReviewFindings is { Count: > 0 };
     internal bool IsLocallyLinked { get; set; }
     [ObservableProperty] private string _threadLinkAction = "";
@@ -414,6 +415,7 @@ public sealed partial class MainWindowViewModel
 
         InvalidateOpenPullRequestLocalBranch();
         _richPullRequestScope = scope;
+        ResetPrSeenHead();
         OnlyPassingOrUnknownChecks = false;
         PullRequestQuery = "";
         _showingOfflinePullRequestList = false;
@@ -537,6 +539,7 @@ public sealed partial class MainWindowViewModel
 
     partial void OnSelectedPullRequestChanged(PullRequestItemViewModel? value)
     {
+        ObservePrSeenHead(value);
         ClearPullRequestNumberIntent();
         RefreshSelectedPullRequestLink(value);
         InvalidateOpenPullRequestLocalBranch();
@@ -603,6 +606,7 @@ public sealed partial class MainWindowViewModel
     {
         if (pr is null || _showingOfflinePullRequestList || !InspectorRecentPullRequests.Contains(pr)) return;
         RetireReopeningPullRequest();
+        RetirePrSeenHeadForExplicitSelection(pr);
         SelectedPullRequest = pr;
         ActivePullRequestSubTab = "Summary";
         if (ActiveRightPanelTab != "PR")
@@ -612,6 +616,7 @@ public sealed partial class MainWindowViewModel
     [RelayCommand]
     private void BackToPullRequestList()
     {
+        ResetPrSeenHead();
         RetireReopeningPullRequest();
         SelectedPullRequest = null;
     }
@@ -851,6 +856,7 @@ public sealed partial class MainWindowViewModel
                     if (error is null && !offline && verifiedRepository is { } reviewRepository)
                     {
                         BindPalettePullRequestSnapshot(row, reviewRepository, root);
+                        BindPrSeenHeadObservation(row, prs);
                         if (surface == "PR") BindInspectorReviewDraftSource(row, reviewRepository, root);
                     }
                     InspectorRecentPullRequests.Add(row);

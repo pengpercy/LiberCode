@@ -52,6 +52,10 @@ public sealed record PullRequestDetail(
     [System.Text.Json.Serialization.JsonIgnore]
     public Uri? IssueReferenceRepository { get; internal init; }
     internal bool HasObservedOpenState { get; init; }
+    // Passive display evidence: unlike State, a missing provider state
+    // cannot default to observed OPEN. Never serialized or publicly settable.
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool IsObservedOpenForDisplay => HasObservedOpenState;
 }
 public sealed record IssueSummary(int Number, string Title, string State, string Url);
 

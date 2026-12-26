@@ -1039,7 +1039,7 @@ f0f4b0e8a4d7fd7a	apps/web/src/components/pullRequest/pullRequestDetail.logic.tes
 e1a768b5fed2a00e	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	983	partial_verified	T3PullRequestDetailProjectionTests	详情模型保留只读返回的显式链接主机；不做网页地址路由或真实打开。
 f3703b97a70804dd	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	1023	gap_confirmed		无上游多 host 同编号 PR 明细缓存。
 5ba49604a8f34e41	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	1061	gap_confirmed		无该 web merge capability 矩阵。
-dc96663a3de7c1d6	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	1078	gap_confirmed		无 hosted PR 首个 settled head latch。
+dc96663a3de7c1d6	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	1078	partial_verified	native-pr-passive-seen-head	Linux native passive selected PR warning retains first explicit settled OPEN head across refresh, including missing/invalid/failed receipts; only current unique local observed identity, stale older request cannot publish, explicit invalid/ambiguous/different PR visit resets. Native real inspector row/command and inert read receipts; no hosted provider action pin, Load new commits authority, actual remote reads or macOS/Windows claim.
 80f9a17c7c2bae7f	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	1098	gap_confirmed		无 web restamp-only 相等比较。
 09a3ac1a0bca176d	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	1108	gap_confirmed		无该 T3 浏览细节比较。
 736d535aacd17554	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	1121	gap_confirmed		无仅指南 tab 时延后数据的前端协调。

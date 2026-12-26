@@ -93,6 +93,7 @@ public sealed partial class MainWindowViewModel
         RetireHiddenDiffHunkNotesOutsideOwner();
         ResetDiffHunkPanel();
         var request = ++_workspaceRequest;
+        HidePrSeenHeadNotice();
         QueueDetailsLinkedPullRequestRefresh();
         var root = InspectorWorkingDirectory;
         if (_diffProjectionScope is { } diffScope &&
@@ -223,6 +224,7 @@ public sealed partial class MainWindowViewModel
 
     partial void OnIsRightPanelOpenChanged(bool value)
     {
+        if (!value) ResetPrSeenHead();
         RefreshPrActivityCommentGroup();
         if (!value) CancelLocalIssueThreadPicker();
         RefreshInspectorSqliteScope();
@@ -282,6 +284,7 @@ public sealed partial class MainWindowViewModel
 
     partial void OnActiveRightPanelTabChanged(string value)
     {
+        ResetPrSeenHead();
         RefreshPrActivityCommentGroup();
         if (value != "Linked") CancelLocalIssueThreadPicker();
         RefreshInspectorSqliteScope();

@@ -783,6 +783,11 @@ if (only == "native-diff-cancel-on-hide")
     ChatControlChecks.DiffCancelOnHide();
     return 0;
 }
+if (only == "native-pr-passive-seen-head")
+{
+    ChatControlChecks.NativePrPassiveSeenHead();
+    return 0;
+}
 if (only == "native-pull-request-review-verdicts")
 {
     ChatControlChecks.NativePullRequestReviewVerdicts();
@@ -3709,6 +3714,7 @@ if (only == "native-open-local-pr-branch")
 if (only == "native-offline-pr-history")
 {
     ChatControlChecks.T3OfflinePullRequestHistory();
+    Console.WriteLine("native offline PR history regression completed: existing assertions returned");
     return 0;
 }
 if (only == "native-inspector-git-folders")
