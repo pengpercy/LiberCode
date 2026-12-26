@@ -3,6 +3,16 @@
              xmlns:views="using:LiberCode.Views" xmlns:converters="using:Avalonia.Data.Converters" x:Class="LiberCode.Views.WorkspaceSidebar"
              x:DataType="vm:MainWindowViewModel">
     <UserControl.Styles>
+        <Style Selector="Border.sidebarGroupRankTop">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="CornerRadius" Value="2" />
+        </Style>
+        <Style Selector="Border.sidebarGroupRankTop.dragAvailable">
+            <Setter Property="Background" Value="{DynamicResource HoverBrush}" />
+        </Style>
+        <Style Selector="Border.sidebarGroupRankTop.dragTarget">
+            <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+        </Style>
         <Style Selector="Border.sidebarGroupRankGrip">
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderBrush" Value="Transparent" />
@@ -437,6 +447,16 @@
                         <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="vm:SidebarActiveGroupSection">
                                 <StackPanel>
+                                    <Border x:Name="SidebarActiveGroupTopRankTarget" Classes="sidebarGroupRankTop"
+                                            Height="8" Margin="2,0" Focusable="False"
+                                            ToolTip.Tip="{local:UiString '移至活动会话顶部'}" AutomationProperties.Name="{local:UiString '移至活动会话顶部'}">
+                                        <Border.IsVisible>
+                                            <MultiBinding Converter="{x:Static converters:BoolConverters.And}">
+                                                <Binding Path="IsFirstUnpinnedSection" />
+                                                <Binding Path="$parent[UserControl].((vm:MainWindowViewModel)DataContext).CanReorderSidebarActiveGroups" />
+                                            </MultiBinding>
+                                        </Border.IsVisible>
+                                    </Border>
                                     <Grid x:Name="SidebarActiveGroupRankHeader" IsVisible="{Binding !!Name}" ColumnDefinitions="*,Auto">
                                         <ToggleButton x:Name="SidebarActiveGroupDisclosure"
                                                       IsChecked="{Binding !IsCollapsed, Mode=OneWay}" Click="ToggleSidebarGroupDisclosure"

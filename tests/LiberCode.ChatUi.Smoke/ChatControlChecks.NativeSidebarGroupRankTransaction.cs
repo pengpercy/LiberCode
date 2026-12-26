@@ -290,6 +290,40 @@ internal static partial class ChatControlChecks
         peer.WriteSetting(SidebarActiveGroupDocument.Key, document!);
         Require(SameStates(initial) && Durable(document!) && peer.ReadSetting(SidebarActiveGroupFold.Key) == bothRaw,
             "fixture restores exact grouping after rejecting malformed canonical alias");
+        // Frozen Sidebar.logic.test.ts:750: the top placeholder is not
+        // a named target and must retain the first ordinary row as its bound.
+        var topOrder = new[] { g1, g2, a, b, h1, c };
+        var globalTop = new[] { g1, pin, g2, a, b, foreign, h1, settled, c };
+        using (var staleTop = Capture(g, firstOrder, both))
+        {
+            var changedFold = SidebarActiveGroupFold.Change(bothRaw, both.Revision, hKey, false)!;
+            peer.WriteSetting(SidebarActiveGroupFold.Key, changedFold);
+            peer.WriteSetting(SidebarActiveGroupFold.Key, bothRaw);
+            Require(store.TryCommitSidebarGroupRankDragAtTop(staleTop) is null && SameStates(initial) &&
+                ExactGlobalOrder(globalInitial), "top marker uses same stale fold/ABA capability guard");
+        }
+        using (var top = Capture(g, firstOrder, both))
+        {
+            Require(store.TryCommitSidebarGroupRankDragAtTop(top) is { Count: 4 } changed &&
+                changed[g1.ThreadId] == 0 && changed[g2.ThreadId] == 10 &&
+                changed[a.ThreadId] == 20 && changed[b.ThreadId] == 30 &&
+                ExactOrder(topOrder) && ExactGlobalOrder(globalTop) && ExactOtherFields(initial) &&
+                Durable(document!) && peer.ReadSetting(SidebarActiveGroupFold.Key) == bothRaw,
+                "top marker places complete group before first ordinary a, preserving exact pinned/foreign/settled slots and folds");
+        }
+        var topStates = peer.ReadThreadUiStates();
+        using (var alreadyTop = Capture(g, topOrder, both))
+            Require(store.TryCommitSidebarGroupRankDragAtTop(alreadyTop) is null && SameStates(topStates) &&
+                ExactGlobalOrder(globalTop) && Durable(document!), "already-first group top move is a one-shot no-op");
+        using (var belowH = Capture(g, topOrder, both))
+            Require(store.TryCommitSidebarGroupRankDrag(belowH, h) is { Count: > 0 } &&
+                ExactOrder(movedOrder) && ExactGlobalOrder(globalMoved), "normal header move remains independent of top route");
+        using (var aboveH = Capture(g, movedOrder, both))
+            Require(store.TryCommitSidebarGroupRankDrag(aboveH, h) is { Count: > 0 } &&
+                ExactOrder(firstOrder) && ExactGlobalOrder(globalInitial) && SameStates(initial) &&
+                Durable(document!) && peer.ReadSetting(SidebarActiveGroupFold.Key) == bothRaw,
+                "normal reverse restores exact top transaction ranks, folds and member order");
+        Console.WriteLine("native sidebar top rank witness accepted: exact first-row bound, top no-op and peer fold ABA refusal, dense outsider slots and normal header reversal");
         Console.WriteLine("native sidebar group rank transaction accepted: actual SQLite two-writer and ABA refusal, whole-group dense slot move and reverse, scoped rank writes and stale Undo retirement");
         Console.WriteLine("native sidebar folded rank witness accepted: same-revision membership replacement and malformed Unicode alias, stale-before-capture and fold ABA refused; complete hidden ranks move and reverse with exact fold, outsiders, drafts and Undo");
 

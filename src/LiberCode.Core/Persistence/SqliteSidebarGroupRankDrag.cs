@@ -102,7 +102,15 @@ public sealed partial class SqliteOrchestrationEngine
         }
     }
 
-    public IReadOnlyDictionary<string, int>? TryCommitSidebarGroupRankDrag(SidebarGroupRankDrag receipt, Guid targetGroup)
+    public IReadOnlyDictionary<string, int>? TryCommitSidebarGroupRankDrag(SidebarGroupRankDrag receipt, Guid targetGroup) =>
+        CommitSidebarGroupRankDrag(receipt, targetGroup);
+
+    // A dedicated Active-shelf marker has a distinct top-bound route, never
+    // an implicit empty or missing named-group target on the existing API.
+    public IReadOnlyDictionary<string, int>? TryCommitSidebarGroupRankDragAtTop(SidebarGroupRankDrag receipt) =>
+        CommitSidebarGroupRankDrag(receipt, null);
+
+    private IReadOnlyDictionary<string, int>? CommitSidebarGroupRankDrag(SidebarGroupRankDrag receipt, Guid? targetGroup)
     {
         if (receipt.Take(this) is not { } connection) return null;
         using (connection)
@@ -295,13 +303,13 @@ public sealed partial class SqliteOrchestrationEngine
     }
 
     private static Dictionary<string, int>? PlanGroupRankMove(GroupRankSnapshot snapshot, string project, Guid source,
-        Guid target, SidebarSnoozeTarget[] rows)
+        Guid? target, SidebarSnoozeTarget[] rows)
     {
         if (!SidebarActiveGroupDocument.TryRead(snapshot.Groups, out var document) ||
             document.Projects.FirstOrDefault(value => value.ProjectId == project) is not { } groupProject ||
             Blocks(groupProject, rows) is not { } units) return null;
         var from = units.FindIndex(unit => unit.Group == source);
-        var to = units.FindIndex(unit => unit.Group == target);
+        var to = target is { } group ? units.FindIndex(unit => unit.Group == group) : 0;
         if (from < 0 || to < 0 || from == to) return null;
         var block = units[from];
         units.RemoveAt(from);

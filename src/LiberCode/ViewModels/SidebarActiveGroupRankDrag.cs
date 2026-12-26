@@ -74,6 +74,9 @@ public sealed partial class MainWindowViewModel
             !sections.SelectMany(section => section.Rows).SequenceEqual(visible, ReferenceEqualityComparer.Instance) ||
             sections.Any(section => section.Rows.Count == 0)) return null;
 
+        var firstUnpinned = sections.FirstOrDefault(section => !section.Rows[0].Thread.IsPinned);
+        if (firstUnpinned is null || !firstUnpinned.IsFirstUnpinnedSection ||
+            sections.Count(section => section.IsFirstUnpinnedSection) != 1) return null;
         var candidates = visible.Where(row => !row.Thread.IsPinned).ToArray();
         if (candidates.Length is < 2 or > 256 ||
             candidates.Any(row => row.HasPendingTitleInput || row.CheckoutMissing || row.IsRunning ||
@@ -158,13 +161,20 @@ public sealed partial class MainWindowViewModel
 
     internal bool CommitSidebarGroupRankDrag(SidebarGroupRankScope scope,
         SqliteOrchestrationEngine.SidebarGroupRankDrag receipt,
-        SidebarActiveGroupSection source, SidebarActiveGroupSection target)
+        SidebarActiveGroupSection source, SidebarActiveGroupSection target, bool atTop = false)
     {
         using (receipt)
         {
             if (!OwnsSidebarGroupRankScope(scope) ||
-                source.FoldKey is not { } sourceKey || target.FoldKey is not { } targetKey ||
-                sourceKey == targetKey || source.Name is null || target.Name is null) return false;
+                source.FoldKey is not { } sourceKey || source.Name is null) return false;
+            var targetKey = target.FoldKey;
+            if (atTop)
+            {
+                if (!target.IsFirstUnpinnedSection || target.Rows.Count == 0 || target.Rows[0].Thread.IsPinned ||
+                    !ReferenceEquals(scope.Sections.FirstOrDefault(section => !section.Rows[0].Thread.IsPinned), target))
+                    return false;
+            }
+            else if (targetKey is null || sourceKey == targetKey || target.Name is null) return false;
             var sections = scope.Sections.ToList();
             var from = sections.FindIndex(section => ReferenceEquals(section, source));
             var to = sections.FindIndex(section => ReferenceEquals(section, target));
@@ -192,7 +202,8 @@ public sealed partial class MainWindowViewModel
                     .SequenceEqual(planned, ReferenceEqualityComparer.Instance) ||
                 !OwnsSidebarGroupRankScope(scope)) return false;
 
-            var written = scope.Store.TryCommitSidebarGroupRankDrag(receipt, targetKey.GroupId);
+            var written = atTop ? scope.Store.TryCommitSidebarGroupRankDragAtTop(receipt)
+                : scope.Store.TryCommitSidebarGroupRankDrag(receipt, targetKey!.GroupId);
             if (written is null) return false;
             // Core has committed the rank-only CAS. Its returned map is
             // authoritative; apply its actual participant permutation rather

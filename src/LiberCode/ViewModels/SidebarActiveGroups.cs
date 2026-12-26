@@ -4,7 +4,10 @@ using LiberCode.Core.Orchestration;
 namespace LiberCode.ViewModels;
 
 public sealed record SidebarActiveGroupSection(string? Name, IReadOnlyList<ThreadRow> Rows,
-    SidebarActiveGroupFoldKey? FoldKey = null, bool IsCollapsed = false);
+    SidebarActiveGroupFoldKey? FoldKey = null, bool IsCollapsed = false)
+{
+    public bool IsFirstUnpinnedSection { get; init; }
+}
 internal sealed record SidebarActiveGroupMenu(ThreadRow Row, long Visit, SidebarActiveGroupState State, Guid? CurrentGroup);
 
 public sealed partial class MainWindowViewModel
@@ -231,6 +234,10 @@ public sealed partial class MainWindowViewModel
                 sections.Add(new(group.Name, group.Rows, foldKey, collapsed));
             }
         }
+        // A physical top marker belongs to the first ordinary Active
+        // section, never a pinned row or a project draft above this list.
+        var first = sections.FindIndex(section => section.Rows.Count > 0 && !section.Rows[0].Thread.IsPinned);
+        if (first >= 0) sections[first] = sections[first] with { IsFirstUnpinnedSection = true };
         SetSidebarActiveGroupProjection(sections);
     }
 
@@ -239,6 +246,7 @@ public sealed partial class MainWindowViewModel
         if (_sidebarActiveGroupSections.Count == sections.Count &&
             _sidebarActiveGroupSections.Zip(sections).All(pair => pair.First.Name == pair.Second.Name &&
                 pair.First.FoldKey == pair.Second.FoldKey && pair.First.IsCollapsed == pair.Second.IsCollapsed &&
+                pair.First.IsFirstUnpinnedSection == pair.Second.IsFirstUnpinnedSection &&
                 pair.First.Rows.SequenceEqual(pair.Second.Rows, ReferenceEqualityComparer.Instance)))
         {
             RefreshSidebarGroupRankAvailability();

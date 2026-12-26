@@ -526,7 +526,7 @@ a36e541f6a040167	apps/web/src/components/Sidebar.logic.test.ts	454	partial_verif
 90c2c67a6886626e	apps/web/src/components/Sidebar.logic.test.ts	640	gap_confirmed		无上游多个命名线程组的拖放位置。
 95406eef9bd55a2c	apps/web/src/components/Sidebar.logic.test.ts	686	partial_verified	sidebar-tag-goal; WorkspaceViewModel	本地选择器排除归档并显示机器/checkout，不提供上游每组上下文菜单。
 162e810bcf73da48	apps/web/src/components/Sidebar.logic.test.ts	726	partial_verified	native-sidebar-group-rank-drag; native-sidebar-collapsed-group-rank-drag; native-sidebar-group-rank-transaction; native-sidebar-active-group-keys	Linux Avalonia 同窗口实拖：单个本机项目完整普通 Active 会话组 G（两条）和 H（单条）允许展开/折叠组头整组跨过另一实际可见组头，按既有整数排序槽原子交换并反向恢复；独立 SQLite 验证隐藏成员、折叠原始收据、置顶、已收尾、其他项目及草稿不变。短按、普通会话行、Escape、对端排序/折叠 A→B→A、同修订号却改变完整组成员的陈旧文档、非法 UTF-16 替换字符别名或遗漏成员及暂时展开与持久折叠不一致时拒绝。仅覆盖完整同项目单窗口，无排序冲突且折叠状态与持久收据一致的本机范围，不覆盖网页分数键、多项目/跨设备拖放及其他平台。
-81bce5d86fd15ff5	apps/web/src/components/Sidebar.logic.test.ts	750	gap_confirmed		无上游 section marker 的拖放边界。
+81bce5d86fd15ff5	apps/web/src/components/Sidebar.logic.test.ts	750	partial_verified	native-sidebar-top-group-rank-drag; native-sidebar-group-rank-transaction	Linux Avalonia 同窗口真实分组抓手可落在第一条普通 Active 会话之前的实际顶部标记（置顶行仍在其上）；在完整本机同项目逻辑分组、排序与折叠文档的原子见证下，整组占用原有整数槽并严格位于原首行之前。已在首位、置顶/普通行、对端折叠 ABA 拒绝，折叠成员、其他项目/已收尾/置顶槽、草稿、原分组和折叠字节不变；正常组头拖动反向恢复。仅覆盖本机整组顶部目标，不涵盖网页分数键、普通单行在 marker 上的移动、多项目或其他平台。
 acd96c2463eeb32e	apps/web/src/components/Sidebar.logic.test.ts	864	gap_confirmed		无离线分数排序键协调。
 30ce1917e9636fc8	apps/web/src/components/Sidebar.logic.test.ts	874	gap_confirmed		无跨机器匹配分数键的离线保留。
 27264ad4a3d371a4	apps/web/src/components/Sidebar.logic.test.ts	897	verified	native-scoped-route-reveal	点击实际会话链接时，若目标仅被当前项目范围隐藏，放宽该范围并显示、选中确切行；已有草稿和其它筛选保持，不误选同名项目。
