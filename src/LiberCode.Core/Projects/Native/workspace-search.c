@@ -438,7 +438,7 @@ done:
     if (git>=0) close(git);
     return rc;
 }
-/* Fixed legacy named config only. Portable fstat on pinned O_PATH
+/* Only the two fixed local project metadata names. Portable fstat on pinned O_PATH
  * descriptors protects old Linux kernels too: no file is opened for data
  * before its type is known. Preserve stable regular hardlinks and an explicitly
  * chosen root directory (which may itself be a symlink). A config leaf link
@@ -480,6 +480,14 @@ static int config_inside_mount(int root,int target,const struct stat *root_stat,
     return !config_mount_id(root,&anchor) ||
            (config_mount_id(target,&leaf) && anchor==leaf);
 }
+/* New metadata must not inherit the legacy config's compatibility fallback.
+ * Both descriptors need a positive mount-ID observation; a same-device bind
+ * mount can otherwise make a literal root name read an external inode. */
+static int config_strict_mount(int first,int second,const struct stat *a,const struct stat *b) {
+    uint64_t first_id,second_id;
+    return a->st_dev==b->st_dev && config_mount_id(first,&first_id) &&
+           config_mount_id(second,&second_id) && first_id==second_id;
+}
 static int config_walk_link(int root,const struct stat *root_stat,const char *path) {
     if (!*path || *path=='/' || strlen(path)>MAX_PATH_BYTES || !utf8((const unsigned char *)path)) return -1;
     for (const unsigned char *p=(const unsigned char *)path;*p;++p)
@@ -506,15 +514,18 @@ static int config_walk_link(int root,const struct stat *root_stat,const char *pa
         parent=fd; path=slash+1;
     }
 }
-static int config_open(const char *absolute,struct config_route *r) {
+static int config_open(const char *absolute,const char *name,int allow_link,struct config_route *r) {
     memset(r,0,sizeof *r); r->root=r->leaf=r->target=-1;
     r->root=open(absolute,O_PATH|O_DIRECTORY|O_CLOEXEC);
     if (r->root<0) return errno==ENOENT || errno==ENOTDIR ? CONFIG_ABSENT : CONFIG_REFUSED;
     if (fstat(r->root,&r->root_stat)<0 || !S_ISDIR(r->root_stat.st_mode)) return CONFIG_REFUSED;
-    r->leaf=openat(r->root,"t3.json",O_PATH|O_NOFOLLOW|O_CLOEXEC);
+    r->leaf=openat(r->root,name,O_PATH|O_NOFOLLOW|O_CLOEXEC);
     if (r->leaf<0) return errno==ENOENT ? CONFIG_ABSENT : CONFIG_REFUSED;
     if (fstat(r->leaf,&r->leaf_stat)<0) return CONFIG_REFUSED;
     if (S_ISLNK(r->leaf_stat.st_mode)) {
+        // Newly observed .gitmodules is fixed literal metadata, not a
+        // newly authorized linked path. Legacy t3.json keeps its own rule.
+        if (!allow_link) return CONFIG_REFUSED;
         ssize_t n=readlinkat(r->leaf,"",r->relative,sizeof r->relative);
         if (n<=0 || (size_t)n>=sizeof r->relative) return CONFIG_REFUSED;
         r->relative[n]='\0';
@@ -524,16 +535,19 @@ static int config_open(const char *absolute,struct config_route *r) {
     } else {
         r->target=r->leaf;
         r->target_stat=r->leaf_stat;
-        if (!config_inside_mount(r->root,r->target,&r->root_stat,&r->target_stat)) return CONFIG_REFUSED;
+        if (!(allow_link ? config_inside_mount(r->root,r->target,&r->root_stat,&r->target_stat) :
+              config_strict_mount(r->root,r->target,&r->root_stat,&r->target_stat))) return CONFIG_REFUSED;
     }
     if (!S_ISREG(r->target_stat.st_mode)) return CONFIG_SPECIAL;
-    if (r->target_stat.st_nlink<1 || r->target_stat.st_size<0) return CONFIG_REFUSED;
+    if (r->target_stat.st_nlink<1 || (!allow_link && r->target_stat.st_nlink!=1) ||
+        r->target_stat.st_size<0) return CONFIG_REFUSED;
     if (r->target_stat.st_size>PROJECT_CONFIG_LIMIT) return CONFIG_TOO_LARGE;
     return 0;
 }
-static int config_current(const char *absolute,const struct config_route *original,int status) {
+static int config_current(const char *absolute,const char *name,int allow_link,
+                          const struct config_route *original,int status) {
     struct config_route current;
-    int current_status=config_open(absolute,&current);
+    int current_status=config_open(absolute,name,allow_link,&current);
     int ok=current_status==status &&
            ((original->root<0 && current.root<0) ||
             (original->root>=0 && current.root>=0 && config_same_node(&original->root_stat,&current.root_stat))) &&
@@ -542,16 +556,21 @@ static int config_current(const char *absolute,const struct config_route *origin
            original->linked==current.linked && !strcmp(original->relative,current.relative) &&
            ((original->target<0 && current.target<0) ||
             (original->target>=0 && current.target>=0 && config_same_stamp(&original->target_stat,&current.target_stat)));
+    /* Re-observe the exact mount on a successful new-metadata route too,
+     * not just the inode/stamp (which a bind mount may preserve). */
+    if (ok && !allow_link && !status)
+        ok=config_strict_mount(original->root,current.root,&original->root_stat,&current.root_stat) &&
+           config_strict_mount(original->target,current.target,&original->target_stat,&current.target_stat);
     config_close(&current);
     return ok;
 }
-static int read_project_config(const char *absolute) {
+static int read_project_metadata(const char *absolute,const char *name,int allow_link) {
     struct config_route route;
-    int status=config_open(absolute,&route),rc=CONFIG_REFUSED,proc=-1,fd=-1;
+    int status=config_open(absolute,name,allow_link,&route),rc=CONFIG_REFUSED,proc=-1,fd=-1;
     unsigned char *bytes=NULL;
     struct stat opened,after;
     if (status) {
-        if (status!=CONFIG_REFUSED && config_current(absolute,&route,status)) rc=status;
+        if (status!=CONFIG_REFUSED && config_current(absolute,name,allow_link,&route,status)) rc=status;
         goto done;
     }
     proc=proc_fd();
@@ -561,7 +580,8 @@ static int read_project_config(const char *absolute) {
     if (printed<=0 || (size_t)printed>=sizeof entry) goto done;
     fd=openat(proc,entry,O_RDONLY|O_NONBLOCK|O_CLOEXEC);
     if (fd<0 || fstat(fd,&opened)<0 || !S_ISREG(opened.st_mode) ||
-        !config_same_stamp(&route.target_stat,&opened)) goto done;
+        !config_same_stamp(&route.target_stat,&opened) ||
+        (!allow_link && !config_strict_mount(route.target,fd,&route.target_stat,&opened))) goto done;
     size_t bound=(size_t)opened.st_size+1,used=0;
     bytes=malloc(bound);
     if (!bytes) goto done;
@@ -573,7 +593,9 @@ static int read_project_config(const char *absolute) {
         used+=(size_t)got;
     }
     if (used!=(size_t)opened.st_size || fstat(fd,&after)<0 ||
-        !config_same_stamp(&opened,&after) || !config_current(absolute,&route,0)) goto done;
+        !config_same_stamp(&opened,&after) ||
+        (!allow_link && !config_strict_mount(route.target,fd,&route.target_stat,&after)) ||
+        !config_current(absolute,name,allow_link,&route,0)) goto done;
     rc=fwrite(bytes,1,used,stdout)==used && fflush(stdout)==0 ? 0 : 5;
 done:
     free(bytes);
@@ -583,13 +605,15 @@ done:
     return rc;
 }
 int main(int argc,char **argv) {
-    if (argc==3 && !strcmp(argv[1],"--read-project-config")) {
-        // Do not impose generic scan root/mount-ID requirements on the
-        // historical fixed config name; the chosen root itself is authorized.
+    int project_config=argc==3 && !strcmp(argv[1],"--read-project-config");
+    int project_modules=argc==3 && !strcmp(argv[1],"--read-project-gitmodules");
+    if (project_config || project_modules) {
+        // Both modes select one compile-time literal leaf, never a supplied
+        // path. Do not change the independent generic scan/read contract.
         if (argv[2][0]!='/' || strlen(argv[2])>MAX_PATH_BYTES ||
             !utf8((const unsigned char *)argv[2])) return 2;
         signal(SIGPIPE,SIG_IGN);
-        return read_project_config(argv[2]);
+        return read_project_metadata(argv[2],project_config?"t3.json":".gitmodules",project_config);
     }
     struct scan state={0}; struct statx rootstat;
     char path[MAX_PATH_BYTES+1];

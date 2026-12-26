@@ -348,8 +348,16 @@ public static class ProjectContentSearch
     // Fixed literal t3.json only, preserving the previously selected root's
     // spelling. Do not normalize a root containing symlink components into
     // another path or increase the generic 64 KiB search/read capability.
-    internal static async Task<(ProjectConfigStatus Status, byte[]? Bytes)> ReadProjectConfigAsync(string root,
-        CancellationToken token)
+    internal static Task<(ProjectConfigStatus Status, byte[]? Bytes)> ReadProjectConfigAsync(string root,
+        CancellationToken token) => ReadFixedProjectMetadataAsync(root, projectConfig: true, token);
+
+    // The additional mode has one fixed root .gitmodules name. There is no
+    // arbitrary path/filename parameter or linked metadata fallback.
+    internal static Task<(ProjectConfigStatus Status, byte[]? Bytes)> ReadProjectGitmodulesAsync(string root,
+        CancellationToken token) => ReadFixedProjectMetadataAsync(root, projectConfig: false, token);
+
+    private static async Task<(ProjectConfigStatus Status, byte[]? Bytes)> ReadFixedProjectMetadataAsync(string root,
+        bool projectConfig, CancellationToken token)
     {
         const int maximum = 128 * 1024;
         token.ThrowIfCancellationRequested();
@@ -359,8 +367,9 @@ public static class ProjectContentSearch
                 root.Any(char.IsControl) || StrictUtf8.GetByteCount(root) > MaxPathBytes)
                 return (ProjectConfigStatus.Refused, null);
             if (!IsSupported)
-                return (await ProbeProjectConfigAbsenceAsync(root, token).ConfigureAwait(false), null);
-            using var helper = Start("--read-project-config", root);
+                return (projectConfig ? await ProbeProjectConfigAbsenceAsync(root, token).ConfigureAwait(false) :
+                    ProjectConfigStatus.Unavailable, null);
+            using var helper = Start(projectConfig ? "--read-project-config" : "--read-project-gitmodules", root);
             try
             {
                 var bytes = new byte[maximum + 1];
@@ -377,7 +386,7 @@ public static class ProjectContentSearch
                 return helper.ExitCode switch
                 {
                     0 => (ProjectConfigStatus.Read, bytes[..used]),
-                    2 when used == 0 => (await ProbeProjectConfigAbsenceAsync(root, token).ConfigureAwait(false), null),
+                    2 when used == 0 && projectConfig => (await ProbeProjectConfigAbsenceAsync(root, token).ConfigureAwait(false), null),
                     6 when used == 0 => (ProjectConfigStatus.Absent, null),
                     7 when used == 0 => (ProjectConfigStatus.TooLarge, null),
                     8 when used == 0 => (ProjectConfigStatus.Special, null),

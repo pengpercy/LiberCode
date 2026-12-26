@@ -4052,6 +4052,11 @@ if (only == "native-project-config-fifo")
     ChatControlChecks.NativeProjectConfigFifo();
     return 0;
 }
+if (only == "native-root-gitmodules-discovery")
+{
+    ChatControlChecks.NativeRootGitmodulesDiscovery();
+    return 0;
+}
 if (only == "native-project-import-missing-cwd")
 {
     ChatControlChecks.NativeProjectImportMissingCwd();

@@ -31,9 +31,16 @@ public static partial class ProjectWorkspace
         var folders = new Dictionary<string, ProjectFolder>(PathComparer);
         if (!Path.IsPathFullyQualified(root) || !Directory.Exists(root)) return [];
         var ignored = (file?.IgnoreRepositories ?? []).Select(path => ResolveFolder(root, path)).OfType<string>().ToHashSet(PathComparer);
+        var submodules = ProjectGitmodules.ReadExcludedPaths(root);
         void Add(string path, string? name, string source)
         {
             if (source != "root" && (ignored.Contains(path) || ContainsFolder(path, root))) return;
+            // Root-declared submodules follow their owning checkout. Only
+            // automatically discovered/workspace-listed paths are excluded;
+            // an explicit user's tracked folder remains their own choice.
+            if ((source is "workspace" or "detected") && ContainsFolder(root, path) &&
+                submodules.Contains(Path.GetRelativePath(root, path).Replace(Path.DirectorySeparatorChar, '/')))
+                return;
             var folder = new ProjectFolder(path, string.IsNullOrWhiteSpace(name) ? Path.GetFileName(path) : name,
                 source, IsRepository(path), Directory.Exists(path));
             if (source == "detected" && folders.GetValueOrDefault(path)?.Source == "workspace")
