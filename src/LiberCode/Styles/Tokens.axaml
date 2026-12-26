@@ -79,6 +79,8 @@
             <SolidColorBrush x:Key="ControlHoverBrush" Color="#E5E5EA" />
             <SolidColorBrush x:Key="SearchSelectionBrush" Color="#DCEBFE" />
             <SolidColorBrush x:Key="DiffAddRowBrush" Color="#E5F6E8" />
+            <SolidColorBrush x:Key="DiffAddWordBrush" Color="#A8E5B2" />
+            <SolidColorBrush x:Key="DiffRemoveWordBrush" Color="#F6B5B5" />
             <SolidColorBrush x:Key="DiffRemoveRowBrush" Color="#FDEBEC" />
             <SolidColorBrush x:Key="SuccessBrush" Color="#1D7436" />
             <SolidColorBrush x:Key="SuccessSurfaceBrush" Color="#E5F6E8" />
@@ -163,6 +165,8 @@
             <SolidColorBrush x:Key="ControlHoverBrush" Color="#414144" />
             <SolidColorBrush x:Key="SearchSelectionBrush" Color="#263C55" />
             <SolidColorBrush x:Key="DiffAddRowBrush" Color="#20372A" />
+            <SolidColorBrush x:Key="DiffAddWordBrush" Color="#375F40" />
+            <SolidColorBrush x:Key="DiffRemoveWordBrush" Color="#793E43" />
             <SolidColorBrush x:Key="DiffRemoveRowBrush" Color="#3B2729" />
             <SolidColorBrush x:Key="SuccessBrush" Color="#83D89B" />
             <SolidColorBrush x:Key="SuccessSurfaceBrush" Color="#223A2B" />

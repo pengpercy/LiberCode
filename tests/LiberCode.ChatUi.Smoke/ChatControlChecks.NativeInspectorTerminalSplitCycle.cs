@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Avalonia.Input.Raw;
 using Avalonia.VisualTree;
 using LiberCode.Controls;
@@ -16,7 +17,7 @@ namespace LiberCode.ChatUi.Smoke;
 
 internal static partial class ChatControlChecks
 {
-    internal static void NativeInspectorTerminalSplitCycle(bool checkScrollBar = false, bool checkLabels = false)
+    internal static void NativeInspectorTerminalSplitCycle(bool checkScrollBar = false, bool checkLabels = false, bool checkSelectAllShortcut = false)
     {
         if (!OperatingSystem.IsLinux()) return;
         const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
@@ -76,6 +77,122 @@ internal static partial class ChatControlChecks
                 "two owned inert terminal split seats are visibly mounted in the actual main-window inspector");
             var primary = Pane(panel, first)!;
             var secondary = Pane(panel, second)!;
+            if (checkSelectAllShortcut)
+            {
+                MouseFocus(primary);
+                Require(SoleFocused(primary, panel) && !AnyFocused(drawer) && NoTransportOrMutation() &&
+                    ReferenceEquals(window.FocusManager?.GetFocusedElement(), primary) && !vm.IsModelPickerOpen,
+                    "actual main-window inspector current terminal canvas owns the physical chord");
+                var clipboard = window.Clipboard ?? throw new InvalidOperationException("missing isolated clipboard");
+                const RawInputModifiers modifiers = RawInputModifiers.Control | RawInputModifiers.Shift;
+                clipboard.SetTextAsync("untouched inspector clipboard").GetAwaiter().GetResult();
+                window.KeyPress(Key.A, modifiers, PhysicalKey.A, "A");
+                window.KeyRelease(Key.A, modifiers, PhysicalKey.A, "A");
+                Pump(80);
+                Require(SoleFocused(primary, panel) && !vm.IsModelPickerOpen &&
+                    clipboard.TryGetTextAsync().GetAwaiter().GetResult() == "untouched inspector clipboard" &&
+                    NoTransportOrMutation(),
+                    "inspector terminal select all does not open the main permission picker or copy/send");
+                window.KeyPress(Key.C, modifiers, PhysicalKey.C, "C");
+                window.KeyRelease(Key.C, modifiers, PhysicalKey.C, "C");
+                Pump(80);
+                Require(clipboard.TryGetTextAsync().GetAwaiter().GetResult() == firstText &&
+                    SoleFocused(primary, panel) && !vm.IsModelPickerOpen && NoTransportOrMutation(),
+                    "explicit copy reads only the selected real inspector terminal output");
+                MouseFocus(secondary);
+                clipboard.SetTextAsync("peer untouched").GetAwaiter().GetResult();
+                window.KeyPress(Key.C, modifiers, PhysicalKey.C, "C");
+                window.KeyRelease(Key.C, modifiers, PhysicalKey.C, "C");
+                Pump(80);
+                Require(clipboard.TryGetTextAsync().GetAwaiter().GetResult() == "peer untouched" &&
+                    SoleFocused(secondary, panel) && NoTransportOrMutation(),
+                    "the sibling canvas never inherits the selected inspector terminal text");
+                // The same visible focused seat can briefly retain a
+                // foreign route during reconciliation. Neither terminal
+                // selection nor a fall-through main picker is authorized.
+                routeProperty.SetValue(second, route with { ThreadId = "foreign-select-all-owner" });
+                try
+                {
+                    Require(SoleFocused(secondary, panel) && ReferenceEquals(secondary.Session, second) &&
+                        ReferenceEquals(window.FocusManager?.GetFocusedElement(), secondary),
+                        "actual stale displayed route retains the original focused canvas");
+                    RefuseStaleSelection("foreign route");
+                }
+                finally { routeProperty.SetValue(second, route); }
+                Require(NoTransportOrMutation(), "restoring exact registered route preserves all original owner data");
+
+                using (var unregistered = new TerminalTab("unregistered-select-all", "Unregistered inert terminal", "foreign literal output"))
+                {
+                    routeProperty.SetValue(unregistered, route);
+                    secondary.SetCurrentValue(TerminalCanvas.SessionProperty, unregistered);
+                    try
+                    {
+                        Pump(90);
+                        Require(SoleFocused(secondary, panel) && ReferenceEquals(secondary.Session, unregistered) &&
+                            ReferenceEquals(vm.SecondaryTerminal, second) && !vm.Terminals.Contains(unregistered),
+                            "actual focused canvas temporarily owns an unregistered same-route session, not its current workspace seat");
+                        RefuseStaleSelection("unregistered same-route session");
+                    }
+                    finally { secondary.SetCurrentValue(TerminalCanvas.SessionProperty, second); }
+                }
+                Require(NoTransportOrMutation(), "stale keyboard refusals leave both registered terminal owners unchanged");
+
+                vm.ActiveRightPanelTab = "Files";
+                WaitFor(() => !panel.IsEffectivelyVisible && Pane(drawer, first) is not null && Pane(drawer, second) is not null,
+                    "same exact retained terminal sessions return to the normal drawer");
+                var bottom = Pane(drawer, first)!;
+                MouseFocus(bottom);
+                clipboard.SetTextAsync("bottom untouched").GetAwaiter().GetResult();
+                window.KeyPress(Key.A, modifiers, PhysicalKey.A, "A");
+                window.KeyRelease(Key.A, modifiers, PhysicalKey.A, "A");
+                Pump(80);
+                Require(clipboard.TryGetTextAsync().GetAwaiter().GetResult() == "bottom untouched" && !vm.IsModelPickerOpen &&
+                    SoleFocused(bottom, drawer) && !AnyFocused(panel) && NoTransportOrMutation(),
+                    "bottom drawer keyboard selection stays local and does not copy or open a picker");
+                window.KeyPress(Key.C, modifiers, PhysicalKey.C, "C");
+                window.KeyRelease(Key.C, modifiers, PhysicalKey.C, "C");
+                Pump(80);
+                Require(clipboard.TryGetTextAsync().GetAwaiter().GetResult() == firstText &&
+                    SoleFocused(bottom, drawer) && NoTransportOrMutation(),
+                    "explicit copy from the normal drawer reads its own exact terminal");
+                var edit = window.FindControl<Composer>("ChatComposer")!.FindControl<TextBox>("MessageInput")!;
+                var editPoint = Center(edit, window);
+                Require(window.InputHitTest(editPoint) is Visual editHit &&
+                    (ReferenceEquals(editHit, edit) || edit.IsVisualAncestorOf(editHit)),
+                    "the real composer owns the separate physical edit hit");
+                window.MouseMove(editPoint);
+                window.MouseDown(editPoint, MouseButton.Left);
+                window.MouseUp(editPoint, MouseButton.Left);
+                Pump(110);
+                Pump(80);
+                Require(edit.IsFocused && edit.Text == draft, "actual main composer takes focus without changing draft");
+                clipboard.SetTextAsync("main untouched").GetAwaiter().GetResult();
+                window.KeyPress(Key.A, modifiers, PhysicalKey.A, "A");
+                window.KeyRelease(Key.A, modifiers, PhysicalKey.A, "A");
+                WaitFor(() => vm.IsModelPickerOpen, "the separate actual main composer keeps its original permission picker shortcut");
+                Require(clipboard.TryGetTextAsync().GetAwaiter().GetResult() == "main untouched" && NoTransportOrMutation(),
+                    "the main chord is not stolen by a terminal and does not send or copy");
+                vm.IsModelPickerOpen = false;
+                Console.WriteLine("native terminal inspector keyboard select all accepted: exact local canvas, no main permission picker or input, explicit copy only");
+                return;
+
+                void RefuseStaleSelection(string label)
+                {
+                    clipboard.SetTextAsync(label).GetAwaiter().GetResult();
+                    window.KeyPress(Key.A, modifiers, PhysicalKey.A, "A");
+                    window.KeyRelease(Key.A, modifiers, PhysicalKey.A, "A");
+                    Pump(80);
+                    Require(!vm.IsModelPickerOpen && SoleFocused(secondary, panel) &&
+                        clipboard.TryGetTextAsync().GetAwaiter().GetResult() == label,
+                        "stale focused terminal chord cannot acquire main composer focus or copy");
+                    window.KeyPress(Key.C, modifiers, PhysicalKey.C, "C");
+                    window.KeyRelease(Key.C, modifiers, PhysicalKey.C, "C");
+                    Pump(80);
+                    Require(clipboard.TryGetTextAsync().GetAwaiter().GetResult() == label &&
+                        !vm.IsModelPickerOpen && SoleFocused(secondary, panel),
+                        "stale focused terminal cannot acquire any selection for later explicit copy");
+                }
+            }
             if (checkLabels)
             {
                 MouseFocus(primary);

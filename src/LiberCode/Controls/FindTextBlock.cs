@@ -149,6 +149,12 @@ public sealed partial class FindTextBlock : SelectableTextBlock
         var selected = SelectedText;
         if (selected.Length == 0) return selected;
         var start = Math.Min(SelectionStart, SelectionEnd);
+        if (_authoredContextLabels is { } contextLabels)
+            return contextLabels.CopyRawRange(AuthoredDisplayOffset(start), AuthoredDisplayOffset(Math.Max(SelectionStart, SelectionEnd)));
+        if (_authoredWebLinks is { } webLinks)
+            return webLinks.CopyRawRange(AuthoredDisplayOffset(start), AuthoredDisplayOffset(Math.Max(SelectionStart, SelectionEnd)));
+        if (_authoredFileCode is { } fileCode)
+            return fileCode.CopyRawRange(AuthoredDisplayOffset(start), AuthoredDisplayOffset(Math.Max(SelectionStart, SelectionEnd)));
         if (_authoredStrike is { } authored)
             return authored.CopyRawRange(AuthoredDisplayOffset(start), AuthoredDisplayOffset(Math.Max(SelectionStart, SelectionEnd)));
         // The gutter isn't a selected character. Include the displayed item
@@ -174,7 +180,8 @@ public sealed partial class FindTextBlock : SelectableTextBlock
     {
         // An enabled citation button owns its press, including the drag
         // threshold. Do not move text selection capture onto the parent.
-        if (InlineFileChip.IsEditorCitationPointerSource(e.Source) || InlineCodeSelection.OwnsInput(e.Source)) return;
+        if (InlineFileChip.IsEditorCitationPointerSource(e.Source) || InlineCodeSelection.OwnsInput(e.Source) ||
+            OwnsAuthoredFilePillPointerSource(e.Source)) return;
         var pointer = e.GetCurrentPoint(this).Properties;
         // The selectable paragraph would otherwise capture the right press
         // and receive the menu request instead of the exact embedded link.
@@ -393,7 +400,7 @@ public sealed partial class FindTextBlock : SelectableTextBlock
                 System.Diagnostics.Trace.TraceWarning("Unable to copy chat selection.");
             return;
         }
-        if (SelectionOwner?.HasBlockSelection != true && _inlineLabels is null && _authoredStrike is null &&
+        if (SelectionOwner?.HasBlockSelection != true && _inlineLabels is null && _authoredStrike is null && _authoredContextLabels is null &&
             SelectionListMarker is null)
         {
             if (!CanCopy) return;

@@ -16,11 +16,14 @@ public partial class MarkdownBody
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnAttachedToVisualTree(e);
+        _plainPreAttached = true;
+        QueueSettledPlainPreRefresh();
         QueueSettledFootnoteOwnerRefresh();
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
+        RetireSettledPlainPreProjection();
         RetireSettledFootnoteOwner();
         _previousTypeScriptFence = _currentTypeScriptFence = null;
         base.OnDetachedFromVisualTree(e);

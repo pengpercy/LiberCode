@@ -39,6 +39,15 @@ public sealed partial class MainWindowViewModel
         _currentInspectorGridSheet is { Truncated: false, Navigation: not null };
     internal object? CaptureInspectorXlsxRangeOwner(XlsxSheetPreview sheet) =>
         AllowInspectorXlsxRangeCopy && ReferenceEquals(_currentInspectorGridSheet, sheet) ? _inspectorWorkbook : null;
+    public bool AllowInspectorOdsWholeSheetCopy => _inspectorOdsWorkbook is { } ods &&
+        IsMountedInspectorOdsWorkbook(ods) && IsInspectorXlsxGridVisible &&
+        _currentInspectorGridSheet is { Truncated: false, Navigation: not null } sheet &&
+        ods.Choices.Any(choice => ReferenceEquals(choice.Sheet, sheet));
+    private object _odsWholeSheetOwnerToken = new();
+    public object? InspectorOdsWholeSheetOwnerToken => AllowInspectorOdsWholeSheetCopy ? _odsWholeSheetOwnerToken : null;
+    internal object? CaptureInspectorOdsWholeSheetOwner(XlsxSheetPreview sheet) =>
+        ReferenceEquals(_currentInspectorGridSheet, sheet) ? InspectorOdsWholeSheetOwnerToken : null;
+    private void RetireInspectorOdsWholeSheetOwner() => _odsWholeSheetOwnerToken = new();
     public string InspectorXlsxGridToggleLabel => UiText.T(IsInspectorXlsxGridVisible ? "文本" : "表格");
 
     [RelayCommand]
@@ -50,6 +59,7 @@ public sealed partial class MainWindowViewModel
         {
             // ODS text mode remains the complete original cached text. The
             // worksheet chooser belongs only to the grid and starts fresh.
+            RetireInspectorOdsWholeSheetOwner();
             _currentInspectorGridSheet = ods.Choices[0].Sheet;
             SetInspectorWorkbookChoices(_inspectorXlsxGridVisible && ods.Choices.Count > 1 ? ods.Choices[0] : null);
         }
@@ -58,6 +68,7 @@ public sealed partial class MainWindowViewModel
 
     private void SetInspectorGridSheet(XlsxSheetPreview? sheet, bool showGrid = false)
     {
+        RetireInspectorOdsWholeSheetOwner();
         _currentInspectorGridSheet = sheet;
         _inspectorXlsxGridVisible = showGrid && sheet?.Navigation is not null;
         NotifyInspectorXlsxGrid();
@@ -69,6 +80,8 @@ public sealed partial class MainWindowViewModel
         OnPropertyChanged(nameof(IsInspectorXlsxGridVisible));
         OnPropertyChanged(nameof(InspectorXlsxGridSheet));
         OnPropertyChanged(nameof(AllowInspectorXlsxRangeCopy));
+        OnPropertyChanged(nameof(AllowInspectorOdsWholeSheetCopy));
+        OnPropertyChanged(nameof(InspectorOdsWholeSheetOwnerToken));
         OnPropertyChanged(nameof(InspectorXlsxGridToggleLabel));
     }
 
@@ -91,6 +104,7 @@ public sealed partial class MainWindowViewModel
                 if (_inspectorOdsWorkbook is not { } ods || !IsMountedInspectorOdsWorkbook(ods) ||
                     !IsInspectorXlsxGridVisible || !_inspectorWorkbookVisible ||
                     !ods.Choices.Any(choice => ReferenceEquals(choice, odsChoice))) return;
+                RetireInspectorOdsWholeSheetOwner();
                 _selectedInspectorWorkbookSheet = odsChoice;
                 _currentInspectorGridSheet = odsChoice.Sheet;
                 OnPropertyChanged(nameof(SelectedInspectorWorkbookSheet));

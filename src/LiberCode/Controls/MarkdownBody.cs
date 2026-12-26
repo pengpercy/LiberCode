@@ -28,6 +28,38 @@ public sealed partial class MarkdownBody : ContentControl
         if (!string.IsNullOrWhiteSpace(visibleLabel)) AutomationProperties.SetName(heading, visibleLabel);
     }
 
+    // Zero means the opt-in is disabled; the existing desktop density stays
+    // unchanged. Only settled main-transcript headings consume this value.
+    public static readonly AttachedProperty<double> TranscriptHeadingBaseSizeProperty =
+        AvaloniaProperty.RegisterAttached<MarkdownBody, Control, double>(
+            "TranscriptHeadingBaseSize", 0, inherits: true,
+            validate: value => value == 0 || double.IsFinite(value) && value is >= 11 and <= 22);
+
+    private void SetHeadingTypography(FindTextBlock heading, int level)
+    {
+        void Update()
+        {
+            var basis = heading.GetValue(TranscriptHeadingBaseSizeProperty);
+            if (basis == 0 || !Classes.Contains("mainTranscriptSelection"))
+            {
+                heading.FontSize = level == 1 ? 18 : 15;
+                return;
+            }
+            // T3 resolves headings from the opt-in base independently of
+            // the code and terminal overrides. Native legacy sizes are above.
+            var (normal, minimum) = level switch
+            {
+                1 => (21, 16), 2 => (19, 14), 3 => (17, 13), _ => (15, 12)
+            };
+            heading.FontSize = Math.Max(minimum, Math.Floor(normal * basis / 16 + 0.5));
+        }
+        Update();
+        heading.PropertyChanged += (_, change) =>
+        {
+            if (change.Property == TranscriptHeadingBaseSizeProperty) Update();
+        };
+    }
+
     public static readonly AttachedProperty<double> CodeBlockFontSizeProperty =
         AvaloniaProperty.RegisterAttached<MarkdownBody, Control, double>(
             "CodeBlockFontSize", 12, inherits: true,
@@ -306,6 +338,9 @@ public sealed partial class MarkdownBody : ContentControl
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
+        if (change.Property == TurnProperty || change.Property == SourceTextProperty ||
+            change.Property == IsStreamingReplyProperty || change.Property == EnableSettledChatDataPngProperty)
+            RetireChatDataPngs();
         if (change.Property == PullRequestDescriptionProperty)
         {
             _canReusePrefix = false;
@@ -329,6 +364,9 @@ public sealed partial class MarkdownBody : ContentControl
         else if (change.Property == TurnProperty || change.Property == SourceTextProperty ||
             change.Property == OpenChatLinksExternallyProperty || change.Property == PreviewMarkdownFencesProperty ||
             change.Property == IsStreamingReplyProperty || change.Property == OfferCodexArtifactTemplatesProperty ||
+            change.Property == EnableSettledChatDataPngProperty ||
+            change.Property == EnableSettledChatPlainPreProperty || change.Property == SettledChatPlainPreRecordProperty ||
+            change.Property == DataContextProperty && (EnableSettledChatPlainPre || _renderedPlainPre is not null) ||
             change.Property == EnableWebReferenceLinksProperty || change.Property == EnablePlainEqualsHeadingsProperty ||
             change.Property == EnablePlainThematicDividersProperty || change.Property == EnableSettledChatFootnotesProperty)
         {
@@ -336,6 +374,7 @@ public sealed partial class MarkdownBody : ContentControl
             if (change.Property != SourceTextProperty) _canReusePrefix = false;
             _renderDirty = true;
             QueueSettledFootnoteOwnerRefresh();
+            QueueSettledPlainPreRefresh();
             if (!IsVisible) return;
             // During container recycling, Turn updates before SourceText on the same DataContext change.
             // Deferring one render tick lets SourceText arrive first so we never re-render the old turn's markdown.
@@ -367,21 +406,22 @@ public sealed partial class MarkdownBody : ContentControl
         var openExternally = OpenChatLinksExternally;
         var turn = Turn;
         var pullRequest = PullRequestDescription;
-        var webReferencesEnabled = CanRenderWebReferences(source);
-        var chatFootnoteOwner = CaptureSettledFootnoteOwner(source);
+        var plainPre = ReadSettledPlainPre(source);
+        var webReferencesEnabled = plainPre is null && CanRenderWebReferences(source);
+        var chatFootnoteOwner = plainPre is null ? CaptureSettledFootnoteOwner(source) : null;
         var prFootnoteOwner = CapturePrSummaryFootnoteOwner(source);
         var plainSettledReply = !IsStreamingReply && !InertAttachment && !InsideMarkdownDisclosure &&
             turn is { SupportsCompletedWebReferences: true } && !source.Contains('<');
         var plainEqualsHeadings = EnablePlainEqualsHeadings && plainSettledReply;
         var plainThematicDividers = EnablePlainThematicDividers && plainSettledReply;
-        if (_renderedBody is not null && ReferenceEquals(_renderedPullRequestDescription, pullRequest) &&
+        if (!_chatDataPngNeedsRebuild && _renderedBody is not null && ReferenceEquals(_renderedPullRequestDescription, pullRequest) &&
             (ReferenceEquals(_renderedModelProviders, ModelProviders) || !source.Contains("model:", StringComparison.Ordinal)) &&
             string.Equals(_renderedSource, source, StringComparison.Ordinal) &&
             ReferenceEquals(_renderedFiles, files) &&
             _renderedOpenExternally == openExternally &&
             _renderedPreviewMarkdownFences == PreviewMarkdownFences &&
             _renderedStreamingReply == IsStreamingReply && _renderedArtifactTemplates == OfferCodexArtifactTemplates &&
-            _renderedWebReferencesEnabled == webReferencesEnabled && _renderedPlainEqualsHeadings == plainEqualsHeadings &&
+            _renderedWebReferencesEnabled == webReferencesEnabled && _renderedPlainPre == plainPre && _renderedPlainEqualsHeadings == plainEqualsHeadings &&
             _renderedPlainThematicDividers == plainThematicDividers &&
             SameSettledFootnoteOwner(_renderedChatFootnoteOwner, chatFootnoteOwner) &&
             ReferenceEquals(_renderedPrSummaryFootnoteOwner, prFootnoteOwner) &&
@@ -405,7 +445,7 @@ public sealed partial class MarkdownBody : ContentControl
             return;
         }
         var held = CaptureLiveSelection();
-        var reuse = _canReusePrefix && _renderedPlainEqualsHeadings == plainEqualsHeadings &&
+        var reuse = _canReusePrefix && plainPre is null && _renderedPlainPre is null && _renderedPlainEqualsHeadings == plainEqualsHeadings &&
             _renderedPlainThematicDividers == plainThematicDividers &&
             ReferenceEquals(_renderedPullRequestDescription, pullRequest);
         _renderedPullRequestDescription = pullRequest;
@@ -416,6 +456,7 @@ public sealed partial class MarkdownBody : ContentControl
         _renderedPreviewMarkdownFences = PreviewMarkdownFences;
         _renderedStreamingReply = IsStreamingReply;
         _renderedWebReferencesEnabled = webReferencesEnabled;
+        _renderedPlainPre = plainPre;
         _renderedPlainEqualsHeadings = plainEqualsHeadings;
         _renderedPlainThematicDividers = plainThematicDividers;
         _renderedArtifactTemplates = OfferCodexArtifactTemplates;
@@ -446,6 +487,7 @@ public sealed partial class MarkdownBody : ContentControl
     {
         // Preserve settled native controls, but reconsider boundaries affected
         // by the mutable final line or a parser's one-line lookahead.
+        if (ResetChatDataPngRender(source)) reusePrefix = false;
         var maskedSource = MaskMarkdownFrontmatter(source, out var frontmatterEnd);
         var previousReferences = _webReferences;
         _webReferences = _renderedWebReferencesEnabled && maskedSource.Contains("]:", StringComparison.Ordinal)
@@ -524,6 +566,14 @@ public sealed partial class MarkdownBody : ContentControl
         _renderedFiles = files;
 
         _renderedLineCount = lines.Length;
+        if (_renderedPlainPre is { } literalPre)
+        {
+            // The exact plain body is one existing, selectable code surface.
+            // The reply itself retains its original raw Markdown for copying.
+            body.Children.Add(BuildCode("", literalPre, openingLine: 0, isClosed: true));
+            _renderedBlocks.Add((lines.Length, _findBlocks.Count));
+            return body;
+        }
         var threadLiteralLines = OpenChatLinksExternally && Turn is not null &&
             (maskedSource.Contains("t3-thread://", StringComparison.Ordinal) ||
              maskedSource.Contains(NativeThreadLinks.HostedPrefix, StringComparison.Ordinal))
@@ -625,7 +675,7 @@ public sealed partial class MarkdownBody : ContentControl
             {
                 var heading = InlineText(title, files, isProse: false, inert: true);
                 SetRenderedHeadingSemantics(heading, 1);
-                heading.FontSize = 18;
+                SetHeadingTypography(heading, 1);
                 heading.FontWeight = FontWeight.SemiBold;
                 heading.Margin = new Thickness(0, 5, 0, 0);
                 body.Children.Add(heading);
@@ -635,7 +685,7 @@ public sealed partial class MarkdownBody : ContentControl
             {
                 var heading = InlineText(line[(level + 1)..], files, isProse: false, allowWebReferences: true);
                 SetRenderedHeadingSemantics(heading, level);
-                heading.FontSize = level == 1 ? 18 : 15;
+                SetHeadingTypography(heading, level);
                 heading.FontWeight = FontWeight.SemiBold;
                 heading.Margin = new Thickness(0, 5, 0, 0);
                 body.Children.Add(heading);
@@ -643,7 +693,8 @@ public sealed partial class MarkdownBody : ContentControl
             }
             else if (TryReadStandaloneImage(line, out var imageAlt, out var imageTarget))
             {
-                if (!InertAttachment) body.Children.Add(BuildImageCard(imageAlt, imageTarget));
+                if (!InertAttachment) body.Children.Add(TryBuildSettledChatDataPng(lines[lineIndex], imageAlt, imageTarget, source)
+                    ?? BuildImageCard(imageAlt, imageTarget));
                 else
                 {
                     // Keep the selectable/searchable caption even when the Files preview can show a raster.
@@ -729,7 +780,7 @@ public sealed partial class MarkdownBody : ContentControl
             if (block.HeadingLevel > 0)
             {
                 text.Classes.Add("markdownGithubAlertHeading");
-                text.FontSize = block.HeadingLevel == 1 ? 18 : 15;
+                SetHeadingTypography(text, block.HeadingLevel);
                 text.FontWeight = FontWeight.SemiBold;
             }
             content.Children.Add(text);
@@ -1487,6 +1538,10 @@ public sealed partial class MarkdownBody : ContentControl
 
     private Control BuildImageCard(string alt, string target, double maxWidth = 420, double maxHeight = 350)
     {
+        // A data spelling never becomes a generated or workspace file path,
+        // including malformed/oversized data that a URI parser may refuse.
+        if (target.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
+            return BuildUnavailableImageCard(string.IsNullOrWhiteSpace(alt) ? UiText.T("图片") : alt);
         var workspaceDir = ResolveWorkspaceDirectory();
         var generated = Turn?.ResolveGeneratedImageRenderTarget(target);
         Bitmap? preview = generated?.Preview;
@@ -1526,27 +1581,7 @@ public sealed partial class MarkdownBody : ContentControl
             ? (resolvedPath is not null ? Path.GetFileName(resolvedPath) : UiText.T("图片"))
             : alt;
 
-        if (preview is null)
-        {
-            var unavailable = new TextBlock
-            {
-                Text = $"{fallbackName}（{UiText.T("图片不可用")}）",
-                FontSize = 12,
-                Margin = new Thickness(8, 5),
-                TextWrapping = TextWrapping.Wrap
-            };
-            unavailable.Classes.Add("muted");
-            var placeholder = new Border
-            {
-                HorizontalAlignment = HorizontalAlignment.Left,
-                CornerRadius = new CornerRadius(7),
-                BorderThickness = new Thickness(1),
-                Child = unavailable
-            };
-            placeholder[!Border.BackgroundProperty] = new DynamicResourceExtension("SubtleSurfaceBrush");
-            placeholder[!Border.BorderBrushProperty] = new DynamicResourceExtension("BorderHairlineBrush");
-            return placeholder;
-        }
+        if (preview is null) return BuildUnavailableImageCard(fallbackName);
 
         var image = new Image
         {
@@ -1592,6 +1627,28 @@ public sealed partial class MarkdownBody : ContentControl
             await ChatImageInteraction.PreviewImageAsync(button, OpenRaster, ResolveFullPath, fallbackName);
         };
         return button;
+    }
+
+    private static Control BuildUnavailableImageCard(string fallbackName)
+    {
+        var unavailable = new TextBlock
+        {
+            Text = $"{fallbackName}（{UiText.T("图片不可用")}）",
+            FontSize = 12,
+            Margin = new Thickness(8, 5),
+            TextWrapping = TextWrapping.Wrap
+        };
+        unavailable.Classes.Add("muted");
+        var placeholder = new Border
+        {
+            HorizontalAlignment = HorizontalAlignment.Left,
+            CornerRadius = new CornerRadius(7),
+            BorderThickness = new Thickness(1),
+            Child = unavailable
+        };
+        placeholder[!Border.BackgroundProperty] = new DynamicResourceExtension("SubtleSurfaceBrush");
+        placeholder[!Border.BorderBrushProperty] = new DynamicResourceExtension("BorderHairlineBrush");
+        return placeholder;
     }
 
     private Control? TryBuildLocalImageLink(FindTextBlock paragraph, string label, string href)

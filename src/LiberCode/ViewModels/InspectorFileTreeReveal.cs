@@ -89,7 +89,7 @@ public sealed partial class MainWindowViewModel
         }
         var target = siblings.FirstOrDefault(node => !node.IsDirectory &&
             ProjectWorkspace.PathComparer.Equals(node.FullPath, owner.Path));
-        if (target is null || !Current() || !OwnsFileTreeReload(tree)) return null;
+        if (target is null || !Current() || !OwnsFileTreeReload(tree) || _fileTreeRangeDeferred is not null) return null;
         // A successful reveal is itself navigation. Fence competing file opens
         // before publishing, then bind the scroll to the new tree-mode epoch.
         var navigation = ++_inspectorOpenFileRequest;

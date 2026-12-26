@@ -3,20 +3,38 @@ using System.Text;
 
 namespace LiberCode.Core.Persistence;
 
-public sealed record ProjectDraftSidebarSnapshot(string DraftId, string Revision, string Preview);
+public sealed record ProjectDraftSidebarSnapshot(string DraftId, string Revision, string Preview)
+{
+    // Bounded read metadata only; no raw body escapes this projection.
+    internal int SourceLength { get; init; }
+}
 
 /// <summary>Local display only. Never resolves a citation or rewrites what will be sent.</summary>
 public static class ProjectDraftSidebarPreview
 {
+    // Format bounds are UTF-16 code units. The SQL substr bounds using the
+    // same numbers count Unicode scalar characters, and can transfer at most
+    // twice as many UTF-16 code units for well-formed supplementary text.
     internal const int MaximumInput = 16_384;
+    // Only a leading citation likely to contribute to the 96-grapheme row
+    // receives longer lookahead. Its percent-encoded text can be much larger
+    // than the same valid decoded quotation (notably non-ASCII text).
+    internal const int CitationProbe = 1_024;
+    internal const int MaximumCitationInput = 120_000;
     private const int MaximumPreview = 96;
-    private const string Citation = "[Assistant quote](t3-citation://v1/";
+    internal const string Citation = "[Assistant quote](t3-citation://v1/";
     private static readonly Encoding StrictUtf8 = new UTF8Encoding(false, true);
 
     public static string Format(string body, string unreadableQuoteLabel = "Assistant quote")
     {
         if (body.Length == 0) return "";
         var input = body.AsSpan(0, Math.Min(body.Length, MaximumInput));
+        var markerAtStart = input[..Math.Min(input.Length, CitationProbe)].IndexOf(Citation, StringComparison.Ordinal);
+        // Keep ordinary text and complete short citations at the previous
+        // bound. Only inspect farther when the leading exact marker's closing
+        // delimiter is outside that window. Never decode a clipped URI.
+        if (markerAtStart >= 0 && input[markerAtStart..].IndexOf(')') < 0)
+            input = body.AsSpan(0, Math.Min(body.Length, MaximumCitationInput));
         var text = new StringBuilder();
         while (!input.IsEmpty)
         {

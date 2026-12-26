@@ -32,10 +32,17 @@ internal static class DesktopWindowChrome
     public static CaptionButtonSide? LinuxButtonSide => OperatingSystem.IsLinux() ? LinuxSide.Value : null;
     public static bool ButtonsOnLeft => OperatingSystem.IsMacOS() || LinuxButtonSide == CaptionButtonSide.Left;
 
-    public static void AttachCaptionSpace(Window window, Control left, Control right)
+    public static Action AttachCaptionSpace(Window window, Control left, Control right, Func<double>? contentScale = null)
     {
-        left.Width = OperatingSystem.IsMacOS() ? 78 : 0;
-        right.Width = OperatingSystem.IsWindows() ? CaptionSpaceFallback : 0;
+        // The native caption overlay is in window DIPs, independent of a
+        // workspace's layout transform. Reserve the same physical space.
+        double Logical(double width) => width / (contentScale?.Invoke() ?? 1);
+        void Fixed()
+        {
+            left.Width = Logical(OperatingSystem.IsMacOS() ? 78 : 0);
+            right.Width = Logical(OperatingSystem.IsWindows() ? CaptionSpaceFallback : 0);
+        }
+        Fixed();
 
         if (LinuxButtonSide is { } side)
         {
@@ -50,8 +57,8 @@ internal static class DesktopWindowChrome
                 }
 
                 var count = 1 + (window.CanMinimize ? 1 : 0) + (window.CanMaximize ? 1 : 0);
-                space.Width = LinuxCaptionMargin.Left + count * LinuxCaptionButtonSize +
-                              (count - 1) * LinuxCaptionButtonSpacing + LinuxCaptionMargin.Right;
+                space.Width = Logical(LinuxCaptionMargin.Left + count * LinuxCaptionButtonSize +
+                                      (count - 1) * LinuxCaptionButtonSpacing + LinuxCaptionMargin.Right);
             }
 
             RefreshLinux();
@@ -62,11 +69,11 @@ internal static class DesktopWindowChrome
                     args.Property == Window.CanMinimizeProperty || args.Property == Window.CanMaximizeProperty)
                     RefreshLinux();
             };
-            return;
+            return RefreshLinux;
         }
 
         if (!OperatingSystem.IsWindows())
-            return;
+            return Fixed;
 
         void Refresh()
         {
@@ -85,14 +92,14 @@ internal static class DesktopWindowChrome
                 DwmGetWindowAttribute(handle, CaptionButtonBounds, out var caption, 16) != 0 ||
                 caption.Right <= caption.Left || !GetWindowRect(handle, out var frame))
             {
-                right.Width = inset;
+                right.Width = Logical(inset);
                 return;
             }
             var clientRight = window.PointToScreen(new Point(window.ClientSize.Width, 0)).X;
             var width = (clientRight - frame.Left - caption.Left) / window.RenderScaling;
             if (width is >= 48 and <= 260)
                 inset = Math.Ceiling(width);
-            right.Width = inset;
+            right.Width = Logical(inset);
         }
 
         window.Opened += (_, _) => Refresh();
@@ -104,6 +111,7 @@ internal static class DesktopWindowChrome
             if (args.Property == Window.WindowStateProperty)
                 Dispatcher.UIThread.Post(Refresh, DispatcherPriority.Loaded);
         };
+        return Refresh;
     }
 
     public static bool PrefersReducedMotion()

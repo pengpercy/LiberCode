@@ -26,16 +26,61 @@ public static partial class ProjectWorkspace
         catch (Exception ex) when (ex is ArgumentException or NotSupportedException or IOException) { return null; }
     }
 
+    // A checked-in editor workspace path is a literal filename, not a
+    // text-entry field. Trimming before resolving can turn " notes" into
+    // the different existing sibling "notes". Keep the independent manual
+    // tracked-folder resolver and its legacy home shorthand untouched.
+    private static string? ResolveLinuxWorkspaceFolder(string root, string input, out bool observeLiteral)
+    {
+        observeLiteral = false;
+        if (string.IsNullOrWhiteSpace(input) || input.Contains('\0')) return null;
+        try
+        {
+            var trimmed = input.Trim();
+            var path = input == trimmed && (input == "~" || input.StartsWith("~/", StringComparison.Ordinal))
+                ? ResolveFolder(root, input) // Preserve existing non-ambiguous shorthand.
+                : Path.TrimEndingDirectorySeparator(Path.GetFullPath(input, root));
+            if (path is null || path != path.Trim()) return null;
+            // The new alias subset is intentionally narrower than general
+            // workspace references. Only a retained leading ASCII space in
+            // a relative name may get an ordinary same-root descriptor witness.
+            if (input != trimmed)
+            {
+                if (!ContainsFolder(root, path) ||
+                    !Path.GetRelativePath(root, path).StartsWith(' ')) return null;
+                observeLiteral = true;
+            }
+            return path;
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or IOException)
+        { return null; }
+    }
+
     public static IReadOnlyList<ProjectFolder> ListFolders(string root, ProjectConfiguration settings, ProjectFile? file)
     {
         var folders = new Dictionary<string, ProjectFolder>(PathComparer);
         if (!Path.IsPathFullyQualified(root) || !Directory.Exists(root)) return [];
         var ignored = (file?.IgnoreRepositories ?? []).Select(path => ResolveFolder(root, path)).OfType<string>().ToHashSet(PathComparer);
-        void Add(string path, string? name, string source)
+        var submodules = ProjectGitmodules.ReadExcludedPaths(root);
+        bool Include(string path, string source)
         {
-            if (source != "root" && (ignored.Contains(path) || ContainsFolder(path, root))) return;
+            if (source != "root" && (ignored.Contains(path) || ContainsFolder(path, root))) return false;
+            // Root-declared submodules follow their owning checkout. Only
+            // automatically discovered/workspace-listed paths are excluded;
+            // an explicit user's tracked folder remains their own choice.
+            if ((source is "workspace" or "detected") && ContainsFolder(root, path) &&
+                submodules.Contains(Path.GetRelativePath(root, path).Replace(Path.DirectorySeparatorChar, '/')))
+                return false;
+            return true;
+        }
+
+        void Add(string path, string? name, string source, bool? observedRepository = null)
+        {
+            if (!Include(path, source)) return;
+            // A corrected literal uses the handle-relative observation, not
+            // another pathname dereference of the new name.
             var folder = new ProjectFolder(path, string.IsNullOrWhiteSpace(name) ? Path.GetFileName(path) : name,
-                source, IsRepository(path), Directory.Exists(path));
+                source, observedRepository ?? IsRepository(path), observedRepository.HasValue || Directory.Exists(path));
             if (source == "detected" && folders.GetValueOrDefault(path)?.Source == "workspace")
                 folders[path] = folder;
             else
@@ -47,7 +92,22 @@ public static partial class ProjectWorkspace
             if (ResolveFolder(root, folder.Path) is { } path) Add(path, folder.Name, "tracked");
         // Additional explicit folders must not increase or crowd out the old discovery budget.
         var extraTrackedFolders = Math.Max(0, folders.Values.Count(folder => folder.Source == "tracked") - DiscoveryBatchLimit);
-        try
+        if (OperatingSystem.IsLinux())
+        {
+            var workspaceEntries = ProjectCodeWorkspace.ReadFolders(root, DiscoveryBatchLimit);
+            using var literalBudget = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+            foreach (var entry in workspaceEntries)
+            {
+                if (entry.Path is not { } value || ResolveLinuxWorkspaceFolder(root, value, out var literal) is not { } path)
+                    continue;
+                if (!literal) { Add(path, entry.Name, "workspace"); continue; }
+                if (!Include(path, "workspace") || folders.ContainsKey(path)) continue;
+                var repository = ProjectContentSearch.ObserveLeadingWorkspaceFolderAsync(root,
+                    Path.GetRelativePath(root, path), literalBudget.Token).ConfigureAwait(false).GetAwaiter().GetResult();
+                if (repository is bool observed) Add(path, entry.Name, "workspace", observed);
+            }
+        }
+        else try
         {
             var workspace = new DirectoryInfo(root).EnumerateFiles("*.code-workspace").OrderBy(file => file.Name).FirstOrDefault();
             if (workspace is { Length: < 131072 })

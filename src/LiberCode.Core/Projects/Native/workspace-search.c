@@ -438,7 +438,310 @@ done:
     if (git>=0) close(git);
     return rc;
 }
+/* Only the two fixed local project metadata names. Portable fstat on pinned O_PATH
+ * descriptors protects old Linux kernels too: no file is opened for data
+ * before its type is known. Preserve stable regular hardlinks and an explicitly
+ * chosen root directory (which may itself be a symlink). A config leaf link
+ * may point only to a simple relative path within that pinned root. */
+enum { PROJECT_CONFIG_LIMIT=128*1024, CONFIG_ABSENT=6, CONFIG_TOO_LARGE=7,
+       CONFIG_SPECIAL=8, CONFIG_REFUSED=9 };
+struct config_route {
+    int root,leaf,target,linked;
+    struct stat root_stat, leaf_stat, target_stat;
+    char relative[MAX_PATH_BYTES+1];
+};
+static int config_same_node(const struct stat *a,const struct stat *b) {
+    return a->st_dev==b->st_dev && a->st_ino==b->st_ino &&
+           (a->st_mode&S_IFMT)==(b->st_mode&S_IFMT);
+}
+static int config_same_stamp(const struct stat *a,const struct stat *b) {
+    return config_same_node(a,b) && a->st_mode==b->st_mode &&
+           a->st_nlink==b->st_nlink && a->st_size==b->st_size &&
+           a->st_mtim.tv_sec==b->st_mtim.tv_sec && a->st_mtim.tv_nsec==b->st_mtim.tv_nsec &&
+           a->st_ctim.tv_sec==b->st_ctim.tv_sec && a->st_ctim.tv_nsec==b->st_ctim.tv_nsec;
+}
+static void config_close(struct config_route *r) {
+    if (r->target>=0 && r->target!=r->leaf) close(r->target);
+    if (r->leaf>=0) close(r->leaf);
+    if (r->root>=0) close(r->root);
+}
+/* Mount IDs are an additional witness on kernels exposing them, not a
+ * precondition for the fixed ordinary named config on older kernels. */
+static int config_mount_id(int fd,uint64_t *id) {
+    struct statx st;
+    if (statx(fd,"",AT_EMPTY_PATH|AT_STATX_DONT_SYNC,STATX_MNT_ID,&st)<0 ||
+        (st.stx_mask&STATX_MNT_ID)!=STATX_MNT_ID) return 0;
+    *id=statx_mnt_id(&st);
+    return 1;
+}
+static int config_inside_mount(int root,int target,const struct stat *root_stat,const struct stat *target_stat) {
+    uint64_t anchor,leaf;
+    if (root_stat->st_dev!=target_stat->st_dev) return 0;
+    return !config_mount_id(root,&anchor) ||
+           (config_mount_id(target,&leaf) && anchor==leaf);
+}
+/* New metadata must not inherit the legacy config's compatibility fallback.
+ * Both descriptors need a positive mount-ID observation; a same-device bind
+ * mount can otherwise make a literal root name read an external inode. */
+static int config_strict_mount(int first,int second,const struct stat *a,const struct stat *b) {
+    uint64_t first_id,second_id;
+    return a->st_dev==b->st_dev && config_mount_id(first,&first_id) &&
+           config_mount_id(second,&second_id) && first_id==second_id;
+}
+static int config_walk_link(int root,const struct stat *root_stat,const char *path) {
+    if (!*path || *path=='/' || strlen(path)>MAX_PATH_BYTES || !utf8((const unsigned char *)path)) return -1;
+    for (const unsigned char *p=(const unsigned char *)path;*p;++p)
+        if (*p<32 || *p==127 || *p=='\\') return -1;
+    int parent=dup(root);
+    if (parent<0) return -1;
+    unsigned depth=0;
+    for (;;) {
+        const char *slash=strchr(path,'/');
+        size_t n=slash ? (size_t)(slash-path) : strlen(path);
+        char name[MAX_COMPONENT_BYTES+1]; struct stat st;
+        if (!n || n>MAX_COMPONENT_BYTES || ++depth>16) { close(parent); return -1; }
+        if (n==1 && path[0]=='.' && slash) { path=slash+1; continue; }
+        memcpy(name,path,n); name[n]='\0';
+        // No outward/dotdot, metadata namespace, nested symlink or ambiguous
+        // path resolution. A one-step in-root config link is sufficient.
+        if (skip_name(name)) { close(parent); return -1; }
+        int fd=openat(parent,name,O_PATH|O_NOFOLLOW|O_CLOEXEC|(slash?O_DIRECTORY:0));
+        close(parent);
+        if (fd<0) return -1;
+        if (fstat(fd,&st)<0 || S_ISLNK(st.st_mode) ||
+            !config_inside_mount(root,fd,root_stat,&st)) { close(fd); return -1; }
+        if (!slash) return fd;
+        parent=fd; path=slash+1;
+    }
+}
+static int config_open(const char *absolute,const char *name,int allow_link,struct config_route *r) {
+    memset(r,0,sizeof *r); r->root=r->leaf=r->target=-1;
+    r->root=open(absolute,O_PATH|O_DIRECTORY|O_CLOEXEC);
+    if (r->root<0) return errno==ENOENT || errno==ENOTDIR ? CONFIG_ABSENT : CONFIG_REFUSED;
+    if (fstat(r->root,&r->root_stat)<0 || !S_ISDIR(r->root_stat.st_mode)) return CONFIG_REFUSED;
+    r->leaf=openat(r->root,name,O_PATH|O_NOFOLLOW|O_CLOEXEC);
+    if (r->leaf<0) return errno==ENOENT ? CONFIG_ABSENT : CONFIG_REFUSED;
+    if (fstat(r->leaf,&r->leaf_stat)<0) return CONFIG_REFUSED;
+    if (S_ISLNK(r->leaf_stat.st_mode)) {
+        // Newly observed .gitmodules is fixed literal metadata, not a
+        // newly authorized linked path. Legacy t3.json keeps its own rule.
+        if (!allow_link) return CONFIG_REFUSED;
+        ssize_t n=readlinkat(r->leaf,"",r->relative,sizeof r->relative);
+        if (n<=0 || (size_t)n>=sizeof r->relative) return CONFIG_REFUSED;
+        r->relative[n]='\0';
+        r->linked=1;
+        r->target=config_walk_link(r->root,&r->root_stat,r->relative);
+        if (r->target<0 || fstat(r->target,&r->target_stat)<0) return CONFIG_REFUSED;
+    } else {
+        r->target=r->leaf;
+        r->target_stat=r->leaf_stat;
+        if (!(allow_link ? config_inside_mount(r->root,r->target,&r->root_stat,&r->target_stat) :
+              config_strict_mount(r->root,r->target,&r->root_stat,&r->target_stat))) return CONFIG_REFUSED;
+    }
+    if (!S_ISREG(r->target_stat.st_mode)) return CONFIG_SPECIAL;
+    if (r->target_stat.st_nlink<1 || (!allow_link && r->target_stat.st_nlink!=1) ||
+        r->target_stat.st_size<0) return CONFIG_REFUSED;
+    if (r->target_stat.st_size>PROJECT_CONFIG_LIMIT) return CONFIG_TOO_LARGE;
+    return 0;
+}
+static int config_current(const char *absolute,const char *name,int allow_link,
+                          const struct config_route *original,int status) {
+    struct config_route current;
+    int current_status=config_open(absolute,name,allow_link,&current);
+    int ok=current_status==status &&
+           ((original->root<0 && current.root<0) ||
+            (original->root>=0 && current.root>=0 && config_same_node(&original->root_stat,&current.root_stat))) &&
+           ((original->leaf<0 && current.leaf<0) ||
+            (original->leaf>=0 && current.leaf>=0 && config_same_stamp(&original->leaf_stat,&current.leaf_stat))) &&
+           original->linked==current.linked && !strcmp(original->relative,current.relative) &&
+           ((original->target<0 && current.target<0) ||
+            (original->target>=0 && current.target>=0 && config_same_stamp(&original->target_stat,&current.target_stat)));
+    /* Re-observe the exact mount on a successful new-metadata route too,
+     * not just the inode/stamp (which a bind mount may preserve). */
+    if (ok && !allow_link && !status)
+        ok=config_strict_mount(original->root,current.root,&original->root_stat,&current.root_stat) &&
+           config_strict_mount(original->target,current.target,&original->target_stat,&current.target_stat);
+    config_close(&current);
+    return ok;
+}
+static int read_project_metadata(const char *absolute,const char *name,int allow_link) {
+    struct config_route route;
+    int status=config_open(absolute,name,allow_link,&route),rc=CONFIG_REFUSED,proc=-1,fd=-1;
+    unsigned char *bytes=NULL;
+    struct stat opened,after;
+    if (status) {
+        if (status!=CONFIG_REFUSED && config_current(absolute,name,allow_link,&route,status)) rc=status;
+        goto done;
+    }
+    proc=proc_fd();
+    if (proc<0) goto done;
+    char entry[32];
+    int printed=snprintf(entry,sizeof entry,"%d",route.target);
+    if (printed<=0 || (size_t)printed>=sizeof entry) goto done;
+    fd=openat(proc,entry,O_RDONLY|O_NONBLOCK|O_CLOEXEC);
+    if (fd<0 || fstat(fd,&opened)<0 || !S_ISREG(opened.st_mode) ||
+        !config_same_stamp(&route.target_stat,&opened) ||
+        (!allow_link && !config_strict_mount(route.target,fd,&route.target_stat,&opened))) goto done;
+    size_t bound=(size_t)opened.st_size+1,used=0;
+    bytes=malloc(bound);
+    if (!bytes) goto done;
+    while (used<bound) {
+        ssize_t got=read(fd,bytes+used,bound-used);
+        if (got<0 && errno==EINTR) continue;
+        if (got<0) goto done;
+        if (!got) break;
+        used+=(size_t)got;
+    }
+    if (used!=(size_t)opened.st_size || fstat(fd,&after)<0 ||
+        !config_same_stamp(&opened,&after) ||
+        (!allow_link && !config_strict_mount(route.target,fd,&route.target_stat,&after)) ||
+        !config_current(absolute,name,allow_link,&route,0)) goto done;
+    rc=fwrite(bytes,1,used,stdout)==used && fflush(stdout)==0 ? 0 : 5;
+done:
+    free(bytes);
+    if (fd>=0) close(fd);
+    if (proc>=0) close(proc);
+    config_close(&route);
+    return rc;
+}
+/* Metadata-only observation for one newly recognized leading-space literal
+ * editor workspace directory. No arbitrary file path, content read, symlink
+ * traversal or returned path: only an ordinary/repository disposition. */
+enum { WORKSPACE_LITERAL_DEPTH=16, WORKSPACE_LITERAL_REPOSITORY=10 };
+struct workspace_literal_route {
+    int fd[WORKSPACE_LITERAL_DEPTH+1],marker;
+    struct stat node[WORKSPACE_LITERAL_DEPTH+1],marker_stat;
+    unsigned count;
+};
+static void workspace_literal_close(struct workspace_literal_route *r) {
+    if (r->marker>=0) close(r->marker);
+    for (unsigned i=0;i<r->count;++i) close(r->fd[i]);
+}
+/* The caller rejects outer whitespace after lexical resolution. Mirror the
+ * .NET char.IsWhiteSpace / Trim set on the terminal Unicode scalar here too,
+ * rather than granting direct callers a broader literal-name class. Internal
+ * components may still contain ordinary spaces. Input UTF-8 is validated. */
+static int workspace_literal_trailing_space(const char *path) {
+    const unsigned char *end=(const unsigned char *)path+strlen(path),*p=end-1;
+    while ((*p&0xc0)==0x80) --p;
+    uint32_t cp=*p;
+    if (cp>=0x80) {
+        cp&=cp<0xe0 ? 31u : cp<0xf0 ? 15u : 7u;
+        while (++p<end) cp=(cp<<6)|(*p&63u);
+    }
+    return (cp>=0x09 && cp<=0x0d) || cp==0x20 || cp==0x85 || cp==0xa0 || cp==0x1680 ||
+           (cp>=0x2000 && cp<=0x200a) || cp==0x2028 || cp==0x2029 ||
+           cp==0x202f || cp==0x205f || cp==0x3000;
+}
+static int workspace_literal_relative(const char *path) {
+    if (path[0]!=' ' || strlen(path)>MAX_PATH_BYTES || !utf8((const unsigned char *)path) ||
+        workspace_literal_trailing_space(path)) return 0;
+    unsigned depth=0;
+    for (;;) {
+        const char *slash=strchr(path,'/');
+        size_t n=slash ? (size_t)(slash-path) : strlen(path);
+        if (!n || n>MAX_COMPONENT_BYTES || ++depth>WORKSPACE_LITERAL_DEPTH ||
+            (n==1 && path[0]=='.') || (n==2 && path[0]=='.' && path[1]=='.') ||
+            (n==4 && !strncasecmp(path,".git",4))) return 0;
+        for (size_t i=0;i<n;++i) {
+            unsigned char c=(unsigned char)path[i];
+            if (c<32 || c==127 || c=='\\' ||
+                (c==0xc2 && i+1<n && (unsigned char)path[i+1]>=0x80 && (unsigned char)path[i+1]<=0x9f) ||
+                (c==0xef && i+2<n && (unsigned char)path[i+1]==0xbf && (unsigned char)path[i+2]==0xbd))
+                return 0;
+        }
+        if (!slash) return 1;
+        path=slash+1;
+    }
+}
+static int workspace_literal_open(const char *absolute,const char *path,struct workspace_literal_route *r) {
+    memset(r,0,sizeof *r); r->marker=-1;
+    // The user's explicitly selected root spelling may itself be an alias,
+    // exactly as the existing fixed project metadata reader permits.
+    int fd=open(absolute,O_PATH|O_DIRECTORY|O_CLOEXEC);
+    if (fd<0) return 0;
+    r->fd[r->count++]=fd;
+    uint64_t mount;
+    if (fstat(fd,&r->node[0])<0 || !S_ISDIR(r->node[0].st_mode) || !config_mount_id(fd,&mount)) return 0;
+    for (;;) {
+        const char *slash=strchr(path,'/');
+        size_t n=slash ? (size_t)(slash-path) : strlen(path);
+        char part[MAX_COMPONENT_BYTES+1];
+        memcpy(part,path,n); part[n]='\0';
+        fd=openat(r->fd[r->count-1],part,O_PATH|O_NOFOLLOW|O_DIRECTORY|O_CLOEXEC);
+        if (fd<0) return 0;
+        unsigned i=r->count++;
+        r->fd[i]=fd;
+        if (fstat(fd,&r->node[i])<0 || !S_ISDIR(r->node[i].st_mode) ||
+            !config_strict_mount(r->fd[0],fd,&r->node[0],&r->node[i])) return 0;
+        if (!slash) break;
+        path=slash+1;
+    }
+    // Existing repository classification is metadata only. A linked .git
+    // file may identify a checkout, but never follow or read its contents.
+    r->marker=openat(fd,".git",O_PATH|O_NOFOLLOW|O_CLOEXEC);
+    if (r->marker<0) return errno==ENOENT;
+    return fstat(r->marker,&r->marker_stat)==0 &&
+           (S_ISDIR(r->marker_stat.st_mode) || S_ISREG(r->marker_stat.st_mode)) &&
+           config_strict_mount(r->fd[0],r->marker,&r->node[0],&r->marker_stat);
+}
+static int observe_workspace_literal(const char *absolute,const char *relative) {
+    struct workspace_literal_route first,second;
+    int rc=CONFIG_REFUSED;
+    if (!workspace_literal_relative(relative)) return CONFIG_REFUSED;
+    if (!workspace_literal_open(absolute,relative,&first)) { workspace_literal_close(&first); return rc; }
+    int ok=workspace_literal_open(absolute,relative,&second) && first.count==second.count;
+    // Hold all original directory descriptors through the second exact named
+    // walk so a replacement inode cannot be recycled into positive evidence.
+    for (unsigned i=0;ok && i<first.count;++i)
+        ok=config_same_node(&first.node[i],&second.node[i]) &&
+           config_strict_mount(first.fd[i],second.fd[i],&first.node[i],&second.node[i]);
+    if (ok)
+        ok=(first.marker<0 && second.marker<0) ||
+           (first.marker>=0 && second.marker>=0 &&
+            config_same_node(&first.marker_stat,&second.marker_stat) &&
+            config_strict_mount(first.marker,second.marker,&first.marker_stat,&second.marker_stat));
+    if (ok) rc=first.marker>=0 ? WORKSPACE_LITERAL_REPOSITORY : 0;
+    workspace_literal_close(&second);
+    workspace_literal_close(&first);
+    return rc;
+}
+/* A third narrowly recognized root metadata class is not a generic read
+ * path. Independently require one literal basename and exact extension. */
+static int workspace_metadata_name(const char *name) {
+    static const char extension[]=".code-workspace";
+    size_t n=strlen(name),suffix=sizeof extension-1;
+    if (n<suffix || n>MAX_COMPONENT_BYTES || strcmp(name+n-suffix,extension) ||
+        !utf8((const unsigned char *)name)) return 0;
+    for (const unsigned char *p=(const unsigned char *)name;*p;++p)
+        if (*p=='/' || *p=='\\' || *p<32 || *p==127 ||
+            (*p==0xc2 && p[1]>=0x80 && p[1]<=0x9f) ||
+            (*p==0xef && p[1]==0xbf && p[2]==0xbd)) return 0;
+    return 1;
+}
 int main(int argc,char **argv) {
+    int project_config=argc==3 && !strcmp(argv[1],"--read-project-config");
+    int project_modules=argc==3 && !strcmp(argv[1],"--read-project-gitmodules");
+    int project_workspace=argc==4 && !strcmp(argv[1],"--read-project-workspace");
+    int workspace_literal=argc==4 && !strcmp(argv[1],"--observe-workspace-leading-space-folder");
+    if (workspace_literal) {
+        if (argv[2][0]!='/' || argv[2][1]=='/' || strlen(argv[2])>MAX_PATH_BYTES ||
+            !utf8((const unsigned char *)argv[2])) return CONFIG_REFUSED;
+        for (const unsigned char *p=(const unsigned char *)argv[2];*p;++p)
+            if (*p<32 || *p==127 || (*p==0xc2 && p[1]>=0x80 && p[1]<=0x9f))
+                return CONFIG_REFUSED;
+        return observe_workspace_literal(argv[2],argv[3]);
+    }
+    if (project_config || project_modules || project_workspace) {
+        // Two fixed literal leaves and one validated root editor-metadata
+        // basename class. Never resolve an arbitrary supplied path.
+        if (project_workspace && !workspace_metadata_name(argv[3])) return 2;
+        if (argv[2][0]!='/' || strlen(argv[2])>MAX_PATH_BYTES ||
+            !utf8((const unsigned char *)argv[2])) return 2;
+        signal(SIGPIPE,SIG_IGN);
+        return read_project_metadata(argv[2],project_config?"t3.json":
+            project_modules?".gitmodules":argv[3],project_config);
+    }
     struct scan state={0}; struct statx rootstat;
     char path[MAX_PATH_BYTES+1];
     int scan=argc==3 && !strcmp(argv[1],"--scan");

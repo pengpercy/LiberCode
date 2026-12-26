@@ -10,6 +10,9 @@ public sealed partial class MainWindowViewModel
     private const int MaximumPendingFolderRows = 16;
     private readonly Dictionary<(FileTreeReloadOwner Owner, string Relative), FolderReadSlot> _fileTreeDirectoryLoads = [];
     private object? _fileTreeDirectoryLoadSurface;
+    // Full retirement withdraws the surface's current disclosure intent.
+    // Capture/refresh must distinguish a leave-and-return of the same surface.
+    private long _fileTreeDirectoryRetirementEpoch;
 
     private sealed record FolderReadAttempt(object Surface, FileTreeNode Row, string FullPath, string Relative,
         CancellationTokenSource Lifetime, CancellationToken Token);
@@ -31,7 +34,7 @@ public sealed partial class MainWindowViewModel
     private bool IsVisibleDirectoryOwner(FileTreeReloadOwner owner, FileTreeNode row, object surface) =>
         ReferenceEquals(_fileTreeDirectoryLoadSurface, surface) &&
         OwnsFileTreeReload(owner) && IsRightPanelOpen && IsFilesTab && IsFileTreeVisible && row.IsExpanded &&
-        string.IsNullOrWhiteSpace(FileTreeSearchQuery) && VisibleFileTreeNodes.Contains(row);
+        !IsFileContentSearchMode && string.IsNullOrWhiteSpace(FileTreeSearchQuery) && VisibleFileTreeNodes.Contains(row);
 
     private void StartExpandedLocalFolder(FileTreeReloadOwner owner, FileTreeNode row)
     {
@@ -71,9 +74,30 @@ public sealed partial class MainWindowViewModel
         if (!ReferenceEquals(slot.Active, pending)) pending.Lifetime.Dispose();
     }
 
-    private void RetireFileTreeDirectoryLoads()
+    private void RetireFileTreeDirectoryLoads(bool collapseRetiredDisclosures = false)
     {
-        foreach (var slot in _fileTreeDirectoryLoads.Values.ToArray()) RetireFolderRead(slot);
+        unchecked { _fileTreeDirectoryRetirementEpoch++; }
+        // IsDirectoryLoading notifications may synchronously run another
+        // disclosure. Retire only the attempts owned at this boundary, not
+        // a newly installed desired read in a previously captured slot.
+        var retired = _fileTreeDirectoryLoads.Select(pair =>
+            (Key: pair.Key, Slot: pair.Value, Attempt: pair.Value.Desired)).ToArray();
+        foreach (var (key, slot, attempt) in retired)
+        {
+            if (attempt is null || !ReferenceEquals(slot.Desired, attempt)) continue;
+            RetireFolderRead(slot);
+            // Contents can return to the original tree without a root reload.
+            // An unloaded retired disclosure must not appear expanded without
+            // its worker. Preserve any newer explicit read or loaded/error row.
+            var row = attempt.Row;
+            if (collapseRetiredDisclosures && OwnsFileTreeReload(key.Owner) &&
+                ReferenceEquals(_fileTreeDirectoryLoadSurface, attempt.Surface) &&
+                VisibleFileTreeNodes.Contains(row) && row.IsExpanded && !row.ChildrenLoaded &&
+                row.Children.Count == 0 && !row.IsDirectoryLoading && !row.HasDirectoryLoadError &&
+                (!_fileTreeDirectoryLoads.TryGetValue(key, out var current) ||
+                    current.Desired is null))
+                row.IsExpanded = false;
+        }
     }
 
     private void RetireInvisibleFileTreeDirectoryLoads()

@@ -69,15 +69,18 @@ internal static class OpenCodeServerTurn
             !OrdinaryDisplay(text, true))
             return null;
 
-        // Never reinterpret a path or guess a range. Only the exact literal
-        // wrapper and contiguous canonical positive line numbers are admitted.
+        // Never reinterpret a path or guess a range. A native headerless
+        // read requires a canonical one-based run. A validated explicit
+        // range starting at one (filePath-only input above) can use the
+        // whole-read display for multiple body rows; one-line or later
+        // starts keep the numbered wrapper.
         var normalized = text.Replace("\r\n", "\n", StringComparison.Ordinal);
         if (normalized.Contains('\r')) return null;
         var lines = normalized.Split('\n');
         var prefix = "Read file " + path + ", lines ";
-        if (lines.Length is < 2 or > TimelineToolOutput.MaximumLines ||
-            !lines[0].StartsWith(prefix, StringComparison.Ordinal))
-            return null;
+        if (lines.Length is < 2 or > TimelineToolOutput.MaximumLines) return null;
+        if (!lines[0].StartsWith(prefix, StringComparison.Ordinal))
+            return ReadHeaderlessExcerpt(lines);
         var range = lines[0].AsSpan(prefix.Length);
         var dash = range.IndexOf('-');
         if (dash <= 0 || !CanonicalPositive(range[..dash], out var first) ||
@@ -92,7 +95,30 @@ internal static class OpenCodeServerTurn
                 number != (long)first + i - 1 || (colon + 1 < line.Length && line[colon + 1] != ' '))
                 return null;
         }
-        return normalized;
+        // Exact filePath-only input has no bounded offset or limit. The
+        // explicit matching wrapper and all numbered rows were validated
+        // above. Preserve the existing numbered fallback for single-line,
+        // empty or later-starting excerpts; do not infer EOF or file access.
+        return first == 1 && lines.Length >= 3 && ReadHeaderlessExcerpt(lines[1..]) is { } whole
+            ? whole : normalized;
+    }
+
+    // Only called by the exact native completed read projection above.
+    // Remove one literal separator space, preserving original indentation,
+    // tab/blank lines and even text resembling a closing XML tag. Do not
+    // guess a starting offset or interpret any body as markup.
+    private static string? ReadHeaderlessExcerpt(string[] lines)
+    {
+        for (var i = 0; i < lines.Length; i++)
+        {
+            var line = lines[i].AsSpan();
+            var colon = line.IndexOf(':');
+            if (colon <= 0 || !CanonicalPositive(line[..colon], out var number) || number != i + 1 ||
+                (colon + 1 < line.Length && line[colon + 1] != ' '))
+                return null;
+            lines[i] = colon + 1 == line.Length ? "" : line[(colon + 2)..].ToString();
+        }
+        return lines.Any(line => line.Length > 0) ? string.Join('\n', lines) : null;
     }
 
     private static string? SafeWireString(JsonElement value)

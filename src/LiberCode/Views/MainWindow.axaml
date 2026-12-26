@@ -76,6 +76,10 @@
                     <NativeMenuItem Header="侧边栏" Command="{Binding ToggleSidebarCommand}" />
                     <NativeMenuItem Header="检查器" Command="{Binding ToggleRightPanelCommand}" />
                     <NativeMenuItem Header="终端" Command="{Binding ToggleTerminalCommand}" />
+                    <NativeMenuItemSeparator />
+                    <NativeMenuItem Header="放大界面" Click="ZoomMainInFromMenu" />
+                    <NativeMenuItem Header="缩小界面" Click="ZoomMainOutFromMenu" />
+                    <NativeMenuItem Header="实际大小" Click="ResetMainZoomFromMenu" />
                 </NativeMenu>
             </NativeMenuItem>
             <NativeMenuItem Header="会话">
@@ -99,6 +103,7 @@
             </NativeMenuItem>
         </NativeMenu>
     </NativeMenu.Menu>
+    <LayoutTransformControl x:Name="WorkspaceZoomHost" HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
     <Grid x:Name="PaneGrid">
         <Grid.RowDefinitions>
             <RowDefinition Height="{StaticResource MainWindowToolbarHeight}" />
@@ -430,4 +435,5 @@
             </Border>
         </Grid>
     </Grid>
+    </LayoutTransformControl>
 </Window>

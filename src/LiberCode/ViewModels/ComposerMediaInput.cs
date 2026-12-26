@@ -370,6 +370,11 @@ public sealed partial class MainWindowViewModel
         }
     }
 
+    internal bool CanStartComposerCaptureShortcut => OperatingSystem.IsLinux() &&
+        _mediaCapture.ScreenshotAvailable && _composerMedia is null && !IsAttachmentImporting &&
+        Attachments.Count < ComposerAttachment.MaxCount && !_hostLifetime.IsCancellationRequested &&
+        ComposerContextId is { Length: > 0 } && !IsStaticPreview && !IsScheduledWorker;
+
     [RelayCommand]
     private async Task CaptureComposerScreenshotAsync()
     {

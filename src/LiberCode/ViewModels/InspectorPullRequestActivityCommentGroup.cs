@@ -34,14 +34,15 @@ public sealed partial class MainWindowViewModel
         private set => SetProperty(ref _prActivityCommentGroup, value);
     }
 
-    private static ActivityCommentGroupKey? ActivityCommentKey(PullRequestItemViewModel row)
+    private ActivityCommentGroupKey? ActivityCommentKey(PullRequestItemViewModel row)
     {
         // Unknown, mixed, ambiguous, exceptionally large or additionally revealed
         // comments keep the existing flat Activity. This does not infer a richer
         // timeline from a partial provider model.
         if (row.Number <= 0 || row.Repository.Length is 0 or > 256 ||
             row.HasAdditionalRevealedIssueComments || row.Comments.Count is < 2 or > 256 ||
-            row.Model.ReviewVerdicts is { Count: > 0 } || row.Model.BodyReviewFindings is { Count: > 0 })
+            row.Model.ReviewVerdicts is { Count: > 0 } || row.Model.BodyReviewFindings is { Count: > 0 } ||
+            CurrentPrActivityReviews(row).Count > 0)
             return null;
         var parts = row.Repository.Split('/');
         if (parts.Length != 2 || parts.Any(part => part.Length == 0 || part is "." or ".." ||
@@ -81,6 +82,7 @@ public sealed partial class MainWindowViewModel
             PrActivityCommentGroup = new(row, key.Signature, _expandedActivityCommentGroups.Contains(key));
 
         OnPropertyChanged(nameof(VisiblePrActivityComments));
+        OnPropertyChanged(nameof(HasPrActivityEntries));
     }
 
     internal bool OwnsPrActivityCommentGroup(PullRequestActivityCommentGroup group) =>

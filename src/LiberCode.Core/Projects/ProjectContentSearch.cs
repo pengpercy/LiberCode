@@ -325,6 +325,130 @@ public static class ProjectContentSearch
         catch (Exception error) when (IsUnavailable(error)) { return null; }
     }
 
+    internal enum ProjectConfigStatus { Read, Absent, Special, TooLarge, Refused, Unavailable }
+
+    // Helper-not-installed (or older helper) fallback is metadata-only. It
+    // can confirm absence but never upgrades an existing named path to
+    // readable, especially a FIFO or ambiguous symbolic link.
+    internal static async Task<ProjectConfigStatus> ProbeProjectConfigAbsenceAsync(string root, CancellationToken token)
+    {
+        try
+        {
+            token.ThrowIfCancellationRequested();
+            await Task.Run(() => File.GetAttributes(Path.Combine(root, "t3.json")), token)
+                .WaitAsync(token).ConfigureAwait(false);
+            return ProjectConfigStatus.Unavailable;
+        }
+        catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException)
+        { return ProjectConfigStatus.Absent; }
+        catch (Exception error) when (IsUnavailable(error))
+        { return ProjectConfigStatus.Unavailable; }
+    }
+
+    // Fixed literal t3.json only, preserving the previously selected root's
+    // spelling. Do not normalize a root containing symlink components into
+    // another path or increase the generic 64 KiB search/read capability.
+    internal static Task<(ProjectConfigStatus Status, byte[]? Bytes)> ReadProjectConfigAsync(string root,
+        CancellationToken token) => ReadFixedProjectMetadataAsync(root, projectConfig: true, token);
+
+    // The additional mode has one fixed root .gitmodules name. There is no
+    // arbitrary path/filename parameter or linked metadata fallback.
+    internal static Task<(ProjectConfigStatus Status, byte[]? Bytes)> ReadProjectGitmodulesAsync(string root,
+        CancellationToken token) => ReadFixedProjectMetadataAsync(root, projectConfig: false, token);
+
+    // Workspace discovery may pass a single enumerated root basename from
+    // this recognized editor metadata class only; the helper independently
+    // validates it and uses the strict single-link same-mount read policy.
+    internal static bool IsCodeWorkspaceName(string name)
+    {
+        try
+        {
+            return name.EndsWith(".code-workspace", StringComparison.Ordinal) && StrictUtf8.GetByteCount(name) <= 255 &&
+                !name.Any(c => c is '/' or '\\' or '\uFFFD' || char.IsControl(c));
+        }
+        catch (EncoderFallbackException) { return false; }
+    }
+
+    internal static Task<(ProjectConfigStatus Status, byte[]? Bytes)> ReadProjectWorkspaceAsync(string root,
+        string name, CancellationToken token) => IsCodeWorkspaceName(name)
+        ? ReadFixedProjectMetadataAsync(root, projectConfig: false, token, name)
+        : Task.FromResult<(ProjectConfigStatus, byte[]?)>((ProjectConfigStatus.Refused, null));
+
+    // Narrow metadata-only disposition for the newly recognized leading-space
+    // relative workspace directory, never a generic path/content read. The
+    // native observer independently repeats all constraints and named walk.
+    internal static async Task<bool?> ObserveLeadingWorkspaceFolderAsync(string root, string relative,
+        CancellationToken token)
+    {
+        try
+        {
+            token.ThrowIfCancellationRequested();
+            if (!IsSupported || !Path.IsPathFullyQualified(root) || root.StartsWith("//", StringComparison.Ordinal) ||
+                root.Any(char.IsControl) || StrictUtf8.GetByteCount(root) > MaxPathBytes ||
+                relative.Length == 0 || relative[0] != ' ' || char.IsWhiteSpace(relative[^1]) ||
+                StrictUtf8.GetByteCount(relative) > MaxPathBytes)
+                return null;
+            var parts = relative.Split('/');
+            if (parts.Length > 16 || parts.Any(part => part.Length == 0 || part is "." or ".." ||
+                part.Equals(".git", StringComparison.OrdinalIgnoreCase) || StrictUtf8.GetByteCount(part) > 255 ||
+                part.Any(c => c is '\\' or '\uFFFD' || char.IsControl(c)))) return null;
+            using var helper = Start("--observe-workspace-leading-space-folder", root, relative);
+            try
+            {
+                await helper.WaitForExitAsync(token).ConfigureAwait(false);
+                return helper.ExitCode switch { 0 => false, 10 => true, _ => null };
+            }
+            finally { Stop(helper); }
+        }
+        catch (Exception error) when (IsUnavailable(error) || error is OperationCanceledException)
+        { return null; }
+    }
+
+    private static async Task<(ProjectConfigStatus Status, byte[]? Bytes)> ReadFixedProjectMetadataAsync(string root,
+        bool projectConfig, CancellationToken token, string? workspaceName = null)
+    {
+        const int maximum = 128 * 1024;
+        token.ThrowIfCancellationRequested();
+        try
+        {
+            if (!Path.IsPathFullyQualified(root) || root.StartsWith("//", StringComparison.Ordinal) ||
+                root.Any(char.IsControl) || StrictUtf8.GetByteCount(root) > MaxPathBytes)
+                return (ProjectConfigStatus.Refused, null);
+            if (!IsSupported)
+                return (projectConfig ? await ProbeProjectConfigAbsenceAsync(root, token).ConfigureAwait(false) :
+                    ProjectConfigStatus.Unavailable, null);
+            using var helper = workspaceName is null
+                ? Start(projectConfig ? "--read-project-config" : "--read-project-gitmodules", root)
+                : Start("--read-project-workspace", root, workspaceName);
+            try
+            {
+                var bytes = new byte[maximum + 1];
+                var used = 0;
+                while (used < bytes.Length)
+                {
+                    var count = await helper.StandardOutput.BaseStream.ReadAsync(bytes.AsMemory(used), token)
+                        .ConfigureAwait(false);
+                    if (count == 0) break;
+                    used += count;
+                }
+                if (used > maximum) return (ProjectConfigStatus.TooLarge, null);
+                await helper.WaitForExitAsync(token).ConfigureAwait(false);
+                return helper.ExitCode switch
+                {
+                    0 => (ProjectConfigStatus.Read, bytes[..used]),
+                    2 when used == 0 && projectConfig => (await ProbeProjectConfigAbsenceAsync(root, token).ConfigureAwait(false), null),
+                    6 when used == 0 => (ProjectConfigStatus.Absent, null),
+                    7 when used == 0 => (ProjectConfigStatus.TooLarge, null),
+                    8 when used == 0 => (ProjectConfigStatus.Special, null),
+                    9 when used == 0 => (ProjectConfigStatus.Refused, null),
+                    _ => (ProjectConfigStatus.Unavailable, null)
+                };
+            }
+            finally { Stop(helper); }
+        }
+        catch (Exception error) when (IsUnavailable(error)) { return (ProjectConfigStatus.Unavailable, null); }
+    }
+
     private static string? SafeRoot(string root)
     {
         try

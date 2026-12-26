@@ -1066,7 +1066,7 @@
                                 </Button>
                                 <Button Name="SaveInspectorText" Classes="ghost tool" Height="24"
                                         Content="{local:UiString '保存'}" Command="{Binding SaveInspectorTextCommand}"
-                                        IsVisible="{Binding IsInspectorTextEditing}" IsEnabled="{Binding !IsSavingInspectorText}" />
+                                        IsVisible="{Binding IsInspectorTextEditing}" IsEnabled="{Binding CanSaveInspectorText}" />
                                 <Button Name="CancelInspectorTextEdit" Classes="ghost tool" Height="24"
                                         Content="{local:UiString '取消'}" Command="{Binding CancelInspectorTextEditCommand}"
                                         IsVisible="{Binding IsInspectorTextEditing}" IsEnabled="{Binding !IsSavingInspectorText}" />
@@ -1345,9 +1345,15 @@
                                                             Content="{local:UiString '复制范围'}" AutomationProperties.Name="{local:UiString '复制范围'}"
                                                             Click="CopyInspectorXlsxRange" IsVisible="{Binding AllowInspectorXlsxRangeCopy}"
                                                             IsEnabled="{Binding #InspectorXlsxGrid.CanCopyRange}" />
+                                                    <Button x:Name="InspectorOdsCopyWholeSheet" Grid.Column="3" Classes="ghost"
+                                                            Content="{local:UiString '复制工作表'}" AutomationProperties.Name="{local:UiString '复制工作表'}"
+                                                            Click="CopyInspectorOdsWholeSheet" IsVisible="{Binding #InspectorXlsxGrid.CanCopyWholeSheet}"
+                                                            IsEnabled="{Binding #InspectorXlsxGrid.CanCopyWholeSheet}" />
                                                 </Grid>
                                                 <local:InspectorXlsxGrid x:Name="InspectorXlsxGrid" Sheet="{Binding InspectorXlsxGridSheet}"
-                                                                         AllowCachedRangeCopy="{Binding AllowInspectorXlsxRangeCopy}" />
+                                                                         AllowCachedRangeCopy="{Binding AllowInspectorXlsxRangeCopy}"
+                                                                         AllowCachedWholeSheetCopy="{Binding AllowInspectorOdsWholeSheetCopy}"
+                                                                         WholeSheetOwner="{Binding InspectorOdsWholeSheetOwnerToken}" />
                                             </StackPanel>
                                             <StackPanel IsVisible="{Binding HasInspectorHtmlDocument}" Spacing="4">
                                                 <TextBlock Classes="muted" Margin="6,4" Text="{local:UiString '静态 HTML 表格预览（保留原始源码）'}" />
@@ -1524,6 +1530,10 @@
                 <ScrollViewer x:Name="InspectorPullRequestScroll" IsVisible="{Binding IsPullRequestDetailVisible}" VerticalScrollBarVisibility="Auto"
                               LayoutUpdated="RestorePullRequestReadingOffset" ScrollChanged="RememberPullRequestReadingOffset">
                     <StackPanel Spacing="0" Margin="0,0,0,24">
+                        <Border x:Name="PrSeenHeadNotice" Margin="16,12,16,0" Padding="8" CornerRadius="5"
+                                IsVisible="{Binding HasPrSeenHeadNotice}" Background="{DynamicResource WarningSurfaceBrush}">
+                            <TextBlock Text="{Binding PrSeenHeadNotice}" TextWrapping="Wrap" Foreground="{DynamicResource WarningBrush}" />
+                        </Border>
                         <!-- Header block -->
                         <StackPanel Margin="16,12,16,12" Spacing="10" DataContext="{Binding SelectedPullRequest}">
                             <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8">
@@ -1802,7 +1812,7 @@
                                 <TextBlock Text="{Binding PrActivitySortLabel}" Classes="muted" FontSize="12" FontWeight="Medium" />
                             </Button>
                             <TextBlock Text="{local:UiString '还没有动态记录。'}" Classes="muted" FontSize="12"
-                                       IsVisible="{Binding !SelectedPullRequest?.HasComments}" />
+                                       IsVisible="{Binding !HasPrActivityEntries}" />
                             <ContentControl Content="{Binding PrActivityCommentGroup}" IsVisible="{Binding !!PrActivityCommentGroup}">
                                 <ContentControl.ContentTemplate>
                                     <DataTemplate x:DataType="vm:PullRequestActivityCommentGroup">
@@ -1823,7 +1833,16 @@
                                     <Border Background="{DynamicResource SubtleSurfaceBrush}" CornerRadius="8" Padding="10,8" Margin="0,0,0,8">
                                         <StackPanel Spacing="6">
                                             <TextBlock Text="{Binding Author}" FontSize="12" FontWeight="SemiBold" />
-                                            <local:MarkdownBody Focusable="True" IsTabStop="False" OpenChatLinksExternally="True" SourceText="{Binding Body}" />
+                                            <TextBlock Text="{local:UiString '已批准'}" Classes="muted" FontSize="12"
+                                                       IsVisible="{Binding IsActivityApproval}" />
+                                            <TextBlock Text="{local:UiString '要求修改'}" Classes="muted" FontSize="12"
+                                                       IsVisible="{Binding IsActivityChangeRequest}" />
+                                            <TextBlock Text="{local:UiString '评论'}" Classes="muted" FontSize="12"
+                                                       IsVisible="{Binding IsActivityReviewComment}" />
+                                            <SelectableTextBlock Text="{Binding Body}" TextWrapping="Wrap"
+                                                                 IsVisible="{Binding IsActivityReview}" />
+                                            <local:MarkdownBody Focusable="True" IsTabStop="False" OpenChatLinksExternally="True"
+                                                                IsVisible="{Binding !IsActivityReview}" SourceText="{Binding ActivityCommentMarkdown}" />
                                         </StackPanel>
                                     </Border>
                                 </DataTemplate></ItemsControl.ItemTemplate>

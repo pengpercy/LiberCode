@@ -47,27 +47,37 @@ public static class PullRequestListProjection
 /// <summary>Filters visible fields locally; ranking itself never removes or replaces an input row.</summary>
 public sealed class PullRequestListQuery
 {
-    // Match the mounted search box's input limit. Programmatic longer values
-    // retain the old literal behavior rather than parsing a truncated query.
+    // Match the mounted search box's input limit. Longer programmatic values
+    // keep old literal behavior unless an author-like spelling is present;
+    // that ambiguous unsupported qualifier is conservatively refused.
     private const int MaximumQualifierQueryLength = 160;
 
     private readonly string _needle;
     private readonly string[] _terms;
     private readonly LabelQualifier[] _labels;
+    private readonly string? _author;
+    private readonly bool _invalidAuthor;
 
     private readonly record struct LabelQualifier(string[] Alternatives, bool Excluded);
 
     public PullRequestListQuery(string? query)
     {
         var source = query?.Trim() ?? "";
-        var (text, labels) = ReadLabelQualifiers(source);
+        var (text, labels, author, invalidAuthor) = ReadQualifiers(source);
         _needle = Fold(text);
         _terms = _needle.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
         _labels = labels;
+        _author = author;
+        _invalidAuthor = invalidAuthor;
     }
 
     public bool Matches(PullRequestDetail row)
     {
+        // Only a literal observed login on an already-loaded row can match.
+        // Offline/missing, malformed and account-relative authors never count.
+        if (_invalidAuthor || (_author is { } author &&
+            (!IsExplicitLogin(row.Author.AsSpan()) || !string.Equals(row.Author, author, StringComparison.OrdinalIgnoreCase))))
+            return false;
         if (_labels.Length != 0)
         {
             // Null means no observed label metadata; it is not a confirmed
@@ -85,13 +95,20 @@ public sealed class PullRequestListQuery
         return _terms.All(term => text.Contains(term, StringComparison.Ordinal));
     }
 
-    private static (string Text, LabelQualifier[] Labels) ReadLabelQualifiers(string source)
+    private static (string Text, LabelQualifier[] Labels, string? Author, bool InvalidAuthor) ReadQualifiers(string source)
     {
-        if (source.Length > MaximumQualifierQueryLength ||
-            !source.Contains("label:", StringComparison.OrdinalIgnoreCase))
-            return (source, []);
+        // A single ordinal search, never a partial or unbounded qualifier
+        // tokenizer. Even a quoted author-like substring in an overlong
+        // programmatic query fails closed rather than matching a title decoy.
+        var hasAuthorSpelling = source.Contains("author:", StringComparison.OrdinalIgnoreCase);
+        if (source.Length > MaximumQualifierQueryLength)
+            return hasAuthorSpelling ? ("", [], null, true) : (source, [], null, false);
+        if (!hasAuthorSpelling && !source.Contains("label:", StringComparison.OrdinalIgnoreCase))
+            return (source, [], null, false);
 
         var qualifiers = new List<LabelQualifier>();
+        string? author = null;
+        bool sawAuthor = false, invalidAuthor = false;
         var remaining = new System.Text.StringBuilder(source.Length);
         var copiedThrough = 0;
         for (var start = 0; start < source.Length;)
@@ -110,7 +127,22 @@ public sealed class PullRequestListQuery
                 end++;
             }
 
-            if (!inQuotes && TryReadLabelQualifier(source.AsSpan(start, end - start), out var qualifier))
+            var token = source.AsSpan(start, end - start);
+            if (token.StartsWith("author:", StringComparison.OrdinalIgnoreCase) ||
+                token.StartsWith("-author:", StringComparison.OrdinalIgnoreCase))
+            {
+                // This native slice admits one explicit login only. Never
+                // guess precedence, resolve @me, interpret a negation or
+                // let unsupported author syntax become a title-only match.
+                if (sawAuthor || inQuotes || token[0] == '-' ||
+                    !IsExplicitLogin(token[7..]) || token[7..].Equals("me", StringComparison.OrdinalIgnoreCase))
+                    invalidAuthor = true;
+                else author = token[7..].ToString();
+                sawAuthor = true;
+                remaining.Append(source, copiedThrough, start - copiedThrough);
+                copiedThrough = end;
+            }
+            else if (!inQuotes && TryReadLabelQualifier(token, out var qualifier))
             {
                 remaining.Append(source, copiedThrough, start - copiedThrough);
                 copiedThrough = end;
@@ -119,12 +151,27 @@ public sealed class PullRequestListQuery
             start = end;
         }
 
-        if (qualifiers.Count == 0) return (source, []);
+        if (qualifiers.Count == 0 && !sawAuthor) return (source, [], null, false);
         remaining.Append(source, copiedThrough, source.Length - copiedThrough);
         // The separators around removed tokens should not degrade the title
         // rank of the remaining text. Untouched literal queries keep their rank.
         var text = string.Join(" ", remaining.ToString().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-        return (text, qualifiers.ToArray());
+        return (text, qualifiers.ToArray(), author, invalidAuthor);
+    }
+
+    private static bool IsExplicitLogin(ReadOnlySpan<char> value)
+    {
+        // Bounded ordinary ASCII login. Bot suffixes, quoted/escaped aliases,
+        // arbitrary Unicode, padding and account-relative forms aren't this route.
+        if (value.IsEmpty || value.Length > 39 || !char.IsAsciiLetterOrDigit(value[0]) ||
+            !char.IsAsciiLetterOrDigit(value[^1])) return false;
+        var hyphen = false;
+        foreach (var ch in value)
+        {
+            if (!char.IsAsciiLetterOrDigit(ch) && (ch != '-' || hyphen)) return false;
+            hyphen = ch == '-';
+        }
+        return true;
     }
 
     private static bool TryReadLabelQualifier(ReadOnlySpan<char> token, out LabelQualifier qualifier)

@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Data.Common;
+using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LiberCode.Contracts;
@@ -66,13 +67,63 @@ public sealed partial class SettingsViewModel
         EnvironmentFeedback = "";
     }
 
+    private bool _publishingVisibleProviders;
+    private bool _visibleProviderListRefreshScheduled;
+    private long _visibleProviderListRevision;
+    private long _publishedVisibleProviderListRevision;
+    private bool VisibleProviderListIsCurrent => !_publishingVisibleProviders &&
+        _publishedVisibleProviderListRevision == _visibleProviderListRevision;
+
     private void UpdateVisibleProviders()
     {
-        VisibleProviders.Clear();
-        var host = ProviderDeviceFilter?.Host ?? "";
-        foreach (var row in _allProviders.Where(row => (row.Instance.Configuration?.RemoteHost ?? "") == host))
-            VisibleProviders.Add(row);
-        OnPropertyChanged(nameof(HasVisibleProviders));
+        ++_visibleProviderListRevision;
+        PublishVisibleProviders();
+    }
+
+    private void PublishVisibleProviders()
+    {
+        // CollectionChanged/PropertyChanged subscribers can synchronously
+        // choose another device or refresh the catalog. Never mutate the list
+        // recursively while its notification is being delivered.
+        if (_publishingVisibleProviders || VisibleProviderListIsCurrent) return;
+        _publishingVisibleProviders = true;
+        try
+        {
+            // One ordinary pass and one immediate replay cover the common
+            // reentry; repeated churn yields to the dispatcher.
+            for (var pass = 0; pass < 2; ++pass)
+            {
+                var revision = _visibleProviderListRevision;
+                var host = ProviderDeviceFilter?.Host ?? "";
+                var rows = _allProviders.Where(row => (row.Instance.Configuration?.RemoteHost ?? "") == host).ToArray();
+                VisibleProviders.Clear();
+                foreach (var row in rows)
+                {
+                    if (revision != _visibleProviderListRevision) break;
+                    VisibleProviders.Add(row);
+                }
+                if (revision != _visibleProviderListRevision) continue;
+                OnPropertyChanged(nameof(HasVisibleProviders));
+                if (revision != _visibleProviderListRevision) continue;
+                _publishedVisibleProviderListRevision = revision;
+                return;
+            }
+
+            // Do not expose partially published rows from a retired visit
+            // while waiting for the latest coalesced replay.
+            VisibleProviders.Clear();
+            OnPropertyChanged(nameof(HasVisibleProviders));
+            if (!_visibleProviderListRefreshScheduled)
+            {
+                _visibleProviderListRefreshScheduled = true;
+                Dispatcher.UIThread.Post(() =>
+                {
+                    _visibleProviderListRefreshScheduled = false;
+                    PublishVisibleProviders();
+                }, DispatcherPriority.Background);
+            }
+        }
+        finally { _publishingVisibleProviders = false; }
     }
 
     [RelayCommand(IncludeCancelCommand = true)]

@@ -16,7 +16,7 @@ namespace LiberCode.ChatUi.Smoke;
 
 internal static partial class ChatControlChecks
 {
-    internal static void InspectorExistingTextSave(bool autosave = false, bool close = false, bool closeTab = false, bool readonlyRetry = false, bool cancelAfterAutosave = false, bool closeInFlight = false, bool backFlush = false, bool switchFlush = false, bool rejoinCompletedSave = false, bool tabFlush = false, bool hideFlush = false, bool rejoinQueuedSave = false, bool typeWhileSaving = false, bool threadNavigationFlush = false, bool sidebarNavigation = false, bool sidebarConflict = false, bool sidebarReselect = false, bool paletteNavigation = false, bool pendingStatus = false, bool pendingFailure = false, bool dismissSaveError = false, bool closeWithNeighbor = false)
+    internal static void InspectorExistingTextSave(bool autosave = false, bool close = false, bool closeTab = false, bool readonlyRetry = false, bool cancelAfterAutosave = false, bool closeInFlight = false, bool backFlush = false, bool switchFlush = false, bool rejoinCompletedSave = false, bool tabFlush = false, bool hideFlush = false, bool rejoinQueuedSave = false, bool typeWhileSaving = false, bool threadNavigationFlush = false, bool sidebarNavigation = false, bool sidebarConflict = false, bool sidebarReselect = false, bool paletteNavigation = false, bool pendingStatus = false, bool pendingFailure = false, bool dismissSaveError = false, bool closeWithNeighbor = false, bool pendingRejoinDraft = false, bool pendingRejoinConflict = false, bool pendingRejoinExternalReload = false)
     {
         var fixture = Directory.CreateTempSubdirectory("libercode-inspector-save-");
         SqliteOrchestrationEngine? engine = null;
@@ -454,14 +454,168 @@ internal static partial class ChatControlChecks
                     vm.ActiveThread = thread;
                     vm.OpenFileInRightPanelCommand.Execute(new InlineFileReference(Path.GetFileName(target), target, null, "", ""));
                     Await(() => edit is { IsEffectivelyVisible: true, IsEnabled: true }, "the former file is reopened");
+                    if (pendingRejoinDraft)
+                    {
+                        var point = Center(edit!, window);
+                        Require(window.InputHitTest(point) is Avalonia.Visual hit &&
+                            (ReferenceEquals(hit, edit) || edit!.IsVisualAncestorOf(hit)),
+                            "physical Edit pointer owns the exact reopened file");
+                    }
                     Click(window, edit!);
+                    if (pendingRejoinDraft)
+                    {
+                        Require(vm.ActiveThread?.ThreadId == thread.ThreadId && vm.ActiveInspectorFile?.FullPath == target &&
+                            !release.Task.IsCompleted && writes.SequenceEqual([first]) && File.ReadAllText(target) == first &&
+                            typeof(MainWindowViewModel).GetField("_inspectorEditCancellation", BindingFlags.Instance | BindingFlags.NonPublic)!
+                                .GetValue(vm) is CancellationTokenSource,
+                            "actual edit request belongs to the same retained file while the earlier real disk write receipt remains held");
+                        Console.WriteLine("native inspector pending rejoin preflight: exact physical Edit, previous real file write landed, newer retained draft, receipt held");
+                        Require(vm.IsInspectorTextEditing && editor.IsEffectivelyVisible && editor.Text == queued &&
+                            editor.IsReadOnly && save is { IsEffectivelyVisible: true, IsEnabled: false },
+                            "native inspector pending rejoin red: latest retained draft is not visible read-only in the rejoining editor before the older save receipt");
+                        Require(typeof(MainWindowViewModel).GetField("_inspectorEditSnapshot", BindingFlags.Instance | BindingFlags.NonPublic)!
+                            .GetValue(vm) is null && !vm.CanReloadInspectorText,
+                            "the mounted optimistic draft has not acquired a writable snapshot or reload authority");
+                        if (pendingRejoinExternalReload)
+                            Require(typeof(MainWindowViewModel).GetField("_inspectorExternalTextWatch", BindingFlags.Instance | BindingFlags.NonPublic)!
+                                .GetValue(vm) is null,
+                                "the pending read-only owner has no admitted external-file watcher");
+                        vm.SaveInspectorTextCommand.Execute(null);
+                        vm.ReloadInspectorTextFromDiskCommand.Execute(null);
+                        vm.CloseFileCommand.Execute(vm.ActiveInspectorFile);
+                        Pump(80);
+                        Require(writes.SequenceEqual([first]) && File.ReadAllText(target) == first && editor.Text == queued &&
+                            vm.IsInspectorTextEditing && vm.ActiveInspectorFile?.FullPath == target && editor.IsEffectivelyVisible,
+                            "direct save/reload/close commands cannot write, discard or rebase the pending draft");
+                        Require(typeof(MainWindowViewModel).GetProperty("NeedsInspectorCloseFlush", BindingFlags.Instance | BindingFlags.NonPublic)!
+                            .GetValue(vm) is true, "the actual window-close guard recognizes the pending retained draft");
+                        var closeFlush = (Task<bool>)typeof(MainWindowViewModel)
+                            .GetMethod("FlushInspectorForWindowCloseAsync", BindingFlags.Instance | BindingFlags.NonPublic)!
+                            .Invoke(vm, null)!;
+                        Await(() => closeFlush.IsCompleted, "the same actual window-close flush checks the pending editor");
+                        Require(closeFlush.IsCompletedSuccessfully && !closeFlush.Result && editor.IsEffectivelyVisible &&
+                            editor.IsReadOnly && editor.Text == queued && writes.SequenceEqual([first]) &&
+                            File.ReadAllText(target) == first && !release.Task.IsCompleted,
+                            "the window-close flush refuses to discard or save the pending draft before the earlier receipt");
+
+                        if (!pendingRejoinConflict)
+                        {
+                            var cancelPending = inspector.FindControl<Button>("CancelInspectorTextEdit")!;
+                            Require(cancelPending.IsEffectivelyVisible && cancelPending.IsEnabled,
+                                "the user can stop waiting without losing the retained draft");
+                            Click(window, cancelPending);
+                            Await(() => !vm.IsInspectorTextEditing && edit is { IsEffectivelyVisible: true, IsEnabled: true },
+                                "physical Cancel retires only the pending presentation");
+                            Require(writes.SequenceEqual([first]) && File.ReadAllText(target) == first,
+                                "cancelling the pending rejoin neither writes nor releases the earlier receipt");
+                            Click(window, edit!);
+                            Await(() => editor.IsEffectivelyVisible && editor.IsReadOnly && editor.Text == queued,
+                                "fresh same-owner physical Edit immediately recovers the still-pending exact draft");
+
+                            vm.ActiveThread = other;
+                            vm.OpenFileInRightPanelCommand.Execute(new InlineFileReference(Path.GetFileName(neighbor), neighbor, null, "", ""));
+                            Await(() => vm.ActiveThread?.ThreadId == other.ThreadId && !vm.IsInspectorTextEditing &&
+                                !editor.IsEffectivelyVisible && vm.ActiveInspectorFile?.FullPath == neighbor &&
+                                vm.InspectorFileText.Contains("untouched", StringComparison.Ordinal),
+                                "peer owner displays only its exact real source, not the pending retained draft");
+                            Require(writes.SequenceEqual([first]) && !release.Task.IsCompleted &&
+                                File.ReadAllText(neighbor) == "untouched",
+                                "retiring the pending editor does not write or release its previous receipt");
+                            vm.ActiveThread = thread;
+                            vm.OpenFileInRightPanelCommand.Execute(new InlineFileReference(Path.GetFileName(target), target, null, "", ""));
+                            Await(() => edit is { IsEffectivelyVisible: true, IsEnabled: true }, "the original draft owner returns");
+                            Click(window, edit!);
+                            Await(() => editor.IsEffectivelyVisible && editor.IsReadOnly && editor.Text == queued &&
+                                save is { IsEnabled: false }, "newest same-owner visit independently mounts the held draft");
+                        }
+                        else
+                        {
+                            const string external = "external writer during held receipt";
+                            File.WriteAllText(target, external, utf8Bom);
+                            release.TrySetResult();
+                            Await(() => editor.IsEffectivelyVisible && !editor.IsReadOnly && editor.Text == queued &&
+                                (vm.InspectorTextSaveStatus.Contains("未覆盖", StringComparison.Ordinal) ||
+                                 vm.InspectorTextSaveStatus.Contains("not overwritten", StringComparison.Ordinal)),
+                                "after the old receipt an external write conflict preserves the actual newer draft");
+                            Require(File.ReadAllText(target) == external && File.ReadAllText(neighbor) == "untouched" &&
+                                writes.SequenceEqual([first, queued]) &&
+                                File.ReadAllBytes(target).AsSpan().StartsWith(Encoding.UTF8.Preamble),
+                                "conflicting older receipt never authorizes overwriting unrelated external bytes");
+                            return;
+                        }
+                    }
                     release.TrySetResult();
-                    Await(() => editor.IsEffectivelyVisible && editor.Text == queued, "the unsaved queued draft survived the rejoin");
-                    editor.Text = newest;
+                    // A rejoining draft is now visible before its previous write receipt.
+                    // Do not programmatically type through the read-only pending editor.
+                    Await(() => editor.IsEffectivelyVisible && editor.Text == queued &&
+                        !editor.IsReadOnly && save is { IsEnabled: true },
+                        "the unsaved queued draft survived the rejoin");
+                    if (!pendingRejoinDraft)
+                        Require(vm.ActiveThread?.ThreadId == thread.ThreadId && vm.ActiveInspectorFile?.FullPath == target &&
+                            typeof(MainWindowViewModel).GetField("_inspectorEditSnapshot", BindingFlags.Instance | BindingFlags.NonPublic)!
+                                .GetValue(vm) is WorkspaceTextSnapshot,
+                            "the exact rejoined editor has acquired its admitted writable snapshot before typing");
+                    editor.Focus();
+                    editor.SelectAll();
+                    window.KeyTextInput(newest);
+                    Require(editor.Text == newest, "the same now-admitted editor receives the newest physical typing");
                     Await(() => File.ReadAllText(target) == newest, "The newest rejoined edit reaches disk after its prior pending write.");
                     Require(writes.SequenceEqual(new[] { first, newest }) &&
                         File.ReadAllBytes(target).AsSpan().StartsWith(Encoding.UTF8.Preamble),
                         "the final edit skips the superseded value and preserves the real file's UTF-8 BOM");
+                    Console.WriteLine("native retained draft rejoin accepted: older real save receipt, newer queued draft, newest disk write and UTF-8 BOM preserved");
+                    if (pendingRejoinDraft)
+                    {
+                        using var cold = SqliteOrchestrationEngine.OpenCurrentSchema(Path.Combine(fixture.FullName, "test.db"));
+                        Require(cold.GetThread(thread.ThreadId)!.Turns.Count == 0 &&
+                            cold.GetThread(other.ThreadId)!.Turns.Count == 0 && File.ReadAllText(neighbor) == "untouched",
+                            "pending draft presentation creates no session or neighboring file mutation");
+
+                        if (pendingRejoinExternalReload)
+                        {
+                            var snapshotField = typeof(MainWindowViewModel).GetField("_inspectorEditSnapshot", BindingFlags.Instance | BindingFlags.NonPublic)!;
+                            var watcherField = typeof(MainWindowViewModel).GetField("_inspectorExternalTextWatch", BindingFlags.Instance | BindingFlags.NonPublic)!;
+                            Await(() => !vm.IsSavingInspectorText && vm.CanReloadInspectorText && editor.IsEffectivelyVisible &&
+                                !editor.IsReadOnly && editor.Text == newest && vm.InspectorTextDraft == newest &&
+                                vm.ActiveThread?.ThreadId == thread.ThreadId && vm.ActiveInspectorFile?.FullPath == target,
+                                "the exact rejoined editor is clean after its newest real save");
+                            var saved = (WorkspaceTextSnapshot)snapshotField.GetValue(vm)!;
+                            var revision = vm.InspectorTextReloadVersion;
+                            Require(saved.Text == newest && saved.Utf8Bom && saved.FilePath == target &&
+                                writes.SequenceEqual([first, newest]) && File.ReadAllText(target) == newest &&
+                                File.ReadAllText(neighbor) == "untouched",
+                                "the admitted clean snapshot belongs to the actual newest local saved file");
+                            const string external = "external same-inode bytes after retained rejoin";
+                            File.WriteAllText(target, external, utf8Bom);
+                            var observed = Task.Run(() => WorkspaceTextEdit.ReadAsync(target, root)).GetAwaiter().GetResult();
+                            Require(observed is { Utf8Bom: true } && observed.Identity == saved.Identity &&
+                                observed.Digest != saved.Digest && observed.Text == external,
+                                "actual external in-place write changed the saved file bytes without replacing its inode");
+                            Console.WriteLine("native retained rejoin watcher preflight: exact admitted clean editor, newest real save, external same-inode bytes, no new app write");
+                            Pump(700);
+                            if (watcherField.GetValue(vm) is null && editor.IsEffectivelyVisible && !editor.IsReadOnly &&
+                                vm.ActiveThread?.ThreadId == thread.ThreadId && vm.ActiveInspectorFile?.FullPath == target &&
+                                vm.InspectorTextReloadVersion == revision && editor.Text == newest &&
+                                File.ReadAllText(target) == external && writes.SequenceEqual([first, newest]))
+                                Console.WriteLine("native retained rejoin watcher red: admitted editor lost its existing external reload watcher and still shows the previous revision");
+                            Await(() => vm.InspectorTextReloadVersion > revision && vm.IsInspectorTextEditing &&
+                                ReferenceEquals(inspector.FindControl<TextBox>("InspectorTextEditor"), editor) &&
+                                editor.IsEffectivelyVisible && !editor.IsReadOnly && editor.Text == external &&
+                                vm.InspectorTextDraft == external && vm.CanReloadInspectorText &&
+                                vm.ActiveThread?.ThreadId == thread.ThreadId && vm.ActiveInspectorFile?.FullPath == target,
+                                "the actual same clean rejoined editor automatically reloads external bytes without a Reload command");
+                            var autosaveDelay = (TimeSpan)typeof(MainWindowViewModel)
+                                .GetField("InspectorAutosaveDelay", BindingFlags.Static | BindingFlags.NonPublic)!.GetValue(null)!;
+                            Pump((int)autosaveDelay.TotalMilliseconds + 180);
+                            Require(watcherField.GetValue(vm) is not null && !vm.IsSavingInspectorText &&
+                                writes.SequenceEqual([first, newest]) &&
+                                File.ReadAllBytes(target).SequenceEqual(utf8Bom.GetPreamble().Concat(utf8Bom.GetBytes(external))) &&
+                                File.ReadAllText(neighbor) == "untouched" && cold.GetThread(thread.ThreadId)!.Turns.Count == 0 &&
+                                cold.GetThread(other.ThreadId)!.Turns.Count == 0,
+                                "automatic reload preserves exact external bytes, peer file, drafts' write count and sessions");
+                            Console.WriteLine("native retained rejoin watcher accepted: admitted clean same editor automatically reloads external same-inode bytes, no extra app write or peer mutation");
+                        }
+                    }
                 }
                 finally { release.TrySetResult(); }
                 return;

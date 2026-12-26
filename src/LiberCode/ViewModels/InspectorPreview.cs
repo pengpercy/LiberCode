@@ -93,6 +93,12 @@ public sealed partial class MainWindowViewModel
         RetireHiddenDiffHunkNotesOutsideOwner();
         ResetDiffHunkPanel();
         var request = ++_workspaceRequest;
+        // A same-project/thread refresh leaves the ordinary PR list mounted
+        // while its read is pending. Its old transient review receipt is
+        // already invalid, so retire the visible projection synchronously.
+        if (SelectedPullRequest?.ActivityReviewScope is not null)
+            RefreshPrActivityCommentGroup();
+        HidePrSeenHeadNotice();
         QueueDetailsLinkedPullRequestRefresh();
         var root = InspectorWorkingDirectory;
         if (_diffProjectionScope is { } diffScope &&
@@ -223,6 +229,7 @@ public sealed partial class MainWindowViewModel
 
     partial void OnIsRightPanelOpenChanged(bool value)
     {
+        if (!value) ResetPrSeenHead();
         RefreshPrActivityCommentGroup();
         if (!value) CancelLocalIssueThreadPicker();
         RefreshInspectorSqliteScope();
@@ -282,6 +289,7 @@ public sealed partial class MainWindowViewModel
 
     partial void OnActiveRightPanelTabChanged(string value)
     {
+        ResetPrSeenHead();
         RefreshPrActivityCommentGroup();
         if (value != "Linked") CancelLocalIssueThreadPicker();
         RefreshInspectorSqliteScope();

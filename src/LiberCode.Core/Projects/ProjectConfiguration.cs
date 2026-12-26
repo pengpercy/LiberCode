@@ -124,6 +124,10 @@ public sealed record ProjectFileResult(ProjectFile? File = null, string? Error =
     public static ProjectFileResult Read(string directory)
     {
         if (!Path.IsPathFullyQualified(directory)) return new();
+        // Linux uses the bounded descriptor-relative config reader even for
+        // synchronous callers, rather than blocking on a FIFO or opening a
+        // pathname which may have changed after a separate metadata check.
+        if (OperatingSystem.IsLinux()) return ReadLocalLinuxAsync(directory, CancellationToken.None).GetAwaiter().GetResult();
         var path = Path.Combine(directory, "t3.json");
         if (!System.IO.File.Exists(path)) return new();
         try
@@ -141,7 +145,10 @@ public sealed record ProjectFileResult(ProjectFile? File = null, string? Error =
 
     public static async Task<ProjectFileResult> ReadAsync(ProjectMachine machine, string directory, CancellationToken token)
     {
-        if (!machine.IsRemote) return Read(directory);
+        if (!machine.IsRemote)
+            return OperatingSystem.IsLinux() && Path.IsPathFullyQualified(directory)
+                ? await ReadLocalLinuxAsync(directory, token).ConfigureAwait(false)
+                : Read(directory);
         try
         {
             var content = await machine.ReadTextAsync(machine.Resolve("t3.json", directory), MaximumFileSize, token);
@@ -153,7 +160,35 @@ public sealed record ProjectFileResult(ProjectFile? File = null, string? Error =
         }
     }
 
-    private static ProjectFileResult Parse(string content)
+    private static async Task<ProjectFileResult> ReadLocalLinuxAsync(string directory, CancellationToken token)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+        timeout.CancelAfter(TimeSpan.FromSeconds(5));
+        try
+        {
+            var (status, bytes) = await ProjectContentSearch.ReadProjectConfigAsync(directory, timeout.Token)
+                .ConfigureAwait(false);
+            if (status != ProjectContentSearch.ProjectConfigStatus.Read || bytes is null)
+                return status switch
+                {
+                    ProjectContentSearch.ProjectConfigStatus.Absent or ProjectContentSearch.ProjectConfigStatus.Special => new(),
+                    ProjectContentSearch.ProjectConfigStatus.TooLarge => new(Error: "t3.json exceeds 128 KB."),
+                    ProjectContentSearch.ProjectConfigStatus.Refused => new(Error: "Cannot safely resolve t3.json in the project."),
+                    _ => new(Error: "Cannot safely read t3.json.")
+                };
+            // Preserve the original StreamReader encoding/BOM behavior,
+            // including ordinary UTF-16/32 config files and the 128 KiB cap.
+            using var stream = new MemoryStream(bytes, writable: false);
+            using var reader = new StreamReader(stream);
+            return Parse(reader.ReadToEnd());
+        }
+        catch (OperationCanceledException) when (!token.IsCancellationRequested)
+        {
+            return new(Error: "Cannot safely read t3.json.");
+        }
+    }
+
+    internal static ProjectFileResult Parse(string content)
     {
         try
         {

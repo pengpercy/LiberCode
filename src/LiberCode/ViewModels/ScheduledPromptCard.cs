@@ -47,10 +47,13 @@ public sealed partial class MainWindowViewModel
 
         // The immutable timeline origin identifies the exact definition; the
         // current store still authorizes it before opening the native editor.
-        if (!await tasks.TryEditExactAsync(source.TaskId, definition =>
-            OwnsSource() && definition.ProjectId == source.ProjectId && string.IsNullOrEmpty(definition.EnvironmentHost)))
-            return;
-        Settings.OpenPage("Scheduled Tasks");
-        IsSettingsOpen = true;
+        await tasks.TryEditExactAsync(source.TaskId, definition =>
+            OwnsSource() && definition.ProjectId == source.ProjectId && string.IsNullOrEmpty(definition.EnvironmentHost),
+            revealOwningLocalScope: stillOwns =>
+            {
+                if (!stillOwns()) return;
+                Settings.OpenPage("Scheduled Tasks");
+                if (stillOwns()) IsSettingsOpen = true;
+            });
     }
 }

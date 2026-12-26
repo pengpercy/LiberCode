@@ -70,6 +70,9 @@ internal sealed record GitWorktreeOwnership(string Root, string CommonDirectory,
 public sealed record GitBusyCheckout(string WorkingDirectory, string ThreadTitle)
 {
     public string? ThreadId { get; init; }
+    // Only an ordinary busy thread at its existing local base workspace
+    // may own a freshly discovered child checkout, not a worktree or agent.
+    public bool CanDiscoverChildRepositories { get; init; }
 }
 public sealed record GitBranchSwitchResult(bool Switched, string? Error = null, string? BlockingThreadTitle = null,
     bool WorkspaceChanged = false, bool LocalChangesWouldBeOverwritten = false)
@@ -157,10 +160,24 @@ public sealed partial class GitWorkspaceService(ProjectMachine? machine = null)
             _machine.IsAbsolute(path) && (_machine.SamePath(checkout, path) ||
                 await GetRepositoryRootAsync(path, token) is { } root && _machine.SamePath(checkout, root));
 
+        // Fresh discovery is only an extra refusal on the existing explicit
+        // local branch switch. Remote/PR routes retain their old boundaries.
+        async Task<GitFreshChildCheckoutGuard.Match> Discover(GitBusyCheckout owner, CancellationToken token) =>
+            remote is null && beforeSwitch is null && !_machine.IsRemote && owner.CanDiscoverChildRepositories &&
+            !string.IsNullOrEmpty(owner.ThreadId)
+                ? await GitFreshChildCheckoutGuard.CheckAsync(owner.WorkingDirectory, checkout, token)
+                : GitFreshChildCheckoutGuard.Match.None;
+
         for (var i = 0; i < busy.Length; i++)
         {
             var owner = busy[i];
-            if (!await SharesCheckout(owner.WorkingDirectory, ct)) continue;
+            if (!await SharesCheckout(owner.WorkingDirectory, ct))
+            {
+                var discovered = await Discover(owner, ct);
+                if (discovered == GitFreshChildCheckoutGuard.Match.Uncertain)
+                    return new(false, WorkspaceChanged: true);
+                if (discovered != GitFreshChildCheckoutGuard.Match.Owned) continue;
+            }
             var refusal = new GitBranchSwitchResult(false, BlockingThreadTitle: owner.ThreadTitle);
             if (remote is not null || beforeSwitch is not null || _machine.IsRemote || string.IsNullOrEmpty(owner.ThreadId))
                 return refusal;
@@ -177,7 +194,8 @@ public sealed partial class GitWorkspaceService(ProjectMachine? machine = null)
                     var other = busy[j];
                     if (string.IsNullOrEmpty(other.ThreadId) || other.ThreadId == owner.ThreadId) continue;
                     remaining--;
-                    if (!await SharesCheckout(other.WorkingDirectory, budget.Token)) continue;
+                    if (!await SharesCheckout(other.WorkingDirectory, budget.Token) &&
+                        await Discover(other, budget.Token) != GitFreshChildCheckoutGuard.Match.Owned) continue;
                     refusal = refusal with { SecondBlockingThreadTitle = other.ThreadTitle };
                     break;
                 }
@@ -194,6 +212,16 @@ public sealed partial class GitWorkspaceService(ProjectMachine? machine = null)
         var target = remote is null ? new[] { "--", branch } : await ObserveRemoteSwitchArgumentsAsync(checkout, remote, ct);
         if (beforeSwitch is not null && !await beforeSwitch(checkout, ct))
             return new(false);
+        // An ignore file or child checkout may have changed during the first
+        // observations. Recheck only the same exact target and busy roots.
+        foreach (var owner in busy)
+        {
+            var discovery = await Discover(owner, ct);
+            if (discovery != GitFreshChildCheckoutGuard.Match.None)
+                return discovery == GitFreshChildCheckoutGuard.Match.Owned && stillSelected() && busy.SequenceEqual(readBusy())
+                    ? new(false, BlockingThreadTitle: owner.ThreadTitle)
+                    : new(false, WorkspaceChanged: true);
+        }
         // Recheck ownership after all asynchronous reads, right before Git.
         if (!stillSelected() || !busy.SequenceEqual(readBusy()))
             return new(false, WorkspaceChanged: true);

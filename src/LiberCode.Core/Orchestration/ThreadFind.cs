@@ -35,13 +35,33 @@ public static class ThreadFind
         IReadOnlyList<TurnProgressMessage> progress, IReadOnlyList<TurnActivityItem> activities,
         IReadOnlyList<InlineFileReference> files, IReadOnlyList<MessageAttachment> attachments,
         IReadOnlyList<string> nativeSteerInputs, Func<string, string> translateMarkdown, string query,
-        CancellationToken cancellation, bool webReferenceLinks = false, bool plainEqualsHeadings = false, bool plainThematicDividers = false)
+        CancellationToken cancellation, bool webReferenceLinks = false, bool plainEqualsHeadings = false, bool plainThematicDividers = false,
+        bool literalPre = false)
     {
         foreach (var match in AttachmentHits(turnId, attachments, query, cancellation))
             yield return match;
-        var authored = AuthoredStrikeProjection.TryCreate(UserMessagePresentation.WithoutTrailingBlankLines(user), cancellation);
-        foreach (var match in Blocks([authored?.Display ?? user], isUser: true))
-            yield return authored is null ? match : match with { Offset = authored.RawOccurrenceOffset(match.Offset) };
+        var authoredSource = UserMessagePresentation.WithoutTrailingBlankLines(user);
+        if (AuthoredContextLabelProjection.TryCreate(authoredSource, cancellation) is { } contextLabels)
+        {
+            foreach (var match in Blocks([contextLabels.Display], isUser: true))
+                yield return match with { Offset = contextLabels.RawOccurrenceOffset(match.Offset) };
+        }
+        else if (AuthoredWebLinkProjection.TryCreate(authoredSource, cancellation) is { } webLinks)
+        {
+            foreach (var match in Blocks([webLinks.Display], isUser: true))
+                yield return match with { Offset = webLinks.RawOccurrenceOffset(match.Offset) };
+        }
+        else if (AuthoredFileCodeProjection.TryCreate(authoredSource, cancellation) is { } fileCode)
+        {
+            foreach (var match in Blocks([fileCode.Display], isUser: true))
+                yield return match with { Offset = fileCode.RawOccurrenceOffset(match.Offset) };
+        }
+        else
+        {
+            var authored = AuthoredStrikeProjection.TryCreate(authoredSource, cancellation);
+            foreach (var match in Blocks([authored?.Display ?? user], isUser: true))
+                yield return authored is null ? match : match with { Offset = authored.RawOccurrenceOffset(match.Offset) };
+        }
         for (var steer = 0; steer < nativeSteerInputs.Count; steer++)
             foreach (var match in Blocks([nativeSteerInputs[steer]], isUser: true, steer: steer))
                 yield return match;
@@ -59,8 +79,12 @@ public static class ThreadFind
         }
         foreach (var match in PlansUntil(activities.Count))
             yield return match;
-        foreach (var match in Blocks(VisibleMarkdownBlocks(assistant, files, cancellation,
-                     webReferenceLinks ? ReadWebReferenceLinks(assistant, cancellation) : null, plainEqualsHeadings, plainThematicDividers)))
+        // The opted-in whole reply uses precisely the native monospace layout,
+        // rather than searching markup wrappers the user cannot see.
+        var assistantBlocks = literalPre && PlainPreTranscript.TryRead(assistant, out var pre)
+            ? new[] { pre } : VisibleMarkdownBlocks(assistant, files, cancellation,
+                webReferenceLinks ? ReadWebReferenceLinks(assistant, cancellation) : null, plainEqualsHeadings, plainThematicDividers);
+        foreach (var match in Blocks(assistantBlocks))
             yield return match;
 
         IEnumerable<ThreadFindHit> PlansUntil(int end)

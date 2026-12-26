@@ -69,6 +69,7 @@ public partial class WorkspaceSidebar : UserControl
     public WorkspaceSidebar()
     {
         InitializeComponent();
+        InitializeSidebarGroupRankDrag();
         DragDrop.SetAllowDrop(PinnedDragLabel, true);
         PinnedDragLabel.AddHandler(DragDrop.DragOverEvent, DragOverFirstPin);
         PinnedDragLabel.AddHandler(DragDrop.DropEvent, DropFirstPin);
@@ -380,11 +381,12 @@ public partial class WorkspaceSidebar : UserControl
             // Find the nearest rendered named group, never infer parentage from a thread ID or status.
             // The unnamed Active projection has no keyboard parent.
             var activeSectionPanel = (current as ToggleButton)?.Name == "SidebarActiveGroupDisclosure"
-                ? current.GetVisualParent() as StackPanel
+                ? (current.GetVisualParent() as Grid)?.GetVisualParent() as StackPanel
                 : IsRow(current) ? current.GetVisualAncestors().OfType<StackPanel>().FirstOrDefault(panel =>
-                    panel.Children.OfType<ToggleButton>().Any(toggle => toggle.Name == "SidebarActiveGroupDisclosure"))
+                    panel.Children.OfType<Grid>().Any(header => header.Name == "SidebarActiveGroupRankHeader"))
                 : null;
-            var activeHeader = activeSectionPanel?.Children.OfType<ToggleButton>().FirstOrDefault(toggle =>
+            var activeHeader = activeSectionPanel?.Children.OfType<Grid>().Where(header => header.Name == "SidebarActiveGroupRankHeader")
+                .SelectMany(header => header.Children.OfType<ToggleButton>()).FirstOrDefault(toggle =>
                 toggle.Name == "SidebarActiveGroupDisclosure" && toggle.IsEffectivelyVisible &&
                 toggle.IsEffectivelyEnabled && toggle.Focusable &&
                 toggle.DataContext is SidebarActiveGroupSection { FoldKey: not null });

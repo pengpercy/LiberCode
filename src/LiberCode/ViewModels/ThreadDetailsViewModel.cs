@@ -1141,10 +1141,19 @@ public sealed partial class MainWindowViewModel
             if (Projects.FirstOrDefault(project => project.Id == thread.ProjectId && !project.IsRemote)
                 is not { } project) continue;
             var directory = ComposerDirectory(thread);
-            busy.Add(new(directory, thread.Title) { ThreadId = thread.ThreadId });
+            var atBase = LiberCode.Core.Projects.ProjectMachine.Local.SamePath(directory, project.Location);
+            var ordinaryBase = atBase && !project.IsArchived && !_archivedThreads.Contains(thread.ThreadId) &&
+                thread is { IsBorrowedWorktree: false, LocalSideChatParentId: null, ImportedConversation: null, ForkedFrom: null } &&
+                _delegations.FindByChild(thread.ThreadId) is null &&
+                _threadUiStates.GetValueOrDefault(thread.ThreadId)?.WorktreePath is null or "";
+            busy.Add(new(directory, thread.Title)
+            {
+                ThreadId = thread.ThreadId,
+                CanDiscoverChildRepositories = ordinaryBase
+            });
             // Tracked folders belong to the base checkout, not to a
             // thread working in its own isolated worktree.
-            if (LiberCode.Core.Projects.ProjectMachine.Local.SamePath(directory, project.Location))
+            if (atBase)
                 foreach (var folder in project.Configuration.Folders.Take(LiberCode.Core.Projects.ProjectWorkspace.MaximumTrackedFolders))
                     if (LiberCode.Core.Projects.ProjectWorkspace.ResolveFolder(project.Location, folder.Path) is { } path && Directory.Exists(path))
                         busy.Add(new(path, thread.Title) { ThreadId = thread.ThreadId });

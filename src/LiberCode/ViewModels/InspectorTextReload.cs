@@ -10,7 +10,8 @@ public sealed partial class MainWindowViewModel
     public long InspectorTextReloadVersion { get; private set; }
 
     public bool CanReloadInspectorText => _inspectorTextReloadRequest is null && IsInspectorTextEditing &&
-        !IsSavingInspectorText && _inspectorEditSnapshot is { } snapshot && InspectorTextDraft == snapshot.Text;
+        _inspectorPendingRejoin is null && !IsSavingInspectorText && _inspectorEditSnapshot is { } snapshot &&
+        InspectorTextDraft == snapshot.Text;
 
     [RelayCommand]
     private Task ReloadInspectorTextFromDiskAsync() => ReloadInspectorTextAsync();

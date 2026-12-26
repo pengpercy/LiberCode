@@ -296,6 +296,7 @@ Esc 关闭	Esc to close
 自动收尾	Auto-settle
 复制	Copy
 复制范围	Copy range
+复制工作表	Copy sheet
 剪切	Cut
 粘贴	Paste
 全选	Select All
@@ -624,6 +625,10 @@ Registry 智能体 ID（可选）	Registry agent ID (optional)
 这会移除该实例的配置和此应用保存的凭据。	This removes the instance configuration and credentials saved by this app.
 继续	Continue
 自定义模型 ID	Custom model IDs
+添加模型 ID	Add model ID
+移除模型 ID	Remove model ID
+单个模型 ID 不能包含逗号或换行。	A model ID cannot contain commas or line breaks.
+模型列表正在更新，请稍后重试。	The model list is updating. Please try again.
 自定义模型显示名	Custom model display name
 本机显示名，留空恢复原名	Local name (leave blank to reset)
 无法保存自定义模型显示名。	Could not save the custom model display name.
@@ -2321,6 +2326,7 @@ Codex 返回了不匹配的会话 ID，未发送消息。	Codex returned a diffe
 请输入本地 Git 仓库路径或不含凭据的 HTTPS 地址，以及新的本地目标文件夹。	Enter a local Git repository path or an HTTPS URL without credentials, and a new local destination folder.
 请选择尚不存在的本地目标文件夹。	Choose a local destination folder that does not yet exist.
 无法准备克隆目标。	Could not prepare the clone destination.
+目标文件夹正在克隆，请等待当前克隆完成。	A clone into the destination folder is already in progress. Wait for it to finish.
 正在接收对象：{0}%	Receiving objects: {0}%
 请核对 GitHub 地址，再点击克隆。	Check the GitHub URL, then click Clone.
 正在统计 Git 对象…	Counting Git objects…
@@ -2749,3 +2755,19 @@ SQLite 只读快照。每表最多显示 32 行，计数最多 200，单元格�
 放大阅读字号	Increase reading size
 恢复默认阅读字号	Reset reading size
 重置阅读字号	Reset size
+拖动会话分组	Drag conversation group
+界面缩放	Interface Zoom
+放大界面	Zoom In
+缩小界面	Zoom Out
+实际大小	Actual Size
+移至活动会话顶部	Move to top of active conversations
+区域截图快捷键	Area screenshot shortcut
+录制区域截图快捷键，当前为 {0}	Record screenshot shortcut, currently {0}
+仅在 Linux 的 LiberCode 主输入框获得焦点时触发区域截图；应用或项目已有命令优先，不注册桌面全局快捷键。	Capture an area only from the focused LiberCode main composer on Linux. Existing application or project commands take precedence. Does not register a desktop-wide shortcut.
+截图快捷键与应用快捷键冲突，暂不生效。	The capture shortcut conflicts with an application shortcut and is temporarily inactive.
+请使用未分配的 Ctrl+Shift+数字（1–9），或输入 off 停用。	Use an unassigned Ctrl+Shift+digit (1–9), or enter off to disable.
+手动输入 Ctrl+Shift+2 或 Press <Shift><Control>2；不会修改系统绑定。	Enter Ctrl+Shift+2 or Press <Shift><Control>2 manually. System bindings are not changed.
+手动截图快捷键	Manual screenshot shortcut
+已停用	Disabled
+有新提交。首次查看的提交：{0}。	New commits were pushed. First commit shown: {0}.
+更改：{0}	Changes: {0}

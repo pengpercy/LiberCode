@@ -182,7 +182,7 @@ public sealed partial class MainWindowViewModel
                     var hits = await Task.Run(() => turns.SelectMany(turn =>
                         ThreadFind.TranscriptHits(turn.TurnId, turn.User, turn.Assistant, turn.Progress,
                             turn.Activities, turn.Files, turn.Attachments, turn.NativeSteerInputs,
-                            DemoConversation.TranslateMarkdown, query, token, webReferenceLinks: turn.WebReferenceLinks, plainEqualsHeadings: turn.PlainSettledReplyBlocks, plainThematicDividers: turn.PlainSettledReplyBlocks))
+                            DemoConversation.TranslateMarkdown, query, token, webReferenceLinks: turn.WebReferenceLinks, plainEqualsHeadings: turn.PlainSettledReplyBlocks, plainThematicDividers: turn.PlainSettledReplyBlocks, literalPre: turn.LiteralPre))
                         .Take(MaxThreadFindHits + 1).ToArray(), token);
                     if (_threadFindSearch != source || !IsThreadFindOpen || ActiveThread?.ThreadId != owner) return;
                     if (hits.Length == 0)
@@ -235,25 +235,34 @@ public sealed partial class MainWindowViewModel
         }
     }
 
+    // Only the main locally held conversation can opt in. A side or imported
+    // transcript keeps its prior text projection. This is display-only.
+    public bool SupportsLiteralPreTranscript => !IsImportedPreview && !IsViewingNativeAgent &&
+        ActiveThread is { LocalSideChatParentId: null, ImportedConversation: null };
+
     private sealed record FindTurnSnapshot(string TurnId, string User, string Assistant,
         IReadOnlyList<TurnProgressMessage> Progress, IReadOnlyList<TurnActivityItem> Activities,
         IReadOnlyList<InlineFileReference> Files, IReadOnlyList<MessageAttachment> Attachments,
-        IReadOnlyList<string> NativeSteerInputs, bool WebReferenceLinks, bool PlainSettledReplyBlocks);
+        IReadOnlyList<string> NativeSteerInputs, bool WebReferenceLinks, bool PlainSettledReplyBlocks, bool LiteralPre);
 
-    private static FindTurnSnapshot Snapshot(ChatTurnRecord record, ChatTurnViewModel? model)
+    private FindTurnSnapshot Snapshot(ChatTurnRecord record, ChatTurnViewModel? model)
     {
         var wake = record.Execution?.IsAgentWake == true;
         var live = model?.IsLive == true;
+        var assistant = live ? model!.StreamingText : model?.AssistantMessage ??
+            DemoConversation.TranslateMarkdown(record.WorkLog?.FinalMarkdown ?? record.AssistantMarkdown);
+        var literalPre = SupportsLiteralPreTranscript && !live && model?.IsReadOnlyConversation != true &&
+            PlainPreTranscript.HasExactRecordSource(record, assistant) &&
+            (model is null || model.HasFinalReply && model.AssistantDisplayMarkdown == assistant);
         return new(record.TurnId,
             wake ? "" : model?.UserMessage ?? UiText.T(record.UserMessage),
-            live ? model!.StreamingText : model?.AssistantMessage ??
-                DemoConversation.TranslateMarkdown(record.WorkLog?.FinalMarkdown ?? record.AssistantMarkdown),
+            assistant,
             live ? model!.ProgressMessages.ToArray() : record.WorkLog?.ProgressMessages ?? [],
             live ? model!.VisibleActivities.Select(activity => activity.Item).ToArray() : record.Activities,
             record.ReferencedFiles,
             wake ? [] : model?.SentAttachmentRecords ?? SentAttachmentPresentation.DisplayedRecords(record.Attachments),
             model?.NativeSteerInputs ?? record.Execution?.SteerTexts() ?? [],
-            !live && ChatTurnViewModel.HasReferenceLinkSource(record), !live && ChatTurnViewModel.HasReferenceLinkSource(record));
+            !live && ChatTurnViewModel.HasReferenceLinkSource(record), !live && ChatTurnViewModel.HasReferenceLinkSource(record), literalPre);
     }
 
     private void ObserveFindLiveTurn()
