@@ -117,7 +117,7 @@ public sealed partial class MainWindowViewModel
     {
         // Contents mode hides the filename tree just like leaving Files.
         // A return to the same tree is not permission to resume old disclosures.
-        if (value) RetireFileTreeDirectoryLoads();
+        if (value) RetireFileTreeDirectoryLoads(collapseRetiredDisclosures: true);
         ScheduleProjectContentSearch();
     }
     partial void OnFileContentSearchQueryChanged(string value) => ScheduleProjectContentSearch();

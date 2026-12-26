@@ -74,15 +74,30 @@ public sealed partial class MainWindowViewModel
         if (!ReferenceEquals(slot.Active, pending)) pending.Lifetime.Dispose();
     }
 
-    private void RetireFileTreeDirectoryLoads()
+    private void RetireFileTreeDirectoryLoads(bool collapseRetiredDisclosures = false)
     {
         unchecked { _fileTreeDirectoryRetirementEpoch++; }
         // IsDirectoryLoading notifications may synchronously run another
         // disclosure. Retire only the attempts owned at this boundary, not
         // a newly installed desired read in a previously captured slot.
-        var retired = _fileTreeDirectoryLoads.Values.Select(slot => (Slot: slot, Attempt: slot.Desired)).ToArray();
-        foreach (var (slot, attempt) in retired)
-            if (attempt is not null && ReferenceEquals(slot.Desired, attempt)) RetireFolderRead(slot);
+        var retired = _fileTreeDirectoryLoads.Select(pair =>
+            (Key: pair.Key, Slot: pair.Value, Attempt: pair.Value.Desired)).ToArray();
+        foreach (var (key, slot, attempt) in retired)
+        {
+            if (attempt is null || !ReferenceEquals(slot.Desired, attempt)) continue;
+            RetireFolderRead(slot);
+            // Contents can return to the original tree without a root reload.
+            // An unloaded retired disclosure must not appear expanded without
+            // its worker. Preserve any newer explicit read or loaded/error row.
+            var row = attempt.Row;
+            if (collapseRetiredDisclosures && OwnsFileTreeReload(key.Owner) &&
+                ReferenceEquals(_fileTreeDirectoryLoadSurface, attempt.Surface) &&
+                VisibleFileTreeNodes.Contains(row) && row.IsExpanded && !row.ChildrenLoaded &&
+                row.Children.Count == 0 && !row.IsDirectoryLoading && !row.HasDirectoryLoadError &&
+                (!_fileTreeDirectoryLoads.TryGetValue(key, out var current) ||
+                    current.Desired is null))
+                row.IsExpanded = false;
+        }
     }
 
     private void RetireInvisibleFileTreeDirectoryLoads()

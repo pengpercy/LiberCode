@@ -2,6 +2,7 @@ using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Reflection;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.VisualTree;
 using LiberCode.Core.Persistence;
@@ -22,7 +23,7 @@ internal static partial class ChatControlChecks
         var repo = fixture.Root.CreateSubdirectory("checkout");
         var otherRepo = fixture.Root.CreateSubdirectory("other-checkout");
         File.WriteAllText(Path.Combine(otherRepo.FullName, "peer.txt"), "independent owner");
-        foreach (var folder in new[] { "first", "second", "third" })
+        foreach (var folder in new[] { "first", "second", "third", "direct" })
         {
             var dir = repo.CreateSubdirectory(folder);
             File.WriteAllText(Path.Combine(dir.FullName, "child.txt"), folder);
@@ -68,6 +69,10 @@ internal static partial class ChatControlChecks
                 return FindRow(path)!;
             }
             FileTreeNode Node(string path) => (FileTreeNode)Row(path).CommandParameter!;
+            var childrenLoaded = typeof(FileTreeNode).GetField("ChildrenLoaded", hidden)
+                ?? throw new InvalidOperationException("missing production folder loaded flag");
+            Require(childrenLoaded.FieldType == typeof(bool), "production folder loaded flag is a bool");
+            bool ChildrenLoaded(FileTreeNode row) => (bool)childrenLoaded.GetValue(row)!;
             bool HasPath(string path) => vm.VisibleFileTreeNodes.Any(node => Key(node) == path);
             bool Pending(string path) => FindRow(path) is { } button &&
                 button.CommandParameter is FileTreeNode { IsExpanded: true, IsDirectoryLoading: true } &&
@@ -124,6 +129,45 @@ internal static partial class ChatControlChecks
             // A later addition-only refresh may use the in-place delta path;
             // it must retain pending intent as well as a full rebuild.
             ReserveSlots();
+            ClickMounted(Row("direct"), "fresh direct-only disclosure");
+            WaitFor(() => Pending("direct"), "real pending direct disclosure before direct Contents switch");
+            var directFirst = Node("direct");
+            var loadedSecond = Node("second");
+            var contents = panel.FindControl<ToggleButton>("FilesContentSearchModeButton")!;
+            Require(contents.IsEffectivelyVisible && contents.IsChecked == false &&
+                ChildrenLoaded(loadedSecond) && HasPath("second/child.txt"),
+                "direct round trip uses the actual mounted opt-in Contents toggle and loaded peer");
+            ClickMounted(contents, "enter Contents without refreshing the root");
+            WaitFor(() => vm.IsFileContentSearchMode && contents.IsChecked == true &&
+                !directFirst.IsDirectoryLoading, "Contents retires the held direct-folder read");
+            ClickMounted(contents, "return to filename tree without refreshing the root");
+            WaitFor(() => !vm.IsFileContentSearchMode && contents.IsChecked == false,
+                "actual Contents toggle returns to filename mode");
+            Require(ReferenceEquals(Node("direct"), directFirst) && ReferenceEquals(Node("second"), loadedSecond) &&
+                loadedSecond.IsExpanded && ChildrenLoaded(loadedSecond) && HasPath("second/child.txt") &&
+                !ChildrenLoaded(directFirst) && !directFirst.IsDirectoryLoading && !directFirst.HasDirectoryLoadError &&
+                !HasPath("direct/child.txt") && vm.ActiveThread?.ThreadId == thread.ThreadId,
+                "same mounted owner and loaded peer survive without a new root listing");
+            Console.WriteLine("native Files direct Contents retirement preflight: physical toggle returned same unloaded row with worker retired and loaded peer intact.");
+            if (directFirst.IsExpanded)
+                Console.WriteLine("native Files direct Contents retirement red: same unloaded row remains expanded without its retired worker.");
+            Require(!directFirst.IsExpanded, "returning from Contents must not leave an expanded row without a read");
+            ClickMounted(Row("direct"), "one fresh direct disclosure after direct Contents return");
+            WaitFor(() => Pending("direct"), "one physical click starts a fresh exact bounded read");
+            Require(ReferenceEquals(Node("direct"), directFirst) && !HasPath("direct/child.txt"),
+                "fresh disclosure owns the original row while workers remain held");
+            ReleaseSlots();
+            Row("direct/child.txt");
+            WaitFor(() => !Pending("direct"), "fresh direct disclosure gets its actual directory child");
+            Require(ReferenceEquals(Node("direct"), directFirst) && ChildrenLoaded(directFirst) &&
+                vm.VisibleFileTreeNodes.Count(row => Key(row) == "direct/child.txt") == 1 &&
+                File.ReadAllText(Path.Combine(repo.FullName, "direct", "child.txt")) == "direct" &&
+                ReferenceEquals(Node("second"), loadedSecond) && HasPath("second/child.txt"),
+                "fresh exact read yields the one real child and preserves the loaded peer");
+            Console.WriteLine("native Files direct Contents retirement accepted: no ghost row, one fresh disclosure starts exact read, loaded peer unchanged.");
+            ClickMounted(Row("direct"), "collapse the now loaded direct-only folder");
+            WaitFor(() => !Node("direct").IsExpanded && !HasPath("direct/child.txt"), "direct-only fixture leaves original subsequent route intact");
+            ReserveSlots();
             ClickMounted(Row("first"), "fresh disclosure of first");
             ClickMounted(Row("third"), "third folder");
             WaitFor(() => Pending("first") && Pending("third"), "two new owned queued disclosures");
@@ -173,30 +217,59 @@ internal static partial class ChatControlChecks
             ClickMounted(Row("first"), "new first disclosure before contents retirement");
             ClickMounted(Row("third"), "new third disclosure before contents retirement");
             WaitFor(() => Pending("first") && Pending("third"), "two pending reads precede contents mode");
-            var oldContentsFirst = Node("first");
-            var explicitThird = Node("third");
+            var contentsFirst = Node("first");
+            var contentsThird = Node("third");
+            FileTreeNode? retiredContents = null;
+            FileTreeNode? newerContents = null;
             var contentReturned = false;
-            PropertyChangedEventHandler contentAba = (_, change) =>
+            PropertyChangedEventHandler contentAba = (sender, change) =>
             {
                 if (contentReturned || change.PropertyName != nameof(FileTreeNode.IsDirectoryLoading) ||
-                    oldContentsFirst.IsDirectoryLoading) return;
+                    sender is not FileTreeNode retiring || retiring.IsDirectoryLoading) return;
+                // The actual slot dictionary need not retire in click order.
+                // Observe the first real notification and choose the other
+                // still-pending exact row, rather than assuming "first" wins.
                 contentReturned = true;
-                vm.IsFileContentSearchMode = true;
-                Require(vm.IsFileContentSearchMode && !explicitThird.IsDirectoryLoading,
-                    "actual contents mode withdraws the other pending disclosure");
-                vm.IsFileContentSearchMode = false;
-                Require(!vm.IsFileContentSearchMode && vm.IsFilesTab && vm.IsFileTreeVisible &&
-                    vm.ActiveThread?.ThreadId == thread.ThreadId && vm.FileContentSearchQuery.Length == 0,
-                    "actual contents mode returns to the same mounted owner without authorizing a content scan");
-                // Exercise the exact production row command under the synchronous
-                // callback, rather than fabricating a Desired/Active slot.
-                vm.ActivateFileTreeNodeCommand.Execute(explicitThird);
-                Require(!explicitThird.IsExpanded, "the latest explicit command first collapses the retired row");
-                vm.ActivateFileTreeNodeCommand.Execute(explicitThird);
-                Require(explicitThird.IsExpanded && explicitThird.IsDirectoryLoading,
-                    "the newer explicit command starts its own bounded read");
+                retiredContents = retiring;
+                var explicitRow = ReferenceEquals(retiring, contentsFirst) ? contentsThird : contentsFirst;
+                newerContents = explicitRow;
+                try
+                {
+                    Require((ReferenceEquals(retiring, contentsFirst) || ReferenceEquals(retiring, contentsThird)) &&
+                        retiring.IsExpanded && !ChildrenLoaded(retiring) &&
+                        explicitRow.IsExpanded && explicitRow.IsDirectoryLoading && !ChildrenLoaded(explicitRow) &&
+                        vm.VisibleFileTreeNodes.Contains(retiring) && vm.VisibleFileTreeNodes.Contains(explicitRow) &&
+                        vm.IsFilesTab && vm.IsFileTreeVisible && !vm.IsFileContentSearchMode &&
+                        vm.ActiveThread?.ThreadId == thread.ThreadId,
+                        "first actual retirement must still have an independently owned pending peer");
+                    Console.WriteLine($"native Files pending refresh Contents ABA first retirement: {Key(retiring)}, pending peer: {Key(explicitRow)}.");
+                    vm.IsFileContentSearchMode = true;
+                    Require(vm.IsFileContentSearchMode && !explicitRow.IsDirectoryLoading && !explicitRow.IsExpanded &&
+                        !ChildrenLoaded(explicitRow) && !explicitRow.HasDirectoryLoadError,
+                        "actual Contents mode retires and collapses the other still-pending disclosure");
+                    Console.WriteLine("native Files pending refresh Contents ABA: exact other pending row retired and collapsed.");
+                    vm.IsFileContentSearchMode = false;
+                    Require(!vm.IsFileContentSearchMode && vm.IsFilesTab && vm.IsFileTreeVisible &&
+                        vm.ActiveThread?.ThreadId == thread.ThreadId && vm.FileContentSearchQuery.Length == 0 &&
+                        vm.VisibleFileTreeNodes.Contains(explicitRow),
+                        "actual Contents mode returns to the same mounted owner without authorizing a content scan");
+                    // Exercise the exact production row command under the
+                    // synchronous callback, rather than fabricating a slot.
+                    vm.ActivateFileTreeNodeCommand.Execute(explicitRow);
+                    Require(explicitRow.IsExpanded && explicitRow.IsDirectoryLoading && !ChildrenLoaded(explicitRow),
+                        "one newer explicit command starts its own bounded read");
+                    Console.WriteLine("native Files pending refresh Contents ABA: one newer explicit read admitted.");
+                }
+                catch (Exception error)
+                {
+                    // The production refresh is asynchronous, so expose any
+                    // failed callback assertion before the outer WaitFor.
+                    Console.WriteLine("native Files pending refresh Contents ABA callback failed: " + error);
+                    throw;
+                }
             };
-            oldContentsFirst.PropertyChanged += contentAba;
+            contentsFirst.PropertyChanged += contentAba;
+            contentsThird.PropertyChanged += contentAba;
             try
             {
                 File.Delete(abaMarker);
@@ -205,14 +278,21 @@ internal static partial class ChatControlChecks
                 WaitFor(() => contentReturned && HasPath("fresh-after-contents.txt") && !HasPath("fresh-after-query.txt"),
                     "the contents ABA and newest fresh listing complete while workers remain held");
                 Row("fresh-after-contents.txt");
-                Require(!Pending("first") && !Node("first").IsExpanded && Pending("third") &&
+                Require(retiredContents is not null && newerContents is not null &&
+                    !ReferenceEquals(retiredContents, newerContents) &&
+                    !Pending(Key(retiredContents)) && !Node(Key(retiredContents)).IsExpanded && Pending(Key(newerContents)) &&
                     !HasPath("first/child.txt") && !HasPath("third/child.txt") && HasPath("second/child.txt"),
-                    "obsolete first disclosure stays retired, but the newer explicit third read survives the full retirement");
+                    "obsolete first-observed disclosure stays retired, but the newer explicit peer read survives the full retirement");
             }
-            finally { oldContentsFirst.PropertyChanged -= contentAba; }
+            finally
+            {
+                contentsFirst.PropertyChanged -= contentAba;
+                contentsThird.PropertyChanged -= contentAba;
+            }
 
-            ClickMounted(Row("third"), "collapse the current explicit third disclosure");
-            WaitFor(() => !Pending("third") && !Node("third").IsExpanded, "explicit third collapse finishes");
+            var newerPath = Key(newerContents ?? throw new InvalidOperationException("missing newer explicit disclosure"));
+            ClickMounted(Row(newerPath), "collapse the current explicit peer disclosure");
+            WaitFor(() => !Pending(newerPath) && !Node(newerPath).IsExpanded, "explicit peer collapse finishes");
             ClickMounted(Row("first"), "fresh first disclosure before collection publication");
             ClickMounted(Row("third"), "fresh third disclosure before collection publication");
             WaitFor(() => Pending("first") && Pending("third"), "two real pending folders precede full projection");
