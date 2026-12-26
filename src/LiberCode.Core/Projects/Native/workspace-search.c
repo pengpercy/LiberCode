@@ -604,6 +604,108 @@ done:
     config_close(&route);
     return rc;
 }
+/* Metadata-only observation for one newly recognized leading-space literal
+ * editor workspace directory. No arbitrary file path, content read, symlink
+ * traversal or returned path: only an ordinary/repository disposition. */
+enum { WORKSPACE_LITERAL_DEPTH=16, WORKSPACE_LITERAL_REPOSITORY=10 };
+struct workspace_literal_route {
+    int fd[WORKSPACE_LITERAL_DEPTH+1],marker;
+    struct stat node[WORKSPACE_LITERAL_DEPTH+1],marker_stat;
+    unsigned count;
+};
+static void workspace_literal_close(struct workspace_literal_route *r) {
+    if (r->marker>=0) close(r->marker);
+    for (unsigned i=0;i<r->count;++i) close(r->fd[i]);
+}
+/* The caller rejects outer whitespace after lexical resolution. Mirror the
+ * .NET char.IsWhiteSpace / Trim set on the terminal Unicode scalar here too,
+ * rather than granting direct callers a broader literal-name class. Internal
+ * components may still contain ordinary spaces. Input UTF-8 is validated. */
+static int workspace_literal_trailing_space(const char *path) {
+    const unsigned char *end=(const unsigned char *)path+strlen(path),*p=end-1;
+    while ((*p&0xc0)==0x80) --p;
+    uint32_t cp=*p;
+    if (cp>=0x80) {
+        cp&=cp<0xe0 ? 31u : cp<0xf0 ? 15u : 7u;
+        while (++p<end) cp=(cp<<6)|(*p&63u);
+    }
+    return (cp>=0x09 && cp<=0x0d) || cp==0x20 || cp==0x85 || cp==0xa0 || cp==0x1680 ||
+           (cp>=0x2000 && cp<=0x200a) || cp==0x2028 || cp==0x2029 ||
+           cp==0x202f || cp==0x205f || cp==0x3000;
+}
+static int workspace_literal_relative(const char *path) {
+    if (path[0]!=' ' || strlen(path)>MAX_PATH_BYTES || !utf8((const unsigned char *)path) ||
+        workspace_literal_trailing_space(path)) return 0;
+    unsigned depth=0;
+    for (;;) {
+        const char *slash=strchr(path,'/');
+        size_t n=slash ? (size_t)(slash-path) : strlen(path);
+        if (!n || n>MAX_COMPONENT_BYTES || ++depth>WORKSPACE_LITERAL_DEPTH ||
+            (n==1 && path[0]=='.') || (n==2 && path[0]=='.' && path[1]=='.') ||
+            (n==4 && !strncasecmp(path,".git",4))) return 0;
+        for (size_t i=0;i<n;++i) {
+            unsigned char c=(unsigned char)path[i];
+            if (c<32 || c==127 || c=='\\' ||
+                (c==0xc2 && i+1<n && (unsigned char)path[i+1]>=0x80 && (unsigned char)path[i+1]<=0x9f) ||
+                (c==0xef && i+2<n && (unsigned char)path[i+1]==0xbf && (unsigned char)path[i+2]==0xbd))
+                return 0;
+        }
+        if (!slash) return 1;
+        path=slash+1;
+    }
+}
+static int workspace_literal_open(const char *absolute,const char *path,struct workspace_literal_route *r) {
+    memset(r,0,sizeof *r); r->marker=-1;
+    // The user's explicitly selected root spelling may itself be an alias,
+    // exactly as the existing fixed project metadata reader permits.
+    int fd=open(absolute,O_PATH|O_DIRECTORY|O_CLOEXEC);
+    if (fd<0) return 0;
+    r->fd[r->count++]=fd;
+    uint64_t mount;
+    if (fstat(fd,&r->node[0])<0 || !S_ISDIR(r->node[0].st_mode) || !config_mount_id(fd,&mount)) return 0;
+    for (;;) {
+        const char *slash=strchr(path,'/');
+        size_t n=slash ? (size_t)(slash-path) : strlen(path);
+        char part[MAX_COMPONENT_BYTES+1];
+        memcpy(part,path,n); part[n]='\0';
+        fd=openat(r->fd[r->count-1],part,O_PATH|O_NOFOLLOW|O_DIRECTORY|O_CLOEXEC);
+        if (fd<0) return 0;
+        unsigned i=r->count++;
+        r->fd[i]=fd;
+        if (fstat(fd,&r->node[i])<0 || !S_ISDIR(r->node[i].st_mode) ||
+            !config_strict_mount(r->fd[0],fd,&r->node[0],&r->node[i])) return 0;
+        if (!slash) break;
+        path=slash+1;
+    }
+    // Existing repository classification is metadata only. A linked .git
+    // file may identify a checkout, but never follow or read its contents.
+    r->marker=openat(fd,".git",O_PATH|O_NOFOLLOW|O_CLOEXEC);
+    if (r->marker<0) return errno==ENOENT;
+    return fstat(r->marker,&r->marker_stat)==0 &&
+           (S_ISDIR(r->marker_stat.st_mode) || S_ISREG(r->marker_stat.st_mode)) &&
+           config_strict_mount(r->fd[0],r->marker,&r->node[0],&r->marker_stat);
+}
+static int observe_workspace_literal(const char *absolute,const char *relative) {
+    struct workspace_literal_route first,second;
+    int rc=CONFIG_REFUSED;
+    if (!workspace_literal_relative(relative)) return CONFIG_REFUSED;
+    if (!workspace_literal_open(absolute,relative,&first)) { workspace_literal_close(&first); return rc; }
+    int ok=workspace_literal_open(absolute,relative,&second) && first.count==second.count;
+    // Hold all original directory descriptors through the second exact named
+    // walk so a replacement inode cannot be recycled into positive evidence.
+    for (unsigned i=0;ok && i<first.count;++i)
+        ok=config_same_node(&first.node[i],&second.node[i]) &&
+           config_strict_mount(first.fd[i],second.fd[i],&first.node[i],&second.node[i]);
+    if (ok)
+        ok=(first.marker<0 && second.marker<0) ||
+           (first.marker>=0 && second.marker>=0 &&
+            config_same_node(&first.marker_stat,&second.marker_stat) &&
+            config_strict_mount(first.marker,second.marker,&first.marker_stat,&second.marker_stat));
+    if (ok) rc=first.marker>=0 ? WORKSPACE_LITERAL_REPOSITORY : 0;
+    workspace_literal_close(&second);
+    workspace_literal_close(&first);
+    return rc;
+}
 /* A third narrowly recognized root metadata class is not a generic read
  * path. Independently require one literal basename and exact extension. */
 static int workspace_metadata_name(const char *name) {
@@ -621,6 +723,15 @@ int main(int argc,char **argv) {
     int project_config=argc==3 && !strcmp(argv[1],"--read-project-config");
     int project_modules=argc==3 && !strcmp(argv[1],"--read-project-gitmodules");
     int project_workspace=argc==4 && !strcmp(argv[1],"--read-project-workspace");
+    int workspace_literal=argc==4 && !strcmp(argv[1],"--observe-workspace-leading-space-folder");
+    if (workspace_literal) {
+        if (argv[2][0]!='/' || argv[2][1]=='/' || strlen(argv[2])>MAX_PATH_BYTES ||
+            !utf8((const unsigned char *)argv[2])) return CONFIG_REFUSED;
+        for (const unsigned char *p=(const unsigned char *)argv[2];*p;++p)
+            if (*p<32 || *p==127 || (*p==0xc2 && p[1]>=0x80 && p[1]<=0x9f))
+                return CONFIG_REFUSED;
+        return observe_workspace_literal(argv[2],argv[3]);
+    }
     if (project_config || project_modules || project_workspace) {
         // Two fixed literal leaves and one validated root editor-metadata
         // basename class. Never resolve an arbitrary supplied path.

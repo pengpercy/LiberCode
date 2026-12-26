@@ -374,6 +374,36 @@ public static class ProjectContentSearch
         ? ReadFixedProjectMetadataAsync(root, projectConfig: false, token, name)
         : Task.FromResult<(ProjectConfigStatus, byte[]?)>((ProjectConfigStatus.Refused, null));
 
+    // Narrow metadata-only disposition for the newly recognized leading-space
+    // relative workspace directory, never a generic path/content read. The
+    // native observer independently repeats all constraints and named walk.
+    internal static async Task<bool?> ObserveLeadingWorkspaceFolderAsync(string root, string relative,
+        CancellationToken token)
+    {
+        try
+        {
+            token.ThrowIfCancellationRequested();
+            if (!IsSupported || !Path.IsPathFullyQualified(root) || root.StartsWith("//", StringComparison.Ordinal) ||
+                root.Any(char.IsControl) || StrictUtf8.GetByteCount(root) > MaxPathBytes ||
+                relative.Length == 0 || relative[0] != ' ' || char.IsWhiteSpace(relative[^1]) ||
+                StrictUtf8.GetByteCount(relative) > MaxPathBytes)
+                return null;
+            var parts = relative.Split('/');
+            if (parts.Length > 16 || parts.Any(part => part.Length == 0 || part is "." or ".." ||
+                part.Equals(".git", StringComparison.OrdinalIgnoreCase) || StrictUtf8.GetByteCount(part) > 255 ||
+                part.Any(c => c is '\\' or '\uFFFD' || char.IsControl(c)))) return null;
+            using var helper = Start("--observe-workspace-leading-space-folder", root, relative);
+            try
+            {
+                await helper.WaitForExitAsync(token).ConfigureAwait(false);
+                return helper.ExitCode switch { 0 => false, 10 => true, _ => null };
+            }
+            finally { Stop(helper); }
+        }
+        catch (Exception error) when (IsUnavailable(error) || error is OperationCanceledException)
+        { return null; }
+    }
+
     private static async Task<(ProjectConfigStatus Status, byte[]? Bytes)> ReadFixedProjectMetadataAsync(string root,
         bool projectConfig, CancellationToken token, string? workspaceName = null)
     {

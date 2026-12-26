@@ -4057,6 +4057,11 @@ if (only == "native-project-config-fifo")
     ChatControlChecks.NativeProjectConfigFifo();
     return 0;
 }
+if (only == "native-code-workspace-raw-path")
+{
+    ChatControlChecks.NativeCodeWorkspaceRawPath();
+    return 0;
+}
 if (only == "native-code-workspace-fallback")
 {
     ChatControlChecks.NativeCodeWorkspaceFallback();
