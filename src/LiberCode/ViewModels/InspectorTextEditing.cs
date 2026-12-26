@@ -132,6 +132,15 @@ public sealed partial class MainWindowViewModel
                         if (_inspectorEditCancellation == cancel) ResetInspectorTextEdit(keepDraft: true);
                         return;
                     }
+                    // The editor was mounted before its saved source existed,
+                    // so OnIsInspectorTextEditingChanged could not install the
+                    // existing clean-file watcher. Only the admitted owner may.
+                    RefreshInspectorExternalTextWatch();
+                    if (!CurrentSurface())
+                    {
+                        if (_inspectorEditCancellation == cancel) ResetInspectorTextEdit(keepDraft: true);
+                        return;
+                    }
                 }
                 else
                 {

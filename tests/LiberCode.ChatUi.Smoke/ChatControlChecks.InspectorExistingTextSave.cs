@@ -16,7 +16,7 @@ namespace LiberCode.ChatUi.Smoke;
 
 internal static partial class ChatControlChecks
 {
-    internal static void InspectorExistingTextSave(bool autosave = false, bool close = false, bool closeTab = false, bool readonlyRetry = false, bool cancelAfterAutosave = false, bool closeInFlight = false, bool backFlush = false, bool switchFlush = false, bool rejoinCompletedSave = false, bool tabFlush = false, bool hideFlush = false, bool rejoinQueuedSave = false, bool typeWhileSaving = false, bool threadNavigationFlush = false, bool sidebarNavigation = false, bool sidebarConflict = false, bool sidebarReselect = false, bool paletteNavigation = false, bool pendingStatus = false, bool pendingFailure = false, bool dismissSaveError = false, bool closeWithNeighbor = false, bool pendingRejoinDraft = false, bool pendingRejoinConflict = false)
+    internal static void InspectorExistingTextSave(bool autosave = false, bool close = false, bool closeTab = false, bool readonlyRetry = false, bool cancelAfterAutosave = false, bool closeInFlight = false, bool backFlush = false, bool switchFlush = false, bool rejoinCompletedSave = false, bool tabFlush = false, bool hideFlush = false, bool rejoinQueuedSave = false, bool typeWhileSaving = false, bool threadNavigationFlush = false, bool sidebarNavigation = false, bool sidebarConflict = false, bool sidebarReselect = false, bool paletteNavigation = false, bool pendingStatus = false, bool pendingFailure = false, bool dismissSaveError = false, bool closeWithNeighbor = false, bool pendingRejoinDraft = false, bool pendingRejoinConflict = false, bool pendingRejoinExternalReload = false)
     {
         var fixture = Directory.CreateTempSubdirectory("libercode-inspector-save-");
         SqliteOrchestrationEngine? engine = null;
@@ -476,6 +476,10 @@ internal static partial class ChatControlChecks
                         Require(typeof(MainWindowViewModel).GetField("_inspectorEditSnapshot", BindingFlags.Instance | BindingFlags.NonPublic)!
                             .GetValue(vm) is null && !vm.CanReloadInspectorText,
                             "the mounted optimistic draft has not acquired a writable snapshot or reload authority");
+                        if (pendingRejoinExternalReload)
+                            Require(typeof(MainWindowViewModel).GetField("_inspectorExternalTextWatch", BindingFlags.Instance | BindingFlags.NonPublic)!
+                                .GetValue(vm) is null,
+                                "the pending read-only owner has no admitted external-file watcher");
                         vm.SaveInspectorTextCommand.Execute(null);
                         vm.ReloadInspectorTextFromDiskCommand.Execute(null);
                         vm.CloseFileCommand.Execute(vm.ActiveInspectorFile);
@@ -566,6 +570,51 @@ internal static partial class ChatControlChecks
                         Require(cold.GetThread(thread.ThreadId)!.Turns.Count == 0 &&
                             cold.GetThread(other.ThreadId)!.Turns.Count == 0 && File.ReadAllText(neighbor) == "untouched",
                             "pending draft presentation creates no session or neighboring file mutation");
+
+                        if (pendingRejoinExternalReload)
+                        {
+                            var snapshotField = typeof(MainWindowViewModel).GetField("_inspectorEditSnapshot", BindingFlags.Instance | BindingFlags.NonPublic)!;
+                            var watcherField = typeof(MainWindowViewModel).GetField("_inspectorExternalTextWatch", BindingFlags.Instance | BindingFlags.NonPublic)!;
+                            Await(() => !vm.IsSavingInspectorText && vm.CanReloadInspectorText && editor.IsEffectivelyVisible &&
+                                !editor.IsReadOnly && editor.Text == newest && vm.InspectorTextDraft == newest &&
+                                vm.ActiveThread?.ThreadId == thread.ThreadId && vm.ActiveInspectorFile?.FullPath == target,
+                                "the exact rejoined editor is clean after its newest real save");
+                            var saved = (WorkspaceTextSnapshot)snapshotField.GetValue(vm)!;
+                            var revision = vm.InspectorTextReloadVersion;
+                            Require(saved.Text == newest && saved.Utf8Bom && saved.FilePath == target &&
+                                writes.SequenceEqual([first, newest]) && File.ReadAllText(target) == newest &&
+                                File.ReadAllText(neighbor) == "untouched",
+                                "the admitted clean snapshot belongs to the actual newest local saved file");
+                            const string external = "external same-inode bytes after retained rejoin";
+                            File.WriteAllText(target, external, utf8Bom);
+                            var observed = Task.Run(() => WorkspaceTextEdit.ReadAsync(target, root)).GetAwaiter().GetResult();
+                            Require(observed is { Utf8Bom: true } && observed.Identity == saved.Identity &&
+                                observed.Digest != saved.Digest && observed.Text == external,
+                                "actual external in-place write changed the saved file bytes without replacing its inode");
+                            Console.WriteLine("native retained rejoin watcher preflight: exact admitted clean editor, newest real save, external same-inode bytes, no new app write");
+                            Pump(700);
+                            if (watcherField.GetValue(vm) is null && editor.IsEffectivelyVisible && !editor.IsReadOnly &&
+                                vm.ActiveThread?.ThreadId == thread.ThreadId && vm.ActiveInspectorFile?.FullPath == target &&
+                                vm.InspectorTextReloadVersion == revision && editor.Text == newest &&
+                                File.ReadAllText(target) == external && writes.SequenceEqual([first, newest]))
+                                Console.WriteLine("native retained rejoin watcher red: admitted editor lost its existing external reload watcher and still shows the previous revision");
+                            Await(() => vm.InspectorTextReloadVersion > revision && vm.IsInspectorTextEditing &&
+                                ReferenceEquals(inspector.FindControl<TextBox>("InspectorTextEditor"), editor) &&
+                                editor.IsEffectivelyVisible && !editor.IsReadOnly && editor.Text == external &&
+                                vm.InspectorTextDraft == external && vm.CanReloadInspectorText &&
+                                vm.ActiveThread?.ThreadId == thread.ThreadId && vm.ActiveInspectorFile?.FullPath == target,
+                                "the actual same clean rejoined editor automatically reloads external bytes without a Reload command");
+                            var autosaveDelay = (TimeSpan)typeof(MainWindowViewModel)
+                                .GetField("InspectorAutosaveDelay", BindingFlags.Static | BindingFlags.NonPublic)!.GetValue(null)!;
+                            Pump((int)autosaveDelay.TotalMilliseconds + 180);
+                            Require(watcherField.GetValue(vm) is not null && !vm.IsSavingInspectorText &&
+                                writes.SequenceEqual([first, newest]) &&
+                                File.ReadAllBytes(target).SequenceEqual(utf8Bom.GetPreamble().Concat(utf8Bom.GetBytes(external))) &&
+                                File.ReadAllText(neighbor) == "untouched" && cold.GetThread(thread.ThreadId)!.Turns.Count == 0 &&
+                                cold.GetThread(other.ThreadId)!.Turns.Count == 0,
+                                "automatic reload preserves exact external bytes, peer file, drafts' write count and sessions");
+                            Console.WriteLine("native retained rejoin watcher accepted: admitted clean same editor automatically reloads external same-inode bytes, no extra app write or peer mutation");
+                        }
                     }
                 }
                 finally { release.TrySetResult(); }

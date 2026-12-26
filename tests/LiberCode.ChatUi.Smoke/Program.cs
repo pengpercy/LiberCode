@@ -4513,6 +4513,12 @@ if (only == "native-inspector-pending-rejoin-draft")
     Console.WriteLine("native inspector pending rejoin accepted: exact retained draft visible before old receipt, no pending write/reload, cancellation and peer retirement, newest physical edit and external conflict preserved");
     return 0;
 }
+if (only == "native-inspector-pending-rejoin-external-reload")
+{
+    ChatControlChecks.InspectorExistingTextSave(rejoinQueuedSave: true, typeWhileSaving: true, pendingRejoinDraft: true,
+        pendingRejoinExternalReload: true);
+    return 0;
+}
 if (only == "inspector-rejoin-completed-save")
 {
     ChatControlChecks.InspectorExistingTextSave(rejoinCompletedSave: true);
