@@ -1687,6 +1687,11 @@ if (only == "native-files-sibling-addition-plan")
     ChatControlChecks.NativeFilesSiblingAdditionPlan();
     return 0;
 }
+if (only == "native-files-refresh-single-folder-disjoint")
+{
+    ChatControlChecks.NativeFilesRefreshSingleFolderDisjoint();
+    return 0;
+}
 if (only == "native-files-refresh-sibling-additions")
 {
     ChatControlChecks.NativeFilesRefreshSiblingAdditions();

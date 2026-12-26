@@ -34,7 +34,16 @@ internal static partial class ChatControlChecks
         ((LocalFileTreeEntry[])after["a"])[0] = Entry("a", "replaced.ts");
         Require(runs[0].Entries.Single().Name == "a.ts", "the addition plan owns immutable entry arrays");
         var one = Copy(); one["a"] = Files("a", "a.ts", "b.ts", "c.ts", "d.ts");
-        Refuses(one, "one changed directory belongs to the existing single-directory policy");
+        var oneRuns = LocalFileTreeAdditionPlan.TryCreateSiblingFileBatch(before, one)
+            ?? throw new InvalidOperationException("one directory with disjoint original offsets must retain its rows");
+        Require(oneRuns.Select(run => (run.ParentRelativePath, run.ChildIndex, run.Entries.Single().Name))
+            .SequenceEqual([("a", 0, "a.ts"), ("a", 1, "c.ts")]) &&
+            LocalFileTreeAdditionPlan.TryCreate(before, one) is null,
+            "one nonroot directory with two literal insertion runs is admitted by the bounded batch only");
+        var contiguous = Copy(); contiguous["a"] = Files("a", "a.ts", "aa.ts", "b.ts", "d.ts");
+        Refuses(contiguous, "one contiguous run remains on the original single-addition path");
+        Require(LocalFileTreeAdditionPlan.TryCreate(before, contiguous) is { ChildIndex: 0, Entries.Count: 2 },
+            "the original contiguous insertion path remains available");
         var removed = Copy(); removed["a"] = Files("a", "a.ts", "c.ts", "d.ts");
         removed["b"] = Files("b", "a.ts", "b.ts", "d.ts");
         Refuses(removed, "old missing row cannot be mistaken for an insertion");

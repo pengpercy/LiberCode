@@ -47,7 +47,7 @@ public static class LocalFileTreeAdditionPlan
     }
 
     // A bounded local subset of upstream per-path additions: multiple literal
-    // insertion runs across existing sibling directories. Return indices in
+    // insertion runs in one existing directory or across sibling directories. Return indices in
     // the original listings, so UI can apply from the end without shifting
     // any remaining offsets. No root/newly loaded directory or removal.
     public static IReadOnlyList<LocalFileTreeAddition>? TryCreateSiblingFileBatch(
@@ -97,7 +97,9 @@ public static class LocalFileTreeAdditionPlan
             }
             if (oldIndex != original.Count) return null;
         }
-        return changedParents.Count >= 2 ? runs.AsReadOnly() : null;
+        // One contiguous run already has the original single-addition path.
+        return changedParents.Count >= 2 || changedParents.Count == 1 && runs.Count >= 2
+            ? runs.AsReadOnly() : null;
     }
 
     internal static bool IsCompleteKnownTree(

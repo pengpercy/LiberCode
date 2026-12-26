@@ -332,8 +332,8 @@ public sealed partial class MainWindowViewModel
 
             if (!MatchesExpected()) { ResumeAfterInterruption(); return true; }
             // An earlier physical offset cannot be shifted by a later insert.
-            // The two sibling folders are independent and the original offsets
-            // remain valid even across noncontiguous runs in each.
+            // Distinct original offsets remain valid for noncontiguous runs
+            // in one folder as well as across sibling folders.
             foreach (var item in planned.OrderByDescending(item => item.VisibleIndex))
             {
                 if (!MatchesExpected()) { ResumeAfterInterruption(); return true; }
