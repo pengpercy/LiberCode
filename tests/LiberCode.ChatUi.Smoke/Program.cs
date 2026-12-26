@@ -2004,6 +2004,11 @@ if (only == "native-draft-background-shortcut")
     ChatControlChecks.NativeDraftBackgroundShortcut();
     return 0;
 }
+if (only == "native-sidebar-long-citation-preview")
+{
+    ChatControlChecks.NativeSidebarLongCitationPreview();
+    return 0;
+}
 if (only == "native-sidebar-project-draft-preview")
 {
     ChatControlChecks.NativeSidebarProjectDraftPreview();

@@ -19,17 +19,46 @@ public sealed partial class SqliteOrchestrationEngine
                 cmd.Parameters.AddWithValue(key, id);
                 return key;
             }));
+            // All intermediate text is the original 16,384-character SQL
+            // prefix. Only a leading exact marker whose close is not proven
+            // inside the old UTF-16 formatting window may request a bounded
+            // longer 120,000-character SQL slice of the same row. SQLite
+            // substr counts Unicode scalar characters, not UTF-16 units;
+            // even a supplementary-only slice transfers at most 240,000
+            // UTF-16 units, and Format caps work at 120,000. A UTF-8 byte
+            // bound through the close conservatively proves it fits inside
+            // the old UTF-16 window without clipping a valid URI.
             cmd.CommandText = $"""
-                SELECT project_id, COALESCE(draft_id, revision), revision, substr(body, 1, $limit)
-                FROM project_composer_drafts WHERE project_id IN ({arguments}) AND
-                    (body <> '' OR CASE WHEN json_valid(attachments_json)
-                        THEN json_array_length(attachments_json) > 0 ELSE 0 END);
+                WITH prefixes AS (
+                    SELECT project_id, COALESCE(draft_id, revision) AS draft_id, revision, substr(body, 1, $limit) AS prefix
+                    FROM project_composer_drafts WHERE project_id IN ({arguments}) AND
+                        (body <> '' OR CASE WHEN json_valid(attachments_json)
+                            THEN json_array_length(attachments_json) > 0 ELSE 0 END)
+                ), markers AS (
+                    SELECT *, instr(substr(prefix, 1, $citationProbe), $citation) AS marker_at FROM prefixes
+                ), closes AS (
+                    SELECT *, CASE WHEN marker_at > 0 THEN instr(substr(prefix, marker_at), ')') ELSE 0 END AS close_at
+                    FROM markers
+                )
+                SELECT project_id, draft_id, revision,
+                    CASE WHEN marker_at > 0 AND (close_at = 0 OR
+                            length(CAST(substr(prefix, 1, marker_at + close_at - 1) AS BLOB)) > $limit)
+                        THEN (SELECT substr(body, 1, $citationLimit) FROM project_composer_drafts d
+                              WHERE d.project_id = closes.project_id AND d.revision = closes.revision)
+                        ELSE prefix END
+                FROM closes;
                 """;
             cmd.Parameters.AddWithValue("$limit", ProjectDraftSidebarPreview.MaximumInput);
+            cmd.Parameters.AddWithValue("$citationProbe", ProjectDraftSidebarPreview.CitationProbe);
+            cmd.Parameters.AddWithValue("$citation", ProjectDraftSidebarPreview.Citation);
+            cmd.Parameters.AddWithValue("$citationLimit", ProjectDraftSidebarPreview.MaximumCitationInput);
             using var rows = cmd.ExecuteReader();
             while (rows.Read())
+            {
+                var source = rows.GetString(3);
                 result.Add(rows.GetString(0), new(rows.GetString(1), rows.GetString(2),
-                    ProjectDraftSidebarPreview.Format(rows.GetString(3), unreadableQuoteLabel)));
+                    ProjectDraftSidebarPreview.Format(source, unreadableQuoteLabel)) { SourceLength = source.Length });
+            }
         }
         return result;
     }
