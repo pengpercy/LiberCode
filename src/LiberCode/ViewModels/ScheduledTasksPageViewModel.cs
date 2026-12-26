@@ -219,15 +219,61 @@ public sealed partial class ScheduledTasksPageViewModel(
     private static bool IsModel(ScheduledModelChoice model, string? provider, string? driver, string? id, string? host) =>
         model.ProviderId == provider && model.Driver == driver && model.ModelId == id && SameHost(model.Host, host);
 
+    // Only a historical-card reveal carries this synchronous ownership
+    // receipt. Normal direct Settings selection and refresh have no guard.
+    private Func<bool>? _revealingCardScope;
+    private bool CanPublishCardScope() => _revealingCardScope?.Invoke() != false;
+
     partial void OnEnvironmentFilterChanged(ScheduledScopeChoice? value) => RebuildProjectFilters();
-    partial void OnProjectFilterChanged(ScheduledProjectChoice? value) => BuildRows();
+    partial void OnProjectFilterChanged(ScheduledProjectChoice? value)
+    {
+        if (CanPublishCardScope()) BuildRows();
+    }
+
+    private void RebuildEnvironmentFilters(ScheduledScopeChoice? selected)
+    {
+        if (!CanPublishCardScope()) return;
+        EnvironmentFilters =
+        [
+            new(null, UiText.T("所有环境"), All: true),
+            new(null, EnvironmentLabel(null)),
+            .. _allProjects.Select(project => HostId(project.Host)).OfType<string>()
+                .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)
+                .Select(host => new ScheduledScopeChoice(host, EnvironmentLabel(host)))
+        ];
+        if (!CanPublishCardScope()) return;
+        EnvironmentFilter = EnvironmentFilters.FirstOrDefault(scope =>
+            scope.All == selected?.All && SameHost(scope.Host, selected?.Host)) ?? EnvironmentFilters[0];
+        if (!CanPublishCardScope()) return;
+        RebuildProjectFilters();
+    }
+
+    private void RevealLocalTaskScope(ScheduledTaskRecord task, Func<bool> ownsEdit)
+    {
+        // Each filter publication can synchronously navigate or replace the
+        // editor, including the nested EnvironmentFilter/ProjectFilter hooks.
+        // Stop at the next boundary and let the outer receipt retire its own
+        // editor; never cancel it from inside a property notification.
+        var previous = _revealingCardScope;
+        _revealingCardScope = ownsEdit;
+        try
+        {
+            RebuildEnvironmentFilters(new(null, EnvironmentLabel(null)));
+            if (CanPublishCardScope() && ProjectFilter is { Id.Length: > 0 } selected &&
+                !IsProject(selected, task.ProjectId, task.EnvironmentHost))
+                ProjectFilter = ProjectFilters[0];
+        }
+        finally { _revealingCardScope = previous; }
+    }
 
     private void RebuildProjectFilters()
     {
+        if (!CanPublishCardScope()) return;
         var selected = ProjectFilter;
         ProjectFilters = [new("", UiText.T("所有项目")), .. _allProjects.Where(project => IsInFilter(project.Host))];
+        if (!CanPublishCardScope()) return;
         ProjectFilter = ProjectFilters.FirstOrDefault(project => IsProject(project, selected?.Id, selected?.Host)) ?? ProjectFilters[0];
-        BuildRows();
+        if (CanPublishCardScope()) BuildRows();
     }
 
     partial void OnSelectedProjectChanged(ScheduledProjectChoice? value)
@@ -297,17 +343,7 @@ public sealed partial class ScheduledTasksPageViewModel(
                 var selected = EnvironmentFilter;
                 _allProjects = projectChoices();
                 _allModels = modelChoices();
-                EnvironmentFilters =
-                [
-                    new(null, UiText.T("所有环境"), All: true),
-                    new(null, EnvironmentLabel(null)),
-                    .. _allProjects.Select(project => HostId(project.Host)).OfType<string>()
-                        .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)
-                        .Select(host => new ScheduledScopeChoice(host, EnvironmentLabel(host)))
-                ];
-                EnvironmentFilter = EnvironmentFilters.FirstOrDefault(scope =>
-                    scope.All == selected?.All && SameHost(scope.Host, selected?.Host)) ?? EnvironmentFilters[0];
-                RebuildProjectFilters();
+                RebuildEnvironmentFilters(selected);
             }
             _overview = result;
             TimeZoneLabel = store.TimeZoneId;
@@ -412,7 +448,8 @@ public sealed partial class ScheduledTasksPageViewModel(
         if (row is not null) await TryEditExactAsync(row.Overview.Task.TaskId, _ => true);
     }
 
-    internal async Task<bool> TryEditExactAsync(string taskId, Func<ScheduledTaskRecord, bool> stillAllowed)
+    internal async Task<bool> TryEditExactAsync(string taskId, Func<ScheduledTaskRecord, bool> stillAllowed,
+        Action<Func<bool>>? revealOwningLocalScope = null)
     {
         if (EditorOpen || string.IsNullOrWhiteSpace(taskId)) return false;
         try
@@ -426,9 +463,39 @@ public sealed partial class ScheduledTasksPageViewModel(
                 Feedback = UiText.T("任务已更改，请刷新后重试。");
                 return false;
             }
+            if (revealOwningLocalScope is not null && !string.IsNullOrEmpty(baseline.Definition.EnvironmentHost))
+                return false;
             _allProjects = projectChoices();
             _allModels = modelChoices();
+            if (revealOwningLocalScope is not null && (EditorOpen || !stillAllowed(baseline.Definition)))
+                return false;
             Fill(baseline, baseline.Definition, store);
+            if (revealOwningLocalScope is null) return true;
+
+            // Opening the editor and changing filters raise synchronous UI
+            // notifications. Only this newly opened exact receipt may be
+            // retired if its historical conversation has left in the meantime;
+            // never cancel a different or newer editor.
+            bool OwnsEdit() => EditorOpen && ReferenceEquals(_baseline, baseline) && stillAllowed(baseline.Definition);
+            bool StillOwnsEdit()
+            {
+                if (OwnsEdit()) return true;
+                if (EditorOpen && ReferenceEquals(_baseline, baseline)) Cancel();
+                return false;
+            }
+
+            if (!StillOwnsEdit()) return false;
+            RevealLocalTaskScope(baseline.Definition, OwnsEdit);
+            if (!StillOwnsEdit()) return false;
+            // Complete the UI handoff inside this ownership check instead of
+            // awaiting back into a potentially retired conversation visit.
+            revealOwningLocalScope(StillOwnsEdit);
+            if (!StillOwnsEdit()) return false;
+
+            // Selecting the same Settings page does not necessarily reload
+            // its prior list. Use the existing quiet read, which leaves a live
+            // editor's selections alone and retires older refresh revisions.
+            _ = RefreshAsync(quiet: true);
             return true;
         }
         catch (Exception error) when (IsStorageError(error))

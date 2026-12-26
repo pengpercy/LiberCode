@@ -1211,7 +1211,7 @@ b994ac15030a29d5	apps/web/src/components/settings/settingsScopeNavigation.test.t
 7b794d950e1f0146	apps/web/src/components/settings/settingsScopeNavigation.test.ts	88	partial_verified	-	原生分类切换保留部分范围状态，无统一路由。
 7793bd9a1a05be7f	apps/web/src/components/settings/settingsScopeNavigation.test.ts	101	gap_confirmed	-	没有同 URL 机制保留计划任务分类。
 81421d5917e28bcb	apps/web/src/components/settings/settingsScopeNavigation.test.ts	147	gap_confirmed	-	无提供方机器/实例深链筛选。
-d5320fc09b314a53	apps/web/src/components/settings/settingsScopeNavigation.test.ts	168	gap_confirmed	-	无按任务归属深链及篩选清除选择。
+d5320fc09b314a53	apps/web/src/components/settings/settingsScopeNavigation.test.ts	168	partial_verified	native-scheduled-prompt-card	Linux 原生历史定时任务卡片通过实际点击打开已持久化的准确本地任务，按所属本机环境显示任务并清除不匹配旧项目筛选，退出编辑后原任务仍可见并刷新同页陈旧列表；切换筛选不再打开任务，保留未保存编辑，编辑器打开通知及环境筛选列表、嵌套项目筛选列表发布时主动退役原会话也不打开设置，停止后续旧筛选及行变更，无任务执行或持久化写入。T3 浏览器 URL 与远程环境深链未对齐。
 71a56ee9a0512d61	apps/web/src/components/settings/settingsSearch.test.ts	47	partial_verified	T3SettingsSearchRankingTests	覆盖原名、翻译、分组与详情，不实现 T3 的所有路由目录。
 2bb888bd06516739	apps/web/src/components/settings/settingsSearch.test.ts	85	gap_confirmed	-	没有对应实验性网关工具页的搜索门槛。
 37647b8c217f161a	apps/web/src/components/settings/settingsSearch.test.ts	105	partial_verified	T3SettingsSearchRankingTests	按关键字分跨字段匹配并优先标题，原生分组不是 T3 平铺路由项。
