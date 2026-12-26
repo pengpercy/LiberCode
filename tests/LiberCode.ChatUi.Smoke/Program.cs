@@ -107,6 +107,7 @@ if (only == "native-raw-citation-drag-triple-click")
 if (only == "native-editor-citations")
 {
     ChatControlChecks.NativeEditorCitations();
+    Console.WriteLine("native editor citations regression completed: existing native assertions returned");
     return 0;
 }
 if (only == "native-hosted-thread")
@@ -3545,6 +3546,11 @@ if (only == "native-thread-context-observation")
 if (only == "native-thread-details-recorded-snapshot")
 {
     ChatControlChecks.NativeThreadDetailsRecordedSnapshot();
+    return 0;
+}
+if (only == "native-authored-recorded-file-code")
+{
+    await ChatControlChecks.NativeAuthoredRecordedFileCode();
     return 0;
 }
 if (only == "native-authored-plain-web-link")

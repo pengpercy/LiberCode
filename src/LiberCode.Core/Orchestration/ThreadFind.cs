@@ -45,6 +45,11 @@ public static class ThreadFind
             foreach (var match in Blocks([webLinks.Display], isUser: true))
                 yield return match with { Offset = webLinks.RawOccurrenceOffset(match.Offset) };
         }
+        else if (AuthoredFileCodeProjection.TryCreate(authoredSource, cancellation) is { } fileCode)
+        {
+            foreach (var match in Blocks([fileCode.Display], isUser: true))
+                yield return match with { Offset = fileCode.RawOccurrenceOffset(match.Offset) };
+        }
         else
         {
             var authored = AuthoredStrikeProjection.TryCreate(authoredSource, cancellation);

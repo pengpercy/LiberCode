@@ -59,6 +59,7 @@ public sealed partial class FindTextBlock
 
     private AuthoredStrikeProjection? _authoredStrike;
     private AuthoredWebLinkProjection? _authoredWebLinks;
+    private AuthoredFileCodeProjection? _authoredFileCode;
 
     private void RenderChatPlainText(string? source)
     {
@@ -66,7 +67,9 @@ public sealed partial class FindTextBlock
         _inlineLabels = null;
         _authoredWebLinks = RenderAuthoredStrikethrough && source is not null
             ? AuthoredWebLinkProjection.TryCreate(source) : null;
-        _authoredStrike = _authoredWebLinks is null && RenderAuthoredStrikethrough && source is not null
+        _authoredFileCode = _authoredWebLinks is null && RenderAuthoredStrikethrough && source is not null
+            ? AuthoredFileCodeProjection.TryCreate(source) : null;
+        _authoredStrike = _authoredWebLinks is null && _authoredFileCode is null && RenderAuthoredStrikethrough && source is not null
             ? AuthoredStrikeProjection.TryCreate(source) : null;
         source = _authoredStrike?.Display ?? source;
         var inlines = new InlineCollection();
@@ -108,6 +111,18 @@ public sealed partial class FindTextBlock
                     AddInlineLabel(offset++, link.Label);
                     inlines.Add(new InlineUIContainer(ChatBrowserLink.Build(this, link.Label, link.Destination)));
                     plain = i = link.RawEnd;
+                    continue;
+                }
+                if (_authoredFileCode is { } code && code.RawStart == i)
+                {
+                    if (i > plain)
+                    {
+                        AddProse(source, plain, i);
+                        offset += i - plain;
+                    }
+                    AddInlineLabel(offset++, code.Label);
+                    inlines.Add(new InlineUIContainer(BuildAuthoredFileCodePill(code, source)));
+                    plain = i = code.RawEnd;
                     continue;
                 }
                 if (ChatWebUrls.EndOfInertTag(source, i) is var tagEnd && tagEnd > i) { i = tagEnd; continue; }
