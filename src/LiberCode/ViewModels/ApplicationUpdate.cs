@@ -24,8 +24,9 @@ public sealed partial class MainWindowViewModel
     private readonly bool? _updateMotionEnabled;
     private UpdatePhase _updatePhase;
     private AvailableUpdate? _pendingUpdate;
-    private AvailableUpdate? _htmlNotesOffer;
-    private string? _htmlNotesText;
+    private AvailableUpdate? _plainNotesOffer;
+    private string? _plainNotesText;
+    private int _rawNotesCount;
     private DispatcherTimer? _updateTimer;
     private CancellationTokenSource? _updateDownload;
     private string? _downloadedUpdatePath;
@@ -48,22 +49,45 @@ public sealed partial class MainWindowViewModel
     public bool HasUpdateAvailable => _showUpdateIndicator && _pendingUpdate is not null;
     public bool UpdateHasVersion => _pendingUpdate is not null;
     public bool UpdateHasNotes => !string.IsNullOrWhiteSpace(_pendingUpdate?.ReleaseNotes);
-    public string UpdateReleaseNotes => UpdateHasHtmlNotes ? "" :
+    public string UpdateReleaseNotes => UpdateHasPlainNotes ? "" :
         ReleaseNotesPresentation.VisibleMarkdown(_pendingUpdate?.ReleaseNotes ?? "");
-    public string UpdateHtmlNotes
+    public string UpdatePlainNotes
     {
         get
         {
             var offer = _pendingUpdate;
-            if (!ReferenceEquals(_htmlNotesOffer, offer))
+            if (!ReferenceEquals(_plainNotesOffer, offer))
             {
-                _htmlNotesText = ReleaseNotesPresentation.VisibleGitHubHtml(offer?.ReleaseNotes ?? "");
-                _htmlNotesOffer = offer;
+                _plainNotesText = ReleaseNotesPresentation.VisibleGitHubHtml(offer?.ReleaseNotes ?? "");
+                _rawNotesCount = 0;
+                // The normal updater has already selected a canonical stable
+                // offer. Keep the additional raw projection bounded to that
+                // exact version/tag even for a synthetic or stale offer.
+                if (_plainNotesText is null && offer is not null &&
+                    (string.Equals(offer.TagName, offer.Version.ToString(), StringComparison.Ordinal) ||
+                     string.Equals(offer.TagName, $"v{offer.Version}", StringComparison.OrdinalIgnoreCase)) &&
+                    ReleaseNotesPresentation.VisibleGitHubMarkdown(offer.ReleaseNotes) is { } raw)
+                {
+                    _plainNotesText = raw.Text;
+                    _rawNotesCount = raw.TotalItems;
+                }
+                _plainNotesOffer = offer;
             }
-            return _htmlNotesText ?? "";
+            return _plainNotesText ?? "";
         }
     }
-    public bool UpdateHasHtmlNotes => UpdateHtmlNotes.Length != 0;
+    public bool UpdateHasPlainNotes => UpdatePlainNotes.Length != 0;
+    // Evaluate the same offer cache first, so changing offers cannot retain
+    // a previous raw-list count. Text and count never alter the release.
+    public string UpdateRawNotesCountLabel
+    {
+        get
+        {
+            _ = UpdatePlainNotes;
+            return _rawNotesCount == 0 ? "" : string.Format(UiText.T("更改：{0}"), _rawNotesCount);
+        }
+    }
+    public bool UpdateHasRawNotesCount => UpdateRawNotesCountLabel.Length != 0;
     public bool UpdateMotionEnabled => _updateMotionEnabled ?? (!OperatingSystem.IsMacOS() || !MacAppearance.PrefersReducedMotion());
     public bool IsDownloadingUpdate => _updatePhase == UpdatePhase.Downloading;
     private bool IsCancellingUpdateDownload => IsDownloadingUpdate && _updateDownload?.IsCancellationRequested == true;
@@ -602,7 +626,7 @@ public sealed partial class MainWindowViewModel
     {
         foreach (var name in new[] { nameof(HasUpdateAvailable), nameof(CanPostponeUpdate), nameof(ShowUpdateRetryCheck),
                      nameof(UpdateHasVersion), nameof(AvailableUpdateVersion),
-                     nameof(UpdateHasNotes), nameof(UpdateReleaseNotes), nameof(UpdateHtmlNotes), nameof(UpdateHasHtmlNotes),
+                     nameof(UpdateHasNotes), nameof(UpdateReleaseNotes), nameof(UpdatePlainNotes), nameof(UpdateHasPlainNotes), nameof(UpdateRawNotesCountLabel), nameof(UpdateHasRawNotesCount),
                      nameof(UpdateStatusText), nameof(IsDownloadingUpdate),
                      nameof(IsPreparingUpdate), nameof(ShowUpdateProgress), nameof(ShowUpdatePulse), nameof(UpdateCanDownload),
                      nameof(UpdateCanOpenDownload), nameof(UpdateCanOpenRelease), nameof(UpdateCanCheck),

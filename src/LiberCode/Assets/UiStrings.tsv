@@ -2765,3 +2765,4 @@ SQLite 只读快照。每表最多显示 32 行，计数最多 200，单元格�
 手动截图快捷键	Manual screenshot shortcut
 已停用	Disabled
 有新提交。首次查看的提交：{0}。	New commits were pushed. First commit shown: {0}.
+更改：{0}	Changes: {0}

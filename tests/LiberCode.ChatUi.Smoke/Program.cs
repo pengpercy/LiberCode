@@ -3258,6 +3258,16 @@ if (only == "native-composer-action-visibility")
     ChatControlChecks.T3NativeComposerActionVisibility();
     return 0;
 }
+if (only == "native-passive-release-notes-regression")
+{
+    ChatControlChecks.NativePassiveReleaseNotesRegression();
+    return 0;
+}
+if (only == "native-raw-github-release-notes")
+{
+    ChatControlChecks.NativeRawGitHubReleaseNotes();
+    return 0;
+}
 if (only == "native-opencode-headerless-read-excerpt")
 {
     ChatControlChecks.NativeOpenCodeHeaderlessReadExcerpt();
