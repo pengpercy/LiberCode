@@ -1483,6 +1483,7 @@ public partial class MainWindow : Window
         }
         if (Inspector.RouteSideModelShortcut(workspace, args)) return;
         if (!workspace.IsOverlayOpen && (args.Source is not Visual source || source != Terminal && !Terminal.IsVisualAncestorOf(source)) &&
+            !(args.Source is TerminalCanvas terminalCanvas && terminalCanvas.IsFocusedLocalSelectAllChord(args)) &&
             ChatComposer.TryHandleModelPickerShortcut(args))
         {
             args.Handled = true;

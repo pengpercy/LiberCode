@@ -1014,6 +1014,12 @@ if (only == "native-terminal-shift-tab")
     ChatControlChecks.NativeTerminalShiftTab();
     return 0;
 }
+if (only == "native-terminal-select-all-shortcut")
+{
+    ChatControlChecks.NativeTerminalSelectAllShortcut();
+    ChatControlChecks.NativeInspectorTerminalSplitCycle(checkSelectAllShortcut: true);
+    return 0;
+}
 if (only == "native-terminal-normal-navigation")
 {
     ChatControlChecks.NativeTerminalNormalNavigation();

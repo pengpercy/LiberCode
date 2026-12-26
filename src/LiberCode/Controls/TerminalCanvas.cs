@@ -355,12 +355,7 @@ public sealed partial class TerminalCanvas : Control
         {
             if (selectAllVisit is not { } visit || !OwnsTerminalMenuVisit(visit)) return;
             selectAllVisit = null;
-            CancelCompilerPress();
-            CancelPrintedWebPress();
-            ClearTerminalSelection();
-            if (visit.Session.ScreenBuffer.CaptureRetainedSelection() is { } capture && OwnsTerminalMenuVisit(visit))
-                _retainedSelection = (visit, capture);
-            InvalidateVisual();
+            SelectRetainedTerminalText(visit);
         };
         scrollToBottom.Click += (_, _) =>
         {
@@ -379,10 +374,7 @@ public sealed partial class TerminalCanvas : Control
         {
             selectAll.Header = UiText.T("全选");
             scrollToBottom.Header = UiText.T("滚动到底部");
-            selectAllVisit = IsEffectivelyVisible && IsEffectivelyEnabled &&
-                _boundSession is { } session && ReferenceEquals(session, Session) && TopLevel.GetTopLevel(this) is { } window
-                ? new(session, window, DataContext, (DataContext as MainWindowViewModel)?.ComposerDraftVisit, _terminalAttachmentVisit)
-                : null;
+            selectAllVisit = CaptureTerminalMenuVisit();
             selectAll.IsEnabled = selectAllVisit is not null;
             bottomVisit = ScrollbackViewport().Offset > 0 ? selectAllVisit : null;
             scrollToBottom.IsEnabled = bottomVisit is not null;
@@ -413,6 +405,45 @@ public sealed partial class TerminalCanvas : Control
         };
         MeasureCellMetrics();
     }
+
+    private TerminalMenuVisit? CaptureTerminalMenuVisit() =>
+        IsEffectivelyVisible && IsEffectivelyEnabled && _boundSession is { } session &&
+        ReferenceEquals(session, Session) && TopLevel.GetTopLevel(this) is { } window
+            ? new(session, window, DataContext, (DataContext as MainWindowViewModel)?.ComposerDraftVisit, _terminalAttachmentVisit)
+            : null;
+
+    private void SelectRetainedTerminalText(TerminalMenuVisit visit)
+    {
+        if (!OwnsTerminalMenuVisit(visit)) return;
+        CancelCompilerPress();
+        CancelPrintedWebPress();
+        ClearTerminalSelection();
+        if (visit.Session.ScreenBuffer.CaptureRetainedSelection() is { } capture && OwnsTerminalMenuVisit(visit))
+            _retainedSelection = (visit, capture);
+        InvalidateVisual();
+    }
+
+    // The main window leaves this exact focused local canvas chord to the
+    // terminal rather than interpreting it as a main composer shortcut.
+    // A stale displayed visit can still own focus but cannot select anything.
+    internal bool IsFocusedLocalSelectAllChord(KeyEventArgs args) =>
+        OperatingSystem.IsLinux() && !args.Handled && args.Key == Key.A &&
+        args.KeyModifiers == (KeyModifiers.Control | KeyModifiers.Shift) &&
+        !Views.WorkspaceShortcutKeys.IsAltGraphText(args) &&
+        (args.PhysicalKey is PhysicalKey.A or PhysicalKey.None) &&
+        (args.KeySymbol is null or "a" or "A") &&
+        ReferenceEquals(args.Source, this) && IsFocused && IsEffectivelyVisible && IsEffectivelyEnabled &&
+        TopLevel.GetTopLevel(this) is Window { IsActive: true } window &&
+        ReferenceEquals(window.FocusManager?.GetFocusedElement(), this) &&
+        ReferenceEquals(_boundSession, Session) &&
+        _boundSession is { RemoteHost: null, LifecycleRoute: null, InteractiveRoute: null or { Host: null } } &&
+        (DataContext is not MainWindowViewModel workspace || !workspace.IsSettingsOpen && !workspace.IsOverlayOpen &&
+            !workspace.IsModelPickerOpen && !workspace.IsComposerMenuOpen) &&
+        ContextMenu?.IsOpen != true;
+
+    private bool OwnsKeyboardSelectAllShortcut(KeyEventArgs args) =>
+        IsFocusedLocalSelectAllChord(args) && _boundSession is { } session &&
+        (DataContext is not MainWindowViewModel workspace || workspace.OwnsInspectorCycleTerminal(session));
 
     private bool OwnsTerminalMenuVisit(TerminalMenuVisit visit) =>
         visit.AttachmentVisit == _terminalAttachmentVisit &&
@@ -1151,6 +1182,15 @@ public sealed partial class TerminalCanvas : Control
     {
         base.OnKeyDown(e);
         if (_boundSession is null) return;
+
+        // Selection is local rendering state only. Ordinary Ctrl+A stays
+        // shell input, and the existing explicit copy gesture remains separate.
+        if (OwnsKeyboardSelectAllShortcut(e) && CaptureTerminalMenuVisit() is { } visit)
+        {
+            SelectRetainedTerminalText(visit);
+            e.Handled = true;
+            return;
+        }
 
         var mods = e.KeyModifiers;
         var cmdOrCtrlShift = OperatingSystem.IsMacOS()
