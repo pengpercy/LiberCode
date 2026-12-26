@@ -3548,6 +3548,11 @@ if (only == "native-thread-details-recorded-snapshot")
     ChatControlChecks.NativeThreadDetailsRecordedSnapshot();
     return 0;
 }
+if (only == "native-authored-linked-sender-file")
+{
+    ChatControlChecks.NativeAuthoredLinkedSenderFileCode();
+    return 0;
+}
 if (only == "native-authored-recorded-file-code")
 {
     await ChatControlChecks.NativeAuthoredRecordedFileCode();
