@@ -23,19 +23,23 @@ public sealed partial class SqliteOrchestrationEngine
     {
         private SqliteConnection? _connection;
         internal SidebarGroupRankDrag(SqliteOrchestrationEngine owner, SqliteConnection connection,
-            string project, string location, Guid revision, Guid source, SidebarSnoozeTarget[] rows,
-            SidebarGroupRankOrderEntry[] globalOrder, GroupRankSnapshot snapshot, long version)
+            string project, string location, string groupWitness, Guid source, SidebarSnoozeTarget[] rows,
+            SidebarGroupRankOrderEntry[] globalOrder, Guid foldRevision, SidebarActiveGroupFoldKey[] collapsedGroups,
+            GroupRankSnapshot snapshot, long version)
         {
             Owner = owner; _connection = connection; Project = project; Location = location;
-            Revision = revision; Source = source; Rows = rows; GlobalOrder = globalOrder; Snapshot = snapshot; Version = version;
+            GroupWitness = groupWitness; Source = source; Rows = rows; GlobalOrder = globalOrder;
+            FoldRevision = foldRevision; CollapsedGroups = collapsedGroups; Snapshot = snapshot; Version = version;
         }
         internal SqliteOrchestrationEngine Owner { get; }
         internal string Project { get; }
         internal string Location { get; }
-        internal Guid Revision { get; }
+        internal string GroupWitness { get; }
         internal Guid Source { get; }
         internal SidebarSnoozeTarget[] Rows { get; }
         internal SidebarGroupRankOrderEntry[] GlobalOrder { get; }
+        internal Guid FoldRevision { get; }
+        internal SidebarActiveGroupFoldKey[] CollapsedGroups { get; }
         internal GroupRankSnapshot Snapshot { get; }
         internal long Version { get; }
         internal SqliteConnection? Take(SqliteOrchestrationEngine owner) => ReferenceEquals(Owner, owner)
@@ -46,17 +50,28 @@ public sealed partial class SqliteOrchestrationEngine
     internal sealed record GroupRankSnapshot(string Groups, string? Folds, string? Configuration,
         string? ProjectFilter, string? TagFilter, string? HiddenTags);
 
-    public SidebarGroupRankDrag? CaptureSidebarGroupRankDrag(string projectId, string location, Guid groupRevision,
-        Guid sourceGroup, IReadOnlyList<SidebarSnoozeTarget> visibleActiveRows,
-        IReadOnlyList<SidebarGroupRankOrderEntry> globalOrder)
+    public SidebarGroupRankDrag? CaptureSidebarGroupRankDrag(string projectId, string location, SidebarActiveGroupState groupState,
+        Guid sourceGroup, IReadOnlyList<SidebarSnoozeTarget> completeActiveRows,
+        IReadOnlyList<SidebarGroupRankOrderEntry> globalOrder, Guid foldRevision,
+        IReadOnlyList<SidebarActiveGroupFoldKey> collapsedGroups)
     {
         if (projectId is "default-workspace" or "libercode-local-scratch" || projectId.Length is 0 or > 256 || projectId.Any(char.IsControl) ||
-            !Path.IsPathFullyQualified(location) || groupRevision == Guid.Empty || sourceGroup == Guid.Empty ||
-            visibleActiveRows.Count is < 2 or > GroupRankShelfLimit ||
-            globalOrder.Count is < 2 or > GroupRankGlobalLimit) return null;
-        var rows = visibleActiveRows.ToArray();
+            !Path.IsPathFullyQualified(location) || groupState is not { Enabled: true } || sourceGroup == Guid.Empty ||
+            completeActiveRows.Count is < 2 or > GroupRankShelfLimit ||
+            globalOrder.Count is < 2 or > GroupRankGlobalLimit || collapsedGroups.Count > 200 ||
+            foldRevision == Guid.Empty && collapsedGroups.Count != 0) return null;
+        // Canonicalize the complete caller document before opening the
+        // connection, including the exact ordered groups and membership. A
+        // same-revision external edit is not the same observed document.
+        var groupWitness = SidebarActiveGroupDocument.CanonicalRankWitness(groupState);
+        if (groupWitness is null) return null;
+        var rows = completeActiveRows.ToArray();
         var order = globalOrder.ToArray();
-        if (!CompleteOrderedRankRows(projectId, rows) || !CompleteGroupRankOrder(rows, order)) return null;
+        var collapsed = collapsedGroups.ToArray();
+        if (foldRevision == Guid.Empty && collapsed.Length != 0 || collapsed.Length > 200 || collapsed.Any(key => key is not { ProjectId.Length: > 0 and <= 256 } ||
+                key.GroupId == Guid.Empty || key.ProjectId.Any(char.IsControl)) ||
+            collapsed.Distinct().Count() != collapsed.Length ||
+            !CompleteOrderedRankRows(projectId, rows) || !CompleteGroupRankOrder(rows, order)) return null;
         {
             SqliteConnection? connection = null;
             try
@@ -72,12 +87,13 @@ public sealed partial class SqliteOrchestrationEngine
                 GroupRankSnapshot? snapshot;
                 using (var tx = connection.BeginTransaction(deferred: true))
                 {
-                    snapshot = ReadGroupRankSnapshot(connection, tx, projectId, location, groupRevision, sourceGroup, rows, order);
+                    snapshot = ReadGroupRankSnapshot(connection, tx, projectId, location, groupWitness, sourceGroup,
+                        rows, order, foldRevision, collapsed);
                     tx.Commit();
                 }
                 if (snapshot is null || GroupRankDataVersion(connection, null) != version) return null;
-                var receipt = new SidebarGroupRankDrag(this, connection, projectId, location, groupRevision,
-                    sourceGroup, rows, order, snapshot, version);
+                var receipt = new SidebarGroupRankDrag(this, connection, projectId, location, groupWitness,
+                    sourceGroup, rows, order, foldRevision, collapsed, snapshot, version);
                 connection = null; // ownership transfers only for a verified receipt
                 return receipt;
             }
@@ -100,8 +116,8 @@ public sealed partial class SqliteOrchestrationEngine
                     // commit (including byte-for-byte ABA) retires the offer;
                     // do not retry or silently refresh under a stale gesture.
                     if (GroupRankDataVersion(connection, tx) != receipt.Version ||
-                        ReadGroupRankSnapshot(connection, tx, receipt.Project, receipt.Location, receipt.Revision,
-                            receipt.Source, receipt.Rows, receipt.GlobalOrder) != receipt.Snapshot ||
+                        ReadGroupRankSnapshot(connection, tx, receipt.Project, receipt.Location, receipt.GroupWitness,
+                            receipt.Source, receipt.Rows, receipt.GlobalOrder, receipt.FoldRevision, receipt.CollapsedGroups) != receipt.Snapshot ||
                         PlanGroupRankMove(receipt.Snapshot, receipt.Project, receipt.Source, targetGroup, receipt.Rows) is not { Count: > 0 } plan)
                         return null;
                     using var command = connection.CreateCommand();
@@ -202,8 +218,8 @@ public sealed partial class SqliteOrchestrationEngine
     }
 
     private static GroupRankSnapshot? ReadGroupRankSnapshot(SqliteConnection connection, SqliteTransaction tx,
-        string project, string location, Guid revision, Guid source, SidebarSnoozeTarget[] rows,
-        SidebarGroupRankOrderEntry[] globalOrder)
+        string project, string location, string groupWitness, Guid source, SidebarSnoozeTarget[] rows,
+        SidebarGroupRankOrderEntry[] globalOrder, Guid foldRevision, SidebarActiveGroupFoldKey[] collapsedGroups)
     {
         if (!OwnsGroupRankGlobalOrder(connection, tx, globalOrder)) return null;
         var groupRaw = ReadBulkSettleSetting(connection, tx, SidebarActiveGroupDocument.Key);
@@ -217,9 +233,16 @@ public sealed partial class SqliteOrchestrationEngine
             config is { Length: > 65536 } || ProjectConfiguration.Read(config) is { Archived: true } or { RemoteHost.Length: > 0 } ||
             !string.IsNullOrEmpty(config) && ProjectConfiguration.Read(config).Serialize() != config ||
             groupRaw is null || !SidebarActiveGroupDocument.TryRead(groupRaw, out var groups) || !groups.Enabled ||
-            groups.Revision != revision || groups.Projects.FirstOrDefault(value => value.ProjectId == project) is not { } owned ||
+            SidebarActiveGroupDocument.CanonicalRankWitness(groups) != groupWitness ||
+            groups.Projects.FirstOrDefault(value => value.ProjectId == project) is not { } owned ||
             !owned.Groups.Any(group => group.Id == source) || !SidebarActiveGroupFold.TryRead(foldRaw, out var folds) ||
-            folds.Collapsed.Any(key => key.ProjectId == project)) return null;
+            folds.Revision != foldRevision || !folds.Collapsed.SequenceEqual(collapsedGroups) ||
+            folds.Collapsed.Any(key => key.ProjectId == project && !owned.Groups.Any(group => group.Id == key.GroupId)))
+            return null;
+
+        // A folded group is only a presentation choice. Its complete logical
+        // shelf and every member rank still have to match the live DB below.
+        // Neither this document nor any group membership is written.
 
         // DB verifies that the caller did not omit any live unpinned/active
         // row. Running, snoozed, delegated, imported or malformed candidates

@@ -42,7 +42,7 @@ public partial class WorkspaceSidebar
         this.IsVisualAncestorOf(handle.Header) && ReferenceEquals(handle.Grip.GetVisualParent(), handle.Header) &&
         handle.Grip.IsEffectivelyVisible && handle.Grip.IsEffectivelyEnabled && handle.Header.IsEffectivelyVisible &&
         ReferenceEquals(handle.Header.DataContext, handle.Section) && ReferenceEquals(handle.Grip.DataContext, handle.Section) &&
-        handle.Section.Name is not null && !handle.Section.IsCollapsed &&
+        handle.Section.Name is not null && handle.Section.FoldKey is not null &&
         press.Scope.Sections.Any(section => ReferenceEquals(section, handle.Section));
 
     private bool OwnsRankPress(GroupRankPress press) =>

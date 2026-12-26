@@ -3751,6 +3751,11 @@ if (only == "native-sidebar-named-tree-header-focus")
     ChatControlChecks.NativeSidebarNamedTreeHeaderFocus();
     return 0;
 }
+if (only == "native-sidebar-collapsed-group-rank-drag")
+{
+    ChatControlChecks.NativeSidebarCollapsedGroupRankDrag();
+    return 0;
+}
 if (only == "native-sidebar-group-rank-drag")
 {
     ChatControlChecks.NativeSidebarGroupRankDrag();

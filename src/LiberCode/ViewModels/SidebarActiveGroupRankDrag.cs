@@ -9,7 +9,7 @@ namespace LiberCode.ViewModels;
 public sealed partial class MainWindowViewModel
 {
     internal sealed record SidebarGroupRankScope(SqliteOrchestrationEngine Store, ProjectOption Project,
-        ProjectConfiguration Configuration, long Visit, string? Owner, SidebarActiveGroupState Document, SidebarActiveGroupFoldState? Folds,
+        ProjectConfiguration Configuration, long Visit, string? Owner, SidebarActiveGroupState Document, SidebarActiveGroupFoldState Folds,
         SidebarActiveGroupSection[] Sections, ThreadRow[] Visible, SidebarSnoozeTarget[] Active,
         ThreadRecord[] GlobalRows, SqliteOrchestrationEngine.SidebarGroupRankOrderEntry[] GlobalRanks);
 
@@ -59,18 +59,20 @@ public sealed partial class MainWindowViewModel
             !Projects.Any(item => ReferenceEquals(item, project)) || !Path.IsPathFullyQualified(project.Location) ||
             !_preferredProjectFilter.SequenceEqual(_projectFilter, StringComparer.Ordinal) ||
             _projectFilter.Length > 1 || _projectFilter.Length == 1 && _projectFilter[0] != project.Id ||
-            _sidebarActiveGroups is not { Enabled: true } document ||
+            _sidebarActiveGroups is not { Enabled: true } document || _sidebarActiveGroupFold is not { } folds ||
             !HasSidebarActiveGroupSections || Threads.Count > 4096) return null;
 
         // Only a complete ordinary active shelf for one local project. The
         // DB independently rechecks its *unfiltered* participants at capture
-        // and commit; the current displayed projection must also be exact.
+        // and commit; the current complete logical projection must also be
+        // exact. Collapsed members remain in section.Rows and are never hit
+        // targets or inferred from mounted member controls.
         var visible = VisibleRecentThreads.ToArray();
         var sections = SidebarActiveGroupSections.ToArray();
         if (visible.Length == 0 || !visible.SequenceEqual(RecentThreads, ReferenceEqualityComparer.Instance) ||
             visible.Any(row => !ReferenceEquals(row.Project, project)) ||
             !sections.SelectMany(section => section.Rows).SequenceEqual(visible, ReferenceEqualityComparer.Instance) ||
-            sections.Any(section => section.IsCollapsed || section.Rows.Count == 0)) return null;
+            sections.Any(section => section.Rows.Count == 0)) return null;
 
         var candidates = visible.Where(row => !row.Thread.IsPinned).ToArray();
         if (candidates.Length is < 2 or > 256 ||
@@ -82,8 +84,7 @@ public sealed partial class MainWindowViewModel
         var expected = Threads.Where(thread => thread.ProjectId == project.Id && !thread.IsPinned &&
             !thread.IsSettled && !_archivedThreads.Contains(thread.ThreadId)).ToArray();
         if (!expected.SequenceEqual(candidates.Select(row => row.Thread), ReferenceEqualityComparer.Instance) ||
-            document.Projects.FirstOrDefault(item => item.ProjectId == project.Id) is not { } groupProject ||
-            _sidebarActiveGroupFold?.Collapsed.Any(key => key.ProjectId == project.Id) == true) return null;
+            document.Projects.FirstOrDefault(item => item.ProjectId == project.Id) is not { } groupProject) return null;
         var membership = groupProject.Members.ToDictionary(member => member.ThreadId, member => member.GroupId,
             StringComparer.Ordinal);
         var names = groupProject.Groups.ToDictionary(group => group.Id, group => group.Name);
@@ -92,17 +93,19 @@ public sealed partial class MainWindowViewModel
         {
             if (section.FoldKey is not { } key)
             {
-                if (section.Name is not null || section.Rows.Count != 1 ||
+                if (section.Name is not null || section.IsCollapsed || section.Rows.Count != 1 ||
                     membership.ContainsKey(section.Rows[0].Thread.ThreadId)) return null;
                 continue;
             }
             if (section.Name is null || key.ProjectId != project.Id || !seenGroups.Add(key.GroupId) ||
                 !names.TryGetValue(key.GroupId, out var name) || name != section.Name ||
+                section.IsCollapsed != folds.Collapsed.Contains(key) ||
                 section.Rows.Any(row => row.Thread.IsPinned || !membership.TryGetValue(row.Thread.ThreadId, out var group) ||
                     group != key.GroupId) ||
                 section.Rows.Count != groupProject.Members.Count(member => member.GroupId == key.GroupId)) return null;
         }
-        if (seenGroups.Count < 2 || membership.Keys.Any(id => !candidates.Any(row => row.Thread.ThreadId == id))) return null;
+        if (seenGroups.Count < 2 || membership.Keys.Any(id => !candidates.Any(row => row.Thread.ThreadId == id)) ||
+            folds.Collapsed.Any(key => key.ProjectId == project.Id && !seenGroups.Contains(key.GroupId))) return null;
 
         var active = candidates.Select(row => BulkSnoozeTarget(row.Thread)).ToArray();
         long prior = (long)int.MinValue - 1;
@@ -127,7 +130,7 @@ public sealed partial class MainWindowViewModel
                 !participants.Contains(rank.ThreadId) && participantRanks.Contains(effective)) return null;
             previous = effective;
         }
-        return new(store, project, project.Configuration, ComposerDraftVisit, ComposerContextId, document, _sidebarActiveGroupFold,
+        return new(store, project, project.Configuration, ComposerDraftVisit, ComposerContextId, document, folds,
             sections, visible, active, global, ranks);
     }
 
@@ -145,9 +148,9 @@ public sealed partial class MainWindowViewModel
         SidebarGroupRankScope scope, SidebarActiveGroupSection source)
     {
         if (!OwnsSidebarGroupRankScope(scope) || !scope.Sections.Any(section => ReferenceEquals(section, source)) ||
-            source.FoldKey is not { } key || source.Name is null || source.IsCollapsed) return null;
+            source.FoldKey is not { } key || source.Name is null) return null;
         var receipt = scope.Store.CaptureSidebarGroupRankDrag(scope.Project.Id, scope.Project.Location,
-            scope.Document.Revision, key.GroupId, scope.Active, scope.GlobalRanks);
+            scope.Document, key.GroupId, scope.Active, scope.GlobalRanks, scope.Folds.Revision, scope.Folds.Collapsed);
         if (receipt is null || OwnsSidebarGroupRankScope(scope)) return receipt;
         receipt.Dispose();
         return null;
@@ -161,8 +164,7 @@ public sealed partial class MainWindowViewModel
         {
             if (!OwnsSidebarGroupRankScope(scope) ||
                 source.FoldKey is not { } sourceKey || target.FoldKey is not { } targetKey ||
-                sourceKey == targetKey || source.Name is null || target.Name is null ||
-                source.IsCollapsed || target.IsCollapsed) return false;
+                sourceKey == targetKey || source.Name is null || target.Name is null) return false;
             var sections = scope.Sections.ToList();
             var from = sections.FindIndex(section => ReferenceEquals(section, source));
             var to = sections.FindIndex(section => ReferenceEquals(section, target));

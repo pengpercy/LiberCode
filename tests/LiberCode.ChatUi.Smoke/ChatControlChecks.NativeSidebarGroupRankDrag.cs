@@ -115,8 +115,8 @@ internal static partial class ChatControlChecks
                 "sidebar reopen restores grip availability without a projection rebuild");
             ClickHeader("G");
             Require(Header("G") is { IsChecked: false } && Header("H") is { IsChecked: true } &&
-                Grip("G") is null && Grip("H") is null && ReferenceEquals(vm.ActiveThread, active),
-                "ordinary disclosure still folds only G and hides all incomplete-shelf grips");
+                Grip("G") is not null && Grip("H") is not null && ReferenceEquals(vm.ActiveThread, active),
+                "ordinary disclosure still folds only G; complete logical membership keeps both named grips");
             ClickHeader("G");
             Require(Header("G") is { IsChecked: true } && Header("H") is { IsChecked: true } &&
                 Grip("G") is not null && Grip("H") is not null && ReferenceEquals(vm.ActiveThread, active),

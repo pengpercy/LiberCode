@@ -138,6 +138,34 @@ public static class SidebarActiveGroupDocument
         return Save(state with { Revision = Guid.NewGuid(), Projects = projects.ToArray() });
     }
 
+    // Rank intents must bind the complete caller-observed document, not
+    // merely its revision: an older/external settings writer could reuse a
+    // revision with different members. Reuse the strict bounded canonical
+    // encoding without performing any setting write.
+    internal static string? CanonicalRankWitness(SidebarActiveGroupState state)
+    {
+        if (!IsValid(state)) return null;
+        // JSON encoding can replace malformed UTF-16 with U+FFFD. Refuse
+        // such caller state before encoding so an invalid ID cannot alias a
+        // valid literal replacement-character ID in a persisted document.
+        // This check is rank-witness-only; existing group editing semantics
+        // are deliberately unchanged.
+        var strictUtf8 = new UTF8Encoding(false, true);
+        try
+        {
+            foreach (var project in state.Projects)
+            {
+                _ = strictUtf8.GetByteCount(project.ProjectId);
+                foreach (var group in project.Groups)
+                    _ = strictUtf8.GetByteCount(group.Name);
+                foreach (var member in project.Members)
+                    _ = strictUtf8.GetByteCount(member.ThreadId);
+            }
+        }
+        catch (EncoderFallbackException) { return null; }
+        return Save(state);
+    }
+
     private static string? Save(SidebarActiveGroupState state)
     {
         if (!IsValid(state)) return null;
