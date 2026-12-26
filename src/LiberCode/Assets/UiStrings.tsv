@@ -2756,3 +2756,11 @@ SQLite 只读快照。每表最多显示 32 行，计数最多 200，单元格�
 缩小界面	Zoom Out
 实际大小	Actual Size
 移至活动会话顶部	Move to top of active conversations
+区域截图快捷键	Area screenshot shortcut
+录制区域截图快捷键，当前为 {0}	Record screenshot shortcut, currently {0}
+仅在 Linux 的 LiberCode 主输入框获得焦点时触发区域截图；应用或项目已有命令优先，不注册桌面全局快捷键。	Capture an area only from the focused LiberCode main composer on Linux. Existing application or project commands take precedence. Does not register a desktop-wide shortcut.
+截图快捷键与应用快捷键冲突，暂不生效。	The capture shortcut conflicts with an application shortcut and is temporarily inactive.
+请使用未分配的 Ctrl+Shift+数字（1–9），或输入 off 停用。	Use an unassigned Ctrl+Shift+digit (1–9), or enter off to disable.
+手动输入 Ctrl+Shift+2 或 Press <Shift><Control>2；不会修改系统绑定。	Enter Ctrl+Shift+2 or Press <Shift><Control>2 manually. System bindings are not changed.
+手动截图快捷键	Manual screenshot shortcut
+已停用	Disabled

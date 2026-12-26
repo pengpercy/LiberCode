@@ -200,6 +200,7 @@ public partial class MainWindow : Window
             if (args.Key is Key.LeftCtrl or Key.RightCtrl or Key.LeftAlt or Key.RightAlt)
                 _heldInspectorSplitKeys.Clear();
             ReleaseInspectorReopenKey(args);
+            ChatComposer.ReleaseCaptureShortcut(args);
             _heldDrawerKeys.Remove(args.Key);
             if (args.Key == _heldThreadPanel || IsSidebarPrimaryKey(args.Key)) _heldThreadPanel = null;
             if (args.Key == _heldPreviewAddress || IsSidebarPrimaryKey(args.Key)) _heldPreviewAddress = null;
@@ -1610,6 +1611,12 @@ public partial class MainWindow : Window
             }
             args.Handled = workspace.TryRunProjectShortcut(args, terminalFocused, composingText);
             if (args.Handled || composingText) return;
+            // Explicit opt-in local screenshot chord is never global. Existing
+            // project shortcuts retain first refusal, and only exact main input
+            // focus may access the already-existing screenshot command.
+            if (!terminalFocused && IsActive && IsVisible && !DetailsPopup.IsOpen &&
+                _commandPalette is not { IsVisible: true } && !OpenedPopups.Any(popup => popup.IsLightDismissEnabled) &&
+                ChatComposer.TryHandleCaptureShortcut(workspace, args)) return;
             // Existing configured shortcuts already had first refusal.
             if (TryFocusProjectContentShortcut(workspace, args)) return;
             var scratchModifiers = OperatingSystem.IsMacOS() ? KeyModifiers.Meta | KeyModifiers.Alt :

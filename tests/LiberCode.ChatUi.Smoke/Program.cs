@@ -3053,6 +3053,11 @@ if (only == "native-codex-durable-starting")
     ChatControlChecks.NativeCodexDurableStarting();
     return 0;
 }
+if (only == "native-composer-capture-shortcut")
+{
+    ChatControlChecks.NativeComposerCaptureShortcut();
+    return 0;
+}
 if (only == "native-composer-dictation-caret")
 {
     ChatControlChecks.NativeComposerDictationCaret();

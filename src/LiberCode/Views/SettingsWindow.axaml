@@ -362,6 +362,42 @@
                                     </Border>
                                     <Border Classes="setCard" Padding="13,11" Margin="0,0,0,15"
                                             DataContext="{Binding $parent[Window].((vm:SettingsViewModel)DataContext)}"
+                                            x:DataType="vm:SettingsViewModel" IsVisible="{Binding CanConfigureComposerCaptureShortcut}">
+                                        <StackPanel Spacing="7">
+                                            <TextBlock Text="{local:UiString '区域截图快捷键'}" FontWeight="SemiBold" />
+                                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                                <ItemsControl Name="ComposerCaptureKeycaps" ItemsSource="{Binding ComposerCaptureShortcutKeycaps}" VerticalAlignment="Center">
+                                                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="4" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                                    <ItemsControl.ItemTemplate><DataTemplate x:DataType="x:String">
+                                                        <Border BorderBrush="{DynamicResource ComposerBorderBrush}" BorderThickness="1" CornerRadius="4" Padding="6,2">
+                                                            <TextBlock Text="{Binding}" />
+                                                        </Border>
+                                                    </DataTemplate></ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                                <TextBlock Text="{local:UiString '已停用'}" IsVisible="{Binding !HasComposerCaptureShortcut}" VerticalAlignment="Center" />
+                                                <Button Name="RecordComposerCaptureShortcut" Classes="ghost" Content="{local:UiString '录制'}"
+                                                        DataContext="{Binding $parent[Window].((vm:SettingsViewModel)DataContext).ComposerCaptureShortcutRow}" x:DataType="vm:SettingRowViewModel"
+                                                        Click="BeginPaletteShortcutRecording" LostFocus="PickerShortcutRecorderLostFocus"
+                                                        AutomationProperties.Name="{Binding $parent[Window].((vm:SettingsViewModel)DataContext).ComposerCaptureShortcutRecorderName}"
+                                                        AutomationProperties.HelpText="{local:UiString '按下快捷键组合，或按 Esc 取消。'}" />
+                                                <Button Name="DisableComposerCaptureShortcut" Classes="ghost" Content="{local:UiString '停用'}"
+                                                        Command="{Binding DisableComposerCaptureShortcutCommand}" />
+                                            </StackPanel>
+                                            <TextBlock Classes="muted" Text="{Binding ComposerCaptureShortcutRow.Help}" TextWrapping="Wrap"
+                                                       AutomationProperties.LiveSetting="Polite" />
+                                            <TextBlock Text="{Binding ComposerCaptureShortcutStatus}" TextWrapping="Wrap"
+                                                       Foreground="{DynamicResource WarningBrush}" AutomationProperties.LiveSetting="Polite" />
+                                            <TextBlock Classes="muted" Text="{local:UiString '手动输入 Ctrl+Shift+2 或 Press &lt;Shift&gt;&lt;Control&gt;2；不会修改系统绑定。'}" TextWrapping="Wrap" />
+                                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                                <TextBox Name="ComposerCaptureShortcutManual" Width="220" Text="{Binding ComposerCaptureShortcutText}"
+                                                         AutomationProperties.Name="{local:UiString '手动截图快捷键'}"/>
+                                                <Button Name="SaveComposerCaptureShortcut" Classes="soft" Content="{local:UiString '保存'}"
+                                                        Command="{Binding ApplyComposerCaptureShortcutTextCommand}" />
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Border>
+                                    <Border Classes="setCard" Padding="13,11" Margin="0,0,0,15"
+                                            DataContext="{Binding $parent[Window].((vm:SettingsViewModel)DataContext)}"
                                             x:DataType="vm:SettingsViewModel" IsVisible="{Binding CanRecordThreadNavigationShortcuts}">
                                         <StackPanel Spacing="10">
                                             <StackPanel Spacing="4" DataContext="{Binding $parent[Window].((vm:SettingsViewModel)DataContext).NewConversationShortcutRow}" x:DataType="vm:SettingRowViewModel">

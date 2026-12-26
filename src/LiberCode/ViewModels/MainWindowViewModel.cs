@@ -235,6 +235,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             Settings.BindUsageOpenShortcut(sqlite.ReadSetting, sqlite.WriteSetting);
             Settings.BindThreadNavigationShortcuts(sqlite.ReadSetting, sqlite.WriteSetting);
             Settings.BindComposerActionShortcuts(sqlite.ReadSetting, sqlite.WriteSetting);
+            Settings.BindComposerCaptureShortcut(sqlite.ReadSetting, sqlite.WriteSetting);
             Settings.PropertyChanged += (_, args) =>
             {
                 if (args.PropertyName != nameof(SettingsViewModel.PaletteShortcutText)) return;

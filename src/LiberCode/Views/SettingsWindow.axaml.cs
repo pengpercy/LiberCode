@@ -692,6 +692,14 @@ public partial class SettingsWindow : Window
         args.Handled = true;
         if (args.Key == Key.Escape)
             CancelPickerShortcutRecording();
+        else if (_settings is { } capture && capture.OwnsComposerCaptureShortcutRow(row))
+        {
+            if (SettingsViewModel.ReadRecordedComposerCaptureShortcut(args) is { } captureChord)
+            {
+                CancelPickerShortcutRecording();
+                capture.ApplyComposerCaptureShortcut(captureChord);
+            }
+        }
         else if (_settings is { } settings && settings.OwnsComposerShortcutRow(row))
         {
             if (SettingsViewModel.ReadRecordedComposerShortcut(args) is { } composerChord)
