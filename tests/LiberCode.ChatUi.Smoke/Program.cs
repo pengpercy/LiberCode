@@ -389,6 +389,11 @@ if (only == "native-settled-chat-footnote")
     ChatControlChecks.NativeSettledChatFootnote();
     return 0;
 }
+if (only == "native-chat-plain-pre")
+{
+    await ChatControlChecks.NativeChatPlainPre();
+    return 0;
+}
 if (only == "native-inline-markdown-disclosure")
 {
     await ChatControlChecks.NativeInlineMarkdownDisclosure();

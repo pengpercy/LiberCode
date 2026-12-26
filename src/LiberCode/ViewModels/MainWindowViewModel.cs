@@ -282,6 +282,11 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             if (args.PropertyName is nameof(ActiveThread) or nameof(DraftProject) or nameof(CurrentProject) or
                 nameof(InspectorWorkingDirectory) or nameof(ActiveRightPanelTab) or nameof(IsRightPanelOpen) or nameof(IsViewingNativeAgent))
                 RetireStalePrLinkedThreadSummaries();
+            if (args.PropertyName == nameof(IsViewingNativeAgent))
+            {
+                OnPropertyChanged(nameof(SupportsLiteralPreTranscript));
+                if (IsThreadFindOpen) QueueThreadFind(preserveSelection: true);
+            }
             if (args.PropertyName == nameof(HasSidebarTagScope) && SelectedPullRequest is { } selected)
                 RefreshPrLinkedThreadSummaries(selected);
         };
@@ -386,6 +391,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     partial void OnActiveThreadChanged(ThreadRecord? oldValue, ThreadRecord? newValue)
     {
         RefreshConversationStart();
+        OnPropertyChanged(nameof(SupportsLiteralPreTranscript));
         OnPropertyChanged(nameof(LocalIssueAssociationLabel));
         OnPropertyChanged(nameof(HasNativeThreadStash));
         OnPropertyChanged(nameof(HasCanceledQuestionDraftRecovery));
@@ -431,7 +437,9 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             _deferredTimelineThreadId = null;
             RefreshTimelineHistoryAfterRevision(newValue);
         }
-        if (oldValue?.ThreadId == newValue?.ThreadId && oldValue?.Turns != newValue?.Turns && IsThreadFindOpen)
+        if (oldValue?.ThreadId == newValue?.ThreadId && IsThreadFindOpen &&
+            (oldValue?.Turns != newValue?.Turns || oldValue?.LocalSideChatParentId != newValue?.LocalSideChatParentId ||
+                (oldValue?.ImportedConversation is null) != (newValue?.ImportedConversation is null)))
             QueueThreadFind(preserveSelection: true);
         RefreshDetailsGitFeedbackScope();
         RetireDetailsSavedBranchPendingIfStale();

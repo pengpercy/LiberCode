@@ -35,7 +35,8 @@ public static class ThreadFind
         IReadOnlyList<TurnProgressMessage> progress, IReadOnlyList<TurnActivityItem> activities,
         IReadOnlyList<InlineFileReference> files, IReadOnlyList<MessageAttachment> attachments,
         IReadOnlyList<string> nativeSteerInputs, Func<string, string> translateMarkdown, string query,
-        CancellationToken cancellation, bool webReferenceLinks = false, bool plainEqualsHeadings = false, bool plainThematicDividers = false)
+        CancellationToken cancellation, bool webReferenceLinks = false, bool plainEqualsHeadings = false, bool plainThematicDividers = false,
+        bool literalPre = false)
     {
         foreach (var match in AttachmentHits(turnId, attachments, query, cancellation))
             yield return match;
@@ -78,8 +79,12 @@ public static class ThreadFind
         }
         foreach (var match in PlansUntil(activities.Count))
             yield return match;
-        foreach (var match in Blocks(VisibleMarkdownBlocks(assistant, files, cancellation,
-                     webReferenceLinks ? ReadWebReferenceLinks(assistant, cancellation) : null, plainEqualsHeadings, plainThematicDividers)))
+        // The opted-in whole reply uses precisely the native monospace layout,
+        // rather than searching markup wrappers the user cannot see.
+        var assistantBlocks = literalPre && PlainPreTranscript.TryRead(assistant, out var pre)
+            ? new[] { pre } : VisibleMarkdownBlocks(assistant, files, cancellation,
+                webReferenceLinks ? ReadWebReferenceLinks(assistant, cancellation) : null, plainEqualsHeadings, plainThematicDividers);
+        foreach (var match in Blocks(assistantBlocks))
             yield return match;
 
         IEnumerable<ThreadFindHit> PlansUntil(int end)

@@ -365,6 +365,8 @@ public sealed partial class MarkdownBody : ContentControl
             change.Property == OpenChatLinksExternallyProperty || change.Property == PreviewMarkdownFencesProperty ||
             change.Property == IsStreamingReplyProperty || change.Property == OfferCodexArtifactTemplatesProperty ||
             change.Property == EnableSettledChatDataPngProperty ||
+            change.Property == EnableSettledChatPlainPreProperty || change.Property == SettledChatPlainPreRecordProperty ||
+            change.Property == DataContextProperty && (EnableSettledChatPlainPre || _renderedPlainPre is not null) ||
             change.Property == EnableWebReferenceLinksProperty || change.Property == EnablePlainEqualsHeadingsProperty ||
             change.Property == EnablePlainThematicDividersProperty || change.Property == EnableSettledChatFootnotesProperty)
         {
@@ -372,6 +374,7 @@ public sealed partial class MarkdownBody : ContentControl
             if (change.Property != SourceTextProperty) _canReusePrefix = false;
             _renderDirty = true;
             QueueSettledFootnoteOwnerRefresh();
+            QueueSettledPlainPreRefresh();
             if (!IsVisible) return;
             // During container recycling, Turn updates before SourceText on the same DataContext change.
             // Deferring one render tick lets SourceText arrive first so we never re-render the old turn's markdown.
@@ -403,8 +406,9 @@ public sealed partial class MarkdownBody : ContentControl
         var openExternally = OpenChatLinksExternally;
         var turn = Turn;
         var pullRequest = PullRequestDescription;
-        var webReferencesEnabled = CanRenderWebReferences(source);
-        var chatFootnoteOwner = CaptureSettledFootnoteOwner(source);
+        var plainPre = ReadSettledPlainPre(source);
+        var webReferencesEnabled = plainPre is null && CanRenderWebReferences(source);
+        var chatFootnoteOwner = plainPre is null ? CaptureSettledFootnoteOwner(source) : null;
         var prFootnoteOwner = CapturePrSummaryFootnoteOwner(source);
         var plainSettledReply = !IsStreamingReply && !InertAttachment && !InsideMarkdownDisclosure &&
             turn is { SupportsCompletedWebReferences: true } && !source.Contains('<');
@@ -417,7 +421,7 @@ public sealed partial class MarkdownBody : ContentControl
             _renderedOpenExternally == openExternally &&
             _renderedPreviewMarkdownFences == PreviewMarkdownFences &&
             _renderedStreamingReply == IsStreamingReply && _renderedArtifactTemplates == OfferCodexArtifactTemplates &&
-            _renderedWebReferencesEnabled == webReferencesEnabled && _renderedPlainEqualsHeadings == plainEqualsHeadings &&
+            _renderedWebReferencesEnabled == webReferencesEnabled && _renderedPlainPre == plainPre && _renderedPlainEqualsHeadings == plainEqualsHeadings &&
             _renderedPlainThematicDividers == plainThematicDividers &&
             SameSettledFootnoteOwner(_renderedChatFootnoteOwner, chatFootnoteOwner) &&
             ReferenceEquals(_renderedPrSummaryFootnoteOwner, prFootnoteOwner) &&
@@ -441,7 +445,7 @@ public sealed partial class MarkdownBody : ContentControl
             return;
         }
         var held = CaptureLiveSelection();
-        var reuse = _canReusePrefix && _renderedPlainEqualsHeadings == plainEqualsHeadings &&
+        var reuse = _canReusePrefix && plainPre is null && _renderedPlainPre is null && _renderedPlainEqualsHeadings == plainEqualsHeadings &&
             _renderedPlainThematicDividers == plainThematicDividers &&
             ReferenceEquals(_renderedPullRequestDescription, pullRequest);
         _renderedPullRequestDescription = pullRequest;
@@ -452,6 +456,7 @@ public sealed partial class MarkdownBody : ContentControl
         _renderedPreviewMarkdownFences = PreviewMarkdownFences;
         _renderedStreamingReply = IsStreamingReply;
         _renderedWebReferencesEnabled = webReferencesEnabled;
+        _renderedPlainPre = plainPre;
         _renderedPlainEqualsHeadings = plainEqualsHeadings;
         _renderedPlainThematicDividers = plainThematicDividers;
         _renderedArtifactTemplates = OfferCodexArtifactTemplates;
@@ -561,6 +566,14 @@ public sealed partial class MarkdownBody : ContentControl
         _renderedFiles = files;
 
         _renderedLineCount = lines.Length;
+        if (_renderedPlainPre is { } literalPre)
+        {
+            // The exact plain body is one existing, selectable code surface.
+            // The reply itself retains its original raw Markdown for copying.
+            body.Children.Add(BuildCode("", literalPre, openingLine: 0, isClosed: true));
+            _renderedBlocks.Add((lines.Length, _findBlocks.Count));
+            return body;
+        }
         var threadLiteralLines = OpenChatLinksExternally && Turn is not null &&
             (maskedSource.Contains("t3-thread://", StringComparison.Ordinal) ||
              maskedSource.Contains(NativeThreadLinks.HostedPrefix, StringComparison.Ordinal))

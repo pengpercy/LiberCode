@@ -558,7 +558,10 @@ public partial class MessagesTimeline : UserControl
                 // Only currently realized bodies can acquire this new visit.
                 // Any prior render remains retired; it cannot rebind on click.
                 foreach (var body in TurnList.GetVisualDescendants().OfType<MarkdownBody>())
+                {
                     body.RefreshSettledFootnoteOwner();
+                    body.RefreshSettledPlainPreProjection();
+                }
             }, DispatcherPriority.Loaded);
         }
         RefreshInterruptedWorkFolds();
