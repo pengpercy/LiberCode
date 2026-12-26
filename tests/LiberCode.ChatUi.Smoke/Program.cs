@@ -4047,6 +4047,11 @@ if (only == "native-project-import-t3-worktree-sandbox")
     ChatControlChecks.NativeProjectImportT3WorktreeSandbox();
     return 0;
 }
+if (only == "native-project-config-fifo")
+{
+    ChatControlChecks.NativeProjectConfigFifo();
+    return 0;
+}
 if (only == "native-project-import-missing-cwd")
 {
     ChatControlChecks.NativeProjectImportMissingCwd();

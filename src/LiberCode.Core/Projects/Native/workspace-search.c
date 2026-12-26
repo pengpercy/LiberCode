@@ -438,7 +438,159 @@ done:
     if (git>=0) close(git);
     return rc;
 }
+/* Fixed legacy named config only. Portable fstat on pinned O_PATH
+ * descriptors protects old Linux kernels too: no file is opened for data
+ * before its type is known. Preserve stable regular hardlinks and an explicitly
+ * chosen root directory (which may itself be a symlink). A config leaf link
+ * may point only to a simple relative path within that pinned root. */
+enum { PROJECT_CONFIG_LIMIT=128*1024, CONFIG_ABSENT=6, CONFIG_TOO_LARGE=7,
+       CONFIG_SPECIAL=8, CONFIG_REFUSED=9 };
+struct config_route {
+    int root,leaf,target,linked;
+    struct stat root_stat, leaf_stat, target_stat;
+    char relative[MAX_PATH_BYTES+1];
+};
+static int config_same_node(const struct stat *a,const struct stat *b) {
+    return a->st_dev==b->st_dev && a->st_ino==b->st_ino &&
+           (a->st_mode&S_IFMT)==(b->st_mode&S_IFMT);
+}
+static int config_same_stamp(const struct stat *a,const struct stat *b) {
+    return config_same_node(a,b) && a->st_mode==b->st_mode &&
+           a->st_nlink==b->st_nlink && a->st_size==b->st_size &&
+           a->st_mtim.tv_sec==b->st_mtim.tv_sec && a->st_mtim.tv_nsec==b->st_mtim.tv_nsec &&
+           a->st_ctim.tv_sec==b->st_ctim.tv_sec && a->st_ctim.tv_nsec==b->st_ctim.tv_nsec;
+}
+static void config_close(struct config_route *r) {
+    if (r->target>=0 && r->target!=r->leaf) close(r->target);
+    if (r->leaf>=0) close(r->leaf);
+    if (r->root>=0) close(r->root);
+}
+/* Mount IDs are an additional witness on kernels exposing them, not a
+ * precondition for the fixed ordinary named config on older kernels. */
+static int config_mount_id(int fd,uint64_t *id) {
+    struct statx st;
+    if (statx(fd,"",AT_EMPTY_PATH|AT_STATX_DONT_SYNC,STATX_MNT_ID,&st)<0 ||
+        (st.stx_mask&STATX_MNT_ID)!=STATX_MNT_ID) return 0;
+    *id=statx_mnt_id(&st);
+    return 1;
+}
+static int config_inside_mount(int root,int target,const struct stat *root_stat,const struct stat *target_stat) {
+    uint64_t anchor,leaf;
+    if (root_stat->st_dev!=target_stat->st_dev) return 0;
+    return !config_mount_id(root,&anchor) ||
+           (config_mount_id(target,&leaf) && anchor==leaf);
+}
+static int config_walk_link(int root,const struct stat *root_stat,const char *path) {
+    if (!*path || *path=='/' || strlen(path)>MAX_PATH_BYTES || !utf8((const unsigned char *)path)) return -1;
+    for (const unsigned char *p=(const unsigned char *)path;*p;++p)
+        if (*p<32 || *p==127 || *p=='\\') return -1;
+    int parent=dup(root);
+    if (parent<0) return -1;
+    unsigned depth=0;
+    for (;;) {
+        const char *slash=strchr(path,'/');
+        size_t n=slash ? (size_t)(slash-path) : strlen(path);
+        char name[MAX_COMPONENT_BYTES+1]; struct stat st;
+        if (!n || n>MAX_COMPONENT_BYTES || ++depth>16) { close(parent); return -1; }
+        if (n==1 && path[0]=='.' && slash) { path=slash+1; continue; }
+        memcpy(name,path,n); name[n]='\0';
+        // No outward/dotdot, metadata namespace, nested symlink or ambiguous
+        // path resolution. A one-step in-root config link is sufficient.
+        if (skip_name(name)) { close(parent); return -1; }
+        int fd=openat(parent,name,O_PATH|O_NOFOLLOW|O_CLOEXEC|(slash?O_DIRECTORY:0));
+        close(parent);
+        if (fd<0) return -1;
+        if (fstat(fd,&st)<0 || S_ISLNK(st.st_mode) ||
+            !config_inside_mount(root,fd,root_stat,&st)) { close(fd); return -1; }
+        if (!slash) return fd;
+        parent=fd; path=slash+1;
+    }
+}
+static int config_open(const char *absolute,struct config_route *r) {
+    memset(r,0,sizeof *r); r->root=r->leaf=r->target=-1;
+    r->root=open(absolute,O_PATH|O_DIRECTORY|O_CLOEXEC);
+    if (r->root<0) return errno==ENOENT || errno==ENOTDIR ? CONFIG_ABSENT : CONFIG_REFUSED;
+    if (fstat(r->root,&r->root_stat)<0 || !S_ISDIR(r->root_stat.st_mode)) return CONFIG_REFUSED;
+    r->leaf=openat(r->root,"t3.json",O_PATH|O_NOFOLLOW|O_CLOEXEC);
+    if (r->leaf<0) return errno==ENOENT ? CONFIG_ABSENT : CONFIG_REFUSED;
+    if (fstat(r->leaf,&r->leaf_stat)<0) return CONFIG_REFUSED;
+    if (S_ISLNK(r->leaf_stat.st_mode)) {
+        ssize_t n=readlinkat(r->leaf,"",r->relative,sizeof r->relative);
+        if (n<=0 || (size_t)n>=sizeof r->relative) return CONFIG_REFUSED;
+        r->relative[n]='\0';
+        r->linked=1;
+        r->target=config_walk_link(r->root,&r->root_stat,r->relative);
+        if (r->target<0 || fstat(r->target,&r->target_stat)<0) return CONFIG_REFUSED;
+    } else {
+        r->target=r->leaf;
+        r->target_stat=r->leaf_stat;
+        if (!config_inside_mount(r->root,r->target,&r->root_stat,&r->target_stat)) return CONFIG_REFUSED;
+    }
+    if (!S_ISREG(r->target_stat.st_mode)) return CONFIG_SPECIAL;
+    if (r->target_stat.st_nlink<1 || r->target_stat.st_size<0) return CONFIG_REFUSED;
+    if (r->target_stat.st_size>PROJECT_CONFIG_LIMIT) return CONFIG_TOO_LARGE;
+    return 0;
+}
+static int config_current(const char *absolute,const struct config_route *original,int status) {
+    struct config_route current;
+    int current_status=config_open(absolute,&current);
+    int ok=current_status==status &&
+           ((original->root<0 && current.root<0) ||
+            (original->root>=0 && current.root>=0 && config_same_node(&original->root_stat,&current.root_stat))) &&
+           ((original->leaf<0 && current.leaf<0) ||
+            (original->leaf>=0 && current.leaf>=0 && config_same_stamp(&original->leaf_stat,&current.leaf_stat))) &&
+           original->linked==current.linked && !strcmp(original->relative,current.relative) &&
+           ((original->target<0 && current.target<0) ||
+            (original->target>=0 && current.target>=0 && config_same_stamp(&original->target_stat,&current.target_stat)));
+    config_close(&current);
+    return ok;
+}
+static int read_project_config(const char *absolute) {
+    struct config_route route;
+    int status=config_open(absolute,&route),rc=CONFIG_REFUSED,proc=-1,fd=-1;
+    unsigned char *bytes=NULL;
+    struct stat opened,after;
+    if (status) {
+        if (status!=CONFIG_REFUSED && config_current(absolute,&route,status)) rc=status;
+        goto done;
+    }
+    proc=proc_fd();
+    if (proc<0) goto done;
+    char entry[32];
+    int printed=snprintf(entry,sizeof entry,"%d",route.target);
+    if (printed<=0 || (size_t)printed>=sizeof entry) goto done;
+    fd=openat(proc,entry,O_RDONLY|O_NONBLOCK|O_CLOEXEC);
+    if (fd<0 || fstat(fd,&opened)<0 || !S_ISREG(opened.st_mode) ||
+        !config_same_stamp(&route.target_stat,&opened)) goto done;
+    size_t bound=(size_t)opened.st_size+1,used=0;
+    bytes=malloc(bound);
+    if (!bytes) goto done;
+    while (used<bound) {
+        ssize_t got=read(fd,bytes+used,bound-used);
+        if (got<0 && errno==EINTR) continue;
+        if (got<0) goto done;
+        if (!got) break;
+        used+=(size_t)got;
+    }
+    if (used!=(size_t)opened.st_size || fstat(fd,&after)<0 ||
+        !config_same_stamp(&opened,&after) || !config_current(absolute,&route,0)) goto done;
+    rc=fwrite(bytes,1,used,stdout)==used && fflush(stdout)==0 ? 0 : 5;
+done:
+    free(bytes);
+    if (fd>=0) close(fd);
+    if (proc>=0) close(proc);
+    config_close(&route);
+    return rc;
+}
 int main(int argc,char **argv) {
+    if (argc==3 && !strcmp(argv[1],"--read-project-config")) {
+        // Do not impose generic scan root/mount-ID requirements on the
+        // historical fixed config name; the chosen root itself is authorized.
+        if (argv[2][0]!='/' || strlen(argv[2])>MAX_PATH_BYTES ||
+            !utf8((const unsigned char *)argv[2])) return 2;
+        signal(SIGPIPE,SIG_IGN);
+        return read_project_config(argv[2]);
+    }
     struct scan state={0}; struct statx rootstat;
     char path[MAX_PATH_BYTES+1];
     int scan=argc==3 && !strcmp(argv[1],"--scan");
