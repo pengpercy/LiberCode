@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using LiberCode.Core.Projects;
+using LiberCode.Core.Preview;
 using System.Text.RegularExpressions;
 using Avalonia.Media.Imaging;
 using SkiaSharp;
@@ -65,7 +66,9 @@ internal static partial class ProjectFavicon
         {
             var icon = declaration.StartsWith(InlinePngPrefix, StringComparison.Ordinal)
                 ? LoadInlinePng(declaration)
-                : LoadWorkspaceIcon(root, declaration);
+                : declaration.StartsWith(ProjectInlinePercentPng.Prefix, StringComparison.Ordinal)
+                    ? LoadInlinePercentPng(declaration)
+                    : LoadWorkspaceIcon(root, declaration);
             if (icon is not null) return icon;
         }
         return LoadWorkspaceIcon(root, "web/favicon.png");
@@ -84,7 +87,15 @@ internal static partial class ProjectFavicon
             if (!(char.IsAsciiLetterOrDigit(c) || c is '+' or '/' or '=')) return null;
         var data = new byte[payload.Length / 4 * 3];
         if (!Convert.TryFromBase64Chars(payload, data, out var length) || length == 0) return null;
+        return RenderInlinePng(data, length);
+    }
 
+    private static ProjectIconAppearance? LoadInlinePercentPng(string declaration) =>
+        ProjectInlinePercentPng.TryPrepare(declaration, out var canonical)
+            ? RenderInlinePng(canonical.ToArray(), canonical.Length) : null;
+
+    private static ProjectIconAppearance? RenderInlinePng(byte[] data, int length)
+    {
         try
         {
             // The data URL is never stored or fetched. Decode a bounded
@@ -115,8 +126,13 @@ internal static partial class ProjectFavicon
                 var attributes = HtmlAttribute().Matches(match.Value[5..]).Cast<Match>();
                 var rel = attributes.FirstOrDefault(attribute => attribute.Groups[1].Value.Equals("rel", StringComparison.OrdinalIgnoreCase));
                 var href = attributes.FirstOrDefault(attribute => attribute.Groups[1].Value.Equals("href", StringComparison.OrdinalIgnoreCase));
+                var value = AttributeValue(href);
+                if (value.Trim().StartsWith(ProjectInlinePercentPng.Prefix, StringComparison.Ordinal) &&
+                    (attributes.Count(attribute => attribute.Groups[1].Value.Equals("rel", StringComparison.OrdinalIgnoreCase)) != 1 ||
+                     attributes.Count(attribute => attribute.Groups[1].Value.Equals("href", StringComparison.OrdinalIgnoreCase)) != 1))
+                    return ""; // The new literal percent spelling requires an unambiguous declaration.
                 return AttributeValue(rel).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Contains("icon", StringComparer.OrdinalIgnoreCase)
-                    ? AttributeValue(href) : "";
+                    ? value : "";
             });
             var inlineAllowed = sourcePath.EndsWith(".html", StringComparison.Ordinal);
             var declarations = links.Select(value => (Value: value, InlinePng: inlineAllowed))
@@ -127,6 +143,14 @@ internal static partial class ProjectFavicon
                 if (declared.StartsWith(InlinePngPrefix, StringComparison.Ordinal))
                 {
                     if (inlinePng && declared.Length <= InlinePngUrlLimit) yield return declared;
+                    continue;
+                }
+                if (declared.StartsWith(ProjectInlinePercentPng.Prefix, StringComparison.Ordinal))
+                {
+                    // Unlike a relative path, this exact literal byte spelling
+                    // cannot be trimmed or decoded by a permissive URI parser.
+                    if (inlinePng && value == declared && declared.Length <= ProjectInlinePercentPng.MaximumUrlLength)
+                        yield return declared;
                     continue;
                 }
                 var href = declared.Split(['?', '#'], 2)[0].Trim();

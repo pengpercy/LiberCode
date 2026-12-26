@@ -4675,6 +4675,11 @@ if (only == "sidebar-tag-goal")
     ChatControlChecks.SidebarTagGoal();
     return 0;
 }
+if (only == "native-project-inline-percent-png")
+{
+    ChatControlChecks.NativeProjectInlinePercentPng();
+    return 0;
+}
 if (only == "project-workspace-defaults")
 {
     ChatControlChecks.ProjectWorkspaceDefaults();
