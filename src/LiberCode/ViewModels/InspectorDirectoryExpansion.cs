@@ -10,6 +10,9 @@ public sealed partial class MainWindowViewModel
     private const int MaximumPendingFolderRows = 16;
     private readonly Dictionary<(FileTreeReloadOwner Owner, string Relative), FolderReadSlot> _fileTreeDirectoryLoads = [];
     private object? _fileTreeDirectoryLoadSurface;
+    // Full retirement withdraws the surface's current disclosure intent.
+    // Capture/refresh must distinguish a leave-and-return of the same surface.
+    private long _fileTreeDirectoryRetirementEpoch;
 
     private sealed record FolderReadAttempt(object Surface, FileTreeNode Row, string FullPath, string Relative,
         CancellationTokenSource Lifetime, CancellationToken Token);
@@ -31,7 +34,7 @@ public sealed partial class MainWindowViewModel
     private bool IsVisibleDirectoryOwner(FileTreeReloadOwner owner, FileTreeNode row, object surface) =>
         ReferenceEquals(_fileTreeDirectoryLoadSurface, surface) &&
         OwnsFileTreeReload(owner) && IsRightPanelOpen && IsFilesTab && IsFileTreeVisible && row.IsExpanded &&
-        string.IsNullOrWhiteSpace(FileTreeSearchQuery) && VisibleFileTreeNodes.Contains(row);
+        !IsFileContentSearchMode && string.IsNullOrWhiteSpace(FileTreeSearchQuery) && VisibleFileTreeNodes.Contains(row);
 
     private void StartExpandedLocalFolder(FileTreeReloadOwner owner, FileTreeNode row)
     {
@@ -73,7 +76,13 @@ public sealed partial class MainWindowViewModel
 
     private void RetireFileTreeDirectoryLoads()
     {
-        foreach (var slot in _fileTreeDirectoryLoads.Values.ToArray()) RetireFolderRead(slot);
+        unchecked { _fileTreeDirectoryRetirementEpoch++; }
+        // IsDirectoryLoading notifications may synchronously run another
+        // disclosure. Retire only the attempts owned at this boundary, not
+        // a newly installed desired read in a previously captured slot.
+        var retired = _fileTreeDirectoryLoads.Values.Select(slot => (Slot: slot, Attempt: slot.Desired)).ToArray();
+        foreach (var (slot, attempt) in retired)
+            if (attempt is not null && ReferenceEquals(slot.Desired, attempt)) RetireFolderRead(slot);
     }
 
     private void RetireInvisibleFileTreeDirectoryLoads()

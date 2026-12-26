@@ -1663,6 +1663,11 @@ if (only == "native-create-local-branch")
     ChatControlChecks.NativeCreateBranch();
     return 0;
 }
+if (only == "native-files-pending-refresh")
+{
+    ChatControlChecks.NativeFilesPendingRefresh();
+    return 0;
+}
 if (only == "native-files-folder-loading")
 {
     ChatControlChecks.NativeFilesFolderLoading();

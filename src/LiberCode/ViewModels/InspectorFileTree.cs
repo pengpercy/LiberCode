@@ -654,7 +654,11 @@ public sealed partial class MainWindowViewModel
     [RelayCommand]
     private void RefreshFileTree()
     {
-        RetireFileTreeDirectoryLoads();
+        // A same-owner visible refresh retains the user's outstanding folder
+        // disclosures until the admitted listing is ready to replace them.
+        if (_fileTreeReload is not { } owner || _fileTreeDirectoryLoadSurface is not { } surface ||
+            !OwnsPendingFolderRefreshSurface(owner, surface))
+            RetireFileTreeDirectoryLoads();
         EnsureFileTreeLoaded(forceRefresh: true);
     }
 

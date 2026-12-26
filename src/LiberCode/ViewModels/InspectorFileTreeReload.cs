@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using LiberCode.Core.Lifecycle;
@@ -146,6 +147,25 @@ public sealed partial class MainWindowViewModel
         }
     }
 
+    private bool OwnsPendingFolderRefreshSurface(FileTreeReloadOwner owner, object surface) =>
+        OwnsFileTreeReload(owner) && ReferenceEquals(_fileTreeDirectoryLoadSurface, surface) &&
+        IsRightPanelOpen && IsFilesTab && IsFileTreeVisible && !IsFileContentSearchMode &&
+        !IsImportedPreview && string.IsNullOrWhiteSpace(FileTreeSearchQuery);
+
+    private Dictionary<string, FolderReadAttempt> CapturePendingFolderRefresh(FileTreeReloadOwner owner)
+    {
+        Dictionary<string, FolderReadAttempt> pending = new(StringComparer.Ordinal);
+        if (_fileTreeDirectoryLoadSurface is not { } surface || !OwnsPendingFolderRefreshSurface(owner, surface))
+            return pending;
+        foreach (var (key, slot) in _fileTreeDirectoryLoads)
+            if (ReferenceEquals(key.Owner, owner) && slot.Desired is { } attempt &&
+                !attempt.Token.IsCancellationRequested && attempt.Row.IsDirectoryLoading &&
+                !attempt.Row.ChildrenLoaded && attempt.Row.Children.Count == 0 &&
+                IsVisibleDirectoryOwner(owner, attempt.Row, surface) && ReferenceEquals(attempt.Surface, surface))
+                pending.TryAdd(key.Relative, attempt);
+        return pending;
+    }
+
     private void ApplyFileTreeReload(FileTreeReloadOwner owner,
         IReadOnlyDictionary<string, IReadOnlyList<LocalFileTreeEntry>> listings, HashSet<string> ignoredNames, bool hasGitMarker)
     {
@@ -155,9 +175,31 @@ public sealed partial class MainWindowViewModel
         if (DeferFileTreeRangeMutation(() =>
             { if (OwnsFileTreeReload(owner) && !owner.Sequence.IsPending) RequestFileTreeReload(owner); })) return;
         var directoryReadsIdle = _fileTreeDirectoryLoads.Count == 0;
+        var pending = CapturePendingFolderRefresh(owner);
+        // Retiring our own obsolete reads can publish IsDirectoryLoading
+        // changes synchronously. A callback may leave Files/search and return
+        // under the very same owner/surface. Any further full retirement
+        // invalidates the captured intent even if all other identity matches.
+        var transferEpoch = unchecked(_fileTreeDirectoryRetirementEpoch + 1);
         RetireFileTreeDirectoryLoads();
-        if (TryApplyOwnedFileTreeDelta(owner, listings, ignoredNames, hasGitMarker, directoryReadsIdle)) return;
+        if (!OwnsFileTreeReload(owner)) return;
+        // A synchronous retirement observer may explicitly disclose a row
+        // again. Preserve that newer exact read and row; request a current
+        // listing rather than replace it with a snapshot preceding the click.
+        if (!owner.Sequence.IsPending && _fileTreeDirectoryLoads.Any(pair =>
+                ReferenceEquals(pair.Key.Owner, owner) && pair.Value.Desired is { } desired &&
+                !desired.Token.IsCancellationRequested && IsVisibleDirectoryOwner(owner, desired.Row, desired.Surface)))
+            RequestFileTreeReload(owner);
+        if (owner.Sequence.IsPending ||
+            TryApplyOwnedFileTreeDelta(owner, listings, ignoredNames, hasGitMarker, directoryReadsIdle))
+        {
+            // A delta (or a newer scan admitted by a callback) keeps the old
+            // row objects. Restart only matching still-expanded visible rows.
+            foreach (var attempt in pending.Values) RestartPending(attempt, attempt.Row);
+            return;
+        }
 
+        var projectedPending = new List<(FolderReadAttempt Attempt, FileTreeNode Row)>();
         var current = CaptureLoadedFileTreeFolders();
         var failed = CaptureFailedFileTreeFolders();
         CancelFileTreeDecoration();
@@ -169,9 +211,68 @@ public sealed partial class MainWindowViewModel
         _fileTreeRoots.Clear();
         _fileTreeRoots.AddRange(ProjectRows("", owner.Root, 0));
         if (string.IsNullOrWhiteSpace(FileTreeSearchQuery))
-            RebuildVisibleFileTree();
+        {
+            // Mount unloaded projected rows collapsed. A collection subscriber
+            // may retire the intent or explicitly change a row while publishing
+            // it. Do not expose a pre-expanded ghost or replace the newer click.
+            HashSet<FileTreeNode> changedDuringMount = new(ReferenceEqualityComparer.Instance);
+            void ObserveMountedRow(object? sender, PropertyChangedEventArgs args)
+            {
+                if (args.PropertyName == nameof(FileTreeNode.IsExpanded) && sender is FileTreeNode row)
+                    changedDuringMount.Add(row);
+            }
+            foreach (var (_, row) in projectedPending) row.PropertyChanged += ObserveMountedRow;
+            try { RebuildVisibleFileTree(); }
+            finally
+            {
+                foreach (var (_, row) in projectedPending) row.PropertyChanged -= ObserveMountedRow;
+            }
+            foreach (var (attempt, row) in projectedPending)
+                if (!changedDuringMount.Contains(row)) RestartProjectedPending(attempt, row);
+        }
         else
             RefreshOwnedFilenameSearch(owner);
+
+        bool CanTransferPending(FolderReadAttempt attempt, FileTreeNode row) =>
+            _fileTreeDirectoryRetirementEpoch == transferEpoch &&
+            OwnsPendingFolderRefreshSurface(owner, attempt.Surface) &&
+            VisibleFileTreeNodes.Contains(row) && row.IsDirectory && !row.ChildrenLoaded && row.Children.Count == 0 &&
+            row.FullPath == attempt.FullPath && row.RelativePath == attempt.Relative;
+
+        bool HasCurrentRead(FileTreeNode row) =>
+            _fileTreeDirectoryLoads.TryGetValue((owner, row.RelativePath), out var slot) &&
+            slot.Desired is { } desired && ReferenceEquals(desired.Row, row) && !desired.Token.IsCancellationRequested;
+
+        void RestartProjectedPending(FolderReadAttempt attempt, FileTreeNode row)
+        {
+            if (!CanTransferPending(attempt, row) || row.IsExpanded || row.HasDirectoryLoadError || HasCurrentRead(row))
+                return;
+            row.IsExpanded = true;
+            // Expansion itself can synchronously retire the scope or install a
+            // newer explicit read. Only the still-current transfer may start.
+            if (CanTransferPending(attempt, row) && !row.HasDirectoryLoadError &&
+                IsVisibleDirectoryOwner(owner, row, attempt.Surface) && !HasCurrentRead(row))
+                StartExpandedLocalFolder(owner, row);
+            if (_fileTreeDirectoryRetirementEpoch != transferEpoch &&
+                OwnsFileTreeReload(owner) && ReferenceEquals(_fileTreeDirectoryLoadSurface, attempt.Surface) &&
+                VisibleFileTreeNodes.Contains(row) && row.IsExpanded && !row.ChildrenLoaded &&
+                !row.IsDirectoryLoading && !row.HasDirectoryLoadError && !HasCurrentRead(row))
+                row.IsExpanded = false;
+        }
+
+        void RestartPending(FolderReadAttempt attempt, FileTreeNode row)
+        {
+            // The refresh only carries disclosure intent, not the cancelled
+            // worker's bytes or filesystem authority. StartExpandedLocalFolder
+            // reuses the existing bounded slot and verifies the ordinary path
+            // before and after its fresh directory enumeration.
+            if (_fileTreeDirectoryRetirementEpoch == transferEpoch &&
+                OwnsPendingFolderRefreshSurface(owner, attempt.Surface) &&
+                IsVisibleDirectoryOwner(owner, row, attempt.Surface) &&
+                row.IsDirectory && !row.ChildrenLoaded && row.Children.Count == 0 &&
+                row.FullPath == attempt.FullPath && row.RelativePath == attempt.Relative)
+                StartExpandedLocalFolder(owner, row);
+        }
 
         List<FileTreeNode> ProjectRows(string relative, string full, int depth)
         {
@@ -186,6 +287,17 @@ public sealed partial class MainWindowViewModel
                     node.ChildrenLoaded = true;
                     node.IsExpanded = expanded;
                     node.Children.AddRange(ProjectRows(entry.RelativePath, entry.FullPath, depth + 1));
+                }
+                else if (entry.IsDirectory && pending.TryGetValue(entry.RelativePath, out var attempt) &&
+                    entry.FullPath == attempt.FullPath && entry.Name == attempt.Row.Name && depth == attempt.Row.Depth &&
+                    _fileTreeDirectoryRetirementEpoch == transferEpoch &&
+                    OwnsPendingFolderRefreshSurface(owner, attempt.Surface) &&
+                    IsVisibleDirectoryOwner(owner, attempt.Row, attempt.Surface))
+                {
+                    // An exact current listing still names this unloaded
+                    // directory. Carry its expanded intent to the new row;
+                    // never transfer cached contents, old tasks or errors.
+                    projectedPending.Add((attempt, node));
                 }
                 else if (entry.IsDirectory && failed.TryGetValue(entry.RelativePath, out var failedExpanded))
                 {

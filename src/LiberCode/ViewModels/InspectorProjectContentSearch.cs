@@ -113,7 +113,13 @@ public sealed partial class MainWindowViewModel
         OnPropertyChanged(nameof(CanSearchProjectContent));
     }
 
-    partial void OnIsFileContentSearchModeChanged(bool value) => ScheduleProjectContentSearch();
+    partial void OnIsFileContentSearchModeChanged(bool value)
+    {
+        // Contents mode hides the filename tree just like leaving Files.
+        // A return to the same tree is not permission to resume old disclosures.
+        if (value) RetireFileTreeDirectoryLoads();
+        ScheduleProjectContentSearch();
+    }
     partial void OnFileContentSearchQueryChanged(string value) => ScheduleProjectContentSearch();
     partial void OnFileContentSearchMatchCaseChanged(bool value) => ScheduleProjectContentSearch();
     partial void OnFileContentSearchWholeWordChanged(bool value) => ScheduleProjectContentSearch();
