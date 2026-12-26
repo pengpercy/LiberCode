@@ -142,6 +142,7 @@ public sealed partial class PullRequestItemViewModel : ObservableObject
     internal InspectorReviewDraftSource? ReviewDraftSource { get; set; }
     internal PalettePullRequestObservation? PaletteObservation { get; set; }
     internal bool HasUnambiguousPrSeenHeadObservation { get; set; }
+    internal PrActivityReviewScope? ActivityReviewScope { get; set; }
     public bool OffersBodyReviewDraft => ReviewDraftSource is not null && Model.BodyReviewFindings is { Count: > 0 };
     internal bool IsLocallyLinked { get; set; }
     [ObservableProperty] private string _threadLinkAction = "";
@@ -524,10 +525,22 @@ public sealed partial class MainWindowViewModel
         ? UiText.T("先显示最早的动态") : UiText.T("先显示最新的动态");
 
     // Only the visible Activity owns these rows and its own display order.
-    public IReadOnlyList<PullRequestCommentItem> VisiblePrActivityComments =>
-        IsRightPanelOpen && IsPullRequestTab && IsPrActivitySubTab &&
-            PrActivityCommentGroup is not { IsExpanded: false } && SelectedPullRequest is { } pr
-            ? IsPrActivityNewestFirst ? pr.CommentsNewestFirst : pr.CommentsOldestFirst : [];
+    public IReadOnlyList<PullRequestCommentItem> VisiblePrActivityComments
+    {
+        get
+        {
+            if (!IsRightPanelOpen || !IsPullRequestTab || !IsPrActivitySubTab ||
+                PrActivityCommentGroup is { IsExpanded: false } || SelectedPullRequest is not { } pr) return [];
+            if (CurrentPrActivityReviews(pr) is not { Count: > 0 } reviews)
+                return IsPrActivityNewestFirst ? pr.CommentsNewestFirst : pr.CommentsOldestFirst;
+            var all = pr.Comments.Concat(reviews);
+            return (IsPrActivityNewestFirst ? all.OrderByDescending(row => row.CreatedAt ?? DateTimeOffset.MinValue)
+                : all.OrderBy(row => row.CreatedAt ?? DateTimeOffset.MinValue)).ToArray();
+        }
+    }
+
+    public bool HasPrActivityEntries => SelectedPullRequest is { } row &&
+        (row.HasComments || CurrentPrActivityReviews(row).Count > 0);
 
     partial void OnActivePullRequestSubTabChanged(string value)
     {
@@ -825,6 +838,11 @@ public sealed partial class MainWindowViewModel
             {
                 if (request != _workspaceRequest || reopening is not null &&
                     (!OwnsReopeningPullRequestScope(reopening) || !IsRightPanelOpen || !IsPullRequestTab)) return;
+                // Capture the original accepted request's display owner before
+                // list/selection notifications can synchronously enter another visit.
+                var activityProject = CurrentProject?.Id;
+                var activityThread = ActiveThread?.ThreadId;
+                var activityVisit = ComposerDraftVisit;
                 var restoreExact = reopening is not null && ReferenceEquals(reopening, _reopeningPullRequest) &&
                     reopening.Request == request;
                 if (restoreExact) RetireReopeningPullRequest();
@@ -857,7 +875,12 @@ public sealed partial class MainWindowViewModel
                     {
                         BindPalettePullRequestSnapshot(row, reviewRepository, root);
                         BindPrSeenHeadObservation(row, prs);
-                        if (surface == "PR") BindInspectorReviewDraftSource(row, reviewRepository, root);
+                        if (surface == "PR")
+                        {
+                            BindInspectorReviewDraftSource(row, reviewRepository, root);
+                            BindPrActivityReviewScope(row, prs, reviewRepository, root,
+                                request, activityProject, activityThread, activityVisit);
+                        }
                     }
                     InspectorRecentPullRequests.Add(row);
                 }

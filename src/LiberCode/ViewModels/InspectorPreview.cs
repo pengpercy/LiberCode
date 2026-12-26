@@ -93,6 +93,11 @@ public sealed partial class MainWindowViewModel
         RetireHiddenDiffHunkNotesOutsideOwner();
         ResetDiffHunkPanel();
         var request = ++_workspaceRequest;
+        // A same-project/thread refresh leaves the ordinary PR list mounted
+        // while its read is pending. Its old transient review receipt is
+        // already invalid, so retire the visible projection synchronously.
+        if (SelectedPullRequest?.ActivityReviewScope is not null)
+            RefreshPrActivityCommentGroup();
         HidePrSeenHeadNotice();
         QueueDetailsLinkedPullRequestRefresh();
         var root = InspectorWorkingDirectory;

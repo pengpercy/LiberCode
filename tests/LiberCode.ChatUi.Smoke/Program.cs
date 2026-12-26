@@ -788,6 +788,11 @@ if (only == "native-pr-passive-seen-head")
     ChatControlChecks.NativePrPassiveSeenHead();
     return 0;
 }
+if (only == "native-pr-activity-review-events")
+{
+    ChatControlChecks.NativePrActivityReviewEvents();
+    return 0;
+}
 if (only == "native-pull-request-review-verdicts")
 {
     ChatControlChecks.NativePullRequestReviewVerdicts();

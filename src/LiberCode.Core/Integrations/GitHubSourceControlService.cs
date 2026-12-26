@@ -16,6 +16,20 @@ public sealed record PullRequestCommentItem(string Author, string Body, DateTime
     // A local navigation hint on a live observation, not extra offline history.
     [System.Text.Json.Serialization.JsonIgnore]
     public string? IssueCommentUrl { get; internal init; }
+    // An inert review-event presentation, never part of the ordinary Comments
+    // collection or any draft/action evidence.
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? ActivityReviewState { get; internal init; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool IsActivityReview => ActivityReviewState is not null;
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool IsActivityApproval => ActivityReviewState == "APPROVED";
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool IsActivityChangeRequest => ActivityReviewState == "CHANGES_REQUESTED";
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool IsActivityReviewComment => ActivityReviewState == "COMMENTED";
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string ActivityCommentMarkdown => IsActivityReview ? "" : Body;
 }
 public sealed record PullRequestDetail(
     int Number,
@@ -47,6 +61,8 @@ public sealed record PullRequestDetail(
     // observation; do not widen the persisted offline list.
     [System.Text.Json.Serialization.JsonIgnore]
     public IReadOnlyList<PullRequestBodyReview>? BodyReviewFindings { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public IReadOnlyList<PullRequestCommentItem>? ActivityReviews { get; internal init; }
     public string? HeadRepository { get; init; }
     // Only the validated repository route of the live GitHub observation may mint targets.
     [System.Text.Json.Serialization.JsonIgnore]
@@ -136,7 +152,7 @@ public sealed class GitHubSourceControlService(ProjectMachine? machine = null)
         if (error is not null)
             return ([], error, error is GitHubTimeout or GitHubNetworkUnavailable ? repo : null);
         var repoDisplay = repo is not null && repo.Contains('/') ? string.Join('/', repo.Split('/').TakeLast(2)) : "";
-        var rows = ParseObservedPullRequestDetailsJson(stdout, repoDisplay, repo);
+        var rows = ParseObservedPullRequestDetailsJson(stdout, repoDisplay, repo, includeReviewVerdicts && repo is not null);
         if (before is { } scope && string.Equals(repo, scope.Repository, StringComparison.OrdinalIgnoreCase) &&
             await ObserveLocalPullRequestScopeAsync(workingDirectory, ct) is { } after &&
             _machine.SamePath(scope.Checkout, after.Checkout) && string.Equals(scope.Repository, after.Repository, StringComparison.OrdinalIgnoreCase))
@@ -242,6 +258,114 @@ public sealed class GitHubSourceControlService(ProjectMachine? machine = null)
         return findings.Count == 0 ? null : findings;
     }
 
+    private static IReadOnlyList<PullRequestCommentItem>? ReadActivityReviews(JsonElement pr)
+    {
+        try { return ReadActivityReviewsCore(pr); }
+        catch (InvalidOperationException) { return null; } // malformed escaped string
+    }
+
+    private static IReadOnlyList<PullRequestCommentItem>? ReadActivityReviewsCore(JsonElement pr)
+    {
+        const int maximumRows = 256, maximumBody = 4096, maximumText = 64 * 1024;
+        if (!UniqueActivityProperties(pr) ||
+            Property(pr, "reviews") is not { ValueKind: JsonValueKind.Array } reviews ||
+            reviews.GetArrayLength() > maximumRows ||
+            Property(pr, "comments") is not { ValueKind: JsonValueKind.Array } comments ||
+            comments.GetArrayLength() > maximumRows) return null;
+
+        // Admission needs a complete bounded roster of exact IDs. Do not
+        // fabricate or deduplicate a transient event when the payload is
+        // ambiguous, including collisions with the ordinary comments.
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var comment in comments.EnumerateArray())
+            if (!UniqueActivityProperties(comment) || !TryActivityId(comment, ids) ||
+                !TryActivityTime(Value(comment, "createdAt"), out _)) return null;
+        var rows = new List<PullRequestCommentItem>();
+        var text = 0;
+        try
+        {
+            foreach (var review in reviews.EnumerateArray())
+            {
+                if (!UniqueActivityProperties(review) || !TryActivityId(review, ids) ||
+                    !TryActivityTime(Value(review, "submittedAt"), out var submitted) ||
+                    Value(review, "state") is not ("APPROVED" or "CHANGES_REQUESTED" or "COMMENTED") ||
+                    Property(review, "isMinimized").ValueKind is not
+                        (JsonValueKind.Undefined or JsonValueKind.False or JsonValueKind.True)) return null;
+
+                var state = Value(review, "state")!;
+                var bodyProperty = Property(review, "body");
+                if (bodyProperty.ValueKind != JsonValueKind.String ||
+                    Value(review, "body") is not { Length: <= maximumBody } body ||
+                    !IsLiteralActivityText(body, multiline: true)) return null;
+                var author = Property(review, "author");
+                string login;
+                if (author.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined) login = "GitHub";
+                else if (UniqueActivityProperties(author) &&
+                    Value(author, "login") is { Length: > 0 and <= 80 } name &&
+                    name.All(ch => char.IsAsciiLetterOrDigit(ch) || ch is '-' or '_' or '[' or ']'))
+                    login = name;
+                else return null;
+
+                text += body.Length + login.Length;
+                if (text > maximumText) return null;
+                if (Property(review, "isMinimized").ValueKind == JsonValueKind.True ||
+                    state == "COMMENTED" && string.IsNullOrWhiteSpace(body)) continue;
+                rows.Add(new(login, string.IsNullOrWhiteSpace(body) ? "" : body, submitted)
+                {
+                    ActivityReviewState = state
+                });
+            }
+        }
+        catch (InvalidOperationException) { return null; } // malformed escaped string
+        return rows.Count == 0 ? null : rows.AsReadOnly();
+    }
+
+    private static bool UniqueActivityProperties(JsonElement item)
+    {
+        if (item.ValueKind != JsonValueKind.Object) return false;
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var property in item.EnumerateObject())
+            if (names.Count >= 128 || !names.Add(property.Name)) return false;
+        return true;
+    }
+
+    private static bool TryActivityId(JsonElement item, HashSet<string> ids) =>
+        Value(item, "id") is { Length: > 0 and <= 128 } id &&
+        id.All(ch => char.IsAsciiLetterOrDigit(ch) || ch is '_' or '-' or '+' or '/' or '=') &&
+        ids.Add(id);
+
+    private static bool TryActivityTime(string? value, out DateTimeOffset parsed)
+    {
+        parsed = default;
+        // GitHub's observed RFC3339 timestamp: explicit zone, not a local
+        // time or a culture/date-only approximation.
+        if (value is not { Length: >= 20 and <= 35 } || value[10] != 'T' ||
+            !(value.EndsWith('Z') || value.Length >= 25 &&
+                value[^6] is '+' or '-' && value[^3] == ':')) return false;
+        return value.EndsWith('Z')
+            ? DateTimeOffset.TryParseExact(value,
+                ["yyyy-MM-dd'T'HH:mm:ss'Z'", "yyyy-MM-dd'T'HH:mm:ss.FFFFFFF'Z'"],
+                CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out parsed)
+            : DateTimeOffset.TryParseExact(value,
+                ["yyyy-MM-dd'T'HH:mm:sszzz", "yyyy-MM-dd'T'HH:mm:ss.FFFFFFFzzz"],
+                CultureInfo.InvariantCulture, DateTimeStyles.None, out parsed);
+    }
+
+    private static bool IsLiteralActivityText(string value, bool multiline)
+    {
+        for (var offset = 0; offset < value.Length;)
+        {
+            if (System.Text.Rune.DecodeFromUtf16(value.AsSpan(offset), out var rune, out var consumed) !=
+                System.Buffers.OperationStatus.Done) return false;
+            var category = System.Text.Rune.GetUnicodeCategory(rune);
+            if (category == UnicodeCategory.Format ||
+                category == UnicodeCategory.Control && !(multiline && rune.Value is '\r' or '\n' or '\t'))
+                return false;
+            offset += consumed;
+        }
+        return true;
+    }
+
     private static Uri? ResolveIssueReferenceRepository(string? route, string repository, int number, string advertisedUrl)
     {
         if (route is not { Length: > 0 and <= 512 } || number <= 0 || advertisedUrl.Length > 1024 ||
@@ -264,7 +388,7 @@ public sealed class GitHubSourceControlService(ProjectMachine? machine = null)
         ParseObservedPullRequestDetailsJson(json, fallbackRepo, verifiedGitHubRepository: null);
 
     private static IReadOnlyList<PullRequestDetail> ParseObservedPullRequestDetailsJson(string json, string fallbackRepo,
-        string? verifiedGitHubRepository)
+        string? verifiedGitHubRepository, bool includeActivityReviews = false)
     {
         if (string.IsNullOrWhiteSpace(json)) return [];
         try
@@ -369,6 +493,12 @@ public sealed class GitHubSourceControlService(ProjectMachine? machine = null)
                         : null,
                     ReviewVerdicts = ReadReviewVerdicts(Property(pr, "reviews")),
                     BodyReviewFindings = ReadBodyReviewFindings(Property(pr, "reviews")),
+                    // Only this already-opted-in, verified live list may supply
+                    // display events. The ordinary comments and action evidence
+                    // remain exactly as they were.
+                    ActivityReviews = includeActivityReviews &&
+                        ResolveIssueReferenceRepository(verifiedGitHubRepository, repo, number, url) is not null
+                        ? ReadActivityReviews(pr) : null,
                     HeadObject = Value(pr, "baseRefName") is { Length: > 0 } ? Value(pr, "headRefOid") : null,
                     HeadRepository = sourceRepo is not null && IsRepositoryName(sourceRepo) ? sourceRepo : null
                 });

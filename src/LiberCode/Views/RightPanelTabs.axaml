@@ -1812,7 +1812,7 @@
                                 <TextBlock Text="{Binding PrActivitySortLabel}" Classes="muted" FontSize="12" FontWeight="Medium" />
                             </Button>
                             <TextBlock Text="{local:UiString '还没有动态记录。'}" Classes="muted" FontSize="12"
-                                       IsVisible="{Binding !SelectedPullRequest?.HasComments}" />
+                                       IsVisible="{Binding !HasPrActivityEntries}" />
                             <ContentControl Content="{Binding PrActivityCommentGroup}" IsVisible="{Binding !!PrActivityCommentGroup}">
                                 <ContentControl.ContentTemplate>
                                     <DataTemplate x:DataType="vm:PullRequestActivityCommentGroup">
@@ -1833,7 +1833,16 @@
                                     <Border Background="{DynamicResource SubtleSurfaceBrush}" CornerRadius="8" Padding="10,8" Margin="0,0,0,8">
                                         <StackPanel Spacing="6">
                                             <TextBlock Text="{Binding Author}" FontSize="12" FontWeight="SemiBold" />
-                                            <local:MarkdownBody Focusable="True" IsTabStop="False" OpenChatLinksExternally="True" SourceText="{Binding Body}" />
+                                            <TextBlock Text="{local:UiString '已批准'}" Classes="muted" FontSize="12"
+                                                       IsVisible="{Binding IsActivityApproval}" />
+                                            <TextBlock Text="{local:UiString '要求修改'}" Classes="muted" FontSize="12"
+                                                       IsVisible="{Binding IsActivityChangeRequest}" />
+                                            <TextBlock Text="{local:UiString '评论'}" Classes="muted" FontSize="12"
+                                                       IsVisible="{Binding IsActivityReviewComment}" />
+                                            <SelectableTextBlock Text="{Binding Body}" TextWrapping="Wrap"
+                                                                 IsVisible="{Binding IsActivityReview}" />
+                                            <local:MarkdownBody Focusable="True" IsTabStop="False" OpenChatLinksExternally="True"
+                                                                IsVisible="{Binding !IsActivityReview}" SourceText="{Binding ActivityCommentMarkdown}" />
                                         </StackPanel>
                                     </Border>
                                 </DataTemplate></ItemsControl.ItemTemplate>
