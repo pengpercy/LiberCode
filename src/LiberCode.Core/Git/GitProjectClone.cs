@@ -138,6 +138,16 @@ public static class GitProjectClone
             if (PlanDestination(destination) is not { } plan)
                 return new(null, "请选择尚不存在的本地目标文件夹。");
 
+            // A pane-local busy flag cannot prevent another pane from cloning the
+            // same destination. Compare already-normalized publication roots:
+            // the first missing component is what promotion atomically publishes.
+            using var reservation = CloneReservation.TryAcquire(plan.PublishRoot);
+            if (reservation is null)
+                return new(null, "目标文件夹正在克隆，请等待当前克隆完成。");
+            // A previous owner may have promoted while this request was planning.
+            if (Exists(plan.PublishRoot))
+                return new(null, "请选择尚不存在的本地目标文件夹。");
+
             var id = Guid.NewGuid().ToString("N");
             var stage = Path.Combine(plan.Parent, ".libercode-clone-" + id);
             if (!GitCloneDirectories.TryCreateStage(stage) || !PlainRoute(stage))
@@ -204,6 +214,41 @@ public static class GitProjectClone
             NotSupportedException or System.ComponentModel.Win32Exception)
         {
             return new(null, "无法准备克隆目标。");
+        }
+    }
+
+    // Process-local only. No new filesystem identity or cross-process lease:
+    // all existing no-overwrite and no-link admission/promotion checks remain.
+    private sealed class CloneReservation(string publishRoot) : IDisposable
+    {
+        private static readonly object Gate = new();
+        private static readonly List<CloneReservation> Active = [];
+        private readonly string _publishRoot = publishRoot;
+
+        public static CloneReservation? TryAcquire(string root)
+        {
+            lock (Gate)
+            {
+                if (Active.Any(owner => Overlaps(owner._publishRoot, root))) return null;
+                var reservation = new CloneReservation(root);
+                Active.Add(reservation);
+                return reservation;
+            }
+        }
+
+        private static bool Overlaps(string left, string right)
+        {
+            var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+            return string.Equals(left, right, comparison) ||
+                left.StartsWith(right + Path.DirectorySeparatorChar, comparison) ||
+                right.StartsWith(left + Path.DirectorySeparatorChar, comparison);
+        }
+
+        public void Dispose()
+        {
+            // Keep the exact receipt through process exit and owned-stage cleanup.
+            // A repeated disposal cannot retire a later operation at the same path.
+            lock (Gate) Active.Remove(this);
         }
     }
 

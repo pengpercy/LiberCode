@@ -1980,9 +1980,15 @@ if (only is "native-clone-shorthand" or "native-clone-shorthand-trim")
     ChatControlChecks.NativeCloneShorthand(padded: only == "native-clone-shorthand-trim");
     return 0;
 }
+if (only == "native-clone-destination-reservation")
+{
+    ChatControlChecks.NativeCloneDestinationReservation();
+    return 0;
+}
 if (only is "native-clone-progress" or "native-clone-parents")
 {
     ChatControlChecks.NativeCloneProgress(missingParents: only == "native-clone-parents");
+    Console.WriteLine("native clone progress regression accepted: real local checkout, safe failure and registration");
     return 0;
 }
 if (only == "native-desktop-startup-recovery")
