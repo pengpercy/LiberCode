@@ -3536,6 +3536,11 @@ if (only == "native-deferred-draft-owner")
     ChatControlChecks.T3NativeDeferredDraftOwner();
     return 0;
 }
+if (only == "native-pr-explicit-author-query")
+{
+    ChatControlChecks.NativePrExplicitAuthorQuery();
+    return 0;
+}
 if (only == "native-pr-label-query")
 {
     ChatControlChecks.NativePrLabelQuery();
