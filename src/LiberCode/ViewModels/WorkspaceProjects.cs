@@ -362,9 +362,10 @@ public sealed partial class MainWindowViewModel
             return;
         }
         var terminalId = $"terminal-{_nextTerminal++}";
-        // Repeating a conversation action replaces its prior terminal as before.
-        // Project-root actions remain separately runnable and are now owned too.
-        var owner = (project.Id, threadId, action.Id, threadId is null ? terminalId : null);
+        // Repeat manual conversation actions, not lifecycle transcripts. Local
+        // setup/settle uses the null run key; remote matching is unchanged.
+        // Project-root actions still own a distinct generated terminal ID.
+        var owner = (project.Id, threadId, action.Id, threadId is null ? terminalId : project.IsRemote ? null : "manual");
         if (_projectActionTerminals.Remove(owner, out var old))
             RemoveActionTerminal(old.Terminal);
         var terminal = new TerminalTab(terminalId, action.Name, "",

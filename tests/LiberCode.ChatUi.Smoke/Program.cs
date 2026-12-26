@@ -4267,6 +4267,11 @@ if (only == "native-project-setting-round-trip")
     ChatControlChecks.NativeProjectSettingRoundTrip();
     return 0;
 }
+if (only == "native-project-action-lifecycle-owner")
+{
+    ChatControlChecks.NativeProjectActionLifecycleOwner();
+    return 0;
+}
 if (only == "native-lifecycle-output-notice")
 {
     ChatControlChecks.NativeLifecycleOutputNotice();
