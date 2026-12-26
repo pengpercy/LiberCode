@@ -7,11 +7,79 @@ namespace LiberCode.ViewModels;
 
 public sealed partial class MainWindowViewModel
 {
+    // A range Add is published as one coherent collection event. Native tree
+    // operations requested by Count/Item[]/Add subscribers are replayed after
+    // that event, never while its original indices are still being delivered.
+    private List<Action>? _fileTreeRangeDeferred;
+
+    private bool DeferFileTreeRangeMutation(Action replay)
+    {
+        if (_fileTreeRangeDeferred is not { } deferred) return false;
+        var visit = ComposerDraftVisit;
+        var project = CurrentProject;
+        var root = InspectorWorkingDirectory;
+        var context = ComposerContextId;
+        var owner = _fileTreeReload;
+        deferred.Add(() =>
+        {
+            if (ComposerDraftVisit == visit && ReferenceEquals(CurrentProject, project) &&
+                ComposerContextId == context && InspectorWorkingDirectory == root &&
+                ReferenceEquals(_fileTreeReload, owner) && !IsOrchestrationClosing)
+                replay();
+        });
+        return true;
+    }
+
     private sealed class VisibleFileTreeCollection : ObservableCollection<FileTreeNode>
     {
+        private long _mutationEpoch;
+
+        // Track ordinary collection edits too. This is not an invitation for
+        // external subscribers to mutate observable collections recursively;
+        // it prevents a stale Add notification if one does so while Count or
+        // Item[] notifications are being delivered.
+        protected override void ClearItems() { ++_mutationEpoch; base.ClearItems(); }
+        protected override void InsertItem(int index, FileTreeNode item) { ++_mutationEpoch; base.InsertItem(index, item); }
+        protected override void RemoveItem(int index) { ++_mutationEpoch; base.RemoveItem(index); }
+        protected override void SetItem(int index, FileTreeNode item) { ++_mutationEpoch; base.SetItem(index, item); }
+        protected override void MoveItem(int oldIndex, int newIndex) { ++_mutationEpoch; base.MoveItem(oldIndex, newIndex); }
+
+        public bool InsertOwnedSubtree(int index, FileTreeNode[] nodes, Func<bool> stillOwnsProjection)
+        {
+            CheckReentrancy();
+            var epoch = ++_mutationEpoch;
+            if (Items is List<FileTreeNode> rows) rows.InsertRange(index, nodes);
+            else for (var i = 0; i < nodes.Length; i++) Items.Insert(index + i, nodes[i]);
+            OnPropertyChanged(new PropertyChangedEventArgs(nameof(Count)));
+            if (epoch != _mutationEpoch || !stillOwnsProjection()) return RetireStaleRange();
+            OnPropertyChanged(new PropertyChangedEventArgs("Item[]"));
+            if (epoch != _mutationEpoch || !stillOwnsProjection()) return RetireStaleRange();
+            OnCollectionChanged(new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Add, nodes, index));
+            return epoch == _mutationEpoch;
+
+            bool RetireStaleRange()
+            {
+                // No stale original-index Add. If a Count/Item[] callback
+                // retired the owner without replacing the collection yet,
+                // remove its old rows before publishing Reset; the deferred
+                // new-owner load will then populate its own fresh projection.
+                // Never clear a collection that was already edited/replaced
+                // by a nested callback (its epoch would be different).
+                if (epoch == _mutationEpoch && !stillOwnsProjection())
+                {
+                    ++_mutationEpoch;
+                    Items.Clear();
+                    OnPropertyChanged(new PropertyChangedEventArgs(nameof(Count)));
+                    OnPropertyChanged(new PropertyChangedEventArgs("Item[]"));
+                }
+                OnCollectionChanged(new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Reset));
+                return false;
+            }
+        }
         public void InsertSubtree(int index, FileTreeNode[] nodes)
         {
             CheckReentrancy();
+            ++_mutationEpoch;
             if (Items is List<FileTreeNode> rows)
                 rows.InsertRange(index, nodes);
             else
@@ -24,6 +92,7 @@ public sealed partial class MainWindowViewModel
         public void RemoveSubtree(int index, int length)
         {
             CheckReentrancy();
+            ++_mutationEpoch;
             var removed = new List<FileTreeNode>(length);
             for (var i = 0; i < length; i++) removed.Add(Items[index + i]);
             if (Items is List<FileTreeNode> rows)
@@ -174,7 +243,10 @@ public sealed partial class MainWindowViewModel
         var replacement = removal is null && addition is null && directoryReadsIdle &&
             !IsFileContentSearchMode && !IsImportedPreview
             ? LocalFileTreeLeafReplacementPlan.TryCreate(prior, listings) : null;
-        if (removal is null && addition is null && replacement is null) return false;
+        var batch = removal is null && addition is null && replacement is null &&
+            directoryReadsIdle && !hasGitMarker && !IsFileContentSearchMode && !IsImportedPreview
+            ? LocalFileTreeAdditionPlan.TryCreateSiblingFileBatch(prior, listings) : null;
+        if (removal is null && addition is null && replacement is null && batch is null) return false;
 
         // Validate the flattened view before a single collection event. No
         // inferred edits to a stale search, expansion or recycled presentation.
@@ -182,6 +254,7 @@ public sealed partial class MainWindowViewModel
         AddVisible(_fileTreeRoots);
         if (!visible.SequenceEqual(VisibleFileTreeNodes)) return false;
         if (addition is not null) return ApplyAddition(addition);
+        if (batch is not null) return ApplySiblingBatch(batch);
         if (replacement is not null) return ApplyReplacement(replacement);
         if (removal is not { } plan || !folders.TryGetValue(plan.ParentRelativePath, out var parent) ||
             (uint)plan.ChildIndex >= (uint)parent.Nodes.Count ||
@@ -210,6 +283,120 @@ public sealed partial class MainWindowViewModel
         }
         FinishDelta();
         return true;
+
+        bool ApplySiblingBatch(IReadOnlyList<LocalFileTreeAddition> additions)
+        {
+            // All target offsets are computed only from the original complete
+            // logical and visible projection. This local-only branch excludes
+            // Git decoration and lazy/failed/hidden target directories.
+            if (!OwnsFileTreeReload(owner) || owner.Sequence.IsPending) return true;
+            var surface = _fileTreeDirectoryLoadSurface;
+            if (surface is null || !OwnsBatch() || folders.Values.Any(item => item.Nodes.Any(node =>
+                node.IsDirectoryLoading || node.HasDirectoryLoadError ||
+                node.IsDirectory && node.IsExpanded && !node.ChildrenLoaded))) return false;
+
+            var expectedFolders = folders.ToDictionary(item => item.Key,
+                item => item.Value.Nodes.ToList(), StringComparer.Ordinal);
+            var expectedVisible = visible.ToList();
+            var expectedExpanded = folders.Values.Where(folder => folder.Folder is not null)
+                .ToDictionary(folder => folder.Folder!, folder => folder.Folder!.IsExpanded);
+            var planned = new List<(List<FileTreeNode> Siblings, string Parent, int ChildIndex,
+                int VisibleIndex, FileTreeNode[] Nodes)>();
+            var offsets = new HashSet<int>();
+            foreach (var insert in additions)
+            {
+                if (!folders.TryGetValue(insert.ParentRelativePath, out var folder) ||
+                    folder.Folder is not { IsExpanded: true, ChildrenLoaded: true } directory ||
+                    (uint)insert.ChildIndex > (uint)folder.Nodes.Count) return false;
+                var folderIndex = visible.IndexOf(directory);
+                if (folderIndex < 0) return false;
+                var depth = directory.Depth + 1;
+                // Same parent: add before the next original child, or after
+                // the last original child and its complete visible subtree.
+                int index;
+                if (insert.ChildIndex < folder.Nodes.Count)
+                    index = visible.IndexOf(folder.Nodes[insert.ChildIndex]);
+                else if (folder.Nodes.Count == 0) index = folderIndex + 1;
+                else
+                {
+                    index = visible.IndexOf(folder.Nodes[^1]);
+                    if (index <= folderIndex) return false;
+                    index++;
+                    while (index < visible.Count && visible[index].Depth > depth) index++;
+                }
+                if (index <= folderIndex || index > visible.Count || !offsets.Add(index)) return false;
+                var added = insert.Entries.Select(entry => CreateUnfilteredFileTreeNode(
+                    entry.Name, entry.FullPath, entry.RelativePath, directory: false, depth: depth)).ToArray();
+                planned.Add((folder.Nodes, insert.ParentRelativePath, insert.ChildIndex, index, added));
+            }
+
+            if (!MatchesExpected()) { ResumeAfterInterruption(); return true; }
+            // An earlier physical offset cannot be shifted by a later insert.
+            // The two sibling folders are independent and the original offsets
+            // remain valid even across noncontiguous runs in each.
+            foreach (var item in planned.OrderByDescending(item => item.VisibleIndex))
+            {
+                if (!MatchesExpected()) { ResumeAfterInterruption(); return true; }
+                item.Siblings.InsertRange(item.ChildIndex, item.Nodes);
+                expectedFolders[item.Parent].InsertRange(item.ChildIndex, item.Nodes);
+                expectedVisible.InsertRange(item.VisibleIndex, item.Nodes);
+                var deferred = new List<Action>();
+                _fileTreeRangeDeferred = deferred;
+                bool published;
+                try
+                {
+                    // A same-owner pending newer scan still receives this
+                    // already-inserted coherent range; a retired owner must
+                    // never emit its old Add after either property callback.
+                    published = _visibleFileTreeNodes.InsertOwnedSubtree(item.VisibleIndex, item.Nodes,
+                        () => OwnsFileTreeReload(owner) && ReferenceEquals(_fileTreeDirectoryLoadSurface, surface));
+                }
+                finally
+                {
+                    _fileTreeRangeDeferred = null;
+                    // Only exact still-live routes replay. A nested owner
+                    // change cannot apply an old deferred projection.
+                    foreach (var action in deferred) action();
+                }
+                if (!published || deferred.Count != 0) { ResumeAfterInterruption(); return true; }
+                // Collection notifications can run arbitrary UI callbacks
+                // (including a new scan or projection). Never apply another
+                // offset from the old snapshot after any such intervention.
+                if (!MatchesExpected()) { ResumeAfterInterruption(); return true; }
+            }
+            if (OwnsBatch()) ResetVisibleContents();
+            return true;
+
+            bool OwnsBatch() => OwnsFileTreeReload(owner) && !owner.Sequence.IsPending &&
+                ReferenceEquals(_fileTreeDirectoryLoadSurface, surface) && _fileTreeRangeDeferred is null &&
+                _fileTreeDirectoryLoads.Count == 0 && IsRightPanelOpen && IsFilesTab && IsFileTreeVisible && !IsImportedPreview &&
+                !IsFileContentSearchMode && !IsFileTreeRefreshOverBudget &&
+                string.IsNullOrWhiteSpace(FileTreeSearchQuery) && _fileMentionDrag is null;
+
+            bool MatchesExpected() => OwnsBatch() &&
+                ReferenceEquals(folders[""].Nodes, _fileTreeRoots) &&
+                expectedFolders.All(pair => folders[pair.Key].Nodes.SequenceEqual(pair.Value, ReferenceEqualityComparer.Instance)) &&
+                expectedVisible.SequenceEqual(VisibleFileTreeNodes, ReferenceEqualityComparer.Instance) &&
+                CoherentSelection() && expectedExpanded.All(pair => pair.Key.ChildrenLoaded && pair.Key.IsExpanded == pair.Value &&
+                    !pair.Key.IsDirectoryLoading && !pair.Key.HasDirectoryLoadError);
+
+            // A newer selected row is allowed, never overwritten. Refuse
+            // remaining old offsets if the actual selection no longer belongs
+            // to the exact visible projection or has conflicting flags.
+            bool CoherentSelection() => _selectedFileTreeNode is { } selected
+                ? expectedVisible.Contains(selected) && selected.IsSelected &&
+                    expectedVisible.Count(node => node.IsSelected) == 1
+                : !expectedVisible.Any(node => node.IsSelected);
+
+            void ResumeAfterInterruption()
+            {
+                // A newer request owns its own snapshot. If the same owner
+                // merely changed presentation, schedule a fresh scan instead
+                // of falling through to a full rebuild using this stale read.
+                if (OwnsFileTreeReload(owner) && !owner.Sequence.IsPending)
+                    RequestFileTreeReload(owner);
+            }
+        }
 
         bool ApplyReplacement(LocalFileTreeLeafReplacement replace)
         {

@@ -46,6 +46,60 @@ public static class LocalFileTreeAdditionPlan
         return addition;
     }
 
+    // A bounded local subset of upstream per-path additions: multiple literal
+    // insertion runs across existing sibling directories. Return indices in
+    // the original listings, so UI can apply from the end without shifting
+    // any remaining offsets. No root/newly loaded directory or removal.
+    public static IReadOnlyList<LocalFileTreeAddition>? TryCreateSiblingFileBatch(
+        IReadOnlyDictionary<string, IReadOnlyList<LocalFileTreeEntry>> before,
+        IReadOnlyDictionary<string, IReadOnlyList<LocalFileTreeEntry>> after)
+    {
+        const int maxRuns = 16, maxNewFiles = 512;
+        if (before.Count != after.Count || before.Count > LocalFileTreeRemovalPlan.MaxDirectories ||
+            !before.TryGetValue("", out var rootRows) || rootRows.Count == 0 ||
+            !Path.IsPathFullyQualified(rootRows[0].FullPath) ||
+            Path.GetDirectoryName(rootRows[0].FullPath) is not { Length: > 0 } root ||
+            !IsCompleteKnownTree(before, root) || !IsCompleteKnownTree(after, root))
+            return null;
+
+        var runs = new List<LocalFileTreeAddition>();
+        var changedParents = new HashSet<string>(StringComparer.Ordinal);
+        string? sharedParent = null;
+        var newFiles = 0;
+        foreach (var (parent, current) in after)
+        {
+            if (!before.TryGetValue(parent, out var original)) return null;
+            if (original.SequenceEqual(current)) continue;
+            if (parent.Length == 0 || original.Count >= current.Count) return null;
+            var ancestor = Path.GetDirectoryName(parent) ?? "";
+            sharedParent ??= ancestor;
+            if (!string.Equals(ancestor, sharedParent, StringComparison.Ordinal)) return null;
+            changedParents.Add(parent);
+            var oldIndex = 0;
+            for (var at = 0; at < current.Count;)
+            {
+                if (oldIndex < original.Count && current[at] == original[oldIndex])
+                {
+                    oldIndex++;
+                    at++;
+                    continue;
+                }
+                var first = at;
+                while (at < current.Count && (oldIndex == original.Count || current[at] != original[oldIndex]))
+                {
+                    if (current[at].IsDirectory || ++newFiles > maxNewFiles) return null;
+                    at++;
+                }
+                if (runs.Count == maxRuns) return null;
+                var entries = new LocalFileTreeEntry[at - first];
+                for (var index = 0; index < entries.Length; index++) entries[index] = current[first + index];
+                runs.Add(new(parent, oldIndex, Array.AsReadOnly(entries)));
+            }
+            if (oldIndex != original.Count) return null;
+        }
+        return changedParents.Count >= 2 ? runs.AsReadOnly() : null;
+    }
+
     internal static bool IsCompleteKnownTree(
         IReadOnlyDictionary<string, IReadOnlyList<LocalFileTreeEntry>> listings, string root)
     {

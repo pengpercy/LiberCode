@@ -1677,6 +1677,16 @@ if (only == "native-files-owned-edit-refresh")
     ChatControlChecks.NativeFilesOwnedEditRefresh();
     return 0;
 }
+if (only == "native-files-sibling-addition-plan")
+{
+    ChatControlChecks.NativeFilesSiblingAdditionPlan();
+    return 0;
+}
+if (only == "native-files-refresh-sibling-additions")
+{
+    ChatControlChecks.NativeFilesRefreshSiblingAdditions();
+    return 0;
+}
 if (only == "native-files-refresh-retains-expanded-rows")
 {
     ChatControlChecks.NativeFilesRefreshRetainsExpandedRows();

@@ -203,6 +203,8 @@ public sealed partial class MainWindowViewModel
 
     private void ApplyFilenameSearch(string value, IReadOnlySet<string>? preferredDirectories = null)
     {
+        if (DeferFileTreeRangeMutation(() =>
+            { if (FileTreeSearchQuery == value) ApplyFilenameSearch(value, preferredDirectories); })) return;
         if (RebindPendingFilenameSearch(value)) return;
         RetireFileTreeDirectoryLoads();
         FileTreeSearchFailed = false;
@@ -312,6 +314,10 @@ public sealed partial class MainWindowViewModel
 
     private void EnsureFileTreeLoaded(bool forceRefresh = false)
     {
+        // A refresh for this exact loaded owner only starts an asynchronous
+        // scan; it cannot synchronously replace the visible collection.
+        var canRequestOwnedScan = _fileTreeReload is { HasSnapshot: true } loaded && OwnsFileTreeReload(loaded);
+        if (!canRequestOwnedScan && DeferFileTreeRangeMutation(() => EnsureFileTreeLoaded(forceRefresh))) return;
         if (IsStaticPreview)
         {
             if (!forceRefresh && _fileTreeRoots.Count > 0) return;
@@ -441,6 +447,7 @@ public sealed partial class MainWindowViewModel
 
     private void RebuildVisibleFileTree()
     {
+        if (DeferFileTreeRangeMutation(RebuildVisibleFileTree)) return;
         VisibleFileTreeNodes.Clear();
         ResetVisibleContents();
         AppendNodes(_fileTreeRoots);
@@ -555,6 +562,8 @@ public sealed partial class MainWindowViewModel
             if (token.IsCancellationRequested || !_fileSearchOwner.IsCurrent(version) ||
                 !string.Equals(root, InspectorWorkingDirectory, StringComparison.Ordinal) ||
                 owner is not null && (!OwnsPendingFilenameScan(owner) || owner.Raw != FileTreeSearchQuery)) return;
+            if (DeferFileTreeRangeMutation(() =>
+                { if (_fileSearchOwner.IsCurrent(version)) ApplyFilenameSearch(FileTreeSearchQuery); })) return;
             if (owner is not null && ReferenceEquals(_pendingFilenameScan, owner)) _pendingFilenameScan = null;
             VisibleFileTreeNodes.Clear();
             ResetVisibleContents();
@@ -606,6 +615,7 @@ public sealed partial class MainWindowViewModel
     [RelayCommand]
     private async Task ActivateFileTreeNodeAsync(FileTreeNode? node)
     {
+        if (DeferFileTreeRangeMutation(() => _ = ActivateFileTreeNodeAsync(node))) return;
         if (node is null || !VisibleFileTreeNodes.Contains(node)) return;
         // Some platforms deliver a source click before dragend. Keep the tree mounted.
         if (_fileMentionDrag is { } drag && ReferenceEquals(node, drag.Source) && OwnsFileMentionDrag(drag)) return;
@@ -651,6 +661,7 @@ public sealed partial class MainWindowViewModel
     [RelayCommand]
     private void CollapseAllFileTreeFolders()
     {
+        if (DeferFileTreeRangeMutation(CollapseAllFileTreeFolders)) return;
         static void Collapse(List<FileTreeNode> nodes)
         {
             foreach (var node in nodes)

@@ -149,6 +149,11 @@ public sealed partial class MainWindowViewModel
     private void ApplyFileTreeReload(FileTreeReloadOwner owner,
         IReadOnlyDictionary<string, IReadOnlyList<LocalFileTreeEntry>> listings, HashSet<string> ignoredNames, bool hasGitMarker)
     {
+        // A nested dispatcher pump may complete another read while a range
+        // notification is in flight. Re-request a fresh snapshot after the
+        // event rather than publishing this delayed listing.
+        if (DeferFileTreeRangeMutation(() =>
+            { if (OwnsFileTreeReload(owner) && !owner.Sequence.IsPending) RequestFileTreeReload(owner); })) return;
         var directoryReadsIdle = _fileTreeDirectoryLoads.Count == 0;
         RetireFileTreeDirectoryLoads();
         if (TryApplyOwnedFileTreeDelta(owner, listings, ignoredNames, hasGitMarker, directoryReadsIdle)) return;
