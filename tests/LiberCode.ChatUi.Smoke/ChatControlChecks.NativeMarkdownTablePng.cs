@@ -151,17 +151,37 @@ internal static partial class ChatControlChecks
             Require(wrapped.TextLayout.TextLines.Count > 2 && lineRects.Length > 2 && wrapped.Bounds.Width <= 100.5,
                 "the laid-out native table wraps every word in the bounded first column");
 
+            var clipboard = window.Clipboard ?? throw new InvalidOperationException("Missing headless clipboard.");
+            const string unchanged = "native wrapped table clipboard sentinel";
+            clipboard.SetTextAsync(unchanged).GetAwaiter().GetResult();
             var point = wrapped.TranslatePoint(lineRects[0].Center, window)!.Value;
+            Require(window.InputHitTest(point) is Visual cellHit &&
+                (ReferenceEquals(cellHit, wrapped) || wrapped.IsVisualAncestorOf(cellHit)),
+                "physical wrapped-cell pointer owns the exact rendered first column");
             window.MouseMove(point);
             window.MouseDown(point, MouseButton.Right);
             window.MouseUp(point, MouseButton.Right);
             Pump(150);
             var menu = window.OpenedPopups.Select(popup => popup.Child).OfType<ContextMenu>().Single(value => value.IsOpen);
+            Require(ReferenceEquals(menu, wrapped.ContextMenu) &&
+                clipboard.TryGetTextAsync().GetAwaiter().GetResult() == unchanged,
+                "real wrapped cell owns the opened menu and opening it leaves the fresh clipboard untouched");
             var pngAction = menu.Items.OfType<MenuItem>().Single(item => item.Name == "MarkdownCopyTablePng");
-            Require(pngAction.IsEnabled, "wrapped cells still use the production PNG clipboard action");
-            var clipboard = window.Clipboard ?? throw new InvalidOperationException("Missing headless clipboard.");
-            pngAction.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
-            menu.Close();
+            Require(pngAction.IsEnabled && pngAction.IsEffectivelyEnabled && pngAction.IsEffectivelyVisible &&
+                pngAction.IsAttachedToVisualTree() && pngAction.Bounds.Width > 0 && pngAction.Bounds.Height > 0,
+                "wrapped cells still use the production PNG clipboard action");
+            var popup = TopLevel.GetTopLevel(pngAction) ?? throw new InvalidOperationException("Missing actual PNG menu host.");
+            var menuPoint = pngAction.TranslatePoint(new Point(pngAction.Bounds.Width / 2, pngAction.Bounds.Height / 2), popup)
+                ?? throw new InvalidOperationException("PNG menu item has no native hit point.");
+            popup.MouseMove(menuPoint);
+            Require(menu.IsOpen && pngAction.IsAttachedToVisualTree() &&
+                popup.InputHitTest(menuPoint) is Visual menuHit &&
+                (ReferenceEquals(menuHit, pngAction) || pngAction.IsVisualAncestorOf(menuHit)),
+                "physical PNG menu pointer owns the exact mounted action");
+            Console.WriteLine("Native wrapped table PNG preflight: actual wrapped cell and physical PNG menu hit; fresh clipboard unchanged.");
+            popup.MouseDown(menuPoint, MouseButton.Left);
+            popup.MouseUp(menuPoint, MouseButton.Left);
+            WaitFor(() => !menu.IsOpen, "the real PNG menu action dismisses its own popup");
             Pump(120);
             var read = clipboard.TryGetBitmapAsync();
             for (var i = 0; i < 80 && !read.IsCompleted; i++) Pump(20);
