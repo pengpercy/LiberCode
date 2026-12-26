@@ -356,8 +356,26 @@ public static class ProjectContentSearch
     internal static Task<(ProjectConfigStatus Status, byte[]? Bytes)> ReadProjectGitmodulesAsync(string root,
         CancellationToken token) => ReadFixedProjectMetadataAsync(root, projectConfig: false, token);
 
+    // Workspace discovery may pass a single enumerated root basename from
+    // this recognized editor metadata class only; the helper independently
+    // validates it and uses the strict single-link same-mount read policy.
+    internal static bool IsCodeWorkspaceName(string name)
+    {
+        try
+        {
+            return name.EndsWith(".code-workspace", StringComparison.Ordinal) && StrictUtf8.GetByteCount(name) <= 255 &&
+                !name.Any(c => c is '/' or '\\' or '\uFFFD' || char.IsControl(c));
+        }
+        catch (EncoderFallbackException) { return false; }
+    }
+
+    internal static Task<(ProjectConfigStatus Status, byte[]? Bytes)> ReadProjectWorkspaceAsync(string root,
+        string name, CancellationToken token) => IsCodeWorkspaceName(name)
+        ? ReadFixedProjectMetadataAsync(root, projectConfig: false, token, name)
+        : Task.FromResult<(ProjectConfigStatus, byte[]?)>((ProjectConfigStatus.Refused, null));
+
     private static async Task<(ProjectConfigStatus Status, byte[]? Bytes)> ReadFixedProjectMetadataAsync(string root,
-        bool projectConfig, CancellationToken token)
+        bool projectConfig, CancellationToken token, string? workspaceName = null)
     {
         const int maximum = 128 * 1024;
         token.ThrowIfCancellationRequested();
@@ -369,7 +387,9 @@ public static class ProjectContentSearch
             if (!IsSupported)
                 return (projectConfig ? await ProbeProjectConfigAbsenceAsync(root, token).ConfigureAwait(false) :
                     ProjectConfigStatus.Unavailable, null);
-            using var helper = Start(projectConfig ? "--read-project-config" : "--read-project-gitmodules", root);
+            using var helper = workspaceName is null
+                ? Start(projectConfig ? "--read-project-config" : "--read-project-gitmodules", root)
+                : Start("--read-project-workspace", root, workspaceName);
             try
             {
                 var bytes = new byte[maximum + 1];

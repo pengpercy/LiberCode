@@ -604,16 +604,32 @@ done:
     config_close(&route);
     return rc;
 }
+/* A third narrowly recognized root metadata class is not a generic read
+ * path. Independently require one literal basename and exact extension. */
+static int workspace_metadata_name(const char *name) {
+    static const char extension[]=".code-workspace";
+    size_t n=strlen(name),suffix=sizeof extension-1;
+    if (n<suffix || n>MAX_COMPONENT_BYTES || strcmp(name+n-suffix,extension) ||
+        !utf8((const unsigned char *)name)) return 0;
+    for (const unsigned char *p=(const unsigned char *)name;*p;++p)
+        if (*p=='/' || *p=='\\' || *p<32 || *p==127 ||
+            (*p==0xc2 && p[1]>=0x80 && p[1]<=0x9f) ||
+            (*p==0xef && p[1]==0xbf && p[2]==0xbd)) return 0;
+    return 1;
+}
 int main(int argc,char **argv) {
     int project_config=argc==3 && !strcmp(argv[1],"--read-project-config");
     int project_modules=argc==3 && !strcmp(argv[1],"--read-project-gitmodules");
-    if (project_config || project_modules) {
-        // Both modes select one compile-time literal leaf, never a supplied
-        // path. Do not change the independent generic scan/read contract.
+    int project_workspace=argc==4 && !strcmp(argv[1],"--read-project-workspace");
+    if (project_config || project_modules || project_workspace) {
+        // Two fixed literal leaves and one validated root editor-metadata
+        // basename class. Never resolve an arbitrary supplied path.
+        if (project_workspace && !workspace_metadata_name(argv[3])) return 2;
         if (argv[2][0]!='/' || strlen(argv[2])>MAX_PATH_BYTES ||
             !utf8((const unsigned char *)argv[2])) return 2;
         signal(SIGPIPE,SIG_IGN);
-        return read_project_metadata(argv[2],project_config?"t3.json":".gitmodules",project_config);
+        return read_project_metadata(argv[2],project_config?"t3.json":
+            project_modules?".gitmodules":argv[3],project_config);
     }
     struct scan state={0}; struct statx rootstat;
     char path[MAX_PATH_BYTES+1];

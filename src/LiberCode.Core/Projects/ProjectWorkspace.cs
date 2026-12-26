@@ -54,7 +54,13 @@ public static partial class ProjectWorkspace
             if (ResolveFolder(root, folder.Path) is { } path) Add(path, folder.Name, "tracked");
         // Additional explicit folders must not increase or crowd out the old discovery budget.
         var extraTrackedFolders = Math.Max(0, folders.Values.Count(folder => folder.Source == "tracked") - DiscoveryBatchLimit);
-        try
+        if (OperatingSystem.IsLinux())
+        {
+            foreach (var entry in ProjectCodeWorkspace.ReadFolders(root, DiscoveryBatchLimit))
+                if (entry.Path is { } value && ResolveFolder(root, value) is { } path)
+                    Add(path, entry.Name, "workspace");
+        }
+        else try
         {
             var workspace = new DirectoryInfo(root).EnumerateFiles("*.code-workspace").OrderBy(file => file.Name).FirstOrDefault();
             if (workspace is { Length: < 131072 })
