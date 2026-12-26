@@ -40,6 +40,7 @@ public partial class App : Application
         AppDiagnostics.AttachDispatcher();
         AppDiagnostics.Phase("avalonia-resources");
         AvaloniaXamlLoader.Load(this);
+        ConfigureMainWindowZoomMenu();
         Resources[ProseTypographyResource] = 14d;
         if (!IsPreview)
         {

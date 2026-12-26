@@ -5,6 +5,9 @@ using Avalonia.Styling;
 using LiberCode;
 using LiberCode.ChatUi.Smoke;
 
+if (args is ["--only", "native-main-workspace-zoom"] or ["--only", "native-main-workspace-zoom", "--dark"] or ["--dark", "--only", "native-main-workspace-zoom"])
+    return ChatControlChecks.NativeMainWorkspaceZoom(args.Contains("--dark", StringComparer.Ordinal));
+
 if (args is ["--only", "native-desktop-exit-pending-draft"] or ["--only", "native-desktop-exit-pending-draft", "--dark"] or ["--dark", "--only", "native-desktop-exit-pending-draft"])
     return ChatControlChecks.NativeDesktopExitPendingDraft(args.Contains("--dark", StringComparer.Ordinal));
 

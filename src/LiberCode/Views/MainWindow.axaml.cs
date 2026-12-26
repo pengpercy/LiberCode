@@ -122,6 +122,7 @@ public partial class MainWindow : Window
     {
         _macSidebarShortcuts = macSidebarShortcuts;
         InitializeComponent();
+        InitializeWorkspaceZoom();
         DetailsPopup.Closed += (_, _) =>
         {
             if (DetailsPopup.Child is ThreadDetails details) details.CancelSectionGrip();
@@ -144,7 +145,8 @@ public partial class MainWindow : Window
         ChatComposer.NavigateTimelinePage = Timeline.NavigatePageFromComposer;
         ApplyDesktopChrome(this, titleBarHeight: 44);
         SmallAppIcon.IsVisible = !DesktopWindowChrome.ButtonsOnLeft;
-        DesktopWindowChrome.AttachCaptionSpace(this, LeftCaptionSpace, RightCaptionSpace);
+        _refreshZoomCaptionSpace = DesktopWindowChrome.AttachCaptionSpace(this, LeftCaptionSpace, RightCaptionSpace,
+            () => WorkspaceZoomFactor);
         if (DesktopWindowChrome.LinuxButtonSide == CaptionButtonSide.Right)
         {
             // Use the footer's leading tool slot when no native caption
@@ -644,12 +646,12 @@ public partial class MainWindow : Window
 
         var source = split ? ClosedPanelDetailsButton : SplitPanelDetailsButton;
         var destination = split ? SplitPanelDetailsButton : ClosedPanelDetailsButton;
-        if (source.TranslatePoint(default, this) is not { } from)
+        if (source.TranslatePoint(default, PaneGrid) is not { } from)
             return;
 
         Dispatcher.UIThread.Post(() =>
         {
-            if (!destination.IsVisible || destination.TranslatePoint(default, this) is not { } to)
+            if (!destination.IsVisible || destination.TranslatePoint(default, PaneGrid) is not { } to)
                 return;
             var distance = from.X - to.X;
             if (Math.Abs(distance) < 1)
@@ -811,9 +813,9 @@ public partial class MainWindow : Window
     {
         var maximized = workspace.IsRightPanelOpen && workspace.IsRightPanelMaximized;
         var left = _sidebarDragExtent ?? (workspace.IsSidebarOpen ? ClampSidebarWidth(workspace, _sidebarWidth) : 0);
-        var right = maximized ? Math.Max(0, Bounds.Width - left)
+        var right = maximized ? Math.Max(0, WorkspaceLayoutWidth - left)
             : _inspectorDragExtent ?? (workspace.IsRightPanelOpen ? ClampInspectorWidth(left, _inspectorWidth) : 0);
-        var conversationWidth = Bounds.Width - left - right;
+        var conversationWidth = WorkspaceLayoutWidth - left - right;
         // Keep the preference while the available chat lane is too narrow for its inline card.
         // A toolbar click at this width can still open the compact details popup.
         var draftKey = NamedLocalDraftDetailsKey(workspace);
@@ -885,14 +887,14 @@ public partial class MainWindow : Window
         ConversationPane.ColumnDefinitions[1].Width = new GridLength(layout.Details);
         // Center across the whole lane only when the detail card has its own clearance.
         Grid.SetColumnSpan(ConversationContent, _workspace?.IsProjectDraftOpen == true &&
-            FitsCenteredDraftCard(Bounds.Width - layout.Left - layout.Right, layout.Details) ? 2 : 1);
+            FitsCenteredDraftCard(WorkspaceLayoutWidth - layout.Left - layout.Right, layout.Details) ? 2 : 1);
         PaneGrid.RowDefinitions[2].Height = new GridLength(layout.Terminal);
         Sidebar.IsVisible = SidebarDivider.IsVisible = layout.Left > 0;
         LeadingToolbarSurface.IsVisible = LeadingToolbarDivider.IsVisible =
             layout.Left > 0 && DesktopWindowChrome.LinuxButtonSide == CaptionButtonSide.Left;
         Inspector.IsVisible = layout.Right > 0;
         InspectorDivider.IsVisible = layout.InspectorHeader > 0;
-        var showConversation = Bounds.Width - layout.Left - layout.Right > 0.5;
+        var showConversation = WorkspaceLayoutWidth - layout.Left - layout.Right > 0.5;
         // Check the owner at the last frame, before hiding the child clears keyboard
         // focus. A different control may have taken over since the close was requested.
         if (layout.Details == 0 && DetailsPane.IsVisible && DetailsPane.IsKeyboardFocusWithin &&
@@ -930,16 +932,16 @@ public partial class MainWindow : Window
     private double ClampSidebarWidth(MainWindowViewModel workspace, double width)
     {
         var reservedRight = workspace.IsRightPanelOpen && !workspace.IsRightPanelMaximized ? RightMinimum : 0;
-        return Math.Clamp(width, LeftMinimum, Math.Max(LeftMinimum, Bounds.Width - reservedRight - MainMinimum));
+        return Math.Clamp(width, LeftMinimum, Math.Max(LeftMinimum, WorkspaceLayoutWidth - reservedRight - MainMinimum));
     }
 
     private double ClampInspectorWidth(double sidebarWidth, double width)
     {
-        var available = Bounds.Width - sidebarWidth;
-        return Math.Clamp(width, RightMinimum, Math.Max(RightMinimum, Math.Min(Bounds.Width * 0.7, available - MainMinimum)));
+        var available = WorkspaceLayoutWidth - sidebarWidth;
+        return Math.Clamp(width, RightMinimum, Math.Max(RightMinimum, Math.Min(WorkspaceLayoutWidth * 0.7, available - MainMinimum)));
     }
 
-    private double ClampTerminalHeight(double height) => Math.Clamp(height, 120, Math.Max(120, Bounds.Height - 250));
+    private double ClampTerminalHeight(double height) => Math.Clamp(height, 120, Math.Max(120, WorkspaceLayoutHeight - 250));
 
     private void BeginSidebarResize(object? sender, PointerPressedEventArgs args)
     {
@@ -950,7 +952,7 @@ public partial class MainWindow : Window
         _sidebarResizeActive = true;
         _resizeMoved = false;
         _sidebarResizeStartedOpen = workspace.IsSidebarOpen;
-        _resizeStartX = args.GetPosition(this).X;
+        _resizeStartX = args.GetPosition(PaneGrid).X;
         _resizeStartWidth = _paneLayout.Left;
         _sidebarDragExtent = _resizeStartWidth;
         UpdatePaneLayout(workspace);
@@ -968,7 +970,7 @@ public partial class MainWindow : Window
         _inspectorResizeActive = true;
         _resizeMoved = false;
         _inspectorResizeStartedOpen = workspace.IsRightPanelOpen;
-        _resizeStartX = args.GetPosition(this).X;
+        _resizeStartX = args.GetPosition(PaneGrid).X;
         _resizeStartWidth = _paneLayout.Right;
         _inspectorDragExtent = _resizeStartWidth;
         UpdatePaneLayout(workspace);
@@ -982,7 +984,7 @@ public partial class MainWindow : Window
         if (!_sidebarResizeActive || _workspace is not { } workspace)
             return;
 
-        var delta = args.GetPosition(this).X - _resizeStartX;
+        var delta = args.GetPosition(PaneGrid).X - _resizeStartX;
         if (Math.Abs(delta) > 2)
             _resizeMoved = true;
         if (_resizeMoved)
@@ -1005,7 +1007,7 @@ public partial class MainWindow : Window
             _workspace is not { IsRightPanelMaximized: false } workspace)
             return;
 
-        var delta = args.GetPosition(this).X - _resizeStartX;
+        var delta = args.GetPosition(PaneGrid).X - _resizeStartX;
         if (Math.Abs(delta) > 2)
             _resizeMoved = true;
         if (_resizeMoved)
@@ -1108,7 +1110,7 @@ public partial class MainWindow : Window
         if (_workspace is null || !args.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
             return;
         _terminalResizeActive = true;
-        _terminalResizeStartY = args.GetPosition(this).Y;
+        _terminalResizeStartY = args.GetPosition(PaneGrid).Y;
         _terminalResizeStartHeight = _paneLayout.Terminal - TerminalHeaderExtent;
         args.Pointer.Capture(TerminalGrip);
         args.Handled = true;
@@ -1118,7 +1120,7 @@ public partial class MainWindow : Window
     {
         if (!_terminalResizeActive || _workspace is not { } workspace)
             return;
-        var deltaY = args.GetPosition(this).Y - _terminalResizeStartY;
+        var deltaY = args.GetPosition(PaneGrid).Y - _terminalResizeStartY;
         _terminalHeight = ClampTerminalHeight(_terminalResizeStartHeight - deltaY);
         UpdatePaneLayout(workspace);
         args.Handled = true;
@@ -1137,7 +1139,7 @@ public partial class MainWindow : Window
         if (_workspace is not { } workspace || sender is not Button button)
             return;
         workspace.RefreshThreadDetails();
-        var available = Bounds.Width - _paneTarget.Left - _paneTarget.Right;
+        var available = WorkspaceLayoutWidth - _paneTarget.Left - _paneTarget.Right;
         if (available >= DetailsMinimum)
         {
             if (NamedLocalDraftDetailsKey(workspace) is { } draftKey)
@@ -1486,6 +1488,7 @@ public partial class MainWindow : Window
             return;
         }
         if (workspace.IsModelPickerOpen) return;
+        if (TryHandleWorkspaceZoomShortcut(workspace, args)) return;
         if (!workspace.IsOverlayOpen && !workspace.IsSettingsOpen && workspace.IsRightPanelOpen && workspace.IsFilesTab &&
             !DetailsPopup.IsOpen && _commandPalette is not { IsVisible: true } && Inspector.RouteFileTreeSearchEscape(args)) return;
         if (TryUndoVisibleArchive(workspace, args)) return;

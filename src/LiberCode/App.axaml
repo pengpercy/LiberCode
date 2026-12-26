@@ -12,6 +12,13 @@
             <NativeMenuItem Header="检查更新" Click="CheckForUpdatesFromMenu" />
             <NativeMenuItemSeparator />
             <NativeMenuItem Header="设置…" Gesture="Cmd+," Command="{Binding ToggleSettingsCommand}" />
+            <NativeMenuItem Header="界面缩放">
+                <NativeMenu>
+                    <NativeMenuItem Header="放大界面" />
+                    <NativeMenuItem Header="缩小界面" />
+                    <NativeMenuItem Header="实际大小" />
+                </NativeMenu>
+            </NativeMenuItem>
         </NativeMenu>
     </NativeMenu.Menu>
     <Application.DataTemplates>

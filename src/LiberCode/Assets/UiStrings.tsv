@@ -2751,3 +2751,7 @@ SQLite 只读快照。每表最多显示 32 行，计数最多 200，单元格�
 恢复默认阅读字号	Reset reading size
 重置阅读字号	Reset size
 拖动会话分组	Drag conversation group
+界面缩放	Interface Zoom
+放大界面	Zoom In
+缩小界面	Zoom Out
+实际大小	Actual Size
