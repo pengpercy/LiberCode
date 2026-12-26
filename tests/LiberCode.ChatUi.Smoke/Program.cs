@@ -3637,6 +3637,11 @@ if (only == "native-authored-context-projection")
     ChatControlChecks.NativeAuthoredContextProjection();
     return 0;
 }
+if (only == "native-chat-literal-data-png")
+{
+    await ChatControlChecks.NativeChatLiteralDataPng();
+    return 0;
+}
 if (only == "native-authored-linked-sender-file")
 {
     ChatControlChecks.NativeAuthoredLinkedSenderFileCode();

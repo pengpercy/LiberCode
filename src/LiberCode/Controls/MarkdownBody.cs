@@ -338,6 +338,9 @@ public sealed partial class MarkdownBody : ContentControl
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
+        if (change.Property == TurnProperty || change.Property == SourceTextProperty ||
+            change.Property == IsStreamingReplyProperty || change.Property == EnableSettledChatDataPngProperty)
+            RetireChatDataPngs();
         if (change.Property == PullRequestDescriptionProperty)
         {
             _canReusePrefix = false;
@@ -361,6 +364,7 @@ public sealed partial class MarkdownBody : ContentControl
         else if (change.Property == TurnProperty || change.Property == SourceTextProperty ||
             change.Property == OpenChatLinksExternallyProperty || change.Property == PreviewMarkdownFencesProperty ||
             change.Property == IsStreamingReplyProperty || change.Property == OfferCodexArtifactTemplatesProperty ||
+            change.Property == EnableSettledChatDataPngProperty ||
             change.Property == EnableWebReferenceLinksProperty || change.Property == EnablePlainEqualsHeadingsProperty ||
             change.Property == EnablePlainThematicDividersProperty || change.Property == EnableSettledChatFootnotesProperty)
         {
@@ -406,7 +410,7 @@ public sealed partial class MarkdownBody : ContentControl
             turn is { SupportsCompletedWebReferences: true } && !source.Contains('<');
         var plainEqualsHeadings = EnablePlainEqualsHeadings && plainSettledReply;
         var plainThematicDividers = EnablePlainThematicDividers && plainSettledReply;
-        if (_renderedBody is not null && ReferenceEquals(_renderedPullRequestDescription, pullRequest) &&
+        if (!_chatDataPngNeedsRebuild && _renderedBody is not null && ReferenceEquals(_renderedPullRequestDescription, pullRequest) &&
             (ReferenceEquals(_renderedModelProviders, ModelProviders) || !source.Contains("model:", StringComparison.Ordinal)) &&
             string.Equals(_renderedSource, source, StringComparison.Ordinal) &&
             ReferenceEquals(_renderedFiles, files) &&
@@ -478,6 +482,7 @@ public sealed partial class MarkdownBody : ContentControl
     {
         // Preserve settled native controls, but reconsider boundaries affected
         // by the mutable final line or a parser's one-line lookahead.
+        if (ResetChatDataPngRender(source)) reusePrefix = false;
         var maskedSource = MaskMarkdownFrontmatter(source, out var frontmatterEnd);
         var previousReferences = _webReferences;
         _webReferences = _renderedWebReferencesEnabled && maskedSource.Contains("]:", StringComparison.Ordinal)
@@ -675,7 +680,8 @@ public sealed partial class MarkdownBody : ContentControl
             }
             else if (TryReadStandaloneImage(line, out var imageAlt, out var imageTarget))
             {
-                if (!InertAttachment) body.Children.Add(BuildImageCard(imageAlt, imageTarget));
+                if (!InertAttachment) body.Children.Add(TryBuildSettledChatDataPng(lines[lineIndex], imageAlt, imageTarget, source)
+                    ?? BuildImageCard(imageAlt, imageTarget));
                 else
                 {
                     // Keep the selectable/searchable caption even when the Files preview can show a raster.
@@ -1519,6 +1525,10 @@ public sealed partial class MarkdownBody : ContentControl
 
     private Control BuildImageCard(string alt, string target, double maxWidth = 420, double maxHeight = 350)
     {
+        // A data spelling never becomes a generated or workspace file path,
+        // including malformed/oversized data that a URI parser may refuse.
+        if (target.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
+            return BuildUnavailableImageCard(string.IsNullOrWhiteSpace(alt) ? UiText.T("图片") : alt);
         var workspaceDir = ResolveWorkspaceDirectory();
         var generated = Turn?.ResolveGeneratedImageRenderTarget(target);
         Bitmap? preview = generated?.Preview;
@@ -1558,27 +1568,7 @@ public sealed partial class MarkdownBody : ContentControl
             ? (resolvedPath is not null ? Path.GetFileName(resolvedPath) : UiText.T("图片"))
             : alt;
 
-        if (preview is null)
-        {
-            var unavailable = new TextBlock
-            {
-                Text = $"{fallbackName}（{UiText.T("图片不可用")}）",
-                FontSize = 12,
-                Margin = new Thickness(8, 5),
-                TextWrapping = TextWrapping.Wrap
-            };
-            unavailable.Classes.Add("muted");
-            var placeholder = new Border
-            {
-                HorizontalAlignment = HorizontalAlignment.Left,
-                CornerRadius = new CornerRadius(7),
-                BorderThickness = new Thickness(1),
-                Child = unavailable
-            };
-            placeholder[!Border.BackgroundProperty] = new DynamicResourceExtension("SubtleSurfaceBrush");
-            placeholder[!Border.BorderBrushProperty] = new DynamicResourceExtension("BorderHairlineBrush");
-            return placeholder;
-        }
+        if (preview is null) return BuildUnavailableImageCard(fallbackName);
 
         var image = new Image
         {
@@ -1624,6 +1614,28 @@ public sealed partial class MarkdownBody : ContentControl
             await ChatImageInteraction.PreviewImageAsync(button, OpenRaster, ResolveFullPath, fallbackName);
         };
         return button;
+    }
+
+    private static Control BuildUnavailableImageCard(string fallbackName)
+    {
+        var unavailable = new TextBlock
+        {
+            Text = $"{fallbackName}（{UiText.T("图片不可用")}）",
+            FontSize = 12,
+            Margin = new Thickness(8, 5),
+            TextWrapping = TextWrapping.Wrap
+        };
+        unavailable.Classes.Add("muted");
+        var placeholder = new Border
+        {
+            HorizontalAlignment = HorizontalAlignment.Left,
+            CornerRadius = new CornerRadius(7),
+            BorderThickness = new Thickness(1),
+            Child = unavailable
+        };
+        placeholder[!Border.BackgroundProperty] = new DynamicResourceExtension("SubtleSurfaceBrush");
+        placeholder[!Border.BorderBrushProperty] = new DynamicResourceExtension("BorderHairlineBrush");
+        return placeholder;
     }
 
     private Control? TryBuildLocalImageLink(FindTextBlock paragraph, string label, string href)
