@@ -605,8 +605,11 @@ public sealed partial class SettingsViewModel : ViewModelBase
     private SettingRowViewModel FindDeviceRow(string page, string row) => _deviceGroups.SelectMany(group => group.Pages)
         .First(item => item.Name == page).Cards.SelectMany(card => card.Rows).First(item => item.Name == row);
 
+    private long _providerPageRevision;
+
     partial void OnSelectedPageChanged(SettingsPage? oldValue, SettingsPage? newValue)
     {
+        ++_providerPageRevision;
         if (!ReferenceEquals(oldValue, newValue) && (oldValue?.Name == ThreadsPage || newValue?.Name == ThreadsPage))
             RetireProjectScopeMenu();
         if (oldValue is not null)

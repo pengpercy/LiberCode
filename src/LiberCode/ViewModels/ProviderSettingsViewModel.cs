@@ -64,9 +64,53 @@ public sealed partial class SettingsViewModel
 
     internal void OpenProviderSettings(string? instanceId)
     {
+        // An explicit local picker route must reveal the provider's own list,
+        // not leave Cancel on an unrelated device. Keep remote routing and
+        // detection behavior unchanged; this is a native presentation choice.
+        if (instanceId is not null)
+        {
+            var matches = _allProviders.Where(row => row.Instance.InstanceId == instanceId).Take(2).ToArray();
+            if (matches.Any(row => string.IsNullOrEmpty(row.Instance.Configuration?.RemoteHost)))
+            {
+                if (matches is not [var target] || EditorOpen() || !VisibleProviderListIsCurrent) return;
+                var devices = ProviderDevices.Where(device => device.Host.Length == 0).Take(2).ToArray();
+                if (devices is not [var local]) return;
+                var priorFilter = ProviderDeviceFilter;
+                var filterRevision = _visibleProviderListRevision;
+                var pageRevision = _providerPageRevision + (SelectedPage?.IsProviderSection == true ? 0 : 1);
+                OpenPage("Providers");
+                // Page/list notifications may synchronously select another
+                // scope or open an unsaved editor. Never overwrite that visit.
+                if (!OwnsTarget() || !ReferenceEquals(ProviderDeviceFilter, priorFilter) ||
+                    _visibleProviderListRevision != filterRevision) return;
+                var changedFilter = !Equals(ProviderDeviceFilter, local);
+                ProviderDeviceFilter = local;
+                // Reentrant visits (including an away-and-back filter change)
+                // retire this deep-link rather than reopening an older editor.
+                // The filter is a record value, not a catalog-row identity.
+                // Initialization can replace the local catalog object with an
+                // equal Host/Label while the generated setter retains its
+                // prior equal value. OwnsTarget still pins the unique actual
+                // catalog record and exact target; the list is host-scoped.
+                if (OwnsTarget() && Equals(ProviderDeviceFilter, local) &&
+                    _visibleProviderListRevision == filterRevision + (changedFilter ? 1 : 0))
+                    OpenProviderInstance(target);
+                return;
+
+                bool OwnsTarget() => !EditorOpen() && SelectedPage?.IsProviderSection == true &&
+                    _providerPageRevision == pageRevision && VisibleProviderListIsCurrent &&
+                    _allProviders.Count(row => row.Instance.InstanceId == instanceId) == 1 &&
+                    _allProviders.Any(row => ReferenceEquals(row, target)) &&
+                    ProviderDevices.Count(device => device.Host.Length == 0) == 1 &&
+                    ProviderDevices.Any(device => ReferenceEquals(device, local));
+            }
+        }
+
         OpenPage("Providers");
         if (instanceId is not null)
             OpenProviderInstance(_allProviders.FirstOrDefault(row => row.Instance.InstanceId == instanceId));
+
+        bool EditorOpen() => IsProviderInstanceOpen || IsAddProviderOpen || IsAddEnvironmentOpen || IsResetConfirmOpen;
     }
 
     private ProviderDriverKind Driver => SelectedProvider?.Instance.Driver ?? ProviderDriverKind.Codex;

@@ -4014,6 +4014,11 @@ if (only == "native-citation-history-seek")
     ChatControlChecks.T3NativeCitationHistorySeek();
     return 0;
 }
+if (only == "native-provider-local-scope-navigation")
+{
+    ChatControlChecks.NativeProviderLocalScopeNavigation();
+    return 0;
+}
 if (only == "native-provider-model-rows")
 {
     ChatControlChecks.NativeProviderModelRows();
