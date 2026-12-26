@@ -4730,6 +4730,11 @@ if (only == "thread-shared-checkout-guard")
     ChatControlChecks.ThreadSharedCheckoutGuard();
     return 0;
 }
+if (only == "native-idle-checkout-tracked-worktree")
+{
+    ChatControlChecks.NativeIdleCheckoutWithTrackedWorktree();
+    return 0;
+}
 if (only == "thread-git-publication")
 {
     ChatControlChecks.ThreadGitPublication();
