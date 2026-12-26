@@ -2220,7 +2220,7 @@ a9547037955946c9	packages/client-runtime/src/work-log/commandLabel.test.ts	117	v
 984224240efe6159	packages/client-runtime/src/work-log/itemDetail.test.ts	170	gap_confirmed		无读取续行注释独立显示。
 aa50a0bb5634fe58	packages/client-runtime/src/work-log/itemDetail.test.ts	180	gap_confirmed		无读取标签截断处理。
 a3f0f8c7034ae87e	packages/client-runtime/src/work-log/itemDetail.test.ts	193	gap_confirmed		无通用 Read TSV 解析。
-71f616a4107897f3	packages/client-runtime/src/work-log/itemDetail.test.ts	206	gap_confirmed		无该 OpenCode 通用 Read 行前缀提取。
+71f616a4107897f3	packages/client-runtime/src/work-log/itemDetail.test.ts	206	partial_verified	native-opencode-headerless-read-excerpt; native-opencode-read-excerpt	Linux 原生 OpenCode 已完成 read 仅接受既有严格身份/输入/输出边界内的连续规范 1 起始无页头行号，移除单个分隔空格并保留原始正文、空行和缩进；冻结三行含字面 </content>，真实 keyed 工作日志/history 与双主题物理展开验证，错误身份/不连续/非法 Unicode/超限/重复输入拒绝；不访问文件或提供方，不增加权限。未实现跨提供商结构化 path/startLine 和通用非 OpenCode 读取投影。
 7417cd40c2f6a306	packages/client-runtime/src/work-log/itemDetail.test.ts	225	gap_confirmed		无对应的通用 Read 片段边界。
 130a32df188d0ae4	packages/client-runtime/src/work-log/itemDetail.test.ts	235	partial_verified	T3GrepOutputTests	现有本机有界纯文本显示，不代表通用 Read 分派。
 9d011315554ebc10	packages/client-runtime/src/work-log/itemDetail.test.ts	355	partial_verified	T3GrepOutputTests	本机已有搜索结果按精确文件分组，保留原顺序、缩进和空行；无 T3 列号 DTO。

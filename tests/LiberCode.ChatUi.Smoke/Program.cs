@@ -3258,6 +3258,11 @@ if (only == "native-composer-action-visibility")
     ChatControlChecks.T3NativeComposerActionVisibility();
     return 0;
 }
+if (only == "native-opencode-headerless-read-excerpt")
+{
+    ChatControlChecks.NativeOpenCodeHeaderlessReadExcerpt();
+    return 0;
+}
 if (only == "native-opencode-read-excerpt")
 {
     ChatControlChecks.NativeOpenCodeReadExcerpt();

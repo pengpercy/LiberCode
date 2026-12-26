@@ -69,15 +69,16 @@ internal static class OpenCodeServerTurn
             !OrdinaryDisplay(text, true))
             return null;
 
-        // Never reinterpret a path or guess a range. Only the exact literal
-        // wrapper and contiguous canonical positive line numbers are admitted.
+        // Never reinterpret a path or guess a range. The exact literal
+        // wrapper retains its numbered display. A native headerless read
+        // may omit the wrapper only for a canonical one-based run.
         var normalized = text.Replace("\r\n", "\n", StringComparison.Ordinal);
         if (normalized.Contains('\r')) return null;
         var lines = normalized.Split('\n');
         var prefix = "Read file " + path + ", lines ";
-        if (lines.Length is < 2 or > TimelineToolOutput.MaximumLines ||
-            !lines[0].StartsWith(prefix, StringComparison.Ordinal))
-            return null;
+        if (lines.Length is < 2 or > TimelineToolOutput.MaximumLines) return null;
+        if (!lines[0].StartsWith(prefix, StringComparison.Ordinal))
+            return ReadHeaderlessExcerpt(lines);
         var range = lines[0].AsSpan(prefix.Length);
         var dash = range.IndexOf('-');
         if (dash <= 0 || !CanonicalPositive(range[..dash], out var first) ||
@@ -93,6 +94,24 @@ internal static class OpenCodeServerTurn
                 return null;
         }
         return normalized;
+    }
+
+    // Only called by the exact native completed read projection above.
+    // Remove one literal separator space, preserving original indentation,
+    // tab/blank lines and even text resembling a closing XML tag. Do not
+    // guess a starting offset or interpret any body as markup.
+    private static string? ReadHeaderlessExcerpt(string[] lines)
+    {
+        for (var i = 0; i < lines.Length; i++)
+        {
+            var line = lines[i].AsSpan();
+            var colon = line.IndexOf(':');
+            if (colon <= 0 || !CanonicalPositive(line[..colon], out var number) || number != i + 1 ||
+                (colon + 1 < line.Length && line[colon + 1] != ' '))
+                return null;
+            lines[i] = colon + 1 == line.Length ? "" : line[(colon + 2)..].ToString();
+        }
+        return lines.Any(line => line.Length > 0) ? string.Join('\n', lines) : null;
     }
 
     private static string? SafeWireString(JsonElement value)
