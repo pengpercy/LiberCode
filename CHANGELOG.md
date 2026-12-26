@@ -1,5 +1,69 @@
 # Changelog
 
+## 0.1.66
+
+### 中文
+
+#### 侧栏分组排序、工作区缩放与快捷键
+
+- 支持通过 rank-only SQLite CAS 事务拖拽重排已展开及已折叠的侧栏分组，并新增顶部置放目标。
+- 新增原生主工作区缩放与作用域应用命令。
+- 新增可选的原生输入框捕获快捷键及录制器；历史卡片支持直达所属本地定时任务作用域。
+- 限制侧栏草稿预览中的超长编码引用长度。
+
+#### 聊天历史、引用链接、PNG 与主题导入
+
+- 支持在消息中渲染简单安全网页链接标签（保留原始地址复制与 Find 查找）、受管文件代码引用以及字面静态上下文标签。
+- 在所属已结算助手历史消息中安全渲染有界字面 PNG 图像，并将预格式化历史渲染为可选择的日志块。
+- 原生 Markdown 标题随聊天排版字号等比例缩放；支持严格导入有界 T3 v1 画布主题与本地项目 favicon 的百分号编码 PNG。
+- 更新卡片支持展示有界最新稳定版原始变更内容及总条目数。
+
+#### ODS、Diff、Files 与编辑器草稿
+
+- ODS 原生网格支持有界矩形合并单元格与原生导航，并支持带类型剪贴板保护的有界缓存工作表复制。
+- 原生并排 Diff 行新增变动词级高亮。
+- Files 文件树在同目录分散新增、有界兄弟新增范围及受管刷新期间保持行身份与待定展开状态，并在进入内容搜索时收起已退役的空行。
+- 挂起保存期间安全展示保留的编辑器草稿，并在接入时恢复外部文件监听。
+
+#### Git、PR、工作区发现、终端与提供方
+
+- 原生项目发现安全读取 `t3.json`、`.gitmodules` 与首个有效的 `.code-workspace` 配置（避免阻塞于特殊文件），自动排除已声明子模块，并严格保留字面工作区目录名。
+- 加强本地分支切换忙碌保护（覆盖父检出与新发现检出）；克隆进行中保留精确的本地目标目录占位。
+- 原生 PR 列表支持按显式观测作者登录名过滤，被动展示自首次结算读取后的 head 变更与审查事件，并在本地仓库身份变更时自动退役。
+- 聚焦的 Linux 终端支持快捷键全选保留输出；手动运行项目动作时保留 setup 终端。
+- 支持以受管原生行编辑提供方自定义模型，并正确定位所属本地提供方设置作用域；OpenCode 工作日志读取摘录展示更精简清晰。
+
+### English
+
+#### Sidebar group reorder, workspace zoom, and shortcuts
+
+- Reorder expanded and folded sidebar groups via rank-only SQLite CAS transactions, including an exact top drop target.
+- Added native main workspace zoom with scoped application commands.
+- Added an opt-in native composer capture shortcut and recorder, and reveal owned local scheduled task scopes directly from history cards.
+- Bound long encoded citations in native draft sidebar previews.
+
+#### Chat history, links, PNG rendering, and theme import
+
+- Render simple authored safe web link labels (with raw copy and Find), owned file-code references, and literal inert context labels in authored messages.
+- Render bounded literal PNGs and selectable preformatted log blocks in owned settled assistant history.
+- Scale native Markdown headings with chat typography, import bounded strict T3 v1 canvas themes, and render bounded percent-encoded PNGs from local project favicon declarations.
+- Present bounded newest raw stable release changes and total item count in update cards.
+
+#### ODS, Diff, Files, and editor drafts
+
+- Support bounded rectangular ODS merges with native navigation, and copy bounded cached ODS worksheets with typed clipboard guards.
+- Highlight changed words in native side-by-side diff rows.
+- Preserve native Files row identity across bounded sibling additions and disjoint single-folder additions, retain pending expansions across refreshes, and collapse retired empty rows when entering content search.
+- Show retained editor drafts safely while an earlier save is pending and restore external file watching when admitted.
+
+#### Git, pull requests, discovery, terminal, and providers
+
+- Safely discover `t3.json`, `.gitmodules`, and the first valid `.code-workspace` configuration without blocking on special files, exclude declared submodules from automatic discovery, and preserve literal workspace folder names.
+- Guard local branch switching for busy parent and newly discovered checkouts, and reserve exact local clone destinations while a clone is active.
+- Filter native pull requests by explicit observed author login, show passive PR head changes and review events, and retire passive review events when local repository identity changes.
+- Select all retained terminal text with the owned Linux shortcut, and preserve setup terminals when running project actions manually.
+- Edit provider custom models as owned native rows, reveal the owning local provider settings scope without stale selections, and present cleaner validated OpenCode read excerpts in work logs.
+
 ## 0.1.65
 
 ### 中文
