@@ -10,9 +10,13 @@ internal sealed class ProjectContentRootIgnore
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
     private readonly HashSet<string> _directories;
     private readonly BareWildcard[] _wildcards;
+    private readonly string[] _anchoredEntries;
+    private readonly string[] _anchoredDirectories;
 
-    private ProjectContentRootIgnore(HashSet<string> directories, BareWildcard[] wildcards) =>
-        (_directories, _wildcards) = (directories, wildcards);
+    private ProjectContentRootIgnore(HashSet<string> directories, BareWildcard[] wildcards,
+        string[] anchoredEntries, string[] anchoredDirectories) =>
+        (_directories, _wildcards, _anchoredEntries, _anchoredDirectories) =
+            (directories, wildcards, anchoredEntries, anchoredDirectories);
 
     internal static ProjectContentRootIgnore? Parse(byte[] snapshot)
     {
@@ -22,14 +26,37 @@ internal sealed class ProjectContentRootIgnore
             if (lines.Length > 256) return null;
             var directories = new HashSet<string>(StringComparer.Ordinal);
             var wildcardNames = new HashSet<string>(StringComparer.Ordinal);
-            var wildcardCharacters = 0;
+            var anchoredEntries = new HashSet<string>(StringComparer.Ordinal);
+            var anchoredDirectories = new HashSet<string>(StringComparer.Ordinal);
+            var patternCharacters = 0;
             foreach (var raw in lines)
             {
                 // Frozen parser splits LF only and strips at most one terminal CR.
                 // A bare CR inside a comment remains a comment, not a new rule.
                 var line = raw.EndsWith('\r') ? raw[..^1] : raw;
                 if (line.Length == 0 || line.StartsWith('#')) continue;
-                if (line.EndsWith('/'))
+                var folderOnly = line.EndsWith('/');
+                var body = folderOnly ? line[..^1] : line;
+                if (body.Contains('/'))
+                {
+                    // Positive anchored literal paths only. A slash inside
+                    // the pattern (including a leading slash) anchors it at
+                    // the captured root. No path normalization or I/O.
+                    var path = body.StartsWith('/') ? body[1..] : body;
+                    if (path.Length is < 1 or > 128) return null;
+                    var segments = path.Split('/');
+                    if (segments.Length > 32 || segments.Any(segment =>
+                            segment.Length == 0 || segment is "." or ".." || !segment.All(AsciiLiteral)))
+                        return null;
+                    var target = folderOnly ? anchoredDirectories : anchoredEntries;
+                    if (target.Add(path))
+                    {
+                        patternCharacters += line.Length;
+                        if (TooManyPatterns()) return null;
+                    }
+                    continue;
+                }
+                if (folderOnly)
                 {
                     if (line.Length is < 2 or > 129) return null;
                     var name = line[..^1];
@@ -39,24 +66,42 @@ internal sealed class ProjectContentRootIgnore
                 }
 
                 // Bare ASCII wildcard names only. No negation, escaped or
-                // anchored paths, globstars, classes, question marks or spaces.
+                // path wildcards, globstars, classes, question marks or spaces.
                 // Keep previously unsupported bare literal rules unsupported.
                 if (line.Length is < 1 or > 128 || !line.Contains('*') ||
                     line.Contains("**", StringComparison.Ordinal) ||
                     !line.All(c => c == '*' || AsciiLiteral(c))) return null;
                 if (wildcardNames.Add(line))
                 {
-                    wildcardCharacters += line.Length;
-                    if (wildcardNames.Count > 32 || wildcardCharacters > 2048) return null;
+                    patternCharacters += line.Length;
+                    if (TooManyPatterns()) return null;
                 }
             }
-            return new(directories, wildcardNames.Select(name => new BareWildcard(name)).ToArray());
+            return new(directories, wildcardNames.Select(name => new BareWildcard(name)).ToArray(),
+                anchoredEntries.ToArray(), anchoredDirectories.ToArray());
+
+            bool TooManyPatterns() => wildcardNames.Count + anchoredEntries.Count + anchoredDirectories.Count > 32 ||
+                patternCharacters > 2048;
         }
         catch (DecoderFallbackException) { return null; }
     }
 
     internal bool Ignores(string relative, CancellationToken token)
     {
+        // The frozen content filter checks each path prefix as a folder,
+        // then the complete file path. Exact anchored paths match only that
+        // root-relative prefix, never a similar basename or deeper alias.
+        foreach (var entry in _anchoredEntries)
+        {
+            token.ThrowIfCancellationRequested();
+            if (relative.Equals(entry, StringComparison.Ordinal) || Below(relative, entry)) return true;
+        }
+        foreach (var directory in _anchoredDirectories)
+        {
+            token.ThrowIfCancellationRequested();
+            if (Below(relative, directory)) return true;
+        }
+
         // Each bare pattern can match a file or ancestor directory name. The
         // literal trailing-slash rules remain directory-only. These are already
         // captured regular-file paths; filtering doesn't reclaim scan budgets.
@@ -74,6 +119,10 @@ internal sealed class ProjectContentRootIgnore
         }
         return false;
     }
+
+    private static bool Below(string relative, string prefix) =>
+        relative.Length > prefix.Length && relative[prefix.Length] == '/' &&
+        relative.StartsWith(prefix, StringComparison.Ordinal);
 
     private static bool AsciiLiteral(char value) => char.IsAsciiLetterOrDigit(value) || value is '-' or '_' or '.';
 
