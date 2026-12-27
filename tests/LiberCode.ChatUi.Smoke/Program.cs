@@ -2641,14 +2641,21 @@ if (only == "native-composer-list-exit")
     ChatControlChecks.NativeComposerListExit();
     return 0;
 }
+if (only == "native-composer-deep-ordered-newline")
+{
+    ChatControlChecks.NativeComposerDeepOrderedNewline();
+    return 0;
+}
 if (only == "native-composer-ordered-newline")
 {
     ChatControlChecks.NativeComposerOrderedNewline();
+    Console.WriteLine("Native ordered composer newline regression completed.");
     return 0;
 }
 if (only == "native-composer-bullet-newline")
 {
     ChatControlChecks.NativeComposerBulletNewline();
+    Console.WriteLine("Native bullet composer newline regression completed.");
     return 0;
 }
 if (only == "native-composer-code-tab")

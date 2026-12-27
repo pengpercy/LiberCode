@@ -1284,7 +1284,7 @@ d99a023c165fa0d3	apps/web/src/composer-editor-mentions.test.ts	101	gap_confirmed
 1ebceb2196c36a58	apps/web/src/composer-editor-mentions.test.ts	111	gap_confirmed		无从芯片位置区分选区空白的富文本节点。
 380774453d7c6341	apps/web/src/composer-list-continuation.test.ts	15	verified	native-composer-bullet-newline	原生 Markdown 非空列表中按 Enter 保留原项目符号和缩进。实测普通和缩进项、撤销、草稿持久化及不发送；原有代码围栏和输入优先级不变。
 aa704b56c55dd702	apps/web/src/composer-list-continuation.test.ts	20	verified	native-composer-bullet-newline; MarkdownBulletContinuationTests	原生输入框在已勾选任务末尾按 Enter 换行，准确续写未勾选项。覆盖正文开头拆分、勾选框内不插入项目符号、一次撤销和 SQLite 草稿不发送。
-8e15ef3c6a461fe8	apps/web/src/composer-list-continuation.test.ts	26	verified	native-composer-ordered-newline	实际原生编号项中间按 Enter 可拆开当前项，续号且修正同级，草稿持久保留和一次撤销，不发送。
+8e15ef3c6a461fe8	apps/web/src/composer-list-continuation.test.ts	26	verified	native-composer-ordered-newline; native-composer-deep-ordered-newline	实际原生编号项中间按 Enter 可拆开当前项，续号且修正同级，草稿持久保留和一次撤销，不发送。新增 Linux 原生更深有序列表实际编辑：经完整相邻普通编号父级正文列链且每个嵌套起始同级项为字面 1、外层列表起点为文首或前行仅 ASCII 空格/制表符且无更早潜在原始 HTML 证明的四列及六列嵌套，准确拆分和相邻同级续号，保持目标光标，单次撤销和独立草稿；未归属缩进、模糊或非普通父链、更深后代、同级正文、非 ASCII 空白或混合编号分隔符后仍有编号的模糊尾部、实际代码及 IME 不触发此新增结构编辑，保留既有 bullet 行为。不宣称任意深层混合结构或其他平台。
 47aef190a7dfc242	apps/web/src/composer-list-continuation.test.ts	32	partial_verified	Composer native editor source	原生保留十位数字前缀的字面文字，但不识别其他列表模式。
 cdc7d67ddfda833b	apps/web/src/composer-list-continuation.test.ts	36	verified	native-composer-list-exit	启用 Enter 换行时，实际原生输入框在六种空列表标记上退出列表；原草稿保留且不发送。
 cf20a0acab0749f7	apps/web/src/composer-list-continuation.test.ts	47	verified	native-composer-list-exit	实际连续按 Enter 将空嵌套项逐层退回，单次撤销，已保存的本地草稿不发送。
