@@ -302,7 +302,8 @@ public sealed class InteractivePtySession : IDisposable
     }
 
     /// <summary>Writes an already formatted application mouse report only to this live local native PTY.</summary>
-    public async Task TryWriteMouseReportAsync(byte[] bytes, long expectedRevision, CancellationToken attachment)
+    public async Task TryWriteMouseReportAsync(byte[] bytes, long expectedRevision, CancellationToken attachment,
+        TerminalMousePixelGeometry? pixels = null)
     {
         if (bytes.Length is < 6 or > 32 || !CanWriteMouseReport() || attachment.IsCancellationRequested) return;
         var entered = false;
@@ -311,7 +312,8 @@ public sealed class InteractivePtySession : IDisposable
             await _writeGate.WaitAsync(attachment).ConfigureAwait(false);
             entered = true;
             if (!CanWriteMouseReport() || attachment.IsCancellationRequested || _native is not { } local ||
-                !Buffer.OwnsMousePacket(bytes, expectedRevision)) return;
+                (pixels is not null && Kind != InteractiveTerminalKind.LinuxNativePty) ||
+                !Buffer.OwnsMousePacket(bytes, expectedRevision, pixels)) return;
             await local.WriteAsync(bytes, attachment).ConfigureAwait(false);
         }
         catch (Exception error) when (error is IOException or ObjectDisposedException or

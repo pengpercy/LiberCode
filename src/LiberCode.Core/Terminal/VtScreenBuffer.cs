@@ -185,6 +185,7 @@ public sealed partial class VtScreenBuffer
                 _altSavedScreen = ResizeScreen(primary, rows, cols);
             _cols = cols;
             _rows = rows;
+            InvalidateMousePixelGeometry();
             _scrollTop = 0;
             _scrollBottom = _rows - 1;
             _cursorCol = Math.Clamp(_cursorCol, 0, _cols - 1);
@@ -810,7 +811,7 @@ public sealed partial class VtScreenBuffer
                     {
                         case 1: _applicationCursorKeys = enable; break;
                         case 25: _cursorVisible = enable; break;
-                        case 1000 or 1002 or 1003 or 1005 or 1006 when ordinaryDecParameters:
+                        case 1000 or 1002 or 1003 or 1005 or 1006 or 1016 when ordinaryDecParameters:
                             ApplyTerminalMouseMode(p, enable);
                             break;
                         case 1004: _focusReportingMode = enable; break;

@@ -6,6 +6,7 @@ using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Input.Raw;
+using Avalonia.Interactivity;
 using LiberCode.Controls;
 using LiberCode.Core.Persistence;
 using LiberCode.Core.Terminal;
@@ -16,7 +17,7 @@ namespace LiberCode.ChatUi.Smoke;
 
 internal static partial class ChatControlChecks
 {
-    internal static void NativeTerminalMouseReporting()
+    internal static void NativeTerminalMouseReporting(bool pixel = false)
     {
         // Frozen Ghostty surface.test.ts:625, real local native application
         // mouse bytes using the real Linux PTY and a fixed inert local recorder.
@@ -114,6 +115,140 @@ internal static partial class ChatControlChecks
             Console.WriteLine("Native terminal mouse preflight: owned DSR and exact mode-off native selection.");
 
             Send("\u001b[?1003h\u001b[?1006h");
+            if (pixel)
+            {
+                // Two actual points in the same cell, separated by three integral
+                // display pixels. Both are strictly inside the visible grid.
+                Require(window.RenderScaling == 1 && width > 6 && height > 6,
+                    "pixel fixture uses the real unit-scale mounted grid");
+                var x = (int)Math.Ceiling(7 * width) + 1;
+                var y = (int)Math.Ceiling(3 * height) + 1;
+                Require((int)((x + 3.25) / width) == 7 && (int)((y + .25) / height) == 3,
+                    "both pixel points occupy the exact same native cell");
+                Point Pixel(int dx)
+                {
+                    var point = canvas.TranslatePoint(new Point(14 + x + dx + .25, 10 + y + .25), window)
+                        ?? throw new InvalidOperationException("Missing pixel coordinates.");
+                    Require(ReferenceEquals(window.InputHitTest(point), canvas), "actual mounted pixel hit");
+                    return point;
+                }
+                string PixelFrame(int button, int dx, char suffix = 'M') =>
+                    FormattableString.Invariant($"\u001b[<{button};{x + dx + 1};{y + 1}{suffix}");
+                window.MouseMove(Pixel(0));
+                ExactAscii("\u001b[<35;8;4M", "SGR cell control before pixel opt-in");
+                window.MouseMove(Pixel(3));
+                Silent("SGR cell control deduplicates a differing pixel in the same cell");
+                Console.WriteLine("Native pixel mouse preflight: actual owned raw PTY, same-cell real physical hits, exact SGR cell control.");
+                Send("\u001b[?1016h");
+                window.MouseDown(Pixel(0), MouseButton.Left);
+                WaitFor(() => Bytes().Length > consumed, "actual post-1016 physical press reached the PTY");
+                Pump(110);
+                if (Bytes().AsSpan(consumed).SequenceEqual("\u001b[<0;8;4M"u8))
+                    Console.WriteLine("Native pixel mouse old outcome: DEC 1016 press still emitted the exact legacy SGR cell coordinates.");
+                ExactAscii(PixelFrame(0, 0), "native pixel mouse red: DEC 1016 press must report the exact pixel coordinate, not cell coordinates");
+                window.MouseMove(Pixel(3), RawInputModifiers.LeftMouseButton);
+                ExactAscii(PixelFrame(32, 3), "same-cell different-pixel held motion is delivered");
+                window.MouseMove(Pixel(3), RawInputModifiers.LeftMouseButton);
+                Silent("identical pixel held motion is deduplicated");
+                window.MouseUp(Pixel(3), MouseButton.Left);
+                ExactAscii(PixelFrame(0, 3, 'm'), "release reports the exact actual pixel");
+
+                // Hold this fixture's real PTY transport gate, not a mocked
+                // sender. Verify an actual async waiter exists before the ABA.
+                var gate = (SemaphoreSlim)typeof(InteractivePtySession).GetField("_writeGate", hidden)!.GetValue(session)!;
+                var asyncHead = typeof(SemaphoreSlim).GetField("m_asyncHead", hidden)
+                    ?? throw new InvalidOperationException("Missing actual runtime semaphore waiter metadata.");
+                var pendingReports = typeof(TerminalCanvas).GetField("_mouseReportsPending", hidden)!;
+                var attachment = typeof(TerminalCanvas).GetField("_terminalAttachmentVisit", hidden)!;
+                WaitFor(() => (int)pendingReports.GetValue(canvas)! == 0,
+                    "earlier pixel reports have settled");
+                Require(gate.Wait(0), "actual fixture write gate can be held without another operation");
+                var attachmentBefore = attachment.GetValue(canvas);
+                var originalBounds = canvas.Bounds;
+                try
+                {
+                    Require(asyncHead.GetValue(gate) is null, "no preexisting real async write waiter");
+                    window.MouseMove(Pixel(0));
+                    WaitFor(() => asyncHead.GetValue(gate) is not null &&
+                        (int)pendingReports.GetValue(canvas)! > 0,
+                        "the actual routed pixel report has passed UI ownership and is waiting at the PTY write gate");
+                    drawer.IsVisible = false;
+                    Require(!canvas.IsEffectivelyVisible, "actual owning mounted ancestor is hidden");
+                    drawer.IsVisible = true;
+                    Pump(100);
+                    Require(canvas.IsEffectivelyVisible && ReferenceEquals(drawer.FindControl<TerminalCanvas>("PrimaryTerminalCanvas"), canvas) &&
+                        ReferenceEquals(canvas.Session, tab) && Equals(attachment.GetValue(canvas), attachmentBefore) &&
+                        canvas.Bounds == originalBounds && canvas.Focus() && canvas.IsFocused && window.IsActive,
+                        "same canvas attachment, tab, size and focus are genuinely restored before releasing actual gate");
+                    WaitFor(() => asyncHead.GetValue(gate) is null && (int)pendingReports.GetValue(canvas)! == 0,
+                        "the canceled real write waiter retires while the gate remains held");
+                    Require(gate.CurrentCount == 0 && Bytes().Length == consumed,
+                        "old pixel visit cannot write or release the gate it never acquired");
+                }
+                finally { gate.Release(); }
+                Silent("hidden/shown actual owner does not replay its old pending pixel");
+                window.MouseMove(Pixel(3));
+                ExactAscii(PixelFrame(35, 3), "fresh exact physical pixel still reaches the same restored PTY");
+                Console.WriteLine("Native pixel mouse retirement accepted: actual queued PTY gate waiter canceled across same-canvas hide/show; fresh exact pixel delivered.");
+
+                // Exercise actual synchronous capture-loss reentry during the
+                // production release. Retire the exact held visit and restore
+                // all ordinary owner predicates before that release resumes.
+                window.MouseDown(Pixel(0), MouseButton.Left);
+                ExactAscii(PixelFrame(0, 0), "exact physical press before release reentry");
+                var reentryAttachment = attachment.GetValue(canvas);
+                var reentryBounds = canvas.Bounds;
+                var reentered = false;
+                void OnRealCaptureLoss(object? sender, PointerCaptureLostEventArgs args)
+                {
+                    if (reentered) return;
+                    Require(ReferenceEquals(args.Source, canvas) && args.Pointer.Captured is null &&
+                        typeof(TerminalCanvas).GetField("_mouseDown", hidden)!.GetValue(canvas) is null,
+                        "real physical release has cleared its old press and synchronously lost canvas capture");
+                    reentered = true;
+                    canvas.IsVisible = false;
+                    Require(!canvas.IsEffectivelyVisible, "capture-loss reentry hides the actual canvas");
+                    canvas.IsVisible = true;
+                    Require(canvas.IsEffectivelyVisible && ReferenceEquals(canvas.Session, tab) &&
+                        Equals(attachment.GetValue(canvas), reentryAttachment) && canvas.Bounds == reentryBounds &&
+                        canvas.Focus() && canvas.IsFocused && window.IsActive &&
+                        ReferenceEquals(window.InputHitTest(Pixel(0)), canvas),
+                        "capture-loss reentry restores the exact ordinary pixel owner before release resumes");
+                    Console.WriteLine("Native pixel mouse direct capture loss: exact physical release restored same-canvas owner before returning.");
+                }
+                // Installed Avalonia 12.2 registers PointerCaptureLostEvent
+                // as Direct, unlike the bubbling PointerReleasedEvent.
+                canvas.AddHandler(InputElement.PointerCaptureLostEvent, OnRealCaptureLoss,
+                    RoutingStrategies.Direct, handledEventsToo: true);
+                try { window.MouseUp(Pixel(0), MouseButton.Left); }
+                finally { canvas.RemoveHandler(InputElement.PointerCaptureLostEvent, OnRealCaptureLoss); }
+                Require(reentered, "actual routed release invoked the synchronous capture-loss reentry");
+                Silent("old physical release cannot acquire a pixel visit after synchronous owner retirement");
+                window.MouseDown(Pixel(3), MouseButton.Left);
+                ExactAscii(PixelFrame(0, 3), "new owned physical press after reentry");
+                window.MouseUp(Pixel(3), MouseButton.Left);
+                ExactAscii(PixelFrame(0, 3, 'm'), "new owned physical release after reentry");
+                Console.WriteLine("Native pixel mouse release reentry accepted: actual capture-loss hide/show refuses the old release; fresh press and release exact.");
+                SelectOutput(RawInputModifiers.Shift);
+                Send("\u001b[?1006l"); // Inactive cell mode reset must not change the active pixel mode.
+                window.MouseMove(Pixel(0));
+                ExactAscii(PixelFrame(35, 0), "inactive SGR reset does not retire pixel mode");
+                Send("\u001b[?1006h");
+                window.MouseMove(Pixel(3));
+                ExactAscii("\u001b[<35;8;4M", "explicit SGR mode switches back to cell coordinates");
+                Send("\u001b[?1016h\u001b[?1002;1006;1016l\u001b[?1000h");
+                window.MouseDown(Pixel(0), MouseButton.Left);
+                Exact([27, 91, 77, 32, 40, 36], "frozen all-mode reset restores legacy cell press");
+                window.MouseUp(Pixel(3), MouseButton.Left);
+                Exact([27, 91, 77, 35, 40, 36], "frozen all-mode reset restores legacy cell release");
+                Send("\u001b[?1000l");
+                SelectOutput(RawInputModifiers.None);
+                Require(!tab.HasInputFeedback && vm.ActiveThread?.ThreadId == thread.ThreadId &&
+                    store.GetThread(thread.ThreadId)!.Turns.Count == 0,
+                    "only original inert fixture receives the explicit mouse bytes");
+                Console.WriteLine("Native pixel mouse accepted: exact DEC 1016 same-cell pixel press/motion/release, SGR and legacy reset, Shift selection retained.");
+                return;
+            }
             window.MouseMove(Cell(7, 3, -.75));
             ExactAscii("\u001b[<35;8;4M", "W1064 red: first real SGR application motion at the frozen cell reaches the owning PTY.");
             window.MouseMove(Cell(7, 3, .75));

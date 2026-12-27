@@ -543,6 +543,7 @@ public sealed partial class TerminalCanvas : Control
         base.OnPropertyChanged(change);
         if (change.Property != TerminalFontSizeProperty) return;
 
+        RetirePixelMouseGeometry();
         MeasureCellMetrics();
         CancelCompilerPress();
         CancelPrintedWebPress();
@@ -566,6 +567,7 @@ public sealed partial class TerminalCanvas : Control
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnAttachedToVisualTree(e);
+        AttachPixelMouseScaling();
         RebindSession();
         ActualThemeVariantChanged += OnThemeChanged;
     }
@@ -573,6 +575,7 @@ public sealed partial class TerminalCanvas : Control
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
         ActualThemeVariantChanged -= OnThemeChanged;
+        DetachPixelMouseScaling();
         DetachSession();
         base.OnDetachedFromVisualTree(e);
     }
@@ -704,6 +707,7 @@ public sealed partial class TerminalCanvas : Control
     protected override void OnSizeChanged(SizeChangedEventArgs e)
     {
         base.OnSizeChanged(e);
+        RetirePixelMouseGeometry();
         CancelCompilerPress();
         CancelPrintedWebPress();
         ClearCompilerHover();

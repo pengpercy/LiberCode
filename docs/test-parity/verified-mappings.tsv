@@ -1752,7 +1752,7 @@ fe9d3f0cd3be38ee	apps/web/src/terminal/ghostty/core.test.ts	307	partial_verified
 18ab1de75772c65f	apps/web/src/terminal/ghostty/core.test.ts	386	partial_verified	T3NativeTerminalHistoryAttachment	迟挂载原生视图可见已有历史；不是 WASM 初始化后重放与更新代数。
 4784ecb707b5c024	apps/web/src/terminal/ghostty/core.test.ts	407	partial_verified	T3NativeTerminalHistoryAttachment	明确清除和同 ID 新对象不会继承旧数据，远端重复快照协议仍缺。
 a8f79b825aa9acd0	apps/web/src/terminal/ghostty/core.test.ts	454	verified	T3NativeTerminalRenderBoundariesTests	纯内存验证保留并可读取千行以上滚动回看。
-1304b053436ee90a	apps/web/src/terminal/ghostty/core.test.ts	479	partial_verified	-	原生坐标有网格边界钳位，没有同样的分数网格编码快照。
+1304b053436ee90a	apps/web/src/terminal/ghostty/core.test.ts	479	partial_verified	native-terminal-pixel-mouse; native-terminal-pixel-bounds	原生坐标有网格边界钳位，没有同样的分数网格编码快照。 Linux 双主题原生实际同单元格不同像素的 DEC 1016 按下、拖动及释放以有界当前挂载几何生成精确 SGR 像素报告，真实惰性本地 PTY 接收；相同像素去重，原单元格 SGR、Shift 选择、旧编码重置不变。纯内存补冻结 215;17 报文、无效几何与过期尺寸/版本拒绝。 持有实际本地 PTY 写锁时，实测待派发鼠标报告进入真实异步等待；同一挂载画布祖先隐藏再显示并恢复相同尺寸、焦点及绑定前，待决写入取消退出，释放锁后无旧字节，新的真实鼠标报告照常送达。 实际释放捕获的同步回调中隐藏并显示同一画布、恢复原所有权后拒绝已撤销的旧释放；新的按下与释放照常精确报告。仅 Linux 原生单位缩放实际测试，不宣称浏览器分数网格、外部释放或其他平台等价。
 c17e6214d7a1ddc4	apps/web/src/terminal/ghostty/keyCodes.test.ts	7	gap_confirmed	-	原生不使用固定 Ghostty 物理键枚举。
 70802aaedb3d7c12	apps/web/src/terminal/ghostty/keyCodes.test.ts	31	gap_confirmed	-	系统文字输入与上游 Shift 已消耗位判定不同。
 9a496554d35707e1	apps/web/src/terminal/ghostty/keyCodes.test.ts	41	gap_confirmed	-	无 Kitty 基础字符映射和协商。

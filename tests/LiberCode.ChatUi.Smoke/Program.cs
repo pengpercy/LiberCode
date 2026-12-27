@@ -2201,6 +2201,16 @@ if (only == "native-terminal-wrapped-web-link")
     ChatControlChecks.NativeTerminalWrappedWebLink();
     return 0;
 }
+if (only == "native-terminal-pixel-bounds")
+{
+    ChatControlChecks.NativeTerminalPixelBounds();
+    return 0;
+}
+if (only == "native-terminal-pixel-mouse")
+{
+    ChatControlChecks.NativeTerminalMouseReporting(pixel: true);
+    return 0;
+}
 if (only == "native-terminal-mouse-reporting")
 {
     ChatControlChecks.NativeTerminalMouseReporting();
