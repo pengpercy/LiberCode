@@ -1,5 +1,61 @@
 # Changelog
 
+## 0.1.67
+
+### 中文
+
+#### 内置终端输入、鼠标与显示增强
+
+- 聚焦的 Linux 终端新增 DEC 1016 像素鼠标上报、显式应用小键盘模式与备屏滚轮转方向键支持。
+- 支持渲染终端隐藏与扩展装饰样式（下划线变体等），并拒绝有界异常链接。
+- 支持以精确手势生命周期打开独立本地终端源路径；抽屉终端分屏支持循环切换焦点。
+
+#### Files 内容/文件名搜索与忽略规则
+
+- Files 内容搜索支持有界字面根忽略目录、正向通配符与锚定字面 `.ignore` 规则；当原生扫描拒绝某个已观测的 `.ignore` 条目时保守停用根忽略规则。
+- 文件名搜索支持负向扩展名过滤、精确相对文件路径排除、隐藏项目目录前缀字面匹配与递归基名精确匹配，并拒绝递归扫描 home 目录。
+
+#### Codex Zstd 历史导入与主题管理
+
+- 新增从显式配置根目录导入有界本地 Codex Zstd 压缩历史（仅限 Linux x64，严格 `openat2` 隔离与体积/数量预算）。
+- 导入的编辑器主题支持按规范归属编辑、无变更保存，并凭精确注册表凭证保护删除操作。
+
+#### Markdown、表格、审查、PR 与侧栏交互
+
+- 支持超 200 行文件的有界源码范围审查，以及复制同 hunk 右侧审查行范围。
+- 缓存 Excel（`.xlsx`）网格支持键盘复制当前聚焦单元格；原生表格支持物理选区复制显式尾部单元格；分隔符预览在只读网格中保留有界不规则记录。
+- 输入框有序列表支持多行散文粘贴自动退出与嵌套续号；已结算助手列表项按项独立解析双向文本；折叠的已完成工作保留最新已接纳的压缩分割线；本地 Files 预览隐藏安全重复脚注定义。
+- 侧栏支持复制精确的已提交工作区路径、通过标题拖拽合并相邻展开分组、仅剩已归档本地项目时提供项目选择器，并将示例元数据严格限定在显式演示会话中。
+- 原生 PR 列表被动筛选支持匹配带引号的 PR 编号；PR 摘要隐藏前导字面元数据；存在已驳回审查时保留有效 Activity 审查。
+- 支持通过键盘调整原生检查器分隔条宽度；在每次后台播报区间内对带键提醒去重。
+
+### English
+
+#### Built-in terminal input, mouse reporting, and styles
+
+- Added DEC 1016 pixel mouse reporting, explicit application keypad mode, and bounded alternate-screen wheel-to-arrow translation in owned local Linux terminals.
+- Render concealed and extra terminal text decoration styles with bounded link refusal.
+- Open standalone local terminal source paths with exact gesture lifetimes, and cycle focus across local drawer terminal splits.
+
+#### Files content/name search and ignore rules
+
+- Respect bounded literal root ignore directories, positive wildcard rules, and anchored literal root ignore rules in native Files content search, withholding rules when the native scan rejects an observed `.ignore` entry.
+- Support bounded negative extension filters, exact relative file exclusions, literal hidden directory prefix matching, and exact recursive basename matching in local file search, while refusing recursive home directory filename scans.
+
+#### Codex Zstd history import and theme management
+
+- Import bounded local Codex Zstd history from explicitly configured roots (Linux x64 with strict `openat2` isolation and size/count budgets).
+- Edit imported editor themes with canonical ownership and no-op save, and protect removal with exact registry receipts.
+
+#### Markdown, tables, review, PRs, and sidebar
+
+- Allow bounded source range review beyond 200 lines and copy owned same-hunk right-side review line ranges.
+- Support keyboard copy of the focused XLSX cell, physical selection copy of explicit trailing Markdown table cells, and bounded ragged delimited records in read-only grids.
+- Exit ordinary ordered lists on multiline prose paste, continue nested ordered lists with proven parent structure, resolve bidirectional prose per settled assistant list item, retain the latest admitted compaction divider in folded completed work, and hide safe duplicate footnote definitions in local Files preview.
+- Copy exact committed sidebar workspace paths, join adjacent expanded sidebar groups via heading drop, offer the project chooser when only archived local projects remain, and restrict specimen metadata to explicit demo conversations.
+- Match quoted PR numbers in passive list filtering, hide leading literal metadata in owned PR summaries, and preserve valid activity reviews when dismissed reviews are present.
+- Resize the native inspector separator via keyboard and deduplicate keyed attention within each background announcement stretch.
+
 ## 0.1.66
 
 ### 中文
