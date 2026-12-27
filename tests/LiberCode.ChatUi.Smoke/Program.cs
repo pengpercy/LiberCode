@@ -1512,6 +1512,16 @@ if (only == "native-inspector-selection-copy-regression")
     ChatControlChecks.NativeInspectorCopyRegression();
     return 0;
 }
+if (only == "native-inspector-four-digit-source-range-review")
+{
+    ChatControlChecks.NativeInspectorSourceRangeReview(large: true, fourDigit: true);
+    return 0;
+}
+if (only == "native-inspector-large-source-range-review")
+{
+    ChatControlChecks.NativeInspectorSourceRangeReview(large: true);
+    return 0;
+}
 if (only == "native-inspector-source-range-review")
 {
     ChatControlChecks.NativeInspectorSourceRangeReview();
