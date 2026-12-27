@@ -56,12 +56,16 @@ public static class ProjectContentSearch
         var files = new List<(string Relative, byte[] Bytes)>();
         byte[]? rootIgnoreSnapshot = null;
         var hasCapturedNestedIgnore = false;
+        var hasRejectedIgnore = false;
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var remaining = TotalBytes;
         var incomplete = false;
         try
         {
-            using var helper = Start("--scan", fullRoot);
+            // The explicit extended scan protocol never falls back to legacy
+            // mode, where silently omitted .ignore names are indistinguishable
+            // from absence. Both modes capture the same bounded source records.
+            using var helper = Start("--scan-with-ignore-observation", fullRoot);
             try
             {
                 var output = helper.StandardOutput.BaseStream;
@@ -73,11 +77,12 @@ public static class ProjectContentSearch
                     var size = BinaryPrimitives.ReadUInt32LittleEndian(header.AsSpan(4));
                     if (pathBytes == 0)
                     {
-                        if (size > 1 || await output.ReadAsync(header.AsMemory(0, 1), token).ConfigureAwait(false) != 0)
+                        if (size > 3 || await output.ReadAsync(header.AsMemory(0, 1), token).ConfigureAwait(false) != 0)
                             return new([], false, true);
                         await helper.WaitForExitAsync(token).ConfigureAwait(false);
                         if (helper.ExitCode != 0) return new([], false, true);
-                        incomplete = size == 1;
+                        incomplete = (size & 1) != 0;
+                        hasRejectedIgnore = (size & 2) != 0;
                         break;
                     }
 
@@ -109,10 +114,10 @@ public static class ProjectContentSearch
             token.ThrowIfCancellationRequested();
             // This post-capture presentation filter does not prune traversal:
             // even excluded files consume the native scan budgets. If the
-            // scan is incomplete, an omitted nested .ignore could override a
-            // root rule. Conservatively use none when that cannot be excluded.
+            // scan is incomplete, or the helper observed a rejected .ignore,
+            // a nested rule could override the root. Conservatively use none.
             // Never seek rules from a second path-based scan or a symlink.
-            var rootIgnoreRules = rootIgnoreSnapshot is null || hasCapturedNestedIgnore || incomplete
+            var rootIgnoreRules = rootIgnoreSnapshot is null || hasCapturedNestedIgnore || hasRejectedIgnore || incomplete
                 ? null : ParseRootDirectoryIgnoreRules(rootIgnoreSnapshot);
             var matches = new List<ProjectContentMatch>();
             foreach (var (relative, bytes) in files)
@@ -159,7 +164,7 @@ public static class ProjectContentSearch
             return new(matches.OrderBy(hit => hit.RelativePath, StringComparer.Ordinal)
                 .ThenBy(hit => hit.LineNumber).ToArray(), incomplete, false, pattern?.IsLiteralFallback == true)
                 { IgnoreRulesUnavailable = ignored is null,
-                    RootIgnoreRulesUnavailable = (rootIgnoreSnapshot is not null || hasCapturedNestedIgnore) &&
+                    RootIgnoreRulesUnavailable = (rootIgnoreSnapshot is not null || hasCapturedNestedIgnore || hasRejectedIgnore) &&
                         rootIgnoreRules is null };
         }
         catch (Exception error) when (IsUnavailable(error)) { return new([], false, true); }
