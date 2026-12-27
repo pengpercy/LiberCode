@@ -14,7 +14,7 @@ namespace LiberCode.ChatUi.Smoke;
 
 internal static partial class ChatControlChecks
 {
-    internal static void NativeTerminalPasteControls(bool shiftInsert = false)
+    internal static void NativeTerminalPasteControls(bool shiftInsert = false, bool mixedUtf8 = false)
     {
         if (shiftInsert && !OperatingSystem.IsLinux()) return;
         const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
@@ -38,6 +38,38 @@ internal static partial class ChatControlChecks
             var clipboard = window.Clipboard ?? throw new InvalidOperationException("Missing headless clipboard.");
             var attachment = typeof(TerminalCanvas).GetField("_inputAttachment", hidden)!.GetValue(canvas)!;
             var tail = attachment.GetType().GetField("_tail", hidden)!;
+            if (mixedUtf8)
+            {
+                // The emoji begins at byte 65535, immediately before a nominal 64 KiB
+                // cut. Each actual frame must be independently valid UTF-8.
+                var mixedPrefix = new string('p', 65_535);
+                var unicodeTail = "🙂" + new string('界', 11_538) + new string('x', 22_924);
+                var text = mixedPrefix + unicodeTail + "\n";
+                var normalized = mixedPrefix + unicodeTail + "\r";
+                var strict = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+                Require(text.Length == 100_000 && strict.GetByteCount(normalized) == 123_078,
+                    "the mixed clipboard has the exact UTF-16 and normalized UTF-8 lengths");
+                var frames = Paste(text, 2);
+                Require(frames.Length == 2 && frames[0].Length == 65_535 && frames[1].Length == 57_543 &&
+                    strict.GetString(frames[0]) == mixedPrefix && strict.GetString(frames[1]) == unicodeTail + "\r" &&
+                    frames.SelectMany(frame => frame).SequenceEqual(strict.GetBytes(normalized)),
+                    "plain paste retains entire UTF-8 scalars across the nominal 64 KiB boundary");
+                tab.ScreenBuffer.FeedText("\u001b[?2004h");
+                Require(tab.ScreenBuffer.BracketedPasteMode, "the same focused canvas now enables bracketed paste");
+                frames = Paste(text, 4);
+                Require(frames.Length == 4 && frames[1].Length == 65_535 && frames[2].Length == 57_543 &&
+                    strict.GetString(frames[0]) == open && strict.GetString(frames[1]) == mixedPrefix &&
+                    strict.GetString(frames[2]) == unicodeTail + "\r" && strict.GetString(frames[3]) == close &&
+                    frames.SelectMany(frame => frame).SequenceEqual(strict.GetBytes(open + normalized + close)),
+                    "the exact UTF-8 payload frames are surrounded by one opener and one closer");
+                window.KeyTextInput("z");
+                WaitFor(() => sink.Frames.Count > 0, "ordinary typing reaches the same inert terminal after the clipboard");
+                Require(Exact(sink.Frames.ToArray(), "z") && !tab.HasInputFeedback &&
+                    canvas.IsFocused && ReferenceEquals(canvas.Session, tab),
+                    "ordinary typing follows the balanced paste without replay or warning");
+                Console.WriteLine("native mixed UTF-8 clipboard: 100000 UTF-16 units, 123078 bytes, scalar-safe 65535/57543 frames; ordinary z");
+                return;
+            }
             if (shiftInsert)
             {
                 const string text = "offline clipboard label";

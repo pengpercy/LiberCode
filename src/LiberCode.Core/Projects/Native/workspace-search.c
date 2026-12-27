@@ -82,12 +82,16 @@ static int equal(const struct statx *a,const struct statx *b) {
 /* CLI: --read ROOT REL (raw), --read-identity ROOT REL DEV:INO, --scan ROOT.
  * Scan is repeated uint32 LE path-length, uint32 LE body-length, then UTF8
  * root-relative path bytes and raw body bytes. Terminal record: 0,status (0
- * traversal complete; 1 budget/I/O/race made it incomplete). Exit 0 only if a
+ * traversal complete; 1 budget/I/O/race made it incomplete). The explicit
+ * --scan-with-ignore-observation ROOT command uses the exact same scan and
+ * body records, but adds terminal status bit 1 (value 2) when an observed
+ * literal .ignore entry was not securely emitted. No new paths or body bytes
+ * are returned and legacy --scan status remains unchanged. Exit 0 only if a
  * terminal record was flushed; any nonzero exit invalidates the stream.
  */
 enum { ENTRY_MAX=4096, DEPTH_MAX=16, FILE_MAX=512, TOTAL_MAX=8*1024*1024 };
 struct scan {
-    int procfd, entries, files, status, stop;
+    int procfd, entries, files, status, stop, unknown_ignore;
     uint64_t mount;
     size_t total, attempted;
     unsigned char bytes[LIMIT+1];
@@ -156,15 +160,29 @@ static int scan_dir(struct scan *state,int pinned,char *path,size_t prefix,unsig
         if (!e) { if (errno) state->status=1; break; }
         const char *name=e->d_name;
         if (!strcmp(name,".") || !strcmp(name,"..")) continue;
-        if (++state->entries>ENTRY_MAX) { state->status=state->stop=1; break; }
+        const int ignore_leaf=!strcmp(name,".ignore");
+        if (++state->entries>ENTRY_MAX) {
+            state->status=state->stop=1;
+            if (ignore_leaf) state->unknown_ignore=1;
+            break;
+        }
         if (skip_name(name) || !utf8((const unsigned char *)name)) continue;
         size_t n=strlen(name), end=prefix+(prefix!=0)+n;
-        if (!n || n>MAX_COMPONENT_BYTES || end>MAX_PATH_BYTES) { state->status=1; continue; }
+        if (!n || n>MAX_COMPONENT_BYTES || end>MAX_PATH_BYTES) {
+            state->status=1;
+            if (ignore_leaf) state->unknown_ignore=1;
+            continue;
+        }
         if (prefix) path[prefix]='/';
         memcpy(path+prefix+(prefix!=0),name,n+1);
         int probe=openat(pinned,name,O_PATH|O_NOFOLLOW|O_CLOEXEC);
         struct statx st;
-        if (probe<0) { state->status=1; continue; }
+        if (probe<0) {
+            state->status=1;
+            if (ignore_leaf) state->unknown_ignore=1;
+            continue;
+        }
+        int emitted=0;
         if (!metadata(probe,&st)) state->status=1;
         else if (statx_mnt_id(&st)!=state->mount) { /* Excluded mount boundary. */ }
         else if ((st.stx_mode&S_IFMT)==S_IFDIR)
@@ -178,8 +196,13 @@ static int scan_dir(struct scan *state,int pinned,char *path,size_t prefix,unsig
             else {
                 ++state->files; state->total+=used;
                 ok=emit((uint32_t)end,(uint32_t)used,path,state->bytes);
+                emitted=ok;
             }
         }
+        // The exact literal name was observed using the normal directory
+        // enumeration and O_PATH probe. Never read a rejected rule to learn
+        // its contents, recurse through a link, or change other scan status.
+        if (ignore_leaf && !emitted) state->unknown_ignore=1;
         close(probe);
         if (!ok) break;
     }
@@ -744,7 +767,8 @@ int main(int argc,char **argv) {
     }
     struct scan state={0}; struct statx rootstat;
     char path[MAX_PATH_BYTES+1];
-    int scan=argc==3 && !strcmp(argv[1],"--scan");
+    int observe_ignore=argc==3 && !strcmp(argv[1],"--scan-with-ignore-observation");
+    int scan=observe_ignore || (argc==3 && !strcmp(argv[1],"--scan"));
     int origin=argc==3 && !strcmp(argv[1],"--read-import-origin-config");
     int owned=argc==5 && !strcmp(argv[1],"--read-identity");
     int docx=(argc==4 || argc==5) && !strcmp(argv[1],"--read-docx");
@@ -763,8 +787,10 @@ int main(int argc,char **argv) {
     if (origin) return read_import_origin_config(&state,anchor,argv[2]);
     if (docx) return read_docx(&state,anchor,argv[2],argv[3],argc==5?argv[4]:NULL);
     if (scan) {
-        if (!scan_dir(&state,anchor,path,0,0) || !emit(0,(uint32_t)state.status,NULL,NULL) ||
-            fflush(stdout)<0) return 5;
+        if (!scan_dir(&state,anchor,path,0,0)) return 5;
+        uint32_t status=(uint32_t)state.status;
+        if (observe_ignore && state.unknown_ignore) status|=2u;
+        if (!emit(0,status,NULL,NULL) || fflush(stdout)<0) return 5;
     } else {
         struct statx st; size_t used;
         int fd=read_probe(anchor,argv[3],state.mount);

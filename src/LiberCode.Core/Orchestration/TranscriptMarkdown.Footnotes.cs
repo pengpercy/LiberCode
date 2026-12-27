@@ -11,7 +11,11 @@ public static partial class TranscriptMarkdown
     public sealed record FootnoteReference(string Id, int Number, int Occurrence, Range Source,
         int Line, int Column);
     public sealed record Footnotes(IReadOnlyList<FootnoteDefinition> Definitions,
-        IReadOnlyList<FootnoteReference> References);
+        IReadOnlyList<FootnoteReference> References)
+    {
+        // Preserve exact recognized duplicate spans without changing the first-definition map.
+        public IReadOnlyList<FootnoteDefinition> DuplicateDefinitions { get; init; } = [];
+    }
 
     private static readonly Footnotes EmptyFootnotes = new([], []);
     private readonly record struct FootnoteLine(int Start, int End);
@@ -35,6 +39,7 @@ public static partial class TranscriptMarkdown
 
         var definitions = new Dictionary<string, FootnoteDefinition>(StringComparer.OrdinalIgnoreCase);
         var orderedDefinitions = new List<FootnoteDefinition>();
+        var duplicateDefinitions = new List<FootnoteDefinition>();
         var prose = new List<Range>();
         CodeFence? fence = null;
         var comment = false;
@@ -95,6 +100,7 @@ public static partial class TranscriptMarkdown
                 var definition = new FootnoteDefinition(id, new Range(start, lines[number].End), firstLine,
                     start + indent - lines[firstLine].Start, new Range(start + indent, start + indent + width));
                 if (definitions.TryAdd(id, definition)) orderedDefinitions.Add(definition);
+                else duplicateDefinitions.Add(definition with { Id = definitions[id].Id });
                 continue;
             }
 
@@ -144,7 +150,8 @@ public static partial class TranscriptMarkdown
                 offset++;
             }
         }
-        return new(orderedDefinitions.AsReadOnly(), references.AsReadOnly());
+        return new(orderedDefinitions.AsReadOnly(), references.AsReadOnly())
+        { DuplicateDefinitions = duplicateDefinitions.AsReadOnly() };
 
         void FlushParagraph()
         {

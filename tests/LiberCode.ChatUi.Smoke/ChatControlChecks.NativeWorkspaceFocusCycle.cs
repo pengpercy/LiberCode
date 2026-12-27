@@ -43,6 +43,14 @@ internal static partial class ChatControlChecks
             Require(window.IsActive && start.Focus() && start.IsFocused && !flyout.IsOpen &&
                 timeline.IsEffectivelyVisible && panel.IsEffectivelyVisible && input.IsEffectivelyVisible &&
                 store.GetThread(thread.ThreadId)!.Turns.Count == 0, "four live regions surround an empty conversation");
+            // The frozen declaration deliberately mounts panel before the sidebar.
+            // Verify the actual native visual-tree traversal differs from the
+            // desired logical cycle, not merely the XAML source order.
+            var visualOrder = window.GetVisualDescendants().ToArray();
+            var panelPosition = Array.IndexOf(visualOrder, panel);
+            var sidebarPosition = Array.IndexOf(visualOrder, start);
+            Require(panelPosition >= 0 && sidebarPosition > panelPosition,
+                "the mounted inspector header precedes the sidebar in native visual-tree traversal");
             input.SelectionStart = 5;
             input.SelectionEnd = 9;
             NavigationMethod? arrival = null;
@@ -63,6 +71,11 @@ internal static partial class ChatControlChecks
             Require(input.ClearSelectionOnLostFocus == clearOnBlur, "F6 restores the editor's ordinary blur behavior");
             Step(start, "F6 wraps from the panel to the sidebar");
             Step(panel, "Shift+F6 wraps backwards to the panel", RawInputModifiers.Shift);
+            Console.WriteLine("Native frozen F6 :44 vectors: mounted visual order differs; sidebar, empty conversation, composer, panel, sidebar, reverse panel.");
+            Step(input, "plain Shift+F6 goes back to the editor", RawInputModifiers.Shift);
+            Step(timeline, "plain Shift+F6 reaches the empty conversation in reverse", RawInputModifiers.Shift);
+            Step(start, "plain Shift+F6 returns to the sidebar", RawInputModifiers.Shift);
+            Step(panel, "plain Shift+F6 wraps backwards again", RawInputModifiers.Shift);
             Step(input, "primary Shift+F6 goes back to the editor", primary | RawInputModifiers.Shift);
             CheckDraftSelection("returning to the editor");
             Require(timeline.Offset == offset, $"workspace focus must not scroll the conversation: {offset} -> {timeline.Offset}");

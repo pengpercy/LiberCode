@@ -19,10 +19,80 @@ public sealed partial class SettingsViewModel
     private long _importedThemeChoiceVisit;
 
     internal sealed record ImportedThemeRemoval(SqliteOrchestrationEngine Store, ImportedEditorThemeRegistry Registry,
-        ImportedEditorTheme Entry, long ChoiceVisit);
+        ImportedEditorTheme Entry, long ChoiceVisit, string Raw);
+
+    internal sealed record ImportedThemeEdit(SqliteOrchestrationEngine Store, ImportedEditorThemeRegistry Registry,
+        ImportedEditorTheme Entry, long ChoiceVisit, string Raw);
+
+    // ObservableProperty intentionally keeps a value-equal old record. Resolve
+    // the complete value against the current, uniquely named owning registry;
+    // a matching name alone must never grant edit authority.
+    private ImportedEditorTheme? CanonicalImportedThemeChoice =>
+        ChosenImportedEditorTheme is { } choice ? _importedEditorThemesState.Themes.SingleOrDefault(theme => theme == choice) : null;
+
+    public bool CanEditImportedEditorTheme => CanImportEditorThemes &&
+        _importedEditorThemesState.Revision is not null && CanonicalImportedThemeChoice is not null;
+
+    internal ImportedThemeEdit? CaptureImportedThemeEdit()
+    {
+        if (_importedEditorThemeStore is not { } store || !CanEditImportedEditorTheme ||
+            CanonicalImportedThemeChoice is not { } entry) return null;
+        var registry = _importedEditorThemesState;
+        try
+        {
+            // An edit replaces a record in a registry serialized by this app.
+            // Refuse stale or forward-version/unknown metadata instead of
+            // silently normalizing or dropping fields from a peer's payload.
+            var raw = store.ReadSetting(ImportedEditorThemesKey);
+            if (raw is null || raw != JsonSerializer.Serialize(registry, ImportedEditorThemeJsonContext.Default.ImportedEditorThemeRegistry))
+                return null;
+            if (!ReferenceEquals(_importedEditorThemeStore, store) ||
+                !ReferenceEquals(_importedEditorThemesState, registry) ||
+                !ReferenceEquals(CanonicalImportedThemeChoice, entry)) return null;
+            return new(store, registry, entry, _importedThemeChoiceVisit, raw);
+        }
+        catch (Exception error) when (IsImportedThemeStoreError(error)) { return null; }
+    }
+
+    internal bool OwnsImportedThemeEdit(ImportedThemeEdit edit) =>
+        ReferenceEquals(_importedEditorThemeStore, edit.Store) &&
+        ReferenceEquals(_importedEditorThemesState, edit.Registry) &&
+        ReferenceEquals(CanonicalImportedThemeChoice, edit.Entry) &&
+        _importedThemeChoiceVisit == edit.ChoiceVisit && CanEditImportedEditorTheme;
+
+    internal bool TryEditImportedEditorTheme(ImportedThemeEdit edit, ImportedEditorTheme replacement)
+    {
+        if (!OwnsImportedThemeEdit(edit) || !IsValidImportedTheme(replacement)) return false;
+        if (replacement == edit.Entry)
+        {
+            // A validated semantic no-op is a successful dismissal only for
+            // this exact current receipt. Read the durable bytes without a
+            // transform, new revision, listener notification or canvas write.
+            try
+            {
+                return string.Equals(edit.Store.ReadSetting(ImportedEditorThemesKey), edit.Raw, StringComparison.Ordinal) &&
+                    OwnsImportedThemeEdit(edit);
+            }
+            catch (Exception error) when (IsImportedThemeStoreError(error)) { return false; }
+        }
+        return ChangeImportedEditorThemes(current =>
+        {
+            if (current.Revision is null || current.Revision != edit.Registry.Revision ||
+                current.SelectedName != edit.Registry.SelectedName || !current.Themes.SequenceEqual(edit.Registry.Themes) ||
+                current.Themes.Any(entry => entry != edit.Entry &&
+                    string.Equals(entry.Name, replacement.Name, StringComparison.OrdinalIgnoreCase)))
+                return null;
+            return current with
+            {
+                Themes = current.Themes.Select(entry => entry == edit.Entry ? replacement : entry).ToArray(),
+                SelectedName = current.SelectedName == edit.Entry.Name ? replacement.Name : current.SelectedName
+            };
+        }, edit.Raw);
+    }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanRemoveImportedEditorTheme))]
+    [NotifyPropertyChangedFor(nameof(CanEditImportedEditorTheme))]
     private ImportedEditorTheme? _chosenImportedEditorTheme;
 
     partial void OnChosenImportedEditorThemeChanged(ImportedEditorTheme? value) => ++_importedThemeChoiceVisit;
@@ -31,10 +101,29 @@ public sealed partial class SettingsViewModel
         CanImportEditorThemes && ChosenImportedEditorTheme is { } entry &&
         _importedEditorThemesState.SelectedName != entry.Name && _importedEditorThemesState.Themes.Contains(entry);
 
-    internal ImportedThemeRemoval? CaptureImportedThemeRemoval() =>
-        _importedEditorThemeStore is { } store && CanRemoveImportedEditorTheme && ChosenImportedEditorTheme is { } entry
-            ? new(store, _importedEditorThemesState, entry, _importedThemeChoiceVisit)
-            : null;
+    internal ImportedThemeRemoval? CaptureImportedThemeRemoval()
+    {
+        if (_importedEditorThemeStore is not { } store || !CanRemoveImportedEditorTheme ||
+            ChosenImportedEditorTheme is not { } entry) return null;
+        var registry = _importedEditorThemesState;
+        var visit = _importedThemeChoiceVisit;
+        try
+        {
+            // Removing one entry must not rewrite peer metadata elsewhere in
+            // the registry. Only a complete, known canonical raw snapshot can
+            // authorize this destructive confirmation; the revision alone is
+            // not a receipt for the bytes of untouched entries.
+            var raw = store.ReadSetting(ImportedEditorThemesKey);
+            if (raw is null || raw != JsonSerializer.Serialize(registry, ImportedEditorThemeJsonContext.Default.ImportedEditorThemeRegistry))
+                return null;
+            if (!ReferenceEquals(_importedEditorThemeStore, store) ||
+                !ReferenceEquals(_importedEditorThemesState, registry) ||
+                !ReferenceEquals(ChosenImportedEditorTheme, entry) || _importedThemeChoiceVisit != visit ||
+                !CanRemoveImportedEditorTheme) return null;
+            return new(store, registry, entry, visit, raw);
+        }
+        catch (Exception error) when (IsImportedThemeStoreError(error)) { return null; }
+    }
 
     internal bool OwnsImportedThemeRemoval(ImportedThemeRemoval removal) =>
         ReferenceEquals(_importedEditorThemeStore, removal.Store) &&
@@ -52,7 +141,7 @@ public sealed partial class SettingsViewModel
                 !current.Themes.SequenceEqual(removal.Registry.Themes) || !current.Themes.Contains(removal.Entry))
                 return null;
             return current with { Themes = current.Themes.Where(entry => entry != removal.Entry).ToArray() };
-        });
+        }, removal.Raw);
     }
 
     public bool CanImportEditorThemes => _importedEditorThemeStore is not null;
@@ -98,7 +187,7 @@ public sealed partial class SettingsViewModel
     private void ResetImportedEditorTheme() =>
         ChangeImportedEditorThemes(current => current.SelectedName is null ? null : current with { SelectedName = null });
 
-    private bool ChangeImportedEditorThemes(Func<ImportedEditorThemeRegistry, ImportedEditorThemeRegistry?> transform)
+    private bool ChangeImportedEditorThemes(Func<ImportedEditorThemeRegistry, ImportedEditorThemeRegistry?> transform, string? expectedRaw = null)
     {
         if (_importedEditorThemeStore is not { } store) return false;
         ImportedEditorThemeRegistry? committed = null;
@@ -106,7 +195,8 @@ public sealed partial class SettingsViewModel
         {
             if (!store.TryTransformSetting(ImportedEditorThemesKey, value =>
                 {
-                    if (ReadImportedEditorThemes(value) is not { } current ||
+                    if ((expectedRaw is not null && !string.Equals(value, expectedRaw, StringComparison.Ordinal)) ||
+                        ReadImportedEditorThemes(value) is not { } current ||
                         transform(current) is not { } next) return null;
                     // Every actual mutation retires older confirmations, even
                     // when later operations recreate identical visible values.
@@ -137,6 +227,7 @@ public sealed partial class SettingsViewModel
         OnPropertyChanged(nameof(ActiveImportedEditorTheme));
         ChosenImportedEditorTheme = state.Themes.FirstOrDefault(theme => theme.Name == selection) ?? ActiveImportedEditorTheme;
         OnPropertyChanged(nameof(CanRemoveImportedEditorTheme));
+        OnPropertyChanged(nameof(CanEditImportedEditorTheme));
     }
 
     private static ImportedEditorThemeRegistry? ReadImportedEditorThemes(string? value)

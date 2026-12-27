@@ -23,6 +23,7 @@ public partial class RightPanelTabs
         // No pathname, raw source, reparsing, or range extraction is needed.
         var visit = workspace.ComposerDraftVisit;
         var checkout = workspace.InspectorViewportCheckout;
+        var cellVisit = InspectorDelimitedGrid.CellSelectionVisit;
         var address = InspectorDelimitedGrid.SelectedAddress;
         var value = InspectorDelimitedGrid.SelectedValue;
         bool Current() =>
@@ -42,10 +43,7 @@ public partial class RightPanelTabs
             button.IsAttachedToVisualTree() && button.IsEffectivelyVisible && button.IsEffectivelyEnabled &&
             this.IsVisualAncestorOf(button) && this.IsVisualAncestorOf(InspectorDelimitedGrid) &&
             InspectorDelimitedGrid.IsAttachedToVisualTree() && InspectorDelimitedGrid.IsEffectivelyVisible &&
-            ReferenceEquals(InspectorDelimitedGrid.Sheet, sheet) && address.Length != 0 &&
-            InspectorDelimitedGrid.CanCopyCell && InspectorDelimitedGrid.OwnsSelection(sheet) &&
-            string.Equals(InspectorDelimitedGrid.SelectedAddress, address, StringComparison.Ordinal) &&
-            string.Equals(InspectorDelimitedGrid.SelectedValue, value, StringComparison.Ordinal) &&
+            InspectorDelimitedGrid.OwnsCellCopy(sheet, cellVisit, address, value) &&
             ReferenceEquals(window.Clipboard, clipboard);
 
         if (!Current()) return;

@@ -962,6 +962,45 @@ public partial class MainWindow : Window
         args.Handled = true;
     }
 
+    private void ResizeInspectorFromKeyboard(object? sender, KeyEventArgs args)
+    {
+        if (args.Handled || (args.KeyModifiers & ~KeyModifiers.Shift) != 0 ||
+            args.Key is not (Key.Left or Key.Right or Key.Home or Key.End) ||
+            !ReferenceEquals(sender, InspectorResizeHandle) ||
+            !ReferenceEquals(args.Source, InspectorResizeHandle) ||
+            !InspectorResizeHandle.IsFocused || !ReferenceEquals(FocusManager?.GetFocusedElement(), InspectorResizeHandle) ||
+            !InspectorResizeHandle.IsEffectivelyVisible || !InspectorResizeHandle.IsEffectivelyEnabled ||
+            !InspectorResizeHandle.IsAttachedToVisualTree() || TopLevel.GetTopLevel(InspectorResizeHandle) != this ||
+            _pendingInspectorClose is not null || _sidebarResizeActive || _inspectorResizeActive || _terminalResizeActive ||
+            _paneAnimating || !IsActive || !IsVisible ||
+            _workspace is not { IsRightPanelOpen: true, IsRightPanelMaximized: false,
+                IsInspectorWidthPreferenceHostOpen: true } workspace ||
+            !ReferenceEquals(DataContext, workspace) || !ReferenceEquals(Inspector.DataContext, workspace) ||
+            !CanCycleWorkspaceFocusOwner(workspace) || workspace.IsAddProjectOpen ||
+            DeleteConversationOverlay.IsVisible || !workspace.IsLocalShortcutUnclaimed(args) ||
+            workspace.Settings.MatchesThreadPanelShortcut(args))
+            return;
+
+        // Resize the visible pane, not an earlier preference which may be
+        // temporarily clipped by the current window. Match the web separator's
+        // physical direction and 16-unit step, using the same bounds as dragging.
+        var current = ClampInspectorWidth(_paneLayout.Left, _paneLayout.Right);
+        var requested = args.Key switch
+        {
+            Key.Left => current + 16,
+            Key.Right => current - 16,
+            Key.Home => RightMinimum,
+            _ => double.MaxValue
+        };
+        var next = ClampInspectorWidth(_paneLayout.Left, requested);
+        args.Handled = true;
+        if (next == current) return;
+        _inspectorWidth = next;
+        _inspectorWidthIsCustom = true;
+        workspace.WriteInspectorWidthPreference(next);
+        UpdatePaneLayout(workspace);
+    }
+
     private void BeginInspectorResize(object? sender, PointerPressedEventArgs args)
     {
         if (_sidebarResizeActive || _inspectorResizeActive || _workspace is not { IsRightPanelMaximized: false } workspace ||
@@ -1637,7 +1676,8 @@ public partial class MainWindow : Window
                 if (IsActive && IsVisible && !DetailsPopup.IsOpen &&
                     _commandPalette is not { IsVisible: true } &&
                     !OpenedPopups.Any(popup => popup.IsLightDismissEnabled) && AddPanelButton.Flyout?.IsOpen != true &&
-                    Inspector.TryCycleInspectorSplitFocus(workspace, args, _heldInspectorSplitKeys))
+                    (Inspector.TryCycleInspectorSplitFocus(workspace, args, _heldInspectorSplitKeys) ||
+                     TryCycleOwnedDrawerSplitFocus(workspace, args)))
                 {
                     args.Handled = true;
                     return;

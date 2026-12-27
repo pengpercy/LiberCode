@@ -4,6 +4,9 @@ namespace LiberCode.Core.Orchestration;
 public static class BackgroundThreadAnnouncement
 {
     public const int MaximumThreads = 4096;
+    private const int MaximumAttentionKeys = 128;
+    private const int MaximumAttentionIdLength = 256;
+    internal readonly record struct AttentionKey(Request Kind, string Id);
     public enum Request { Approval, Input }
     public enum Outcome { Done, Failed, Stopped, RolledBack }
     public enum Kind { NeedsApproval, NeedsInput, Done, Failed, Stopped }
@@ -13,7 +16,11 @@ public static class BackgroundThreadAnnouncement
         public DateTimeOffset? CompletedAt { get; init; }
     }
     public sealed record MemoryEntry(Request? Pending, string? RequestId, string? SettledRunId,
-        DateTimeOffset? LatestCompletion = null);
+        DateTimeOffset? LatestCompletion = null)
+    {
+        internal IReadOnlyList<AttentionKey> Attended { get; init; } = [];
+        internal bool AttentionOverflow { get; init; }
+    }
     public sealed record Notice(Kind Kind, string ThreadId, string Title);
     public sealed record Frame(IReadOnlyDictionary<string, MemoryEntry> Memory, IReadOnlyList<Notice> Notices);
 
@@ -44,10 +51,39 @@ public static class BackgroundThreadAnnouncement
             // the settled run identity used to deduplicate failed/stopped outcomes.
             var settled = !staleCompletion && knownRun is not null && thread.Terminal is not null
                 ? knownRun : before?.SettledRunId;
-            memory.Add(thread.Id, new(thread.Pending, thread.RequestId, settled, latestCompletion));
+            // Keep the current request identity separate from the identities already
+            // seen across one uninterrupted attention stretch. In particular, a
+            // foreground/cold observation consumes its key without announcing.
+            IReadOnlyList<AttentionKey> attended = thread.Pending is null ? [] : before?.Attended ?? [];
+            var overflow = thread.Pending is not null && before?.AttentionOverflow == true;
+            var freshAttention = false;
+            if (thread.Pending is { } pending)
+            {
+                if (thread.RequestId is null)
+                    freshAttention = pending != before?.Pending || before?.RequestId is not null;
+                else if (!overflow)
+                {
+                    var key = new AttentionKey(pending, thread.RequestId);
+                    if (!attended.Contains(key))
+                    {
+                        if (attended.Count >= MaximumAttentionKeys || key.Id.Length > MaximumAttentionIdLength)
+                            overflow = true; // Keyed requests remain quiet until a real non-attention frame.
+                        else
+                        {
+                            attended = [.. attended, key];
+                            freshAttention = true;
+                        }
+                    }
+                }
+            }
+            memory.Add(thread.Id, new(thread.Pending, thread.RequestId, settled, latestCompletion)
+            {
+                Attended = attended,
+                AttentionOverflow = overflow,
+            });
             // Keep muted states current; remounting, switching or waking never plays old activity.
             if (before is null || thread.Id == openId) continue;
-            if (thread.Pending is { } request && (request != before.Pending || thread.RequestId != before.RequestId))
+            if (thread.Pending is { } request && freshAttention)
                 notices.Add(new(request == Request.Approval ? Kind.NeedsApproval : Kind.NeedsInput, thread.Id, thread.Title));
             // Snooze mutes background terminal outcomes, not fresh requests for input.
             if (!thread.Snoozed && !staleCompletion && outcome is { } end && knownRun is not null && knownRun != before.SettledRunId &&

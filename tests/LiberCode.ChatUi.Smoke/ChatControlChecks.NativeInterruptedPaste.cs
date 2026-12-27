@@ -3,6 +3,7 @@ using System.Text;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Avalonia.Input.Raw;
 using Avalonia.VisualTree;
 using LiberCode.Controls;
@@ -27,7 +28,7 @@ internal static partial class ChatControlChecks
         using var sink = new FaultingFrameSink();
         using var replacement = new FaultingFrameSink();
         // The injected transport constructor consumes only the descriptor's directory.
-        // Do not invoke connection, launch, clipboard, or command APIs.
+        // Do not invoke connection, launch, or command APIs; clipboard use is headless and local.
         var plan = ControlledSshPtyPlan.Prepare(Environment.ProcessPath!, AppContext.BaseDirectory,
             "offline-fixture", "/fixture", registered: true)!;
         InteractivePtySession Wire(TerminalTab owner, FaultingFrameSink transport)
@@ -55,6 +56,41 @@ internal static partial class ChatControlChecks
             Pump(160);
             Require(ReferenceEquals(canvas.Session, tab) && canvas.Focus() && !tab.ScreenBuffer.BracketedPasteMode,
                 "the drawer has a real plain-input surface with an inert owner");
+            // terminalInputWriter.test.ts:132: a real paste gesture starts a split write,
+            // then a physical text-input event is queued before its first frame is rejected.
+            var attachment = typeof(TerminalCanvas).GetField("_inputAttachment", hidden)!.GetValue(canvas)!;
+            var tail = attachment.GetType().GetField("_tail", hidden)!;
+            var clipboard = window.Clipboard ?? throw new InvalidOperationException("Missing headless clipboard.");
+            var firstRejectedPayload = new string('p', 140_000);
+            sink.Reset(failAt: 1, hold: true);
+            clipboard.SetTextAsync(firstRejectedPayload).GetAwaiter().GetResult();
+            Require(clipboard.TryGetTextAsync().GetAwaiter().GetResult() == firstRejectedPayload,
+                "the physical paste starts with the exact 140,000-byte headless clipboard");
+            var previous = (Task)tail.GetValue(attachment)!;
+            var modifiers = OperatingSystem.IsMacOS() ? RawInputModifiers.Meta : RawInputModifiers.Control | RawInputModifiers.Shift;
+            window.KeyPress(Key.V, modifiers, PhysicalKey.V, null);
+            window.KeyRelease(Key.V, modifiers, PhysicalKey.V, null);
+            WaitFor(() => sink.Held.Task.IsCompletedSuccessfully, "the first 64 KiB payload frame is pending rejection");
+            var heldPasteTail = (Task)tail.GetValue(attachment)!;
+            Require(!ReferenceEquals(previous, heldPasteTail) && !heldPasteTail.IsCompleted &&
+                sink.FirstPayload is { Length: 65_536 } attempted && attempted.All(value => value == (byte)'p') &&
+                sink.Payloads == 1 && sink.Text == "" && replacement.Text == "",
+                "exactly the first complete frame was attempted; no bytes were accepted");
+            window.KeyTextInput("next");
+            var queued = (Task)tail.GetValue(attachment)!;
+            Pump(100);
+            Require(!ReferenceEquals(heldPasteTail, queued) && !queued.IsCompleted &&
+                sink.Payloads == 1 && sink.Text == "" && replacement.Text == "",
+                "the actual later key remains queued behind the held failed frame");
+            sink.Release.TrySetResult();
+            Finish(heldPasteTail);
+            Finish(queued);
+            WaitFor(() => sink.Text == "next", "the later queued input survives the failed first payload");
+            Require(sink.Payloads == 1 && sink.Text == "next" && replacement.Text == "" &&
+                warnings == 0 && !tab.HasInputFeedback && ReferenceEquals(canvas.Session, tab),
+                "the failed first frame is not replayed, the tail is dropped, and only the owning terminal gets later input");
+            Console.WriteLine("native interrupted first paste frame: 140000 bytes; first 65536 rejected; no replay; queued next preserved");
+
             sink.Reset(failAt: 1);
             Finish(Paste());
             Require(sink.Payloads == 1 && sink.Text == "" && warnings == 0 && !tab.HasInputFeedback,
@@ -125,6 +161,8 @@ internal static partial class ChatControlChecks
         private readonly StringBuilder _buffer = new();
         private int _failAt;
         private bool _hold;
+        private byte[]? _firstPayload;
+        public byte[]? FirstPayload => Volatile.Read(ref _firstPayload);
         public int Payloads { get; private set; }
         public TaskCompletionSource Held { get; private set; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public TaskCompletionSource Release { get; private set; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -141,19 +179,24 @@ internal static partial class ChatControlChecks
             }
             _failAt = failAt;
             _hold = hold;
+            Volatile.Write(ref _firstPayload, null);
             Payloads = 0;
         }
         public async ValueTask WriteAsync(ReadOnlyMemory<byte> bytes, CancellationToken token)
         {
             var text = Encoding.ASCII.GetString(bytes.Span);
-            if (text.StartsWith('p') && ++Payloads == _failAt)
+            if (text.StartsWith('p'))
             {
-                if (_hold)
+                if (++Payloads == 1) Volatile.Write(ref _firstPayload, bytes.ToArray());
+                if (Payloads == _failAt)
                 {
-                    Held.TrySetResult();
-                    await Release.Task.ConfigureAwait(false);
+                    if (_hold)
+                    {
+                        Held.TrySetResult();
+                        await Release.Task.ConfigureAwait(false);
+                    }
+                    throw new IOException("in-memory frame rejected");
                 }
-                throw new IOException("in-memory frame rejected");
             }
             lock (_buffer) _buffer.Append(text);
         }

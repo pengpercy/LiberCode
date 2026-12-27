@@ -465,7 +465,11 @@ public partial class WorkspaceFlyout : UserControl
         if (prefix.Length == 0 || name.Equals(prefix, StringComparison.OrdinalIgnoreCase)) return 0;
         var lengthPenalty = Math.Clamp(name.Length - prefix.Length, 0, 64);
         if (name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) return 1_000 + lengthPenalty;
-        if (name[0] == '.' && prefix[0] != '.') return null;
+        // Explicit hidden-directory prefixes are literal in the existing
+        // sibling listing. Do not admit ordinary names (or hidden non-prefix
+        // names) by substring/subsequence when the user typed a leading dot.
+        // Ordinary fuzzy input and separator/parent browsing are unchanged.
+        if (prefix[0] == '.' || name[0] == '.') return null;
 
         var match = name.IndexOf(prefix, StringComparison.OrdinalIgnoreCase);
         for (var i = 0; i < name.Length - prefix.Length; i++)

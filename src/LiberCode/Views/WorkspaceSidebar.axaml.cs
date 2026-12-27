@@ -70,6 +70,7 @@ public partial class WorkspaceSidebar : UserControl
     {
         InitializeComponent();
         InitializeSidebarGroupRankDrag();
+        InitializeSidebarHeadingJoin();
         DragDrop.SetAllowDrop(PinnedDragLabel, true);
         PinnedDragLabel.AddHandler(DragDrop.DragOverEvent, DragOverFirstPin);
         PinnedDragLabel.AddHandler(DragDrop.DropEvent, DropFirstPin);
@@ -1075,6 +1076,8 @@ public partial class WorkspaceSidebar : UserControl
                 press.Owner.DraftThreadReference(row.Thread) is not null ? Guid.NewGuid().ToString("N") : null;
             var pinToken = _pinDragOrigin is null && _firstPinDrag is null ? null : Guid.NewGuid().ToString("N");
             _rowDrag = new(press, token, pinToken);
+            if (press.Matches(Workspace, row.Thread.ThreadId))
+                CaptureSidebarHeadingJoin(button, row);
             if (token is not null) transfer.Add(DataTransferItem.Create(DraftGrantFormat, token));
             if (pinToken is not null) transfer.Add(DataTransferItem.Create(PinDropGrantFormat, pinToken));
             if (SessionDragTransport is { } transport) await transport(start, transfer, DragDropEffects.Move);
@@ -1095,6 +1098,7 @@ public partial class WorkspaceSidebar : UserControl
             ClearPinDropPreview();
             _pinDragOrigin = null;
             _firstPinDrag = null;
+            ClearSidebarHeadingJoin();
             _rowDrag = null;
             _dragging = null;
             PinnedDragLabel.IsVisible = false;
@@ -1217,6 +1221,7 @@ public partial class WorkspaceSidebar : UserControl
             _ => null
         };
         if (row is null) return;
+        var originalMenuContext = button.DataContext;
         ToolTip.SetIsOpen(button, false);
         var thread = row.Thread;
         var pointerRequest = args.TryGetPosition(button, out _);
@@ -1312,8 +1317,21 @@ public partial class WorkspaceSidebar : UserControl
             Add(auto, "启用", () => workspace.SetAutoSettle(thread, true), !workspace.AutoSettleEnabled(thread));
             Add(auto, "停用", () => workspace.SetAutoSettle(thread, false), workspace.AutoSettleEnabled(thread));
             var copy = Add(menu, "复制");
-            if (!row.CheckoutMissing)
-                Add(copy, "路径", () => Copy(row.Worktree ?? DemoConversation.Root));
+            if (ReferenceEquals(button.DataContext, originalMenuContext) &&
+                TopLevel.GetTopLevel(this) is { } owner &&
+                ReferenceEquals(TopLevel.GetTopLevel(button), owner) &&
+                workspace.ResolveSidebarThreadCopyPath(row) is { } copyPath)
+            {
+                Add(copy, "路径", () =>
+                {
+                    if (ReferenceEquals(Workspace, workspace) && button.IsAttachedToVisualTree() &&
+                        button.IsEffectivelyVisible && ReferenceEquals(button.DataContext, originalMenuContext) &&
+                        ReferenceEquals(TopLevel.GetTopLevel(this), owner) &&
+                        ReferenceEquals(TopLevel.GetTopLevel(button), owner) &&
+                        workspace.ResolveSidebarThreadCopyPath(row) == copyPath)
+                        Copy(copyPath);
+                });
+            }
             if (row.Branch is { } copyBranch)
                 Add(copy, "分支", () => Copy(copyBranch));
             Add(copy, "会话", () => Copy(string.Join("\n\n", thread.Turns.Select(turn => $"{turn.UserMessage}\n{turn.AssistantMarkdown}"))));

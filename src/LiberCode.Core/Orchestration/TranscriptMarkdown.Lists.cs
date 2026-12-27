@@ -29,8 +29,19 @@ public static partial class TranscriptMarkdown
         if (TaskState(first) is not { } current || current == done || at < hidden ||
             Composer.MarkdownCodeIndentation.IsLiteralCodeLine(source, at)) return null;
         if (first.AsSpan(3).Trim().IsEmpty && !HasTaskContinuation(line, tail[line.Length..])) return null;
-        var offset = at + line.Length - first.Length + 1;
-        return string.Concat(source.AsSpan(0, offset), done ? "x" : " ", source.AsSpan(offset + 1));
+        var markerOffset = at + line.Length - first.Length;
+        return SetTaskMarkerChecked(source, markerOffset, done);
+    }
+
+    /// <summary>Pure lexical replacement at the opening bracket of a task marker.
+    /// The caller must already have identified and authorized the rendered task.
+    /// Invalid offsets or non-task markers leave the entire source unchanged.</summary>
+    public static string SetTaskMarkerChecked(string source, int markerOffset, bool done)
+    {
+        if (markerOffset < 0 || markerOffset > source.Length - 3 ||
+            source[markerOffset] != '[' || source[markerOffset + 1] is not (' ' or 'x' or 'X') ||
+            source[markerOffset + 2] != ']') return source;
+        return string.Concat(source.AsSpan(0, markerOffset + 1), done ? "x" : " ", source.AsSpan(markerOffset + 2));
     }
 
     // A marker alone can own a label on the next line. Ask the renderer's

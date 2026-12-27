@@ -20,6 +20,7 @@ public sealed record ProjectContentSearchResult(IReadOnlyList<ProjectContentMatc
     bool IsIncomplete, bool RootUnavailable, bool IsLiteralFallback = false)
 {
     public bool IgnoreRulesUnavailable { get; init; }
+    public bool RootIgnoreRulesUnavailable { get; init; }
 }
 
 public sealed record VerifiedProjectContentPreview(string FullPath, string Text);
@@ -53,12 +54,18 @@ public static class ProjectContentSearch
         var literal = !useRegex && !matchCase && query.Any(c => c > 0x7f)
             ? new ProjectSearchLiteral(query, wholeWord) : null;
         var files = new List<(string Relative, byte[] Bytes)>();
+        byte[]? rootIgnoreSnapshot = null;
+        var hasCapturedNestedIgnore = false;
+        var hasRejectedIgnore = false;
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var remaining = TotalBytes;
         var incomplete = false;
         try
         {
-            using var helper = Start("--scan", fullRoot);
+            // The explicit extended scan protocol never falls back to legacy
+            // mode, where silently omitted .ignore names are indistinguishable
+            // from absence. Both modes capture the same bounded source records.
+            using var helper = Start("--scan-with-ignore-observation", fullRoot);
             try
             {
                 var output = helper.StandardOutput.BaseStream;
@@ -70,11 +77,12 @@ public static class ProjectContentSearch
                     var size = BinaryPrimitives.ReadUInt32LittleEndian(header.AsSpan(4));
                     if (pathBytes == 0)
                     {
-                        if (size > 1 || await output.ReadAsync(header.AsMemory(0, 1), token).ConfigureAwait(false) != 0)
+                        if (size > 3 || await output.ReadAsync(header.AsMemory(0, 1), token).ConfigureAwait(false) != 0)
                             return new([], false, true);
                         await helper.WaitForExitAsync(token).ConfigureAwait(false);
                         if (helper.ExitCode != 0) return new([], false, true);
-                        incomplete = size == 1;
+                        incomplete = (size & 1) != 0;
+                        hasRejectedIgnore = (size & 2) != 0;
                         break;
                     }
 
@@ -87,6 +95,11 @@ public static class ProjectContentSearch
                     if (!SafeRelative(relative) || !seen.Add(relative)) return new([], false, true);
                     var bytes = new byte[(int)size];
                     await output.ReadExactlyAsync(bytes, token).ConfigureAwait(false);
+                    // These bytes have already passed the same handle-relative, same-mount
+                    // regular single-link snapshot guard as all other search candidates.
+                    // Keep the root rules even when the query has an extension selector.
+                    if (relative == ".ignore") rootIgnoreSnapshot = bytes;
+                    else if (relative.EndsWith("/.ignore", StringComparison.Ordinal)) hasCapturedNestedIgnore = true;
                     if (extension is not null && !relative.EndsWith(extension, StringComparison.OrdinalIgnoreCase))
                         continue;
                     files.Add((relative, bytes));
@@ -99,11 +112,19 @@ public static class ProjectContentSearch
             var ignored = await LocalFileTreeIgnoredPaths.ReadCheckoutPathsAsync(fullRoot,
                 files.Select(file => file.Relative).ToArray(), token).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
+            // This post-capture presentation filter does not prune traversal:
+            // even excluded files consume the native scan budgets. If the
+            // scan is incomplete, or the helper observed a rejected .ignore,
+            // a nested rule could override the root. Conservatively use none.
+            // Never seek rules from a second path-based scan or a symlink.
+            var rootIgnoreRules = rootIgnoreSnapshot is null || hasCapturedNestedIgnore || hasRejectedIgnore || incomplete
+                ? null : ProjectContentRootIgnore.Parse(rootIgnoreSnapshot);
             var matches = new List<ProjectContentMatch>();
             foreach (var (relative, bytes) in files)
             {
                 token.ThrowIfCancellationRequested();
-                if (ignored?.Contains(relative) == true) continue;
+                if (ignored?.Contains(relative) == true ||
+                    rootIgnoreRules is not null && rootIgnoreRules.Ignores(relative, token)) continue;
                 if (Decode(bytes, relative) is not { } text) continue;
 
                 using var reader = new StringReader(text);
@@ -142,7 +163,9 @@ public static class ProjectContentSearch
             }
             return new(matches.OrderBy(hit => hit.RelativePath, StringComparer.Ordinal)
                 .ThenBy(hit => hit.LineNumber).ToArray(), incomplete, false, pattern?.IsLiteralFallback == true)
-                { IgnoreRulesUnavailable = ignored is null };
+                { IgnoreRulesUnavailable = ignored is null,
+                    RootIgnoreRulesUnavailable = (rootIgnoreSnapshot is not null || hasCapturedNestedIgnore || hasRejectedIgnore) &&
+                        rootIgnoreRules is null };
         }
         catch (Exception error) when (IsUnavailable(error)) { return new([], false, true); }
     }

@@ -9,22 +9,33 @@ public sealed class ProjectFileNameSearch
     private readonly string _literal;
     private readonly Rune[] _query;
     private readonly string[] _extensions = [];
+    private readonly string[] _excludedExtensions = [];
     private readonly string[] _excludedFolders = [];
+    private readonly string[] _excludedRelativeFiles = [];
+    private readonly string? _recursiveBasename;
     private readonly string? _scopedDirectory;
     private readonly string? _scopedFilenamePrefix;
 
-    public bool HasFilePathFilters => _extensions.Length != 0;
+    public bool HasFilePathFilters => _extensions.Length != 0 || HasNegativeOnlyExtensionFilter || HasExactRecursiveBasename;
+    public bool HasExactRecursiveBasename => _recursiveBasename is not null;
+    public bool HasNegativeOnlyExtensionFilter => _excludedExtensions.Length != 0;
+    public bool HasExactRelativeFileExclusion => _excludedRelativeFiles.Length != 0;
     public bool HasScopedDirectoryPrefix => _scopedDirectory is not null;
     public bool RejectedScopedDirectoryPrefix { get; }
 
     public ProjectFileNameSearch(string query)
     {
         _literal = query.Trim();
-        if (TryReadFilePathFilters(_literal, out var extensions, out var folders))
+        if (TryReadFilePathFilters(_literal, out var extensions, out var folders, out var relativeFiles))
         {
             _extensions = extensions;
             _excludedFolders = folders;
+            _excludedRelativeFiles = relativeFiles;
         }
+        else if (TryReadNegativeExtensionFilter(_literal, out var excludedExtensions))
+            _excludedExtensions = excludedExtensions;
+        else if (TryReadExactRecursiveBasename(_literal, out var basename))
+            _recursiveBasename = basename;
         else if (LooksLikeScopedPath(_literal))
         {
             if (TryReadScopedPrefix(_literal, out var directory, out var prefix))
@@ -36,6 +47,20 @@ public sealed class ProjectFileNameSearch
         }
         _query = _literal.EnumerateRunes().Where(rune => !Rune.IsWhiteSpace(rune))
             .Select(Rune.ToUpperInvariant).ToArray();
+    }
+
+    // A single **/ prefix denotes zero or more directories, followed by
+    // one literal complete filename. No generic glob or path resolution.
+    private static bool TryReadExactRecursiveBasename(string value, out string basename)
+    {
+        basename = "";
+        if (value.Length is < 4 or > 131 || !value.StartsWith("**/", StringComparison.Ordinal))
+            return false;
+        var leaf = value[3..];
+        if (leaf is "." or ".." || !leaf.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '-'))
+            return false;
+        basename = leaf;
+        return true;
     }
 
     private static bool LooksLikeScopedPath(string value) =>
@@ -107,14 +132,16 @@ public sealed class ProjectFileNameSearch
 
     // Only a bounded, unambiguous filter-only expression gains syntax here.
     // Other queries retain the existing literal and subsequence behavior.
-    private static bool TryReadFilePathFilters(string value, out string[] extensions, out string[] folders)
+    private static bool TryReadFilePathFilters(string value, out string[] extensions, out string[] folders,
+        out string[] relativeFiles)
     {
-        extensions = folders = [];
+        extensions = folders = relativeFiles = [];
         if (value.Length is 0 or > 256 || !value.StartsWith("*.", StringComparison.Ordinal)) return false;
         var tokens = value.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         if (tokens.Length > 8) return false;
         var suffixes = new List<string>();
         var excluded = new List<string>();
+        var excludedFiles = new List<string>();
         foreach (var token in tokens)
         {
             if (token.StartsWith("*.", StringComparison.Ordinal) && ValidLiteralExtension(token[2..]))
@@ -140,11 +167,43 @@ public sealed class ProjectFileNameSearch
                     continue;
                 }
             }
+            if (token.StartsWith('!') && IsExactRelativeFile(token[1..]))
+            {
+                excludedFiles.Add(token[1..]);
+                continue;
+            }
             return false;
         }
         if (suffixes.Count == 0) return false;
         extensions = suffixes.ToArray();
         folders = excluded.ToArray();
+        relativeFiles = excludedFiles.ToArray();
+        return true;
+    }
+
+    // Exact lexical path only: at least one directory plus a filename,
+    // no normalization, glob, alias resolution, whitespace or traversal.
+    private static bool IsExactRelativeFile(string value)
+    {
+        var parts = value.Split('/');
+        return parts.Length is >= 2 and <= 32 && parts.All(part =>
+            part.Length is > 0 and <= 128 && part is not ("." or "..") &&
+            part.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '-'));
+    }
+
+    // A single negative-only extension or brace group. Do not interpret a
+    // short bang word, mixed expression, path, nested braces or arbitrary
+    // glob. This only filters ordinary entries already enumerated by Files.
+    private static bool TryReadNegativeExtensionFilter(string value, out string[] extensions)
+    {
+        extensions = [];
+        if (value.Length is < 4 or > 256 || !value.StartsWith("!*.", StringComparison.Ordinal))
+            return false;
+        var suffix = value[3..];
+        string[] options = suffix.StartsWith('{') && suffix.EndsWith('}')
+            ? suffix[1..^1].Split(',') : [suffix];
+        if (options.Length is 0 or > 8 || !options.All(ValidLiteralExtension)) return false;
+        extensions = options.Select(option => "." + option).ToArray();
         return true;
     }
 
@@ -153,7 +212,12 @@ public sealed class ProjectFileNameSearch
 
     public bool MatchesFilteredRelativeFile(string relative)
     {
-        if (!HasFilePathFilters || !_extensions.Any(extension => relative.EndsWith(extension, StringComparison.OrdinalIgnoreCase)))
+        if (!HasFilePathFilters ||
+            _recursiveBasename is { } basename &&
+                !relative.AsSpan(relative.LastIndexOf('/') + 1).Equals(basename, StringComparison.Ordinal) ||
+            _extensions.Length != 0 && !_extensions.Any(extension => relative.EndsWith(extension, StringComparison.OrdinalIgnoreCase)) ||
+            _excludedExtensions.Any(extension => relative.EndsWith(extension, StringComparison.OrdinalIgnoreCase)) ||
+            _excludedRelativeFiles.Contains(relative, StringComparer.Ordinal))
             return false;
         var cursor = 0;
         for (var slash = relative.IndexOf('/'); slash >= 0; slash = relative.IndexOf('/', cursor))

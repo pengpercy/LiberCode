@@ -38,34 +38,51 @@ public sealed partial class MainWindowViewModel
         return null;
     }
 
-    internal async Task OpenTerminalCompilerLocationAsync(TerminalTab terminal, TerminalCompilerLink link, Func<bool> canvasStillOwnsTab)
+    // null = retired/unavailable, false = current regular-file verification
+    // returned no target, true = verified target handed to the inspector.
+    // Standalone canvas visits may cancel their own verification independently.
+    internal async Task<bool?> OpenTerminalCompilerLocationAsync(TerminalTab terminal, TerminalCompilerLink link,
+        Func<bool> canvasStillOwnsTab, CancellationToken standaloneGesture = default)
     {
-        if (IsStaticPreview || terminal is not { InteractiveRoute: { ThreadId.Length: > 0, Host: null } owner,
+        if (standaloneGesture.CanBeCanceled != link.IsStandaloneRelativeFile ||
+            IsStaticPreview || terminal is not { InteractiveRoute: { ThreadId.Length: > 0, Host: null } owner,
             LifecycleRoute: null, RemoteHost: null } || ActiveThread is not { } source ||
             !Path.IsPathFullyQualified(owner.Checkout) ||
             Path.IsPathRooted(link.Path) && (!Path.IsPathFullyQualified(link.Path) ||
                 (OperatingSystem.IsWindows() ? link.Path.Length < 3 || link.Path[1] != ':'
-                    : !link.IsPythonTraceback && !link.IsNodeEsmFrame && !link.IsUnixQuotedEnoent))) return;
+                    : !link.IsPythonTraceback && !link.IsNodeEsmFrame && !link.IsUnixQuotedEnoent))) return null;
+        using var combined = standaloneGesture.CanBeCanceled
+            ? CancellationTokenSource.CreateLinkedTokenSource(_hostLifetime.Token, standaloneGesture) : null;
+        var token = combined?.Token ?? _hostLifetime.Token;
         var generation = _composerDraftVisit;
         var navigation = _inspectorOpenFileRequest;
         var click = ++_terminalCompilerNavigation;
         bool OwnerRemains() => click == _terminalCompilerNavigation && canvasStillOwnsTab() && !_hostLifetime.IsCancellationRequested &&
+            !standaloneGesture.IsCancellationRequested &&
             _composerDraftVisit == generation && ActiveThread?.ThreadId == source.ThreadId &&
             CurrentProject is { IsArchived: false, IsRemote: false } &&
             terminal.InteractiveRoute == owner && Terminals.Contains(terminal) &&
             (ReferenceEquals(ActiveTerminal, terminal) || ReferenceEquals(SecondaryTerminal, terminal)) &&
             owner.Matches(CurrentInteractiveTerminalRoute());
-        if (!OwnerRemains()) return;
+        if (!OwnerRemains()) return null;
         try
         {
             bool CanResolve() => navigation == _inspectorOpenFileRequest && OwnerRemains();
-            var result = await ResolveTerminalCompilerFileAsync(link, owner.Checkout, CanResolve, _hostLifetime.Token);
-            if (result is not { } target || !CanResolve()) return;
+            // A standalone gesture never performs file verification inside
+            // the pointer handler: selection/capture changes can finish first.
+            if (link.IsStandaloneRelativeFile) await Task.Yield();
+            if (!CanResolve()) return null;
+            var result = await ResolveTerminalCompilerFileAsync(link, owner.Checkout, CanResolve, token,
+                verifyOffDispatcher: link.IsStandaloneRelativeFile);
+            if (!CanResolve()) return null;
+            if (result is not { } target) return false;
             await OpenFileInRightPanelCoreAsync(new InlineFileReference(Path.GetFileName(target.Path), target.Path,
                 target.Link.Line?.ToString(CultureInfo.InvariantCulture), "", "", target.Link.Column), OwnerRemains);
+            return true;
         }
-        catch (OperationCanceledException) when (_hostLifetime.IsCancellationRequested) { }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Data.Common.DbException)
         { AppDiagnostics.Event("terminal.compiler_location_unavailable"); }
+        return null;
     }
 }

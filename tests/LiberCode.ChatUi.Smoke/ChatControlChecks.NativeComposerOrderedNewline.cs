@@ -60,9 +60,27 @@ internal static partial class ChatControlChecks
                 Require(editor.Text == before && vm.ComposerText == before,
                     "one Undo restores the entire renumbered sibling block");
             }
+            // The current default continues ordinary lists on Shift+Enter.
+            // Explicitly turn the real bound setting off before retaining
+            // the legacy literal-newline check, then restore it for the
+            // remaining ordinary Enter controls.
+            const string continuationKey = "client.composer.continueMarkdownLists";
+            var continuation = vm.Settings.VisibleGroups.SelectMany(group => group.Pages)
+                .Single(page => page.Name == "Chat").Cards.SelectMany(card => card.Rows)
+                .Single(row => row.Name == "自动续写 Markdown 列表");
+            Require(continuation.IsToggle && continuation.IsEnabled && store.ReadSetting(continuationKey) is null,
+                "fresh native settings preserve the default enabled list-continuation preference");
             Replace("1. plain");
             Enter(8, RawInputModifiers.Shift);
-            Require(Edited("1. plain\n", 9), "Shift+Enter remains a literal newline");
+            Require(Edited("1. plain\n2. ", 12), "default Shift+Enter continues the ordinary numbered list");
+            continuation.IsEnabled = false;
+            Require(store.ReadSetting(continuationKey) == "false", "explicitly disabled bound preference persists");
+            Replace("1. plain");
+            Enter(8, RawInputModifiers.Shift);
+            Require(Edited("1. plain\n", 9), "Shift+Enter remains a literal newline when continuation is explicitly disabled");
+            continuation.IsEnabled = true;
+            Require(store.ReadSetting(continuationKey) == "true", "restored enabled preference persists");
+            Console.WriteLine("Native ordered composer preference control: default Shift+Enter continues, explicitly disabled remains literal, restored setting persisted.");
             Replace("```md\n1. sample");
             Enter(15);
             Require(Edited("```md\n1. sample\n", 16), "literal fenced code is not edited as a list");

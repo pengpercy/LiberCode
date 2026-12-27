@@ -1122,9 +1122,9 @@
                                       IsVisible="{Binding CanStartSourceRangeReview}">
                                 <StackPanel Spacing="5">
                                     <Grid ColumnDefinitions="*,*,Auto" ColumnSpacing="5">
-                                        <TextBox Name="SourceRangeReviewFirst" MaxLength="3" Text="{Binding SourceRangeReviewFirst, Mode=TwoWay}"
+                                        <TextBox Name="SourceRangeReviewFirst" MaxLength="4" Text="{Binding SourceRangeReviewFirst, Mode=TwoWay}"
                                                  AutomationProperties.Name="{local:UiString '起始行'}" PlaceholderText="{local:UiString '起始行'}" />
-                                        <TextBox Grid.Column="1" Name="SourceRangeReviewLast" MaxLength="3" Text="{Binding SourceRangeReviewLast, Mode=TwoWay}"
+                                        <TextBox Grid.Column="1" Name="SourceRangeReviewLast" MaxLength="4" Text="{Binding SourceRangeReviewLast, Mode=TwoWay}"
                                                  AutomationProperties.Name="{local:UiString '结束行'}" PlaceholderText="{local:UiString '结束行'}" />
                                         <Button Grid.Column="2" Name="StartSourceRangeReview" Classes="ghost"
                                                 Content="{local:UiString '添加评审备注'}" Command="{Binding StartSourceRangeReviewCommand}" />

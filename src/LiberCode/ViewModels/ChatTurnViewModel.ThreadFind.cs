@@ -40,5 +40,6 @@ public sealed partial class ChatTurnViewModel
         OnPropertyChanged(nameof(ShowWorkImages));
         OnPropertyChanged(nameof(ShowWorkRowsDisclosure));
         OnPropertyChanged(nameof(PresentedWorkRows));
+        NotifyCollapsedLatestCompaction();
     }
 }

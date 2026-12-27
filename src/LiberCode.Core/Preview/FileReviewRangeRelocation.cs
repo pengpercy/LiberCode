@@ -3,15 +3,19 @@ namespace LiberCode.Core.Preview;
 /// <summary>Exact source range relocation for a single insertion before a unique unchanged selection.</summary>
 public static class FileReviewRangeRelocation
 {
+    // Retain the original character budget and selected-range cap. The row
+    // budget bounds each unique-pattern scan to at most 4096 * 200 comparisons.
+    private const int MaximumDocumentRows = 4096;
+
     public static (int First, int Last)? Relocate(string before, string after, int first, int last)
     {
         if (before.Length is 0 or > 65536 || after.Length is 0 or > 65536 || first < 1 || last < first ||
-            last > FileReviewComment.MaximumSelectedLines) return null;
+            last - first >= FileReviewComment.MaximumSelectedLines) return null;
         var oldRows = PreviewTextDecoder.SplitSourceLines(before);
         var newRows = PreviewTextDecoder.SplitSourceLines(after);
         var oldCount = LogicalRows(oldRows);
         var newCount = LogicalRows(newRows);
-        if (oldCount > FileReviewComment.MaximumSelectedLines || newCount > FileReviewComment.MaximumSelectedLines ||
+        if (oldCount > MaximumDocumentRows || newCount > MaximumDocumentRows ||
             last > oldCount || newCount < oldCount || (oldRows[^1].Length == 0) != (newRows[^1].Length == 0))
             return null;
         var selected = oldRows.AsSpan(first - 1, last - first + 1);

@@ -23,6 +23,7 @@ public partial class MarkdownBody
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
+        RetireExplicitBlankDrag();
         RetireSettledPlainPreProjection();
         RetireSettledFootnoteOwner();
         _previousTypeScriptFence = _currentTypeScriptFence = null;

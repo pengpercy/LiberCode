@@ -40,6 +40,24 @@ public sealed class FileReviewComment
         return new(relativePath, FormattableString.Invariant($"L{line}"), note.Trim(), source, preserveSourceEnd: true);
     }
 
+    /// <summary>Exact right-side lines already admitted by one displayed patch hunk; no path is opened.</summary>
+    public static FileReviewComment? CreateReviewedRange(string relativePath, int first,
+        IReadOnlyList<string> sourceLines, string note)
+    {
+        if (!HasLiteralPath(relativePath) || !HasNote(note) || first <= 0 ||
+            sourceLines.Count is < 2 or > MaximumSelectedLines ||
+            (long)first + sourceLines.Count - 1 > int.MaxValue) return null;
+        var length = sourceLines.Count - 1;
+        foreach (var line in sourceLines)
+        {
+            if (line.Length > 65536 - length || line.IndexOfAny(['\r', '\n', '\0']) >= 0) return null;
+            length += line.Length;
+        }
+        var last = first + (sourceLines.Count - 1);
+        return new(relativePath, FormattableString.Invariant($"L{first} to L{last}"),
+            note.Trim(), string.Join("\n", sourceLines), preserveSourceEnd: true);
+    }
+
     private static bool HasLiteralPath(string path) =>
         path.Length is > 0 and <= 1024 && !path.Any(char.IsControl) &&
         !path.Contains('\\') && !path.Contains(':') &&

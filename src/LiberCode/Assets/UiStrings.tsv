@@ -1703,6 +1703,7 @@ Webhook 地址	Webhook URL
 还有更多匹配项，请缩小搜索范围。	More matches available. Refine your search.
 正在搜索文件…	Searching files…
 没有匹配的文件。	No matching files.
+无法搜索整个主目录，请选择其中的项目文件夹。	Cannot search the entire home directory. Choose a project folder inside it.
 无法搜索文件。点击重试。	Could not search files. Click to retry.
 在可见文件中查找整词	Find whole word in visible files
 在可见文件中查找文本	Find text in visible files
@@ -1712,6 +1713,7 @@ Webhook 地址	Webhook URL
 使用正则表达式	Use regular expression
 正则表达式无效，已按字面文本搜索。	Invalid regular expression. Searched as literal text.
 未能应用 Git 忽略规则。	Git ignore rules could not be applied.
+无法完整应用 .ignore 规则，未应用这些规则。	The .ignore rules could not be fully applied and were not used.
 不支持此正则表达式。	Unsupported regular expression.
 正则表达式搜索超时。	Regular expression search timed out.
 （仅部分文件或行）	 (some files or lines omitted)
@@ -2657,6 +2659,10 @@ Git 索引已锁定。请等待其他 Git 操作完成后重试。	Git's index i
 更新视图“{0}”	Update view “{0}”
 草稿的工作区选择已变化。未发送，请重新打开草稿确认。	The draft workspace selection changed. Nothing was sent. Reopen the draft and confirm the workspace.
 移除主题	Remove theme
+编辑主题	Edit Theme
+画布颜色 (#RRGGBB)	Canvas Color (#RRGGBB)
+主题名称或颜色无效。	Invalid theme name or color.
+无法保存主题，名称可能重复或主题已更改。	Could not save the theme. Its name may already be in use or the theme may have changed.
 仅从应用中移除此主题，不会删除原始文件。	This only removes the theme from the app. It does not delete the original file.
 无法复制文件路径。	Could not copy the file path.
 无法复制文件提及。	Could not copy the file mention.

@@ -27,6 +27,8 @@ public sealed partial class MarkdownBody
         public Dictionary<int, LocalFootnoteBlock> Definitions { get; } = FootnoteBlocks(notes, source, lines);
 
         public ILookup<int, FootnoteReference> References { get; } = notes.References.ToLookup(note => note.Line);
+        public Dictionary<int, FootnoteDefinition> DuplicateDefinitions { get; } =
+            chatOwner is null && prSummaryOwner is null ? OrdinaryDuplicateDefinitions(notes, source, lines) : new();
         public Dictionary<string, (Border Body, Button Back)> Destinations { get; } = new(StringComparer.Ordinal);
         public Dictionary<string, List<Button>> Origins { get; } = new(StringComparer.Ordinal);
         public Dictionary<string, Button> LastOrigin { get; } = new(StringComparer.Ordinal);
@@ -76,6 +78,41 @@ public sealed partial class MarkdownBody
         }
         return result;
     }
+
+    private static Dictionary<int, FootnoteDefinition> OrdinaryDuplicateDefinitions(Footnotes notes,
+        string source, string[] lines)
+    {
+        var result = new Dictionary<int, FootnoteDefinition>();
+        foreach (var duplicate in notes.DuplicateDefinitions)
+        {
+            var row = duplicate.Line;
+            if (duplicate.Column != 0 || (uint)row >= (uint)lines.Length ||
+                row > 0 && !string.IsNullOrWhiteSpace(lines[row - 1]) ||
+                row + 1 < lines.Length && !string.IsNullOrWhiteSpace(lines[row + 1])) continue;
+            var raw = source.AsSpan(duplicate.Source);
+            if (raw.Length > LocalFootnoteTextLimit || raw.IndexOfAny('\r', '\n') >= 0 ||
+                !raw.SequenceEqual(lines[row])) continue;
+            var marker = source.AsSpan(duplicate.Marker);
+            if (raw.Length <= marker.Length + 1 || raw[marker.Length] != ':') continue;
+            var body = raw[(marker.Length + 1)..].Trim();
+            // Suppress only plain single-line duplicate prose. Unknown or
+            // interactive/structured content remains visible rather than
+            // disappearing as a side effect of a definition collision.
+            if (body.IsEmpty) continue;
+            var ordinary = true;
+            foreach (var ch in body)
+                if (!char.IsLetterOrDigit(ch) && ch is not (' ' or '.' or ',' or '!' or '?'))
+                { ordinary = false; break; }
+            if (ordinary) result.Add(row, duplicate);
+        }
+        return result;
+    }
+
+    private bool IsRenderedLocalDuplicateFootnote(LocalFootnoteRender render, int line) =>
+        OwnsLocalFootnotePreview is not null && render.ChatOwner is null && render.PrSummaryOwner is null &&
+        render.DuplicateDefinitions.TryGetValue(line, out var duplicate) &&
+        render.Destinations.ContainsKey(duplicate.Id) &&
+        render.Origins.TryGetValue(duplicate.Id, out var origins) && origins.Count > 0;
 
     private FindTextBlock FootnoteLiteral(string text)
     {

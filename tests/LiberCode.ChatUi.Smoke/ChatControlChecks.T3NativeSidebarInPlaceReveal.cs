@@ -1,3 +1,4 @@
+using System.Reflection;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Presenters;
@@ -34,11 +35,29 @@ internal static partial class ChatControlChecks
                 data.Thread.ThreadId != first.ThreadId && row.TranslatePoint(default, scroll) is { Y: > 20 } p &&
                 p.Y + row.Bounds.Height < scroll.Viewport.Height - 20);
             var id = ((ThreadRow)selected.DataContext!).Thread.ThreadId;
+            const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
+            var routeEvent = typeof(MainWindowViewModel).GetEvent("SidebarRouteRevealRequested", hidden)!;
+            var pending = typeof(WorkspaceSidebar).GetField("_waitingForRouteRow", hidden)!;
+            var routeRequests = new List<string>();
+            Action<string> onRoute = routeRequests.Add;
+            routeEvent.GetAddMethod(nonPublic: true)!.Invoke(workspace, [onRoute]);
+            var offsetChanges = 0;
+            scroll.PropertyChanged += (_, args) =>
+            {
+                if (args.Property == ScrollViewer.OffsetProperty) offsetChanges++;
+            };
+            var exactOffset = scroll.Offset;
+            Require(pending.GetValue(sidebar) is null && routeRequests.Count == 0,
+                "initial fully arranged visible row has no pending route reveal");
             Click(window, selected, settleMs: 295);
             Require(workspace.ActiveThread?.ThreadId == id &&
                     engine.GetThread(id)!.Turns.Count == 0,
                 "opening an already visible canned row changes selection without sending");
             Near(scroll.Offset.Y, before, "opening the visible row retains the sidebar scroll position");
+            Require(scroll.Offset == exactOffset && offsetChanges == 0 &&
+                routeRequests.Count == 0 && pending.GetValue(sidebar) is null,
+                "frozen sidebar in-place click neither requests route reveal nor changes the actual offset, with no pending receipt");
+            Console.WriteLine("Native sidebar in-place frozen :52 vector: physical fully visible row clicks in place; exact offset unchanged, no offset notifications, no route reveal or pending receipt.");
             var viewport = Rows().First().FindAncestorOfType<ScrollContentPresenter>()!;
             var target = workspace.RecentThreads[40].Thread;
             Button? TargetRow() => Rows().SingleOrDefault(row => ((ThreadRow)row.DataContext!).Thread.ThreadId == target.ThreadId);
@@ -54,6 +73,8 @@ internal static partial class ChatControlChecks
 
             workspace.ActiveThread = clickedThread;
             Pump(80);
+            routeRequests.Clear();
+            offsetChanges = 0;
             workspace.SelectThreadCommand.Execute(target);
             bool Revealed() => workspace.ActiveThread?.ThreadId == target.ThreadId &&
                 TargetRow() is { } rendered && rendered.TranslatePoint(default, viewport) is { } top && top.Y >= -0.5 &&
@@ -62,6 +83,11 @@ internal static partial class ChatControlChecks
             Require(Revealed(), "programmatically opening a distant conversation reveals its actual sidebar row");
             Require(scroll.Offset.Y > before && engine.GetThread(target.ThreadId)!.Turns.Count == 0,
                 "the distant route moves only the real sidebar viewport without sending");
+            Require(routeRequests.SequenceEqual([target.ThreadId]) && offsetChanges > 0 &&
+                scroll.Offset != exactOffset && pending.GetValue(sidebar) is null,
+                "the same observers detect the exact positive programmatic route and real scroll; receipt consumed once");
+            routeEvent.GetRemoveMethod(nonPublic: true)!.Invoke(workspace, [onRoute]);
+            Console.WriteLine("Native sidebar in-place reveal accepted: exact no-request/no-scroll visible click, positive offscreen observer and consumed receipt, stale ABA remains inert.");
         }
         finally { window.Close(); }
 

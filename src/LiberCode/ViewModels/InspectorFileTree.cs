@@ -205,6 +205,17 @@ public sealed partial class MainWindowViewModel
     {
         if (DeferFileTreeRangeMutation(() =>
             { if (FileTreeSearchQuery == value) ApplyFilenameSearch(value, preferredDirectories); })) return;
+        // Refuse the exact registered Linux home before rebinding or
+        // scheduling a recursive scan. Other routes retain their existing
+        // synchronous publication and invalid-query precedence.
+        if (!IsStaticPreview && !string.IsNullOrWhiteSpace(value) &&
+            InspectorWorkingDirectory is { } requestedRoot &&
+            IsExactLinuxHomeFilenameSearchRoot(requestedRoot) &&
+            !new ProjectFileNameSearch(value).RejectedScopedDirectoryPrefix)
+        {
+            RefuseHomeFilenameSearch(value, requestedRoot);
+            return;
+        }
         if (RebindPendingFilenameSearch(value)) return;
         RetireFileTreeDirectoryLoads();
         FileTreeSearchFailed = false;
@@ -266,6 +277,78 @@ public sealed partial class MainWindowViewModel
         else
             _ = Task.Run(() => SearchWorkspaceFilesAsync(root, query, ignoredNames, version, includeAncestorMatches,
                 preferredDirectories: preferredDirectories));
+    }
+
+    private void RefuseHomeFilenameSearch(string value, string root)
+    {
+        var project = CurrentProject;
+        var visit = ComposerDraftVisit;
+        // Invalidate any previous display scan and keyboard authority now;
+        // no filesystem scan is scheduled for this refusal.
+        var version = _fileSearchOwner.Advance();
+        var previousScan = _pendingFilenameScan;
+        _pendingFilenameScan = null;
+        previousScan?.Lifetime?.Cancel();
+
+        bool OwnsRefusal() => _fileSearchOwner.IsCurrent(version) && FileTreeSearchQuery == value &&
+            !IsStaticPreview && !IsOrchestrationClosing && !_hostLifetime.IsCancellationRequested &&
+            ReferenceEquals(CurrentProject, project) && ComposerDraftVisit == visit &&
+            string.Equals(InspectorWorkingDirectory, root, StringComparison.Ordinal);
+
+        // Like the existing filename display scan, this passive refusal
+        // survives hiding/reopening Files under the same query and owner.
+        // Only keyboard authority is tied to the pane's view epoch.
+        if (!OwnsRefusal()) return;
+        // Publish the entire refusal after the initiating TextBox source
+        // update unwinds. A synchronous deselection subscriber can switch
+        // projects and install a new query; doing that *inside* the old
+        // binding transaction lets its stale text be pushed back afterwards.
+        // Deferring only the row flag would also let a rapid clear remount
+        // a selected old row with no backing selection reference.
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (!OwnsRefusal()) return;
+            // Folder workers already refuse a nonempty query; their
+            // synchronous IsDirectoryLoading notifications must also wait
+            // until the initiating source update has finished.
+            RetireFileTreeDirectoryLoads();
+            if (!OwnsRefusal()) return;
+            FileTreeSearchFailed = false;
+            if (!OwnsRefusal()) return;
+            FileTreeSearchHasMoreMatches = false;
+            if (!OwnsRefusal()) return;
+            FileTreeSearchStatus = "";
+            if (!OwnsRefusal()) return;
+            ResetVisibleContents();
+            if (!OwnsRefusal()) return;
+            VisibleFileTreeNodes.Clear();
+            if (!OwnsRefusal()) return;
+            // Release the reference before the actual synchronous row
+            // notification. The callback may install another owner.
+            var previousSelection = _selectedFileTreeNode;
+            _selectedFileTreeNode = null;
+            if (previousSelection is not null) previousSelection.IsSelected = false;
+            if (!OwnsRefusal()) return;
+            RetireFilenameKeyboardSearch();
+            if (!OwnsRefusal()) return;
+            FileTreeSearchStatus = UiText.T("无法搜索整个主目录，请选择其中的项目文件夹。");
+        }, DispatcherPriority.Background);
+    }
+
+    // Lexical normalization only: no realpath, link target probing or
+    // extra filesystem access. Alias/mount equivalence is not established.
+    private static bool IsExactLinuxHomeFilenameSearchRoot(string root)
+    {
+        if (!OperatingSystem.IsLinux() || !Path.IsPathFullyQualified(root)) return false;
+        try
+        {
+            var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile,
+                Environment.SpecialFolderOption.DoNotVerify);
+            if (!Path.IsPathFullyQualified(home)) return false;
+            return string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(root)),
+                Path.TrimEndingDirectorySeparator(Path.GetFullPath(home)), StringComparison.Ordinal);
+        }
+        catch (Exception error) when (error is ArgumentException or NotSupportedException or IOException) { return false; }
     }
 
     private bool OwnsPendingFilenameScan(PendingFilenameScan scan) =>
@@ -518,7 +601,9 @@ public sealed partial class MainWindowViewModel
                     var matches = query.HasScopedDirectoryPrefix
                         ? !isDirectory && query.MatchesScopedRelativeFile(relative)
                         : query.HasFilePathFilters
-                        ? !isDirectory && query.MatchesFilteredRelativeFile(relative)
+                        ? !isDirectory && (!(query.HasNegativeOnlyExtensionFilter || query.HasExactRelativeFileExclusion || query.HasExactRecursiveBasename) ||
+                            (attributes & (FileAttributes.ReparsePoint | FileAttributes.Device)) == 0) &&
+                            query.MatchesFilteredRelativeFile(relative)
                         : query.Matches(name) ||
                             (!parentMatches || includeAncestorMatches && !isDirectory) && query.Matches(relative);
                     if (matches)

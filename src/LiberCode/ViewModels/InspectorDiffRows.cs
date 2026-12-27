@@ -39,6 +39,67 @@ public sealed partial class MainWindowViewModel
         return Current() ? new(file.RelativePath, number, line.Source, Current) : null;
     }
 
+    internal sealed record DiffRangeReview(string Path, int Anchor, int First, int Last,
+        Func<bool> Current, Func<int, int, string, FileReviewComment?> Create);
+
+    internal DiffRangeReview? CaptureDiffRangeReview(DiffFileGroupViewModel file, DiffLine line)
+    {
+        if (file.IgnoreWhitespaceInPreview || file.ShowsFullVersions ||
+            CaptureDiffLineReview(file, line) is not { } single ||
+            file.ReviewEntry.ReviewHunks.Count == 0 || file.Lines.Count != file.ReviewEntry.Lines.Count)
+            return null;
+
+        var index = -1;
+        for (var i = 0; i < file.Lines.Count; i++)
+            if (ReferenceEquals(file.Lines[i], line)) { index = i; break; }
+        var candidates = file.ReviewEntry.ReviewHunks.Where(hunk => hunk.FirstRow >= 0 &&
+            hunk.RowCount > 0 && hunk.FirstRow <= index &&
+            hunk.RowCount <= file.Lines.Count - hunk.FirstRow &&
+            index - hunk.FirstRow < hunk.RowCount).ToArray();
+        if (candidates.Length != 1) return null;
+        var hunk = candidates[0];
+        var firstIndex = index;
+        var lastIndex = index;
+        bool Admits(int row, int number)
+        {
+            var visible = file.Lines[row];
+            var raw = file.ReviewEntry.Lines[row];
+            return visible.Marker is "+" or " " && visible.CutNote is null &&
+                visible.Number == raw.LineNumber && visible.Marker == raw.Marker && visible.Source == raw.Content &&
+                int.TryParse(visible.Number, NumberStyles.None, CultureInfo.InvariantCulture, out var actual) &&
+                actual == number && actual > 0 && !visible.Source.Contains('\0') &&
+                file.DisplayRows.Any(item => ReferenceEquals(item, visible));
+        }
+        if (!Admits(index, single.Number)) return null;
+        // Only contiguous original right-side rows. Deleted, clipped, synthetic
+        // context, hidden whitespace pairs and other hunk receipts are barriers.
+        while (firstIndex > hunk.FirstRow && Admits(firstIndex - 1, single.Number - (index - firstIndex) - 1))
+            firstIndex--;
+        while (lastIndex < hunk.FirstRow + hunk.RowCount - 1 &&
+               (long)single.Number + (lastIndex - index) + 1 <= int.MaxValue &&
+               Admits(lastIndex + 1, single.Number + (lastIndex - index) + 1))
+            lastIndex++;
+        if (firstIndex == lastIndex) return null;
+        var min = single.Number - (index - firstIndex);
+        var max = single.Number + (lastIndex - index);
+        var revision = file.RangeReviewRevision;
+        var display = file.DisplayRows;
+        var captured = file.Lines.Skip(firstIndex).Take(lastIndex - firstIndex + 1).ToArray();
+        bool Current() => single.Current() && !file.IgnoreWhitespaceInPreview && !file.ShowsFullVersions &&
+            file.RangeReviewRevision == revision && ReferenceEquals(file.DisplayRows, display) &&
+            captured.All(row => file.DisplayRows.Any(candidate => ReferenceEquals(row, candidate)));
+        FileReviewComment? Create(int start, int end, string note)
+        {
+            var first = Math.Min(start, end);
+            var last = Math.Max(start, end);
+            if (!Current() || first < min || last > max || first > single.Number || last < single.Number ||
+                first == last || (long)last - first >= FileReviewComment.MaximumSelectedLines) return null;
+            return FileReviewComment.CreateReviewedRange(single.Path, first,
+                captured.Skip(first - min).Take(last - first + 1).Select(row => row.Source).ToArray(), note);
+        }
+        return Current() ? new(single.Path, single.Number, min, max, Current, Create) : null;
+    }
+
     private bool OwnsDiffContent(DiffFileGroupViewModel file) =>
         DiffEntryStillCurrent() && !IsDiffLoading && !IsImportedPreview && !IsOrchestrationClosing &&
         _diffProjectionScope is { } scope && ComposerContextId == scope.Conversation &&
@@ -375,11 +436,13 @@ public sealed partial class MainWindowViewModel
     {
         internal static readonly DiffSnapshotVariant Instance = new();
         private static readonly IReadOnlyList<GitFileDiffLine> NoLines = Array.Empty<GitFileDiffLine>();
-        private static GitFileDiffEntry Metadata(GitFileDiffEntry entry) => entry with { Lines = NoLines };
+        private static GitFileDiffEntry Metadata(GitFileDiffEntry entry) => entry with
+            { Lines = NoLines, ReviewHunks = Array.Empty<GitDiffReviewHunk>() };
 
         public bool Equals(GitFileDiffEntry? left, GitFileDiffEntry? right) =>
             ReferenceEquals(left, right) || left is not null && right is not null &&
-            Metadata(left) == Metadata(right) && left.Lines.SequenceEqual(right.Lines);
+            Metadata(left) == Metadata(right) && left.Lines.SequenceEqual(right.Lines) &&
+            left.ReviewHunks.SequenceEqual(right.ReviewHunks);
 
         public int GetHashCode(GitFileDiffEntry entry)
         {
@@ -387,6 +450,8 @@ public sealed partial class MainWindowViewModel
             hash.Add(Metadata(entry));
             foreach (var line in entry.Lines)
                 hash.Add(line);
+            foreach (var hunk in entry.ReviewHunks)
+                hash.Add(hunk);
             return hash.ToHashCode();
         }
     }
@@ -397,6 +462,7 @@ public sealed partial class MainWindowViewModel
         if (row.Status != entry.Status || row.IsBinary != entry.IsBinary || row.PreviousPath != entry.PreviousPath ||
             row.LineCountsUnavailable != entry.LineCountsUnavailable ||
             row.ReviewEntry.OmitsDisplayedLines != entry.OmitsDisplayedLines || row.ReviewEntry.IsGitLink != entry.IsGitLink ||
+            !row.ReviewEntry.ReviewHunks.SequenceEqual(entry.ReviewHunks) ||
             row.IsNowExecutable != entry.IsNowExecutable || row.BaselineObject != baselineObject ||
             !ProjectWorkspace.PathComparer.Equals(row.FullVersionPath, versionPath) ||
             !string.Equals(row.FullVersionPreviousPath, previousVersionPath, StringComparison.Ordinal) ||

@@ -177,8 +177,10 @@ public static class MarkdownOrderedListIndent
         var start = LineStart(text, caret);
         var end = LineEnd(text, caret);
         var line = text.AsSpan(start, end - start);
-        if (Parse(line) is not { } item || item.Indent > 3 || caret < start + item.Content ||
-            MarkdownCodeIndentation.IsLiteralCodeLine(text, caret))
+        if (Parse(line) is not { } item || caret < start + item.Content ||
+            MarkdownCodeIndentation.IsLiteralCodeLine(text, caret) ||
+            item.Indent > 3 && (!HasLiteralNestedOrderedParent(text, start, line, item) ||
+                !HasLiteralNestedOrderedTail(text, end, item)))
             return null;
 
         var body = line[item.Content..];
@@ -196,11 +198,92 @@ public static class MarkdownOrderedListIndent
         var next = NextNumber(number, item.NumberLength);
         var insertion = range.NewLine + line[..item.IndentLength].ToString() + next + item.Delimiter + (task ? " [ ] " : " ");
 
-        return RenumberSiblings(text, item, number, caret, caret, end, insertion);
+        return RenumberSiblings(text, item, number, caret, caret, end, insertion, literalNested: item.Indent > 3);
     }
 
+    // More than three columns could be indented code. Admit only a bounded
+    // adjacent chain of ordinary, space-indented numbered markers whose
+    // exact content columns establish each nesting level back to a top-level
+    // list. A blank, prose, fence, tab or ambiguous padding cannot grant it.
+    private static bool HasLiteralNestedOrderedParent(string text, int start, ReadOnlySpan<char> line, Marker item)
+    {
+        const int maximumAdjacentRows = 64;
+        if (!IsLiteralNestedOrderedMarker(line, item)) return false;
+        var expected = item;
+        var firstIsOne = item.NumberLength == 1 && line[item.IndentLength] == '1';
+        for (var searched = 0; searched < maximumAdjacentRows && start > 0; searched++)
+        {
+            var end = start - 1;
+            if (end > 0 && text[end] == '\n' && text[end - 1] == '\r') end--;
+            start = LineStart(text, end);
+            var above = text.AsSpan(start, end - start);
+            if (Parse(above) is not { } candidate || !IsLiteralNestedOrderedMarker(above, candidate)) return false;
+            if (candidate.Indent == expected.Indent)
+            {
+                if (candidate.Delimiter != expected.Delimiter) return false;
+                firstIsOne = candidate.NumberLength == 1 && above[candidate.IndentLength] == '1';
+                continue;
+            }
+            // Only an ordinary literal 1 can interrupt the parent's prose.
+            // Later children are fine when the earliest adjacent sibling at
+            // this level independently establishes that list start.
+            if (!firstIsOne || candidate.Indent >= expected.Indent || candidate.ContentColumn != expected.Indent)
+                return false;
+            // Three columns can be a normal first nested level, not
+            // necessarily the root. Keep walking the exact chain until a
+            // root boundary is independently proven.
+            if (candidate.Indent <= 3 && HasLiteralNestedOrderedRootBoundary(text, start))
+                return !MarkdownCodeIndentation.IsLiteralCodeLine(text, start);
+            if (candidate.Indent == 0) return false;
+            expected = candidate;
+            firstIsOne = candidate.NumberLength == 1 && above[candidate.IndentLength] == '1';
+        }
+        return false;
+    }
+
+    // The outermost marker must independently establish a list boundary.
+    // A nonblank preceding paragraph may not admit an interrupting numbered
+    // marker, and earlier raw HTML can remain literal across blank lines.
+    // This conservative proof is limited to the new deep-list path.
+    private static bool HasLiteralNestedOrderedRootBoundary(string text, int start)
+    {
+        if (start == 0) return true;
+        if (text.AsSpan(0, start).Contains('<')) return false;
+        var end = start - 1;
+        if (end > 0 && text[end] == '\n' && text[end - 1] == '\r') end--;
+        var previousStart = LineStart(text, end);
+        return text.AsSpan(previousStart, end - previousStart).IndexOfAnyExcept(' ', '\t') < 0;
+    }
+
+    // A continuation cannot silently reparent an existing descendant or
+    // leave half-renumbered siblings after ambiguous nested code. Refuse the
+    // entire structured edit if the adjacent same-level tail is not ordinary.
+    private static bool HasLiteralNestedOrderedTail(string text, int end, Marker item)
+    {
+        const int maximumAdjacentRows = 64;
+        for (var scanned = 0; scanned < maximumAdjacentRows && end < text.Length; scanned++)
+        {
+            var start = end + (text[end] == '\r' && end + 1 < text.Length && text[end + 1] == '\n' ? 2 : 1);
+            end = LineEnd(text, start);
+            var following = text.AsSpan(start, end - start);
+            if (following.IndexOfAnyExcept(' ', '\t') < 0) return true;
+            var indent = Columns(following[..IndentLength(following)], 0);
+            if (indent < item.Indent) return true;
+            if (indent > item.Indent) return false;
+            if (Parse(following) is not { } sibling || sibling.Delimiter != item.Delimiter) return false;
+            if (!IsLiteralNestedOrderedMarker(following, sibling)) return false;
+        }
+        return end == text.Length;
+    }
+
+    private static bool IsLiteralNestedOrderedMarker(ReadOnlySpan<char> value, Marker marker) =>
+        marker.NumberLength != 0 && marker.Content == marker.ContentColumn &&
+        value[..marker.Content].IndexOf('\t') < 0 && !IsTask(value[marker.Content..]) &&
+        value[marker.Content] is not ('`' or '~' or '>' or '<' or '#') &&
+        Parse(value[marker.Content..], forExit: true) is null;
+
     private static MarkdownOrderedIndentEdit RenumberSiblings(
-        string text, Marker item, int number, int start, int copied, int end, string insertion)
+        string text, Marker item, int number, int start, int copied, int end, string insertion, bool literalNested = false)
     {
         // Build one replacement up to the last changed digit. Unmodified text,
         // including the split suffix and the original line endings, is verbatim.
@@ -216,11 +299,16 @@ public static class MarkdownOrderedListIndent
             if (width < item.Indent || following.Trim().IsEmpty) break;
             if (width > item.Indent)
             {
+                // Deep continuation is admitted only for the exact adjacent
+                // ordinary rows. Never renumber across a further descendant
+                // or possible indented code; legacy top-level behavior stays.
+                if (literalNested) break;
                 // A nested code block can contain unindented marker-like lines.
                 if (following[indent..].StartsWith("```") || following[indent..].StartsWith("~~~")) break;
                 continue;
             }
-            if (Parse(following) is not { } sibling || sibling.Delimiter != item.Delimiter) break;
+            if (Parse(following) is not { } sibling || sibling.Delimiter != item.Delimiter ||
+                literalNested && !IsLiteralNestedOrderedMarker(following, sibling)) break;
             var digits = following.Slice(indent, sibling.NumberLength);
             var corrected = expected.ToString(CultureInfo.InvariantCulture);
             expected++;

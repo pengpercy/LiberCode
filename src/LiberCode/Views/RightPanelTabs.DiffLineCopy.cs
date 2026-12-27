@@ -105,6 +105,77 @@ public partial class RightPanelTabs
         var menu = new ContextMenu { Placement = pointer ? PlacementMode.Pointer : PlacementMode.Bottom };
         menu.Items.Add(action);
         action.Click += CopyReview;
+        if (vm.CaptureDiffRangeReview(file, line) is { } range)
+        {
+            var rangeAction = new MenuItem
+            {
+                Name = "CopyDiffRangeReview",
+                Header = UiText.IsEnglish ? "Copy review note for a line range…" : "复制行范围评审备注…"
+            };
+            menu.Items.Add(rangeAction);
+            // A range receipt is not restored by hiding/re-showing or recycling
+            // its original mounted row while the modal is open.
+            var watched = new List<Visual>();
+            var rangeRetired = false;
+            var dialogOwnsWatch = false;
+            void VisibilityChanged(object? _, AvaloniaPropertyChangedEventArgs change)
+            {
+                if (change.Property == Visual.IsVisibleProperty) rangeRetired = true;
+            }
+            void Detached(object? _, VisualTreeAttachmentEventArgs __) => rangeRetired = true;
+            void ContextChanged(object? _, EventArgs __) => rangeRetired = true;
+            void StopWatch()
+            {
+                foreach (var visual in watched)
+                {
+                    visual.PropertyChanged -= VisibilityChanged;
+                    visual.DetachedFromVisualTree -= Detached;
+                }
+                watched.Clear();
+                source.DataContextChanged -= ContextChanged;
+            }
+            menu.Opened += (_, _) =>
+            {
+                if (watched.Count != 0 || rangeRetired || !Current() || !range.Current())
+                {
+                    rangeRetired = true;
+                    return;
+                }
+                watched.Add(source);
+                watched.AddRange(source.GetVisualAncestors());
+                foreach (var visual in watched)
+                {
+                    visual.PropertyChanged += VisibilityChanged;
+                    visual.DetachedFromVisualTree += Detached;
+                }
+                source.DataContextChanged += ContextChanged;
+            };
+            menu.Closed += (_, _) => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+            {
+                if (!dialogOwnsWatch && !menu.IsOpen)
+                {
+                    rangeRetired = true;
+                    StopWatch();
+                }
+            });
+            rangeAction.Click += async (_, _) =>
+            {
+                bool OwnsRange() => !rangeRetired && watched.Count != 0 && Current() && range.Current();
+                if (dialogOwnsWatch || !OwnsRange()) return;
+                dialogOwnsWatch = true;
+                try
+                {
+                    await ShowReviewCopyDialogAsync(owner, new(vm, range.Path, 0, null, OwnsRange,
+                        token => Task.FromResult(!token.IsCancellationRequested && OwnsRange()), range.Create,
+                        RangeFirst: range.First, RangeLast: range.Last, InitialLine: range.Anchor), visit);
+                }
+                finally
+                {
+                    rangeRetired = true;
+                    StopWatch();
+                }
+            };
+        }
         if (!pointer)
         {
             menu.Closed += (_, _) => DiffLineReviewKeyboardTrace?.Invoke("menu-closed");

@@ -113,6 +113,17 @@ public sealed partial class MarkdownBody : ContentControl
         set => SetValue(OpenChatLinksExternallyProperty, value);
     }
 
+    public static readonly StyledProperty<bool> EnableSettledAssistantListDirectionProperty =
+        AvaloniaProperty.Register<MarkdownBody, bool>(nameof(EnableSettledAssistantListDirection));
+
+    public bool EnableSettledAssistantListDirection
+    {
+        get => GetValue(EnableSettledAssistantListDirectionProperty);
+        set => SetValue(EnableSettledAssistantListDirectionProperty, value);
+    }
+
+    private bool _renderedAssistantListDirection;
+
     private readonly List<FindTextBlock> _findBlocks = [];
     private readonly List<(int NextLine, int FindCount)> _renderedBlocks = [];
     private readonly List<Bitmap> _ownedBitmaps = [];
@@ -146,16 +157,27 @@ public sealed partial class MarkdownBody : ContentControl
         }
     }
 
-    internal bool ExtendSelection(FindTextBlock anchor, int start, Point position)
+    internal bool ExtendSelection(FindTextBlock anchor, int start, Point position, IPointer pointer)
     {
+        ClearExplicitBlankEndpoints();
         if (_findBlocks.Count < 2 || anchor.TranslatePoint(default, this) is not { } origin) return false;
         if (!HasBlockSelection && new Rect(origin, anchor.Bounds.Size).Contains(position)) return false;
 
-        var nearest = FindNearestBlock(position);
+        var drag = _explicitBlankDrag;
+        var blank = drag is not null && drag.Owns(anchor, pointer)
+            ? HitExplicitTrailingBlank(anchor, start, position) : null;
+        var nearest = blank ?? FindNearestBlock(position);
         if (nearest is null || (!HasBlockSelection && ReferenceEquals(nearest, anchor))) return false;
         var end = this.TranslatePoint(position, nearest);
         if (end is null) return false;
-        return SelectBlocks(_findBlocks.IndexOf(anchor), start, _findBlocks.IndexOf(nearest), nearest.OffsetAt(end.Value));
+        var first = _findBlocks.IndexOf(anchor);
+        var last = _findBlocks.IndexOf(nearest);
+        if (!SelectBlocks(first, start, last, blank is null ? nearest.OffsetAt(end.Value) : 0)) return false;
+        if (blank is not null && ReferenceEquals(_explicitBlankDrag, drag) &&
+            ReferenceEquals(pointer.Captured, anchor) && _selectedBlocks == (first, last) &&
+            ReferenceEquals(HitExplicitTrailingBlank(anchor, start, position), blank))
+            _pendingExplicitBlankEndpoint = blank;
+        return true;
     }
 
     protected override void OnPointerPressed(PointerPressedEventArgs e)
@@ -198,6 +220,7 @@ public sealed partial class MarkdownBody : ContentControl
 
     private bool SelectBlocks(int anchor, int start, int extent, int end)
     {
+        ClearExplicitBlankEndpoints();
         if (TranscriptSelectionRange.Normalize(_findBlocks.Count, anchor, start, extent, end) is not { } range ||
             range.Start > _findBlocks[range.First].TextLength || range.End > _findBlocks[range.Last].TextLength)
             return false;
@@ -222,6 +245,7 @@ public sealed partial class MarkdownBody : ContentControl
 
     internal void ClearBlockSelection()
     {
+        RetireExplicitBlankDrag();
         if (_selectedBlocks is not { } range) return;
         _selectedBlocks = null;
         for (var index = range.First; index <= range.Last; index++)
@@ -337,6 +361,9 @@ public sealed partial class MarkdownBody : ContentControl
 
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
+        if (change.Property == TurnProperty || change.Property == SourceTextProperty ||
+            change.Property == DataContextProperty || change.Property == IsVisibleProperty)
+            RetireExplicitBlankDrag();
         base.OnPropertyChanged(change);
         if (change.Property == TurnProperty || change.Property == SourceTextProperty ||
             change.Property == IsStreamingReplyProperty || change.Property == EnableSettledChatDataPngProperty)
@@ -368,7 +395,8 @@ public sealed partial class MarkdownBody : ContentControl
             change.Property == EnableSettledChatPlainPreProperty || change.Property == SettledChatPlainPreRecordProperty ||
             change.Property == DataContextProperty && (EnableSettledChatPlainPre || _renderedPlainPre is not null) ||
             change.Property == EnableWebReferenceLinksProperty || change.Property == EnablePlainEqualsHeadingsProperty ||
-            change.Property == EnablePlainThematicDividersProperty || change.Property == EnableSettledChatFootnotesProperty)
+            change.Property == EnablePlainThematicDividersProperty || change.Property == EnableSettledChatFootnotesProperty ||
+            change.Property == EnableSettledAssistantListDirectionProperty)
         {
             if (change.Property == TurnProperty || string.IsNullOrEmpty(SourceText)) _fenceWrapOverrides.Clear();
             if (change.Property != SourceTextProperty) _canReusePrefix = false;
@@ -414,6 +442,15 @@ public sealed partial class MarkdownBody : ContentControl
             turn is { SupportsCompletedWebReferences: true } && !source.Contains('<');
         var plainEqualsHeadings = EnablePlainEqualsHeadings && plainSettledReply;
         var plainThematicDividers = EnablePlainThematicDividers && plainSettledReply;
+        // The existing whole-reply direction remains the fallback. Only the
+        // actual completed ordinary assistant surface opts into an additional
+        // per-list prose direction, without inserting directional characters.
+        var assistantListDirection = EnableSettledAssistantListDirection && Name == "SettledAssistantMessage" &&
+            Classes.Contains("assistantMarkdownDirection") && !IsStreamingReply && !InertAttachment &&
+            !InsideMarkdownDisclosure && pullRequest is null && source.Length is > 0 and <= 128_000 &&
+            turn is { IsLive: false, IsReadOnlyConversation: false, SupportsCompletedWebReferences: true } &&
+            !turn.Record.IsInherited && turn.Record.Execution is not { Status: not ThreadStatus.Completed } &&
+            string.Equals(turn.AssistantDisplayMarkdown, source, StringComparison.Ordinal);
         if (!_chatDataPngNeedsRebuild && _renderedBody is not null && ReferenceEquals(_renderedPullRequestDescription, pullRequest) &&
             (ReferenceEquals(_renderedModelProviders, ModelProviders) || !source.Contains("model:", StringComparison.Ordinal)) &&
             string.Equals(_renderedSource, source, StringComparison.Ordinal) &&
@@ -423,6 +460,7 @@ public sealed partial class MarkdownBody : ContentControl
             _renderedStreamingReply == IsStreamingReply && _renderedArtifactTemplates == OfferCodexArtifactTemplates &&
             _renderedWebReferencesEnabled == webReferencesEnabled && _renderedPlainPre == plainPre && _renderedPlainEqualsHeadings == plainEqualsHeadings &&
             _renderedPlainThematicDividers == plainThematicDividers &&
+            _renderedAssistantListDirection == assistantListDirection &&
             SameSettledFootnoteOwner(_renderedChatFootnoteOwner, chatFootnoteOwner) &&
             ReferenceEquals(_renderedPrSummaryFootnoteOwner, prFootnoteOwner) &&
             (!(IsStreamingReply || OfferCodexArtifactTemplates) || ReferenceEquals(_renderedTurn, turn)) &&
@@ -447,6 +485,7 @@ public sealed partial class MarkdownBody : ContentControl
         var held = CaptureLiveSelection();
         var reuse = _canReusePrefix && plainPre is null && _renderedPlainPre is null && _renderedPlainEqualsHeadings == plainEqualsHeadings &&
             _renderedPlainThematicDividers == plainThematicDividers &&
+            _renderedAssistantListDirection == assistantListDirection &&
             ReferenceEquals(_renderedPullRequestDescription, pullRequest);
         _renderedPullRequestDescription = pullRequest;
         _renderedModelProviders = ModelProviders;
@@ -459,6 +498,7 @@ public sealed partial class MarkdownBody : ContentControl
         _renderedPlainPre = plainPre;
         _renderedPlainEqualsHeadings = plainEqualsHeadings;
         _renderedPlainThematicDividers = plainThematicDividers;
+        _renderedAssistantListDirection = assistantListDirection;
         _renderedArtifactTemplates = OfferCodexArtifactTemplates;
         _renderedChatFootnoteOwner = chatFootnoteOwner;
         _renderedPrSummaryFootnoteOwner = prFootnoteOwner;
@@ -485,6 +525,7 @@ public sealed partial class MarkdownBody : ContentControl
 
     private StackPanel Render(string source, IReadOnlyList<InlineFileReference> files, bool reusePrefix, bool retainPanel)
     {
+        RetireExplicitBlankDrag();
         // Preserve settled native controls, but reconsider boundaries affected
         // by the mutable final line or a parser's one-line lookahead.
         if (ResetChatDataPngRender(source)) reusePrefix = false;
@@ -587,6 +628,12 @@ public sealed partial class MarkdownBody : ContentControl
                 continue;
             }
 
+            if (IsOwnedLeadingPrSummaryComment(source, lines[lineIndex], lineIndex))
+            {
+                lineIndex++;
+                continue;
+            }
+
             var openingLine = lineIndex;
             if (ReadFenceBlock(lines, ref lineIndex) is { } fence)
             {
@@ -651,6 +698,14 @@ public sealed partial class MarkdownBody : ContentControl
                 var definition = footnote.Literal is { } literal ? FootnoteLiteral(literal) : InlineText(line, files);
                 body.Children.Add(LocalFootnoteDefinition(footnotes, footnote.Note, definition));
                 lineIndex = footnote.After;
+            }
+            else if (_localFootnotes is { } localNotes && IsRenderedLocalDuplicateFootnote(localNotes, lineIndex))
+            {
+                // No rendered block or Find ordinal is allocated for a
+                // duplicate definition. The original source and line offsets
+                // remain untouched, including the source editor's raw Find.
+                lineIndex++;
+                continue;
             }
             else if (IsTableStart(lines, lineIndex))
             {
@@ -987,6 +1042,8 @@ public sealed partial class MarkdownBody : ContentControl
         var separators = SplitCells(lines[index + 1]);
         var table = new Grid { ColumnDefinitions = new ColumnDefinitions(string.Join(",", columns.Select(_ => "Auto"))) };
         var tableRows = new List<FindTextBlock[]>();
+        var rectangular = true;
+        var lastLiteralCellEmpty = false;
         // Only explicitly hosted local file previews share the native chat's
         // bounded word-wrapped table layout. Other inert attachments, embedded
         // views and chat behavior stay unchanged.
@@ -1003,6 +1060,8 @@ public sealed partial class MarkdownBody : ContentControl
             AddRow(cells, isHeader: false);
             index++;
         }
+        if (rectangular && lastLiteralCellEmpty && tableRows.Count >= 2 && tableRows[^1][^1] is { RichTableCell: { } lastCell, TextLength: 0, Inlines.Count: 0 } blankCell)
+            blankCell.RichTableCell = lastCell with { ExplicitTrailingBlank = true };
         var scroller = HorizontalScroller(table);
         if (wrappingCells.Count > 0)
         {
@@ -1020,6 +1079,8 @@ public sealed partial class MarkdownBody : ContentControl
 
         void AddRow(string[] cells, bool isHeader)
         {
+            rectangular &= cells.Length == columns.Length;
+            lastLiteralCellEmpty = cells.Length == columns.Length && cells[^1].Length == 0;
             var row = table.RowDefinitions.Count;
             table.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
             var visibleCells = new FindTextBlock[columns.Length];
@@ -1186,8 +1247,9 @@ public sealed partial class MarkdownBody : ContentControl
                 var before = _findBlocks.Count;
                 var control = block.FenceLanguage is { } language
                     ? BuildCode(language, block.Text, block.OpeningLine)
-                    : InlineText(block.Text, files, rtlListProse: LocalFilesListDirection && InertAttachment &&
-                        Turn is null && ResolveProseDirection(block.Text) == ProseDirection.RightToLeft);
+                    : InlineText(block.Text, files, rtlListProse:
+                        (_renderedAssistantListDirection || LocalFilesListDirection && InertAttachment && Turn is null) &&
+                        ResolveProseDirection(block.Text) == ProseDirection.RightToLeft);
                 if (_findBlocks.Count > before)
                 {
                     if (hasPriorBlock) _findBlocks[before].SelectionSeparator = "\n";

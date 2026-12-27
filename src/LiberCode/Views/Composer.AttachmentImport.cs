@@ -205,7 +205,7 @@ public partial class Composer
                 OwnsImageProse() && ordinarySource is { } textBefore &&
                 selection.Start == selection.End && selection.End == textBefore.Length &&
                 (long)textBefore.Length + normalized.Length + 2 <= ComposerSubmissionValidator.ProviderTurnLimit &&
-                IsPlainMultilineProse(normalized) && EndsWithPlainListItem(textBefore))
+                IsPlainMultilineProse(normalized) && EndsWithPlainListItem(textBefore, normalized))
                 inserted = "\n\n" + normalized;
             MessageInput.SelectedText = inserted;
             if (context is not null && MessageInput.Text is { } updated && start <= updated.Length &&
@@ -229,11 +229,62 @@ public partial class Composer
             visit == _draftUndoScopeRevision && revision == _structuredEditRevision && !ImeOwnsEditorKey(Key.None);
     }
 
-    private static bool EndsWithPlainListItem(string value)
+    private static bool EndsWithPlainListItem(string value, string clipboardProse)
     {
         var line = value.AsSpan(value.AsSpan().LastIndexOfAny('\r', '\n') + 1);
-        return line.Length > 2 && line[0] is '-' or '*' or '+' && line[1] == ' ' &&
-            MarkdownBulletContinuation.NewLine(value, value.Length, "\n", continueTasks: false) is not null;
+        if (line.Length > 2 && line[0] is '-' or '*' or '+' && line[1] == ' ' &&
+            MarkdownBulletContinuation.NewLine(value, value.Length, "\n", continueTasks: false) is not null)
+            return true;
+        // Existing bullet admission above is deliberately untouched. Numeric
+        // clipboard markers are meaningful structure, not ordinary prose.
+        foreach (var row in clipboardProse.AsSpan().Split('\n'))
+            if (StartsWithOrderedMarker(clipboardProse.AsSpan(row))) return false;
+        return EndsWithPlainOrderedItem(value, line);
+    }
+
+    // Admit only a column-zero ordinary numbered item at a proven list
+    // boundary. A bounded same-delimiter chain must start after a blank or
+    // the start of the draft. Never infer a nested or lazy paragraph.
+    private static bool EndsWithPlainOrderedItem(string value, ReadOnlySpan<char> line)
+    {
+        const int maximumRows = 64;
+        // An earlier raw HTML block may extend across a blank line; the
+        // native fenced-code check alone cannot prove its literal boundary.
+        // Refuse this new route whenever the draft contains a possible tag.
+        if (value.Contains('<') || PlainOrderedDelimiter(line) is not { } delimiter ||
+            MarkdownOrderedListIndent.ContinueAtCaret(value, value.Length, "\n", continueTasks: false) is null)
+            return false;
+        var start = value.Length - line.Length;
+        for (var row = 1; row < maximumRows && start > 0; row++)
+        {
+            var end = start - 1;
+            if (end > 0 && value[end] == '\n' && value[end - 1] == '\r') end--;
+            start = value.AsSpan(0, end).LastIndexOfAny('\r', '\n') + 1;
+            var preceding = value.AsSpan(start, end - start);
+            if (preceding.IndexOfAnyExcept(' ', '\t') < 0) return true;
+            if (PlainOrderedDelimiter(preceding) != delimiter) return false;
+        }
+        return start == 0;
+
+        static char? PlainOrderedDelimiter(ReadOnlySpan<char> text)
+        {
+            var at = 0;
+            while (at < text.Length && char.IsAsciiDigit(text[at])) at++;
+            if (at is < 1 or > 9 || at + 2 >= text.Length || text[at] is not ('.' or ')') ||
+                text[at + 1] != ' ' || !char.IsLetterOrDigit(text[at + 2]) ||
+                text.IndexOf('\t') >= 0 || StartsWithOrderedMarker(text[(at + 2)..]) ||
+                text.EndsWith("  ") || text[^1] == '\\')
+                return null;
+            return text[at];
+        }
+    }
+
+    private static bool StartsWithOrderedMarker(ReadOnlySpan<char> text)
+    {
+        var digits = 0;
+        while (digits < text.Length && char.IsAsciiDigit(text[digits])) digits++;
+        return digits > 0 && digits + 1 < text.Length && text[digits] is '.' or ')' &&
+            text[digits + 1] is ' ' or '\t';
     }
 
     private static bool IsPlainMultilineProse(string value)

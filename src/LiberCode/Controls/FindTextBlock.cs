@@ -209,6 +209,7 @@ public sealed partial class FindTextBlock : SelectableTextBlock
             }
         }
         _dragStart = isLeft && e.ClickCount == 1 && e.Pointer.Type == PointerType.Mouse ? SelectionStart : null;
+        if (_dragStart is { } blankStart) SelectionOwner?.BeginExplicitBlankDrag(this, e.Pointer, blankStart);
     }
 
     internal void BeginSelectionFromGap(PointerPressedEventArgs e)
@@ -231,7 +232,7 @@ public sealed partial class FindTextBlock : SelectableTextBlock
     protected override void OnPointerMoved(PointerEventArgs e)
     {
         if (_dragStart is { } start && e.Pointer.Captured == this && e.GetCurrentPoint(this).Properties.IsLeftButtonPressed &&
-            SelectionOwner?.ExtendSelection(this, start, e.GetPosition(SelectionOwner)) == true)
+            SelectionOwner?.ExtendSelection(this, start, e.GetPosition(SelectionOwner), e.Pointer) == true)
         {
             e.Handled = true;
             return;
@@ -242,6 +243,9 @@ public sealed partial class FindTextBlock : SelectableTextBlock
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
         var selectedByMouse = _dragStart is not null && e.InitialPressMouseButton == MouseButton.Left;
+        if (selectedByMouse && _dragStart is { } start && SelectionOwner is { } owner)
+            owner.ConfirmExplicitBlankRelease(this, start, e.Pointer, e.GetPosition(owner));
+        else SelectionOwner?.LoseExplicitBlankCapture(this, e.Pointer);
         _dragStart = null;
         // Right-click opens the text menu without moving the selection.
         if (!IsSourceLine && e.InitialPressMouseButton == MouseButton.Right && e.Pointer.Captured == this)
@@ -251,6 +255,12 @@ public sealed partial class FindTextBlock : SelectableTextBlock
             Classes.Contains("markdownProse") && SelectionOwner is { HasBlockSelection: false } &&
             TopLevel.GetTopLevel(this) is MainWindow window)
             window.ShowTranscriptSelectionAction(this, e.GetPosition(this));
+    }
+
+    protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
+    {
+        SelectionOwner?.LoseExplicitBlankCapture(this, e.Pointer);
+        base.OnPointerCaptureLost(e);
     }
 
     protected override void OnLostFocus(FocusChangedEventArgs e)

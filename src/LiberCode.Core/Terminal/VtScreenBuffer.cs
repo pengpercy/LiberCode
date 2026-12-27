@@ -5,7 +5,8 @@ using System.Text;
 namespace LiberCode.Core.Terminal;
 
 [Flags]
-public enum TerminalCellFlags : byte
+// Managed-only cell style storage; no external protocol or native ABI.
+public enum TerminalCellFlags : ushort
 {
     None = 0,
     Bold = 1 << 0,
@@ -14,7 +15,10 @@ public enum TerminalCellFlags : byte
     Underline = 1 << 3,
     Inverse = 1 << 4,
     WideContinuation = 1 << 5,
-    ScalarContinuation = 1 << 6
+    ScalarContinuation = 1 << 6,
+    Concealed = 1 << 8,
+    Strikethrough = 1 << 9,
+    Overline = 1 << 10
 }
 
 public readonly record struct TerminalCell(char Char, uint Fg, uint Bg, TerminalCellFlags Flags)
@@ -116,6 +120,14 @@ public sealed partial class VtScreenBuffer
     private bool _cursorBlock;
     private bool _cursorBlinking;
     private bool _applicationCursorKeys;
+    private long _wheelCursorRevision;
+    private bool _wheelAlternateAdmitted;
+    private bool _wheelCursorModeKnown = true;
+    private bool _applicationKeypadKeys;
+    // Until a program explicitly resets DEC 1035, a numeric OS keypad
+    // result keeps its existing ordinary text path. This narrow native
+    // implementation does not guess a hardware NumLock modifier mask.
+    private bool _numericApplicationKeypadOptIn;
     private bool _bracketedPasteMode;
     private bool _focusReportingMode;
 
@@ -138,6 +150,17 @@ public sealed partial class VtScreenBuffer
 
     public string Title { get; private set; } = "";
     public bool ApplicationCursorKeys { get { lock (_sync) return _applicationCursorKeys; } }
+    public string? EncodeApplicationKeypadDigit(int digit)
+    {
+        if (digit is < 0 or > 9) return null;
+        lock (_sync)
+            return _applicationKeypadKeys && _numericApplicationKeypadOptIn
+                ? "\x1bO" + (char)('p' + digit) : null;
+    }
+    public string? EncodePlainKeypadCenter()
+    {
+        lock (_sync) return !_applicationKeypadKeys ? "\x1b[E" : null;
+    }
     // Operates only on exact macOS Option or Command horizontal chords, not DECCKM.
     // The application and prompt use different protocols when the alternate screen is active.
     public string? EncodeMacHorizontalCursorKey(char direction, bool commandOnly)
@@ -185,6 +208,7 @@ public sealed partial class VtScreenBuffer
                 _altSavedScreen = ResizeScreen(primary, rows, cols);
             _cols = cols;
             _rows = rows;
+            InvalidateMousePixelGeometry();
             _scrollTop = 0;
             _scrollBottom = _rows - 1;
             _cursorCol = Math.Clamp(_cursorCol, 0, _cols - 1);
@@ -680,6 +704,11 @@ public sealed partial class VtScreenBuffer
             case >= '\x20' and <= '\x2F':
                 _state = ParseState.EscapeIntermediate;
                 return;
+            case '=': // DECKPAM
+            case '>': // DECKPNM
+                _applicationKeypadKeys = ch == '=';
+                _state = ParseState.Ground;
+                return;
             case '7':
                 _savedCursorCol = _cursorCol;
                 _savedCursorRow = _cursorRow;
@@ -706,6 +735,12 @@ public sealed partial class VtScreenBuffer
                 _state = ParseState.Ground;
                 return;
             case 'c':
+                _wheelCursorRevision++;
+                _wheelAlternateAdmitted = false;
+                // RIS retires this wheel route even if the legacy screen state
+                // still needs an explicit alternate-screen reset.
+                _wheelCursorModeKnown = !_applicationCursorKeys;
+                _applicationKeypadKeys = _numericApplicationKeypadOptIn = false;
                 _cursorBlock = _cursorBlinking = false;
                 _focusReportingMode = false;
                 ResetTerminalMouseMode();
@@ -808,15 +843,26 @@ public sealed partial class VtScreenBuffer
                 {
                     switch (p)
                     {
-                        case 1: _applicationCursorKeys = enable; break;
+                        case 1:
+                            if (_applicationCursorKeys != enable || _wheelCursorModeKnown != ordinaryDecParameters)
+                                _wheelCursorRevision++;
+                            _applicationCursorKeys = enable;
+                            _wheelCursorModeKnown = ordinaryDecParameters;
+                            break;
                         case 25: _cursorVisible = enable; break;
-                        case 1000 or 1002 or 1003 or 1005 or 1006 when ordinaryDecParameters:
+                        case 66 when ordinaryDecParameters: _applicationKeypadKeys = enable; break;
+                        case 1035 when ordinaryDecParameters: _numericApplicationKeypadOptIn = !enable; break;
+                        case 1000 or 1002 or 1003 or 1005 or 1006 or 1016 when ordinaryDecParameters:
                             ApplyTerminalMouseMode(p, enable);
                             break;
                         case 1004: _focusReportingMode = enable; break;
                         case 47:
                         case 1047:
                         case 1049:
+                            var admitWheel = ordinaryDecParameters && enable;
+                            if (_wheelAlternateAdmitted != admitWheel)
+                                _wheelCursorRevision++;
+                            _wheelAlternateAdmitted = admitWheel;
                             SwitchAltScreen(enable);
                             break;
                         case 2004: _bracketedPasteMode = enable; break;
@@ -946,6 +992,8 @@ public sealed partial class VtScreenBuffer
             if (code < 0) continue;
             if (code is not (38 or 48 or 58))
             {
+                // These ordinary styles have no admitted colon operand.
+                if (sub.Length != 1 && code is (8 or 9 or 28 or 29 or 53 or 55)) continue;
                 ApplySgr([code == 4 && sub.Length > 1 && Number(sub[1]) == 0 ? 24 : code]);
                 continue;
             }
@@ -999,10 +1047,16 @@ public sealed partial class VtScreenBuffer
                 case 3: _currentFlags |= TerminalCellFlags.Italic; break;
                 case 4: _currentFlags |= TerminalCellFlags.Underline; break;
                 case 7: _currentFlags |= TerminalCellFlags.Inverse; break;
+                case 8: _currentFlags |= TerminalCellFlags.Concealed; break;
+                case 9: _currentFlags |= TerminalCellFlags.Strikethrough; break;
+                case 53: _currentFlags |= TerminalCellFlags.Overline; break;
                 case 22: _currentFlags &= ~(TerminalCellFlags.Bold | TerminalCellFlags.Dim); break;
                 case 23: _currentFlags &= ~TerminalCellFlags.Italic; break;
                 case 24: _currentFlags &= ~TerminalCellFlags.Underline; break;
                 case 27: _currentFlags &= ~TerminalCellFlags.Inverse; break;
+                case 28: _currentFlags &= ~TerminalCellFlags.Concealed; break;
+                case 29: _currentFlags &= ~TerminalCellFlags.Strikethrough; break;
+                case 55: _currentFlags &= ~TerminalCellFlags.Overline; break;
                 case >= 30 and <= 37: _currentFg = 0x01000000u | (uint)(code - 30); break;
                 case 39: _currentFg = 0; break;
                 case >= 40 and <= 47: _currentBg = 0x01000000u | (uint)(code - 40); break;

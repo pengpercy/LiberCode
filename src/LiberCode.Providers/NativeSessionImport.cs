@@ -98,6 +98,20 @@ public sealed partial class ProviderSetup
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
             }
+            // A new compressed-only route never changes ordinary plain
+            // lookup precedence or the existing SSH/default-home boundary.
+            if (LinuxCodexCompressedHistory.CanUse(provider, root) && files.Length < NativeSessionLimit)
+            {
+                var plainIds = candidates.Select(candidate => candidate.Id).ToHashSet(StringComparer.Ordinal);
+                foreach (var snapshot in LinuxCodexCompressedHistory.Scan(root, NativeSessionLimit - files.Length, plainIds, timeout.Token))
+                {
+                    timeout.Token.ThrowIfCancellationRequested();
+                    if (!plainIds.Contains(snapshot.Id) &&
+                        ParseNativeHistory(provider, snapshot.Relative, snapshot.Text, snapshot.ModifiedAt) is { } history &&
+                        history.Candidate.Id == snapshot.Id && history.Messages.Any(message => message.Role == "user"))
+                        candidates.Add(history.Candidate);
+                }
+            }
         }
         else
         {
@@ -183,14 +197,29 @@ public sealed partial class ProviderSetup
 
     public async Task<NativeSessionHistory> ReadNativeSessionAsync(NativeSessionCandidate candidate, CancellationToken token)
     {
-        if (!IsNativeTranscript(candidate.Provider.Driver, candidate.File))
+        var compressed = candidate.File.EndsWith(".jsonl.zst", StringComparison.Ordinal);
+        if (!compressed && !IsNativeTranscript(candidate.Provider.Driver, candidate.File))
             throw new IOException("Invalid native transcript path.");
-        var root = NativeSessionRoot(candidate.Provider);
+        string root;
+        try { root = NativeSessionRoot(candidate.Provider); }
+        catch (Exception error) when (compressed && error is (ArgumentException or IOException or NotSupportedException))
+        { throw new IOException("The selected compressed native transcript is unavailable."); }
         var host = candidate.Provider.Configuration?.RemoteHost ?? "";
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
         timeout.CancelAfter(TimeSpan.FromSeconds(30));
+        var modified = candidate.SourceModifiedAt;
         string data;
-        if (host.Length > 0)
+        if (compressed)
+        {
+            if (!LinuxCodexCompressedHistory.CanUse(candidate.Provider, root) ||
+                !LinuxCodexCompressedHistory.TryRolloutId(candidate.File, out var id) || id != candidate.Id ||
+                await Task.Run(() => LinuxCodexCompressedHistory.Read(root, candidate.File, candidate.Id, timeout.Token),
+                    timeout.Token).ConfigureAwait(false) is not { } snapshot)
+                throw new IOException("The selected compressed native transcript is unavailable.");
+            data = snapshot.Text;
+            modified = snapshot.ModifiedAt;
+        }
+        else if (host.Length > 0)
         {
             var path = "./" + candidate.File;
             // The scanner returns paths relative to the history directory. Verify the selected
@@ -217,7 +246,7 @@ public sealed partial class ProviderSetup
             data = await ReadBoundedAsync(reader, HistoryCharacters, timeout.Token);
         }
 
-        var history = ParseNativeHistory(candidate.Provider, candidate.File, data, candidate.SourceModifiedAt);
+        var history = ParseNativeHistory(candidate.Provider, candidate.File, data, modified);
         if (history is null || history.Candidate.Id != candidate.Id || history.Candidate.Folder != candidate.Folder ||
             !history.Messages.Any(message => message.Role == "user"))
             throw new IOException("The selected transcript changed or contains no conversation.");
