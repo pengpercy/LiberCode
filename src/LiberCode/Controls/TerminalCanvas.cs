@@ -840,14 +840,21 @@ public sealed partial class TerminalCanvas : Control
             while (cIdx < snap.Columns)
             {
                 var cell = row[cIdx];
+                // Conceal is a visual style, not a mutation of the retained
+                // terminal text. Keep backgrounds, selection and the cursor
+                // rectangle, but never draw concealed glyphs or decorations.
+                if ((cell.Flags & TerminalCellFlags.Concealed) != 0)
+                {
+                    cIdx++;
+                    continue;
+                }
                 if ((cell.Flags & TerminalCellFlags.WideContinuation) != 0 || cell.Char == ' ' || cell.Char == '\0')
                 {
-                    if ((cell.Flags & TerminalCellFlags.Underline) != 0)
+                    if ((cell.Flags & TerminalDecorationFlags) != 0)
                     {
                         var fg = ResolveCellForeground(cell, defaultFg, inverseDefaultBg, palette, isDark);
-                        context.DrawLine(new Pen(new SolidColorBrush(fg), 1),
-                            new Point(PaddingX + cIdx * _cellWidth, y + _cellHeight - 2),
-                            new Point(PaddingX + (cIdx + 1) * _cellWidth, y + _cellHeight - 2));
+                        DrawTerminalDecorations(context, cell.Flags, fg, PaddingX + cIdx * _cellWidth,
+                            PaddingX + (cIdx + 1) * _cellWidth, y);
                     }
                     cIdx++;
                     continue;
@@ -865,6 +872,7 @@ public sealed partial class TerminalCanvas : Control
                 while (cIdx < snap.Columns)
                 {
                     var cur = row[cIdx];
+                    if ((cur.Flags & TerminalCellFlags.Concealed) != 0) break;
                     if ((cur.Flags & TerminalCellFlags.WideContinuation) != 0)
                     {
                         cIdx++;
@@ -917,12 +925,8 @@ public sealed partial class TerminalCanvas : Control
                 }
                 else context.DrawText(ft, new Point(drawX, y + 1));
 
-                if ((flags & TerminalCellFlags.Underline) != 0)
-                {
-                    context.DrawLine(new Pen(new SolidColorBrush(fgColor), 1),
-                        new Point(drawX, y + _cellHeight - 2),
-                        new Point(drawX + spanCols * _cellWidth, y + _cellHeight - 2));
-                }
+                if ((flags & TerminalDecorationFlags) != 0)
+                    DrawTerminalDecorations(context, flags, fgColor, drawX, drawX + spanCols * _cellWidth, y);
             }
 
             // 3. Bar or unfocused outline.
@@ -935,6 +939,22 @@ public sealed partial class TerminalCanvas : Control
                     context.DrawRectangle(new Pen(new SolidColorBrush(cursorColor), 1), new Rect(cx, y + 1, _cellWidth, _cellHeight - 2));
             }
         }
+    }
+
+    private const TerminalCellFlags TerminalDecorationFlags =
+        TerminalCellFlags.Underline | TerminalCellFlags.Strikethrough | TerminalCellFlags.Overline;
+
+    private void DrawTerminalDecorations(DrawingContext context, TerminalCellFlags flags,
+        Color foreground, double left, double right, double y)
+    {
+        if ((flags & TerminalCellFlags.Concealed) != 0) return;
+        var pen = new Pen(new SolidColorBrush(foreground), 1);
+        if ((flags & TerminalCellFlags.Underline) != 0)
+            context.DrawLine(pen, new Point(left, y + _cellHeight - 2), new Point(right, y + _cellHeight - 2));
+        if ((flags & TerminalCellFlags.Strikethrough) != 0)
+            context.DrawLine(pen, new Point(left, y + _cellHeight * .55), new Point(right, y + _cellHeight * .55));
+        if ((flags & TerminalCellFlags.Overline) != 0)
+            context.DrawLine(pen, new Point(left, y + 1), new Point(right, y + 1));
     }
 
     private static Color FromDisplayRgb(uint rgb) => Color.FromRgb((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);

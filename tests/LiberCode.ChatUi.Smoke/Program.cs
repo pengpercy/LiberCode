@@ -2274,9 +2274,15 @@ if (only == "native-terminal-mouse-reporting")
     ChatControlChecks.NativeTerminalMouseReporting();
     return 0;
 }
+if (only == "native-terminal-sgr-extra-styles")
+{
+    ChatControlChecks.NativeTerminalSgrExtraStyles();
+    return 0;
+}
 if (only == "native-terminal-program-display-colors")
 {
     ChatControlChecks.NativeTerminalProgramDisplayColors();
+    Console.WriteLine("Native terminal display color regression completed.");
     return 0;
 }
 if (only == "native-terminal-background-query")

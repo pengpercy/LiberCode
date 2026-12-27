@@ -5,7 +5,8 @@ using System.Text;
 namespace LiberCode.Core.Terminal;
 
 [Flags]
-public enum TerminalCellFlags : byte
+// Managed-only cell style storage; no external protocol or native ABI.
+public enum TerminalCellFlags : ushort
 {
     None = 0,
     Bold = 1 << 0,
@@ -14,7 +15,10 @@ public enum TerminalCellFlags : byte
     Underline = 1 << 3,
     Inverse = 1 << 4,
     WideContinuation = 1 << 5,
-    ScalarContinuation = 1 << 6
+    ScalarContinuation = 1 << 6,
+    Concealed = 1 << 8,
+    Strikethrough = 1 << 9,
+    Overline = 1 << 10
 }
 
 public readonly record struct TerminalCell(char Char, uint Fg, uint Bg, TerminalCellFlags Flags)
@@ -971,6 +975,8 @@ public sealed partial class VtScreenBuffer
             if (code < 0) continue;
             if (code is not (38 or 48 or 58))
             {
+                // These ordinary styles have no admitted colon operand.
+                if (sub.Length != 1 && code is (8 or 9 or 28 or 29 or 53 or 55)) continue;
                 ApplySgr([code == 4 && sub.Length > 1 && Number(sub[1]) == 0 ? 24 : code]);
                 continue;
             }
@@ -1024,10 +1030,16 @@ public sealed partial class VtScreenBuffer
                 case 3: _currentFlags |= TerminalCellFlags.Italic; break;
                 case 4: _currentFlags |= TerminalCellFlags.Underline; break;
                 case 7: _currentFlags |= TerminalCellFlags.Inverse; break;
+                case 8: _currentFlags |= TerminalCellFlags.Concealed; break;
+                case 9: _currentFlags |= TerminalCellFlags.Strikethrough; break;
+                case 53: _currentFlags |= TerminalCellFlags.Overline; break;
                 case 22: _currentFlags &= ~(TerminalCellFlags.Bold | TerminalCellFlags.Dim); break;
                 case 23: _currentFlags &= ~TerminalCellFlags.Italic; break;
                 case 24: _currentFlags &= ~TerminalCellFlags.Underline; break;
                 case 27: _currentFlags &= ~TerminalCellFlags.Inverse; break;
+                case 28: _currentFlags &= ~TerminalCellFlags.Concealed; break;
+                case 29: _currentFlags &= ~TerminalCellFlags.Strikethrough; break;
+                case 55: _currentFlags &= ~TerminalCellFlags.Overline; break;
                 case >= 30 and <= 37: _currentFg = 0x01000000u | (uint)(code - 30); break;
                 case 39: _currentFg = 0; break;
                 case >= 40 and <= 47: _currentBg = 0x01000000u | (uint)(code - 40); break;

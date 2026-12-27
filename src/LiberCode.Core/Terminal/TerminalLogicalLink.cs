@@ -22,9 +22,10 @@ public sealed record TerminalLogicalLink(string Text, Uri Uri, TerminalLinkCell 
         screen.RowWraps.Count == screen.Lines.Length && (uint)row < (uint)screen.RowWraps.Count &&
         (screen.RowWraps[row].IsContinuation || screen.RowWraps[row].WrapsToNextAfterColumn.HasValue);
 
-    internal static bool HasCombiningInVisibleLogicalRows(TerminalRenderSnapshot screen, int row)
+    internal static bool HasUnprojectableInkInVisibleLogicalRows(TerminalRenderSnapshot screen, int row)
     {
-        static bool Decorated(TerminalCell[] cells) => Array.Exists(cells, cell => cell.CombiningSuffix is not null);
+        static bool Decorated(TerminalCell[] cells) => Array.Exists(cells, cell => cell.CombiningSuffix is not null ||
+            (cell.Flags & TerminalCellFlags.Concealed) != 0);
         if (Decorated(screen.Lines[row])) return true;
         if (!IsSoftWrapped(screen, row)) return false;
         for (var at = row; at > 0 && row - at < MaxRows && screen.RowWraps[at].IsContinuation; at--)
@@ -64,9 +65,11 @@ public sealed record TerminalLogicalLink(string Text, Uri Uri, TerminalLinkCell 
             var length = index == last ? line.Length : screen.RowWraps[index].WrapsToNextAfterColumn!.Value;
             if (length <= 0 || length > line.Length || rawLength + length > MaxColumns) return null;
             // A one-code-unit-per-column address projection cannot carry
-            // decorated glyphs without disagreeing with painted text.
+            // decorated or concealed glyphs without disagreeing with
+            // painted text. Never infer a shorter visible link from hidden bytes.
             for (var col = 0; col < length; col++)
-                if (line[col].CombiningSuffix is not null) return null;
+                if (line[col].CombiningSuffix is not null ||
+                    (line[col].Flags & TerminalCellFlags.Concealed) != 0) return null;
             rawLength += length;
             var text = string.Create(length, line, static (chars, cells) =>
             {
