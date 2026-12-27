@@ -458,6 +458,7 @@ public sealed partial class TerminalCanvas : Control
         };
         selectionMenu.Opened += (_, _) =>
         {
+            RetireAlternateWheelVisit();
             selectAll.Header = UiText.T("全选");
             scrollToBottom.Header = UiText.T("滚动到底部");
             selectAllVisit = CaptureTerminalMenuVisit();
@@ -481,6 +482,7 @@ public sealed partial class TerminalCanvas : Control
         DataContextChanged += RetireCompilerHover;
         DataContextChanged += (_, _) =>
         {
+            RetireAlternateWheelVisit();
             RetireStandaloneCompilerNavigation();
             CancelCompilerPress();
             CancelPrintedWebPress();
@@ -543,6 +545,7 @@ public sealed partial class TerminalCanvas : Control
         base.OnPropertyChanged(change);
         if (change.Property != TerminalFontSizeProperty) return;
 
+        RetireAlternateWheelVisit();
         RetirePixelMouseGeometry();
         MeasureCellMetrics();
         CancelCompilerPress();
@@ -663,6 +666,7 @@ public sealed partial class TerminalCanvas : Control
 
     private void DetachSession()
     {
+        RetireAlternateWheelVisit();
         RetireStandaloneCompilerNavigation();
         RetireTerminalMouse();
         _reportedSurfaceBackground = null;
@@ -1017,6 +1021,7 @@ public sealed partial class TerminalCanvas : Control
         base.OnLostFocus(e);
         if (ReferenceEquals(e.Source, this))
         {
+            RetireAlternateWheelVisit();
             StopCursorBlink();
             CancelCompilerPress();
             RetireTerminalMouse();
@@ -1041,6 +1046,7 @@ public sealed partial class TerminalCanvas : Control
 
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
+        RetireAlternateWheelVisit();
         unchecked { _compilerPointerVisit++; }
         RetireStandaloneCompilerNavigation();
         CancelCompilerPress();
@@ -1265,11 +1271,17 @@ public sealed partial class TerminalCanvas : Control
 
     protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
     {
+        var alternateWheel = CaptureAlternateWheelVisit(e);
         RetireStandaloneCompilerNavigation();
         CancelCompilerPress();
         CancelPrintedWebPress();
         ClearCompilerHover();
         base.OnPointerWheelChanged(e);
+        if (alternateWheel is not null)
+        {
+            HandleAlternateWheel(e, alternateWheel);
+            return;
+        }
         if (_boundSession is not { } terminal || e.Delta.Y is 0 || !double.IsFinite(e.Delta.Y)) return;
         // Avalonia normalizes a wheel notch to 1. Keep the existing three-row
         // notch speed, but never round a high-resolution trackpad event alone.

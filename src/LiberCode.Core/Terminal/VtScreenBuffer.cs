@@ -120,6 +120,9 @@ public sealed partial class VtScreenBuffer
     private bool _cursorBlock;
     private bool _cursorBlinking;
     private bool _applicationCursorKeys;
+    private long _wheelCursorRevision;
+    private bool _wheelAlternateAdmitted;
+    private bool _wheelCursorModeKnown = true;
     private bool _applicationKeypadKeys;
     // Until a program explicitly resets DEC 1035, a numeric OS keypad
     // result keeps its existing ordinary text path. This narrow native
@@ -732,6 +735,11 @@ public sealed partial class VtScreenBuffer
                 _state = ParseState.Ground;
                 return;
             case 'c':
+                _wheelCursorRevision++;
+                _wheelAlternateAdmitted = false;
+                // RIS retires this wheel route even if the legacy screen state
+                // still needs an explicit alternate-screen reset.
+                _wheelCursorModeKnown = !_applicationCursorKeys;
                 _applicationKeypadKeys = _numericApplicationKeypadOptIn = false;
                 _cursorBlock = _cursorBlinking = false;
                 _focusReportingMode = false;
@@ -835,7 +843,12 @@ public sealed partial class VtScreenBuffer
                 {
                     switch (p)
                     {
-                        case 1: _applicationCursorKeys = enable; break;
+                        case 1:
+                            if (_applicationCursorKeys != enable || _wheelCursorModeKnown != ordinaryDecParameters)
+                                _wheelCursorRevision++;
+                            _applicationCursorKeys = enable;
+                            _wheelCursorModeKnown = ordinaryDecParameters;
+                            break;
                         case 25: _cursorVisible = enable; break;
                         case 66 when ordinaryDecParameters: _applicationKeypadKeys = enable; break;
                         case 1035 when ordinaryDecParameters: _numericApplicationKeypadOptIn = !enable; break;
@@ -846,6 +859,10 @@ public sealed partial class VtScreenBuffer
                         case 47:
                         case 1047:
                         case 1049:
+                            var admitWheel = ordinaryDecParameters && enable;
+                            if (_wheelAlternateAdmitted != admitWheel)
+                                _wheelCursorRevision++;
+                            _wheelAlternateAdmitted = admitWheel;
                             SwitchAltScreen(enable);
                             break;
                         case 2004: _bracketedPasteMode = enable; break;

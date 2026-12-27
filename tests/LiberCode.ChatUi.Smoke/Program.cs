@@ -2198,9 +2198,15 @@ if (only == "native-terminal-cursor-resume")
     ChatControlChecks.NativeTerminalCursorResume();
     return 0;
 }
+if (only == "native-terminal-alternate-wheel")
+{
+    ChatControlChecks.NativeTerminalAlternateWheel();
+    return 0;
+}
 if (only == "native-terminal-fractional-wheel")
 {
     ChatControlChecks.TerminalFractionalWheel();
+    Console.WriteLine("Native existing terminal fractional wheel regression completed.");
     return 0;
 }
 if (only == "native-terminal-word-drag")

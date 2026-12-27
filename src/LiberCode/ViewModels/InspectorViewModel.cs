@@ -163,6 +163,12 @@ public sealed partial class TerminalTab : ObservableObject, IDisposable
         CanReportLocalMouse && _ptySession is { IsCompletedSuccessfully: true } ready
             ? ready.Result.TryWriteMouseReportAsync(bytes, revision, token, pixels)
             : Task.CompletedTask;
+    internal Task SendOwnedAlternateWheelAsync(TerminalAlternateWheelMode mode, int rows, CancellationToken token) =>
+        CanReportLocalMouse && RemoteHost is null && LifecycleRoute is null &&
+        _ptySession is { IsCompletedSuccessfully: true } ready
+            ? ready.Result.TryWriteAlternateWheelAsync(mode, rows, token)
+            : Task.CompletedTask;
+
     internal bool TryTrackOwnedDrawerExit() => Interlocked.Exchange(ref _ownedDrawerExitTracked, 1) == 0;
 
     internal Task WaitForStartupAsync(CancellationToken token)
