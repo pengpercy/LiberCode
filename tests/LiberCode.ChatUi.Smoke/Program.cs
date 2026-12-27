@@ -4795,6 +4795,11 @@ if (only == "native-large-markdown")
     ChatControlChecks.NativeLargeMarkdown();
     return 0;
 }
+if (only == "native-markdown-file-link-lexical-vectors")
+{
+    ChatControlChecks.NativeMarkdownFileLinkLexicalVectors();
+    return 0;
+}
 if (only == "native-markdown-task-offset-vectors")
 {
     ChatControlChecks.NativeMarkdownTaskMarkerOffsetVectors();
