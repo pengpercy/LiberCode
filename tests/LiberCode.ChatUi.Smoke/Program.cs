@@ -1672,6 +1672,11 @@ if (only == "native-project-content-search-file-cap")
     ChatControlChecks.NativeProjectContentSearch(checkFileCap: true);
     return 0;
 }
+if (only == "native-project-content-frozen-git-ignore")
+{
+    ChatControlChecks.NativeProjectContentFrozenGitIgnore();
+    return 0;
+}
 if (only == "native-project-content-git-ignore")
 {
     ChatControlChecks.NativeProjectContentSearch(checkGitIgnore: true);
