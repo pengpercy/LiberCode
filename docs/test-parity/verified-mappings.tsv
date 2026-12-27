@@ -2241,7 +2241,7 @@ ba98a78e2df76829	packages/client-runtime/src/work-log/threadFeed.test.ts	148	gap
 24dc0b69afaf52c5	packages/client-runtime/src/work-log/threadFeed.test.ts	226	partial_verified	-	已有中断与压缩提示，分隔折叠关系不同。
 80032924ca702456	packages/client-runtime/src/work-log/threadFeed.test.ts	258	gap_confirmed	-	没有同样的移动端压缩分隔、合并或复用规则。
 616eb1569647183a	packages/client-runtime/src/work-log/threadFeed.test.ts	314	partial_verified	-	已有中断与压缩提示，分隔折叠关系不同。
-1a243e0aae6398a3	packages/client-runtime/src/work-log/threadFeed.test.ts	359	gap_confirmed	-	没有同样的移动端压缩分隔、合并或复用规则。
+1a243e0aae6398a3	packages/client-runtime/src/work-log/threadFeed.test.ts	359	partial_verified	native-collapsed-latest-compaction	Linux Headless 深浅主题：仅同一个已接纳两个实时压缩活动的原生模型，在成功完成回合且工作记录折叠时保留最新真实完成压缩身份的被动分隔标记；物理展开显示原始两条压缩与中间普通工作顺序，折叠和临时 Find 展开恢复正确；实时、失败、中断、历史复建、最新失败及重复身份不增加标记。独立 SQLite 原始回合与队列未改变，未调用实际提供方或推断历史标题，未声明 T3 beforeTokenCount/afterTokenCount、移动端 run DTO 或其他平台。
 7f62f74389b35c1d	packages/client-runtime/src/work-log/threadFeed.test.ts	396	gap_confirmed	-	没有同样的移动端压缩分隔、合并或复用规则。
 11d9cf7a3c4b1fd1	packages/client-runtime/src/work-log/threadFeed.test.ts	518	partial_verified	T3NativeThreadFeedReplyProjectionTests	离线验证撤回旧消息不残留进度并保留最终回复；原生不直接导入 T3 取消协议。
 f33c9144bf45471a	packages/client-runtime/src/work-log/threadFeed.test.ts	531	partial_verified	-	现有原生工作日志投影或相等行复用存在，不覆盖 T3 同一完整聚合器。

@@ -531,6 +531,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
             _hasPresentedWork = true;
         OnPropertyChanged(nameof(IsWorkDisclosureOpen));
         if (_watchReply is not null) OnPropertyChanged(nameof(CollapsedWatchReply));
+        NotifyCollapsedLatestCompaction();
     }
     partial void OnIsLiveChanged(bool value)
     {
@@ -546,6 +547,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
         }
         RefreshUserDelivery();
         RefreshLiveWorkTail();
+        NotifyCollapsedLatestCompaction();
     }
 
     private TurnActivityGroupViewModel? _liveTail;
@@ -708,6 +710,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
         OnPropertyChanged(nameof(HasFailedCommandTail));
         OnPropertyChanged(nameof(ShowWorkRowsDisclosure));
         OnPropertyChanged(nameof(PresentedWorkRows));
+        NotifyCollapsedLatestCompaction();
 
         void AddSteers(int upToProgress)
         {

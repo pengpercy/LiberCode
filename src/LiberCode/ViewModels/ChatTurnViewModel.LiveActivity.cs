@@ -31,6 +31,33 @@ public sealed partial class ChatTurnViewModel
         VisibleActivities.Any(activity => activity.Item.Lifecycle == TurnActivityLifecycle.Running &&
             compactions.GetValueOrDefault(activity.Item.Id));
 
+    // The compacted divider survives only in the same settled live model.
+    // Do not reconstruct a compaction from stored tool text or a title.
+    public TurnActivityViewModel? CollapsedLatestCompaction
+    {
+        get
+        {
+            if (IsLive || Record.Execution?.Status != ThreadStatus.Completed ||
+                IsUsageLimitFailure || HasInterruptedWorkFold || _hasFailedCommandTail ||
+                !ShowWorkHeader || ShowWorkDetails || _compactionIds is not { Count: > 0 } admitted)
+                return null;
+            // Do not fall back to an older successful row if the newest admitted
+            // compaction has not completed, failed, or is ambiguous.
+            var latest = _workRows.OfType<TurnActivityViewModel>().LastOrDefault(row =>
+                admitted.ContainsKey(row.Item.Id));
+            return latest is { Item.Kind: ActivityKind.Tool, Item.Lifecycle: TurnActivityLifecycle.Completed } &&
+                VisibleActivities.Count(row => row.Item.Id == latest.Item.Id) == 1 ? latest : null;
+        }
+    }
+
+    public bool HasCollapsedLatestCompaction => CollapsedLatestCompaction is not null;
+
+    private void NotifyCollapsedLatestCompaction()
+    {
+        OnPropertyChanged(nameof(CollapsedLatestCompaction));
+        OnPropertyChanged(nameof(HasCollapsedLatestCompaction));
+    }
+
     private bool HasOtherRunningTool => VisibleActivities.Any(activity =>
         activity.Item.Lifecycle == TurnActivityLifecycle.Running && !activity.IsReasoning && !activity.IsProviderPlan &&
         _compactionIds?.ContainsKey(activity.Item.Id) != true);

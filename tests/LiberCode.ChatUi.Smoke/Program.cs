@@ -1877,6 +1877,7 @@ if (only == "native-watch-signoff")
 if (only == "native-hide-successful-tools")
 {
     ChatControlChecks.NativeHideSuccessfulTools();
+    Console.WriteLine("Native hide successful tools regression completed.");
     return 0;
 }
 if (only == "native-stream-without-completion")
@@ -1884,9 +1885,15 @@ if (only == "native-stream-without-completion")
     ChatControlChecks.NativeStreamWithoutCompletion();
     return 0;
 }
+if (only == "native-collapsed-latest-compaction")
+{
+    ChatControlChecks.NativeCollapsedLatestCompaction();
+    return 0;
+}
 if (only == "native-codex-live-compaction")
 {
     ChatControlChecks.NativeCodexLiveCompaction();
+    Console.WriteLine("Native Codex live compaction regression completed.");
     return 0;
 }
 if (only == "native-explicit-compaction-followup")

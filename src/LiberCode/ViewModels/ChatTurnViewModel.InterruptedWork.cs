@@ -51,6 +51,7 @@ public sealed partial class ChatTurnViewModel
         OnPropertyChanged(nameof(ShowWorkRowsDisclosure));
         OnPropertyChanged(nameof(PresentedWorkRows));
         OnPropertyChanged(nameof(ShowWorkImages));
+        NotifyCollapsedLatestCompaction();
     }
 
     private void RefreshInterruptedWorkRows()
