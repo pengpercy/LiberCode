@@ -2535,6 +2535,11 @@ if (only == "native-palette-new-thread")
     ChatControlChecks.NativePaletteNewThread();
     return 0;
 }
+if (only == "native-palette-rank-groups-vectors")
+{
+    ChatControlChecks.NativePaletteRankGroupsVectors();
+    return 0;
+}
 if (only == "native-palette-affinity-frozen-rank")
 {
     ChatControlChecks.NativePaletteAffinityFrozenRank();
