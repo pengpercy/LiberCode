@@ -357,6 +357,11 @@ if (only == "native-composer-fence-exit")
     ChatControlChecks.NativeComposerFenceExit();
     return 0;
 }
+if (only == "native-assistant-mixed-list-bidi")
+{
+    ChatControlChecks.NativeAssistantMixedListBidi();
+    return 0;
+}
 if (only == "native-assistant-rtl-markdown")
 {
     ChatControlChecks.NativeAssistantRtlMarkdown();

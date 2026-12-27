@@ -113,6 +113,17 @@ public sealed partial class MarkdownBody : ContentControl
         set => SetValue(OpenChatLinksExternallyProperty, value);
     }
 
+    public static readonly StyledProperty<bool> EnableSettledAssistantListDirectionProperty =
+        AvaloniaProperty.Register<MarkdownBody, bool>(nameof(EnableSettledAssistantListDirection));
+
+    public bool EnableSettledAssistantListDirection
+    {
+        get => GetValue(EnableSettledAssistantListDirectionProperty);
+        set => SetValue(EnableSettledAssistantListDirectionProperty, value);
+    }
+
+    private bool _renderedAssistantListDirection;
+
     private readonly List<FindTextBlock> _findBlocks = [];
     private readonly List<(int NextLine, int FindCount)> _renderedBlocks = [];
     private readonly List<Bitmap> _ownedBitmaps = [];
@@ -384,7 +395,8 @@ public sealed partial class MarkdownBody : ContentControl
             change.Property == EnableSettledChatPlainPreProperty || change.Property == SettledChatPlainPreRecordProperty ||
             change.Property == DataContextProperty && (EnableSettledChatPlainPre || _renderedPlainPre is not null) ||
             change.Property == EnableWebReferenceLinksProperty || change.Property == EnablePlainEqualsHeadingsProperty ||
-            change.Property == EnablePlainThematicDividersProperty || change.Property == EnableSettledChatFootnotesProperty)
+            change.Property == EnablePlainThematicDividersProperty || change.Property == EnableSettledChatFootnotesProperty ||
+            change.Property == EnableSettledAssistantListDirectionProperty)
         {
             if (change.Property == TurnProperty || string.IsNullOrEmpty(SourceText)) _fenceWrapOverrides.Clear();
             if (change.Property != SourceTextProperty) _canReusePrefix = false;
@@ -430,6 +442,15 @@ public sealed partial class MarkdownBody : ContentControl
             turn is { SupportsCompletedWebReferences: true } && !source.Contains('<');
         var plainEqualsHeadings = EnablePlainEqualsHeadings && plainSettledReply;
         var plainThematicDividers = EnablePlainThematicDividers && plainSettledReply;
+        // The existing whole-reply direction remains the fallback. Only the
+        // actual completed ordinary assistant surface opts into an additional
+        // per-list prose direction, without inserting directional characters.
+        var assistantListDirection = EnableSettledAssistantListDirection && Name == "SettledAssistantMessage" &&
+            Classes.Contains("assistantMarkdownDirection") && !IsStreamingReply && !InertAttachment &&
+            !InsideMarkdownDisclosure && pullRequest is null && source.Length is > 0 and <= 128_000 &&
+            turn is { IsLive: false, IsReadOnlyConversation: false, SupportsCompletedWebReferences: true } &&
+            !turn.Record.IsInherited && turn.Record.Execution is not { Status: not ThreadStatus.Completed } &&
+            string.Equals(turn.AssistantDisplayMarkdown, source, StringComparison.Ordinal);
         if (!_chatDataPngNeedsRebuild && _renderedBody is not null && ReferenceEquals(_renderedPullRequestDescription, pullRequest) &&
             (ReferenceEquals(_renderedModelProviders, ModelProviders) || !source.Contains("model:", StringComparison.Ordinal)) &&
             string.Equals(_renderedSource, source, StringComparison.Ordinal) &&
@@ -439,6 +460,7 @@ public sealed partial class MarkdownBody : ContentControl
             _renderedStreamingReply == IsStreamingReply && _renderedArtifactTemplates == OfferCodexArtifactTemplates &&
             _renderedWebReferencesEnabled == webReferencesEnabled && _renderedPlainPre == plainPre && _renderedPlainEqualsHeadings == plainEqualsHeadings &&
             _renderedPlainThematicDividers == plainThematicDividers &&
+            _renderedAssistantListDirection == assistantListDirection &&
             SameSettledFootnoteOwner(_renderedChatFootnoteOwner, chatFootnoteOwner) &&
             ReferenceEquals(_renderedPrSummaryFootnoteOwner, prFootnoteOwner) &&
             (!(IsStreamingReply || OfferCodexArtifactTemplates) || ReferenceEquals(_renderedTurn, turn)) &&
@@ -463,6 +485,7 @@ public sealed partial class MarkdownBody : ContentControl
         var held = CaptureLiveSelection();
         var reuse = _canReusePrefix && plainPre is null && _renderedPlainPre is null && _renderedPlainEqualsHeadings == plainEqualsHeadings &&
             _renderedPlainThematicDividers == plainThematicDividers &&
+            _renderedAssistantListDirection == assistantListDirection &&
             ReferenceEquals(_renderedPullRequestDescription, pullRequest);
         _renderedPullRequestDescription = pullRequest;
         _renderedModelProviders = ModelProviders;
@@ -475,6 +498,7 @@ public sealed partial class MarkdownBody : ContentControl
         _renderedPlainPre = plainPre;
         _renderedPlainEqualsHeadings = plainEqualsHeadings;
         _renderedPlainThematicDividers = plainThematicDividers;
+        _renderedAssistantListDirection = assistantListDirection;
         _renderedArtifactTemplates = OfferCodexArtifactTemplates;
         _renderedChatFootnoteOwner = chatFootnoteOwner;
         _renderedPrSummaryFootnoteOwner = prFootnoteOwner;
@@ -1223,8 +1247,9 @@ public sealed partial class MarkdownBody : ContentControl
                 var before = _findBlocks.Count;
                 var control = block.FenceLanguage is { } language
                     ? BuildCode(language, block.Text, block.OpeningLine)
-                    : InlineText(block.Text, files, rtlListProse: LocalFilesListDirection && InertAttachment &&
-                        Turn is null && ResolveProseDirection(block.Text) == ProseDirection.RightToLeft);
+                    : InlineText(block.Text, files, rtlListProse:
+                        (_renderedAssistantListDirection || LocalFilesListDirection && InertAttachment && Turn is null) &&
+                        ResolveProseDirection(block.Text) == ProseDirection.RightToLeft);
                 if (_findBlocks.Count > before)
                 {
                     if (hasPriorBlock) _findBlocks[before].SelectionSeparator = "\n";
