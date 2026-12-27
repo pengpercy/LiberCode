@@ -58,7 +58,7 @@
                 </Transitions>
             </Setter>
         </Style>
-        <Style Selector="Border:pointerover > Border.resizeLine">
+        <Style Selector="Border:pointerover > Border.resizeLine, Border#InspectorResizeHandle:focus-visible > Border.resizeLine">
             <Setter Property="Opacity" Value="1" />
         </Style>
     </Window.Styles>
@@ -360,6 +360,7 @@
         <Border Grid.Row="1" Grid.RowSpan="2" Grid.Column="2" x:Name="InspectorResizeHandle"
                 Width="12" HorizontalAlignment="Left" Margin="-6,0,0,0" ZIndex="30"
                 Background="Transparent" Cursor="SizeWestEast"
+                Focusable="True" IsTabStop="True" KeyDown="ResizeInspectorFromKeyboard"
                 PointerPressed="BeginInspectorResize" PointerMoved="ResizeInspector"
                 PointerReleased="FinishInspectorResize" PointerCaptureLost="CancelInspectorResize"
                 AutomationProperties.Name="{local:UiString '调整右侧栏宽度'}">

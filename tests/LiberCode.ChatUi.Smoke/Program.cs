@@ -468,6 +468,11 @@ if (only == "native-markdown-table-break")
     ChatControlChecks.NativeMarkdownTableBreakBoundaries();
     return 0;
 }
+if (only == "native-inspector-width-keyboard")
+{
+    ChatControlChecks.NativeInspectorWidthPreference(keyboard: true);
+    return 0;
+}
 if (only == "native-inspector-width-preference")
 {
     ChatControlChecks.NativeInspectorWidthPreference();

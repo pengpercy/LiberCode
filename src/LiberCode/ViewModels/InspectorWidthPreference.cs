@@ -7,6 +7,8 @@ public sealed partial class MainWindowViewModel
 {
     private const string InspectorWidthKey = "desktop.inspector-width";
 
+    internal bool IsInspectorWidthPreferenceHostOpen => !IsOrchestrationClosing && !_hostLifetime.IsCancellationRequested;
+
     internal double? ReadInspectorWidthPreference()
     {
         try
