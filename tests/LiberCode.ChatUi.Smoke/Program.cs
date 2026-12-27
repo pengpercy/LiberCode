@@ -4805,6 +4805,11 @@ if (only == "native-markdown-file-link-lexical-vectors")
     ChatControlChecks.NativeMarkdownFileLinkLexicalVectors();
     return 0;
 }
+if (only == "native-markdown-task-duplicate-frozen")
+{
+    ChatControlChecks.NativeMarkdownTaskDuplicateFrozen();
+    return 0;
+}
 if (only == "native-markdown-task-offset-vectors")
 {
     ChatControlChecks.NativeMarkdownTaskMarkerOffsetVectors();
