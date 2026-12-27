@@ -4462,9 +4462,15 @@ if (only == "native-terminal-history-attachment")
     ChatControlChecks.T3NativeTerminalHistoryAttachment();
     return 0;
 }
+if (only == "native-panel-terminal-focus-frozen-95")
+{
+    ChatControlChecks.NativePanelTerminalFocusFrozen95();
+    return 0;
+}
 if (only == "native-panel-terminal-focus-on-close")
 {
     ChatControlChecks.T3PanelTerminalFocusOnClose();
+    Console.WriteLine("Native existing panel terminal close focus regression completed.");
     return 0;
 }
 if (only == "native-pr-owned-issue-reference")

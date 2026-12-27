@@ -1562,7 +1562,7 @@ c19dcae3080e1d3e	apps/web/src/lib/terminalFocus.browser.test.ts	175	verified	nat
 9a69e8d0545a8581	apps/web/src/lib/terminalFocus.test.ts	27	verified	ChatControlChecks.NativeDrawerTarget	手动打开本机终端抽屉时，等待已确认的目标终端画布挂载后聚焦一次；错对象或重挂不能再次消费。
 e55f10074a34a22b	apps/web/src/lib/terminalFocus.test.ts	58	verified	ChatControlChecks.NativeDrawerTarget	同一会话连续手动打开两个终端时只消费最新请求；原目标、用户主动改焦或切换会话都不能抢焦。
 d5e0d89bbfcc944a	apps/web/src/lib/terminalFocus.test.ts	82	partial_verified	native-drawer-entry; native-drawer-target; native-drawer-thread-focus-return; native-closed-drawer-focus-fallback; native-terminal-pending-focus; ProjectActionRouteTests	显式重进原先实际显示且仍可见的本机抽屉时，仅聚焦同一活动终端一次；新的输入或聚焦意图在保存等待或延迟挂载期间可撤销这次自动焦点。原有历史焦点规则不变，不覆盖 T3 独立每会话持久展开位或真实 PTY。
-36234d2e67eadc57	apps/web/src/lib/terminalFocus.test.ts	95	partial_verified	T3PanelTerminalFocusOnClose	关闭非活动标签不抢焦点；关闭活动标签回到剩余终端时聚焦，缺少持久跨会话范围。
+36234d2e67eadc57	apps/web/src/lib/terminalFocus.test.ts	95	verified	native-panel-terminal-focus-on-close; native-panel-terminal-focus-frozen-95	Linux Avalonia 双主题实际本机会话：仅两个检查器页签（原有受归属保护的终端和 Diff），实际鼠标中键关闭非活动 Diff 不抢输入框焦点且终端获得焦点次数为零；重新打开活动 Diff 后实际关闭，恰一次恢复原同一挂载终端焦点，随后主动回编辑器不会被旧请求抢焦。真实本机惰性终端、独立 SQLite 草稿、历史和队列均未改变，无新会话/传输。完整覆盖该冻结声明的同会话活动/非活动关闭焦点行为，不涉及其他平台或真实 PTY。
 88d710ed59051391	apps/web/src/lib/threadContextAttachment.test.ts	9	gap_confirmed	-	没有保持结构化继承行及排除提供方会话的 NDJSON 附件。
 2757b3198dc0c058	apps/web/src/lib/threadContextAttachment.test.ts	65	verified	ApprovedConversationAttachmentTests;native-reviewed-transcript-attachment	Linux Core 核对同版本命名稳定、环境或更新时间变化区分和安全文件名；原生深浅主题明确审阅后将对应名称与逐字节一致的 JSONL 附到当前草稿，不会发送。
 33301df019940c3c	apps/web/src/lib/toolCallDiff.test.ts	6	verified	ChatControlChecks.NativeRecordedEditDiff	原生工作步骤展示已完成 Muse 编辑的显式前后片段差异，有空格的相对路径保留，实测 +1/−0。不打开或写入文件，不持久化原片段。
