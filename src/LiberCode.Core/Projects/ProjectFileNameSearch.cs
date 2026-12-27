@@ -12,10 +12,12 @@ public sealed class ProjectFileNameSearch
     private readonly string[] _excludedExtensions = [];
     private readonly string[] _excludedFolders = [];
     private readonly string[] _excludedRelativeFiles = [];
+    private readonly string? _recursiveBasename;
     private readonly string? _scopedDirectory;
     private readonly string? _scopedFilenamePrefix;
 
-    public bool HasFilePathFilters => _extensions.Length != 0 || HasNegativeOnlyExtensionFilter;
+    public bool HasFilePathFilters => _extensions.Length != 0 || HasNegativeOnlyExtensionFilter || HasExactRecursiveBasename;
+    public bool HasExactRecursiveBasename => _recursiveBasename is not null;
     public bool HasNegativeOnlyExtensionFilter => _excludedExtensions.Length != 0;
     public bool HasExactRelativeFileExclusion => _excludedRelativeFiles.Length != 0;
     public bool HasScopedDirectoryPrefix => _scopedDirectory is not null;
@@ -32,6 +34,8 @@ public sealed class ProjectFileNameSearch
         }
         else if (TryReadNegativeExtensionFilter(_literal, out var excludedExtensions))
             _excludedExtensions = excludedExtensions;
+        else if (TryReadExactRecursiveBasename(_literal, out var basename))
+            _recursiveBasename = basename;
         else if (LooksLikeScopedPath(_literal))
         {
             if (TryReadScopedPrefix(_literal, out var directory, out var prefix))
@@ -43,6 +47,20 @@ public sealed class ProjectFileNameSearch
         }
         _query = _literal.EnumerateRunes().Where(rune => !Rune.IsWhiteSpace(rune))
             .Select(Rune.ToUpperInvariant).ToArray();
+    }
+
+    // A single **/ prefix denotes zero or more directories, followed by
+    // one literal complete filename. No generic glob or path resolution.
+    private static bool TryReadExactRecursiveBasename(string value, out string basename)
+    {
+        basename = "";
+        if (value.Length is < 4 or > 131 || !value.StartsWith("**/", StringComparison.Ordinal))
+            return false;
+        var leaf = value[3..];
+        if (leaf is "." or ".." || !leaf.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '-'))
+            return false;
+        basename = leaf;
+        return true;
     }
 
     private static bool LooksLikeScopedPath(string value) =>
@@ -195,6 +213,8 @@ public sealed class ProjectFileNameSearch
     public bool MatchesFilteredRelativeFile(string relative)
     {
         if (!HasFilePathFilters ||
+            _recursiveBasename is { } basename &&
+                !relative.AsSpan(relative.LastIndexOf('/') + 1).Equals(basename, StringComparison.Ordinal) ||
             _extensions.Length != 0 && !_extensions.Any(extension => relative.EndsWith(extension, StringComparison.OrdinalIgnoreCase)) ||
             _excludedExtensions.Any(extension => relative.EndsWith(extension, StringComparison.OrdinalIgnoreCase)) ||
             _excludedRelativeFiles.Contains(relative, StringComparer.Ordinal))

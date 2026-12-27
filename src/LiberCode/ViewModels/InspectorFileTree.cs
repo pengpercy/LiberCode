@@ -601,7 +601,7 @@ public sealed partial class MainWindowViewModel
                     var matches = query.HasScopedDirectoryPrefix
                         ? !isDirectory && query.MatchesScopedRelativeFile(relative)
                         : query.HasFilePathFilters
-                        ? !isDirectory && (!(query.HasNegativeOnlyExtensionFilter || query.HasExactRelativeFileExclusion) ||
+                        ? !isDirectory && (!(query.HasNegativeOnlyExtensionFilter || query.HasExactRelativeFileExclusion || query.HasExactRecursiveBasename) ||
                             (attributes & (FileAttributes.ReparsePoint | FileAttributes.Device)) == 0) &&
                             query.MatchesFilteredRelativeFile(relative)
                         : query.Matches(name) ||
