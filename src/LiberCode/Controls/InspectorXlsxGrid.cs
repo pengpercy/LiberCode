@@ -67,6 +67,23 @@ public sealed class InspectorXlsxGrid : UserControl
     public string SelectedValue => _selectedValue;
     private bool _canCopyCell;
     public bool CanCopyCell => _canCopyCell;
+    // Retired before every selection change or sheet/whole-sheet owner
+    // replacement, even if a subsequent cell has exactly the same value.
+    internal long CellSelectionVisit => _wholeSheetEpoch;
+
+    // Direct properties are raised separately and their observers can reenter
+    // keyboard or pointer copy before PublishSelection finishes. The actual
+    // current cached cell, not a mixed address/value notification snapshot,
+    // is the authority both when capturing and before clipboard handoff.
+    internal bool OwnsCellCopy(XlsxSheetPreview sheet, long visit, string address, string value) =>
+        CellSelectionVisit == visit && ReferenceEquals(Sheet, sheet) &&
+        IsEffectivelyVisible && IsEffectivelyEnabled && _canCopyCell &&
+        _selected is { IsRange: false } selection && address.Length != 0 &&
+        string.Equals(selection.Address, address, StringComparison.Ordinal) &&
+        string.Equals(sheet.ValueAt(selection.Focus), value, StringComparison.Ordinal) &&
+        string.Equals(_selectedAddress, address, StringComparison.Ordinal) &&
+        string.Equals(_selectedValue, value, StringComparison.Ordinal);
+
     public bool OwnsSelection(XlsxSheetPreview? sheet) => sheet is not null && ReferenceEquals(Sheet, sheet) &&
         _selected is { IsRange: false } && IsEffectivelyVisible;
 

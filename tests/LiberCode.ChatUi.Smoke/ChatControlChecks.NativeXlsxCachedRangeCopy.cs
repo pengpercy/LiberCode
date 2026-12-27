@@ -216,10 +216,13 @@ internal static partial class ChatControlChecks
             Write(sentinel);
             if (keyboard)
             {
-                Press(Cell("A1"), "physical existing single-cell keyboard boundary");
+                Press(Cell("A1"), "physical exact current complete XLSX single-cell keyboard boundary");
                 CopyKey(RawInputModifiers.Control);
-                Require(Read() == sentinel && grid.SelectedAddress == "A1" && Unchanged(),
-                    "new range shortcut does not broaden the existing single-cell keyboard authority");
+                Require(Read() == "Alpha" && grid.SelectedAddress == "A1" && Unchanged(),
+                    "actual complete XLSX single-cell shortcut copies only its admitted cached value");
+                // Re-establish a distinct sentinel so the existing explicit
+                // button must still perform its own real clipboard write.
+                Write(sentinel);
             }
             Press(singleCopy, "existing native cached single-cell copy after range visit");
             WaitFor(() => Read() == "Alpha", "existing single-cell copy remains exact");

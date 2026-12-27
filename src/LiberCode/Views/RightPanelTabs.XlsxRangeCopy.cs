@@ -28,7 +28,72 @@ public partial class RightPanelTabs
               cell.Classes.Contains("xlsxGridCell") && InspectorXlsxGrid.IsVisualAncestorOf(cell))) return;
         if (InspectorXlsxGrid.CaptureWholeSheetCopy() is not null)
             await CopyInspectorXlsxRangeAsync(InspectorOdsCopyWholeSheet, args, focused, wholeSheet: true);
+        else if (InspectorXlsxGrid.CanCopyCell && _workspace is { } workspace &&
+            InspectorXlsxGrid.Sheet is { } sheet && workspace.CaptureInspectorXlsxRangeOwner(sheet) is { } keyboardWorkbook)
+            // Only a complete currently mounted XLSX admits this new route.
+            // ODS keeps its distinct deliberate whole-sheet shortcut and
+            // existing explicit single-cell button.
+            await CopyInspectorXlsxCellAsync(InspectorXlsxCopyCell, args, focused, keyboardWorkbook);
         else await CopyInspectorXlsxRangeAsync(InspectorXlsxCopyRange, args, focused);
+    }
+
+    private async void CopyInspectorXlsxCell(object? sender, RoutedEventArgs args)
+    {
+        if (sender is Button button) await CopyInspectorXlsxCellAsync(button, args, null);
+    }
+
+    private async Task CopyInspectorXlsxCellAsync(Button button, RoutedEventArgs args, InputElement? keyboardFocus,
+        object? keyboardWorkbook = null)
+    {
+        if (!button.IsEffectivelyVisible || !button.IsEffectivelyEnabled ||
+            !ReferenceEquals(button, InspectorXlsxCopyCell) || _workspace is not { } workspace ||
+            workspace.ActiveInspectorFile is not { } file || workspace.InspectorXlsxGridSheet is not { } sheet ||
+            TopLevel.GetTopLevel(this) is not Window { IsVisible: true, IsActive: true } window ||
+            window.Clipboard is not { } clipboard)
+            return;
+
+        var visit = workspace.ComposerDraftVisit;
+        var checkout = workspace.InspectorViewportCheckout;
+        var address = InspectorXlsxGrid.SelectedAddress;
+        var value = InspectorXlsxGrid.SelectedValue;
+        var cellVisit = InspectorXlsxGrid.CellSelectionVisit;
+        bool Current() =>
+            ReferenceEquals(_workspace, workspace) && ReferenceEquals(DataContext, workspace) &&
+            workspace is { IsRightPanelOpen: true, IsFilesTab: true, IsFileViewerVisible: true,
+                IsInspectorXlsxGridVisible: true, IsInspectorTextEditing: false,
+                IsOverlayOpen: false, IsSettingsOpen: false, IsModelPickerOpen: false } &&
+            ReferenceEquals(workspace.ActiveInspectorFile, file) && workspace.ComposerDraftVisit == visit &&
+            string.Equals(workspace.InspectorViewportCheckout, checkout, StringComparison.Ordinal) &&
+            ReferenceEquals(workspace.InspectorXlsxGridSheet, sheet) &&
+            this.IsAttachedToVisualTree() && IsEffectivelyVisible && window.IsVisible && window.IsActive &&
+            ReferenceEquals(TopLevel.GetTopLevel(this), window) &&
+            ReferenceEquals(TopLevel.GetTopLevel(button), window) &&
+            ReferenceEquals(TopLevel.GetTopLevel(InspectorXlsxGrid), window) &&
+            ReferenceEquals(button.DataContext, workspace) && ReferenceEquals(InspectorXlsxGrid.DataContext, workspace) &&
+            button.IsAttachedToVisualTree() && button.IsEffectivelyVisible && button.IsEffectivelyEnabled &&
+            this.IsVisualAncestorOf(button) && this.IsVisualAncestorOf(InspectorXlsxGrid) &&
+            InspectorXlsxGrid.IsAttachedToVisualTree() && InspectorXlsxGrid.IsEffectivelyVisible &&
+            InspectorXlsxGrid.IsEffectivelyEnabled && ReferenceEquals(InspectorXlsxGrid.Sheet, sheet) &&
+            InspectorXlsxGrid.OwnsCellCopy(sheet, cellVisit, address, value) &&
+            ReferenceEquals(window.Clipboard, clipboard) &&
+            // Files may be remounted while a native-agent side identity
+            // remains selected. Preserve the existing explicit Copy button;
+            // the new keyboard authority is intentionally narrower.
+            (keyboardFocus is null || !workspace.IsViewingNativeAgent && keyboardWorkbook is not null &&
+                ReferenceEquals(workspace.CaptureInspectorXlsxRangeOwner(sheet), keyboardWorkbook) &&
+                keyboardFocus.IsFocused && keyboardFocus.IsEffectivelyVisible &&
+                keyboardFocus.IsEffectivelyEnabled && keyboardFocus.IsAttachedToVisualTree() &&
+                ReferenceEquals(window.FocusManager?.GetFocusedElement(), keyboardFocus) &&
+                ReferenceEquals(TopLevel.GetTopLevel(keyboardFocus), window) &&
+                (ReferenceEquals(keyboardFocus, InspectorXlsxGrid) || InspectorXlsxGrid.IsVisualAncestorOf(keyboardFocus)));
+
+        if (!Current()) return;
+        args.Handled = true;
+        await WindowClipboardWrites.For(window).TryCopyTextAsync(value, async literal =>
+        {
+            if (!Current()) throw new OperationCanceledException();
+            await clipboard.SetTextAsync(literal);
+        });
     }
 
     private async Task CopyInspectorXlsxRangeAsync(Button button, RoutedEventArgs args, InputElement? keyboardFocus,

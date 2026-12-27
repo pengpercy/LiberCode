@@ -7,9 +7,11 @@ using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Input.Raw;
+using Avalonia.Interactivity;
 using Avalonia.VisualTree;
 using LiberCode.Controls;
 using LiberCode.Core.Persistence;
+using LiberCode.Core.Orchestration;
 using LiberCode.ViewModels;
 using LiberCode.Views;
 
@@ -146,6 +148,118 @@ internal static partial class ChatControlChecks
             Require(await clipboard.TryGetTextAsync() == "42" && !vm.CanStartInspectorTextEdit && !vm.IsInspectorTextEditing &&
                 File.ReadAllBytes(xlsx).SequenceEqual(bytes), "copy emits only cached cell text and never writes or evaluates the workbook");
 
+            // Common primary+C should work for the exact current cached
+            // single cell too, not just the already implemented range route.
+            var primary = OperatingSystem.IsMacOS() ? RawInputModifiers.Meta : RawInputModifiers.Control;
+            Require(copy.Focus() && ReferenceEquals(window.FocusManager?.GetFocusedElement(), copy),
+                "the exact external Copy button can own focus outside the grid");
+            await clipboard.SetTextAsync("outside-grid clipboard sentinel");
+            window.KeyPress(Key.C, primary, PhysicalKey.C, null);
+            window.KeyRelease(Key.C, primary, PhysicalKey.C, null);
+            Pump(100);
+            Require(await clipboard.TryGetTextAsync() == "outside-grid clipboard sentinel",
+                "primary+C outside the grid does not acquire cell-copy authority");
+            Press(Cell("E5"), "physical reselect merged cached anchor before keyboard copy");
+            WaitFor(() => grid.IsFocused && address.Text == "C5" && value.Text == "42" && copy.IsEffectivelyEnabled,
+                "exact current grid has keyboard focus, one cached anchor and its real enabled copy button");
+            await clipboard.SetTextAsync("before keyboard cell copy");
+            window.KeyPress(Key.C, primary | RawInputModifiers.Shift, PhysicalKey.C, null);
+            window.KeyRelease(Key.C, primary | RawInputModifiers.Shift, PhysicalKey.C, null);
+            Pump(100);
+            Require(await clipboard.TryGetTextAsync() == "before keyboard cell copy",
+                "extra Shift modifier does not claim the single-cell shortcut");
+            Console.WriteLine("native XLSX single-cell keyboard preflight: mounted actual C5 merged anchor, exact focus, enabled pointer button already copied cached 42, sentinel intact");
+            window.KeyPress(Key.C, primary, PhysicalKey.C, null);
+            window.KeyRelease(Key.C, primary, PhysicalKey.C, null);
+            Pump(150);
+            Require(await clipboard.TryGetTextAsync() == "42",
+                "native XLSX single-cell keyboard red: primary+C on the focused cached cell must copy its exact saved value");
+            Require(address.Text == "C5" && value.Text == "42" && grid.IsFocused &&
+                !vm.CanStartInspectorTextEdit && !vm.IsInspectorTextEditing && File.ReadAllBytes(xlsx).SequenceEqual(bytes),
+                "single-cell keyboard copy preserves exact owned selection and workbook");
+            // The existing per-window clipboard observer fires synchronously
+            // immediately before platform handoff. Exercise an equal-valued
+            // reselect via the mounted owned cell routes during that event.
+            var ownerType = typeof(InspectorXlsxGrid).Assembly.GetType("LiberCode.Controls.WindowClipboardWrites")!;
+            var observer = (ClipboardWriteObserver)ownerType.GetMethod("For", BindingFlags.Public | BindingFlags.Static)!
+                .Invoke(null, [window])!;
+            // SelectedAddress and SelectedValue are ordinary independent
+            // Avalonia notifications. Reenter the actual focused shortcut
+            // during the address notification before the new value arrives.
+            var cachedGrid = (InspectorXlsxGrid)grid;
+            var mixedWitness = false;
+            var insideNotification = false;
+            var shortcutDelivered = false;
+            var writeNotifications = 0;
+            void ObserveWrite() => writeNotifications++;
+            void ObserveReenteredShortcut(object? sender, KeyEventArgs args)
+            {
+                if (insideNotification && args.Key == Key.C &&
+                    args.KeyModifiers == (OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control))
+                    shortcutDelivered = true;
+            }
+            void CopyWhileAddressPublishes(object? sender, AvaloniaPropertyChangedEventArgs change)
+            {
+                if (change.Property != InspectorXlsxGrid.SelectedAddressProperty || cachedGrid.SelectedAddress != "F5") return;
+                mixedWitness = cachedGrid.SelectedValue == "42" && cachedGrid.IsFocused;
+                insideNotification = true;
+                try
+                {
+                    window!.KeyPress(Key.C, primary, PhysicalKey.C, null);
+                    window!.KeyRelease(Key.C, primary, PhysicalKey.C, null);
+                }
+                finally { insideNotification = false; }
+            }
+            await clipboard.SetTextAsync("partial direct-property notification sentinel");
+            observer.Starting += ObserveWrite;
+            grid.AddHandler(InputElement.KeyDownEvent, ObserveReenteredShortcut, RoutingStrategies.Tunnel, handledEventsToo: true);
+            grid.PropertyChanged += CopyWhileAddressPublishes;
+            try { Arrow(Key.Right, PhysicalKey.ArrowRight); }
+            finally
+            {
+                grid.PropertyChanged -= CopyWhileAddressPublishes;
+                grid.RemoveHandler(InputElement.KeyDownEvent, ObserveReenteredShortcut);
+                observer.Starting -= ObserveWrite;
+            }
+            Require(mixedWitness && shortcutDelivered && writeNotifications == 0 &&
+                address.Text == "F5" && value.Text == "55" &&
+                await clipboard.TryGetTextAsync() == "partial direct-property notification sentinel",
+                "real reentered shortcut during split address/value publication cannot copy a mixed cached-cell snapshot");
+            window.KeyPress(Key.C, primary, PhysicalKey.C, null);
+            window.KeyRelease(Key.C, primary, PhysicalKey.C, null);
+            Pump(150);
+            Require(await clipboard.TryGetTextAsync() == "55", "fully published F5 can still be copied by a fresh focused shortcut");
+            Press(Cell("E5"), "physical cached anchor before equal-selection ABA");
+            WaitFor(() => grid.IsFocused && address.Text == "C5" && value.Text == "42",
+                "physical reselect restores exact merged anchor before clipboard observer");
+
+            var alternative = Cell("A2");
+            var sameAnchor = Cell("E5");
+            var reselected = false;
+            void Reselect()
+            {
+                alternative.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                var moved = address.Text == "A2";
+                sameAnchor.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                reselected = moved && address.Text == "C5" && value.Text == "42";
+            }
+            await clipboard.SetTextAsync("equal-selection ABA sentinel");
+            observer.Starting += Reselect;
+            try
+            {
+                window.KeyPress(Key.C, primary, PhysicalKey.C, null);
+                window.KeyRelease(Key.C, primary, PhysicalKey.C, null);
+                Pump(150);
+            }
+            finally { observer.Starting -= Reselect; }
+            Require(reselected && grid.IsFocused && await clipboard.TryGetTextAsync() == "equal-selection ABA sentinel",
+                "old single-cell copy cannot authorize a later equal selection during synchronous clipboard handoff");
+            window.KeyPress(Key.C, primary, PhysicalKey.C, null);
+            window.KeyRelease(Key.C, primary, PhysicalKey.C, null);
+            Pump(150);
+            Require(await clipboard.TryGetTextAsync() == "42" && File.ReadAllBytes(xlsx).SequenceEqual(bytes),
+                "fresh deliberate primary+C after equal-selection ABA still copies the current cached value");
+
             Press(toggle!, "physical return to existing text preview");
             WaitFor(() => !grid.IsEffectivelyVisible && fileLines.IsEffectivelyVisible && vm.InspectorFileText == originalText,
                 "text preview retains its original data independently of the read-only grid");
@@ -163,6 +277,45 @@ internal static partial class ChatControlChecks
             Press(toggle!, "physical new visit grid");
             WaitFor(() => address.Text == "A1" && value.Text == "Grid header",
                 "new XLSX visit cannot carry the previous C5 selection");
+            // Opening a synthetic completed native agent uses the real side
+            // conversation route. Files can then remount the parent's cached
+            // workbook while the side-agent identity is intentionally retained.
+            const BindingFlags hidden = BindingFlags.NonPublic | BindingFlags.Instance;
+            var delegations = (DelegationCoordinator)typeof(MainWindowViewModel)
+                .GetField("_delegations", hidden)!.GetValue(vm)!;
+            delegations.ApplyNative(thread.ThreadId, "fixture-native-scope", "fixture-native-agent",
+                "Synthetic completed native agent", Selection, DelegatedTaskState.Completed, "Inert fixture only.");
+            AgentRunRow? nativeRow = null;
+            WaitFor(() => (nativeRow = vm.FinishedAgentRuns.SingleOrDefault(row =>
+                row.Task.IsNative && row.Task.ParentThreadId == thread.ThreadId &&
+                row.Task.NativeScope == "fixture-native-scope")) is not null,
+                "actual finished native-agent row is projected from the synthetic local coordinator");
+            typeof(MainWindowViewModel).GetMethod("OpenAgentRun", hidden)!.Invoke(vm, [nativeRow!, false]);
+            WaitFor(() => vm.IsViewingNativeAgent && vm.IsSideThreadTab &&
+                vm.ActiveThread?.ThreadId == thread.ThreadId && !grid.IsEffectivelyVisible,
+                "the real side conversation route mounted the native agent, not a direct flag assignment");
+            vm.SelectInspectorTabCommand.Execute("Files");
+            WaitFor(() => vm.IsViewingNativeAgent && vm.IsFilesTab &&
+                vm.ActiveThread?.ThreadId == thread.ThreadId && vm.ActiveInspectorFile?.FullPath == xlsx &&
+                fileLines.IsEffectivelyVisible && toggle!.IsEffectivelyEnabled,
+                "the actual Files remount retains the native-agent side identity and original parent workbook");
+            Press(toggle!, "physical grid toggle after native-agent side view");
+            Press(Cell("A2"), "physical cached cell on the remounted parent workbook");
+            WaitFor(() => vm.IsViewingNativeAgent && grid.IsFocused && address.Text == "A2" &&
+                value.Text == "20" && copy.IsEffectivelyEnabled,
+                "the exact parent worksheet retains a visible enabled ordinary single-cell action");
+            await clipboard.SetTextAsync("retained native-agent keyboard sentinel");
+            window.KeyPress(Key.C, primary, PhysicalKey.C, null);
+            window.KeyRelease(Key.C, primary, PhysicalKey.C, null);
+            Pump(100);
+            Require(await clipboard.TryGetTextAsync() == "retained native-agent keyboard sentinel",
+                "the new keyboard shortcut remains deliberately scoped away from native-agent viewing");
+            Press(copy, "physical existing single-cell Copy button while native-agent side identity is retained");
+            Require(await clipboard.TryGetTextAsync() == "20" && vm.IsViewingNativeAgent &&
+                vm.ActiveThread?.ThreadId == thread.ThreadId && vm.ActiveInspectorFile?.FullPath == xlsx &&
+                File.ReadAllBytes(xlsx).SequenceEqual(bytes) && store.ReadComposerQueue().Count == 0,
+                "the existing pointer action still copies the exact cached parent worksheet without changing source or sending");
+            Console.WriteLine("native XLSX agent side remount accepted: retained native-agent identity denies new keyboard route but physical existing Copy remains exact.");
             Require(File.ReadAllBytes(xlsx).SequenceEqual(bytes) && store.GetThread(thread.ThreadId)!.Turns.Count == 0,
                 "the read-only grid and navigation do not mutate workbook bytes or send any prompt");
             Console.WriteLine("native XLSX grid accepted: physical cell selection, hidden spans, merged anchor, cached copy, exact visit reset");
