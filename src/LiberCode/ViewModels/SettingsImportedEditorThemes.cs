@@ -19,7 +19,7 @@ public sealed partial class SettingsViewModel
     private long _importedThemeChoiceVisit;
 
     internal sealed record ImportedThemeRemoval(SqliteOrchestrationEngine Store, ImportedEditorThemeRegistry Registry,
-        ImportedEditorTheme Entry, long ChoiceVisit);
+        ImportedEditorTheme Entry, long ChoiceVisit, string Raw);
 
     internal sealed record ImportedThemeEdit(SqliteOrchestrationEngine Store, ImportedEditorThemeRegistry Registry,
         ImportedEditorTheme Entry, long ChoiceVisit, string Raw);
@@ -101,10 +101,29 @@ public sealed partial class SettingsViewModel
         CanImportEditorThemes && ChosenImportedEditorTheme is { } entry &&
         _importedEditorThemesState.SelectedName != entry.Name && _importedEditorThemesState.Themes.Contains(entry);
 
-    internal ImportedThemeRemoval? CaptureImportedThemeRemoval() =>
-        _importedEditorThemeStore is { } store && CanRemoveImportedEditorTheme && ChosenImportedEditorTheme is { } entry
-            ? new(store, _importedEditorThemesState, entry, _importedThemeChoiceVisit)
-            : null;
+    internal ImportedThemeRemoval? CaptureImportedThemeRemoval()
+    {
+        if (_importedEditorThemeStore is not { } store || !CanRemoveImportedEditorTheme ||
+            ChosenImportedEditorTheme is not { } entry) return null;
+        var registry = _importedEditorThemesState;
+        var visit = _importedThemeChoiceVisit;
+        try
+        {
+            // Removing one entry must not rewrite peer metadata elsewhere in
+            // the registry. Only a complete, known canonical raw snapshot can
+            // authorize this destructive confirmation; the revision alone is
+            // not a receipt for the bytes of untouched entries.
+            var raw = store.ReadSetting(ImportedEditorThemesKey);
+            if (raw is null || raw != JsonSerializer.Serialize(registry, ImportedEditorThemeJsonContext.Default.ImportedEditorThemeRegistry))
+                return null;
+            if (!ReferenceEquals(_importedEditorThemeStore, store) ||
+                !ReferenceEquals(_importedEditorThemesState, registry) ||
+                !ReferenceEquals(ChosenImportedEditorTheme, entry) || _importedThemeChoiceVisit != visit ||
+                !CanRemoveImportedEditorTheme) return null;
+            return new(store, registry, entry, visit, raw);
+        }
+        catch (Exception error) when (IsImportedThemeStoreError(error)) { return null; }
+    }
 
     internal bool OwnsImportedThemeRemoval(ImportedThemeRemoval removal) =>
         ReferenceEquals(_importedEditorThemeStore, removal.Store) &&
@@ -122,7 +141,7 @@ public sealed partial class SettingsViewModel
                 !current.Themes.SequenceEqual(removal.Registry.Themes) || !current.Themes.Contains(removal.Entry))
                 return null;
             return current with { Themes = current.Themes.Where(entry => entry != removal.Entry).ToArray() };
-        });
+        }, removal.Raw);
     }
 
     public bool CanImportEditorThemes => _importedEditorThemeStore is not null;
