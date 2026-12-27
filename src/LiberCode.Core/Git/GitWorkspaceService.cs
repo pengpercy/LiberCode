@@ -45,6 +45,8 @@ public sealed record GitFileDiffEntry(
     public bool IsBinary { get; init; }
     public bool OmitsDisplayedLines { get; init; }
     public bool LineCountsUnavailable { get; init; }
+    // Complete original patch hunk receipts only; never inferred from display rows.
+    public IReadOnlyList<GitDiffReviewHunk> ReviewHunks { get; init; } = Array.Empty<GitDiffReviewHunk>();
 }
 
 public sealed record GitWorkspaceFileDiffSnapshot(IReadOnlyList<GitFileDiffEntry> Entries, bool OmitsOversizedUntracked)
@@ -949,9 +951,30 @@ public sealed partial class GitWorkspaceService(ProjectMachine? machine = null)
         var removed = 0;
         var oldLine = 0;
         var newLine = 0;
+        var reviewHunks = new List<GitDiffReviewHunk>();
+        var reviewHunksValid = true;
+        var reviewHunkStart = 0;
+        var reviewOldRemaining = 0;
+        var reviewNewRemaining = 0;
+
+        void FinishReviewHunk()
+        {
+            if (!inHunk || !reviewHunksValid) return;
+            if (omitsLines || reviewOldRemaining != 0 || reviewNewRemaining != 0 ||
+                currentLines.Count <= reviewHunkStart)
+                reviewHunksValid = false;
+            else
+                reviewHunks.Add(new(reviewHunkStart, currentLines.Count - reviewHunkStart));
+        }
 
         void AppendPreviewLine(int number, string marker, string rawLine)
         {
+            if (reviewHunksValid)
+            {
+                if (marker != "+" && reviewOldRemaining-- <= 0 ||
+                    marker != "-" && reviewNewRemaining-- <= 0)
+                    reviewHunksValid = false;
+            }
             const int trackedPreviewLineLimit = 250;
             if (currentLines.Count < trackedPreviewLineLimit)
                 currentLines.Add(new(number.ToString(), marker, rawLine[1..]));
@@ -962,9 +985,12 @@ public sealed partial class GitWorkspaceService(ProjectMachine? machine = null)
         void Flush()
         {
             if (currentPath is null) return;
+            FinishReviewHunk();
             entries.Add(new GitFileDiffEntry(currentStatus, currentPath, added, removed, currentLines.ToArray())
                 {
                     OmitsDisplayedLines = omitsLines,
+                    ReviewHunks = reviewHunksValid && !omitsLines && !isBinary
+                        ? Array.AsReadOnly(reviewHunks.ToArray()) : Array.Empty<GitDiffReviewHunk>(),
                     IsBinary = isBinary,
                     PreviousPath = currentStatus == "R" ? previousPath : null,
                     IsNowExecutable = (oldMode, newMode) switch
@@ -980,6 +1006,8 @@ public sealed partial class GitWorkspaceService(ProjectMachine? machine = null)
             currentPath = previousPath = oldMode = newMode = null;
             currentStatus = "M";
             currentLines.Clear();
+            reviewHunks.Clear();
+            reviewHunksValid = true;
             added = 0;
             removed = 0;
         }
@@ -1017,6 +1045,10 @@ public sealed partial class GitWorkspaceService(ProjectMachine? machine = null)
 
             if (line.StartsWith("@@ ", StringComparison.Ordinal))
             {
+                FinishReviewHunk();
+                reviewHunkStart = currentLines.Count;
+                if (!GitDiffReviewHunk.TryReadHeader(line, out reviewOldRemaining, out reviewNewRemaining))
+                    reviewHunksValid = false;
                 inHunk = true;
                 var parts = line.Split(' ');
                 if (parts.Length >= 3)
@@ -1045,6 +1077,8 @@ public sealed partial class GitWorkspaceService(ProjectMachine? machine = null)
                 oldLine++;
                 newLine++;
             }
+            else if (line.Length != 0 && line != "\\ No newline at end of file")
+                reviewHunksValid = false;
         }
         Flush();
     }

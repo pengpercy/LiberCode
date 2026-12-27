@@ -15,6 +15,7 @@ public sealed partial class DiffFileGroupViewModel
 {
     [ObservableProperty] private bool _isDiffSourceUnavailable;
     private IReadOnlyList<object>? _displayRows;
+    internal long RangeReviewRevision { get; private set; }
     private readonly bool _deferBodyPresentation;
     private IReadOnlyList<object>? _presentedRows;
 
@@ -87,6 +88,7 @@ public sealed partial class DiffFileGroupViewModel
 
     partial void OnIgnoreWhitespaceInPreviewChanged(bool value)
     {
+        RangeReviewRevision++;
         _displayRows = null;
         _presentedRows = null;
         OnPropertyChanged(nameof(DisplayRows));
@@ -95,11 +97,15 @@ public sealed partial class DiffFileGroupViewModel
 
     partial void OnIsExpandedChanged(bool value)
     {
+        RangeReviewRevision++;
         if (!value) ResetDiffContext();
     }
 
+    partial void OnFullVersionsChanged(GitDiffFileVersions? value) => RangeReviewRevision++;
+
     partial void OnIsShownChanged(bool value)
     {
+        RangeReviewRevision++;
         if (!value) ResetDiffContext();
     }
 }

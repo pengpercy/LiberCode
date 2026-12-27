@@ -4,10 +4,12 @@ using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Presenters;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using LiberCode.Controls;
 using LiberCode.Core.Preview;
 using LiberCode.ViewModels;
 
@@ -47,7 +49,8 @@ public partial class RightPanelTabs
 
     private sealed record ReviewCopyDialogSource(
         MainWindowViewModel Workspace, string RelativePath, int Rows, int? FixedLine, Func<bool> Current,
-        Func<CancellationToken, Task<bool>> Revalidate, Func<int, int, string, FileReviewComment?> Create);
+        Func<CancellationToken, Task<bool>> Revalidate, Func<int, int, string, FileReviewComment?> Create,
+        int? RangeFirst = null, int? RangeLast = null, int InitialLine = 1);
 
     private Task ShowFileReviewAsync(Window owner, MainWindowViewModel.ReviewCopySource source, long visit) =>
         ShowReviewCopyDialogAsync(owner, new(source.Workspace, source.RelativePath, source.Rows, null,
@@ -64,8 +67,9 @@ public partial class RightPanelTabs
             source.Current();
         if (!OwnsSource() || workspace.CopyingInspectorContents) return;
 
-        var first = new TextBox { Name = "ReviewStartLine", Width = 64, MaxLength = 10, Text = "1" };
-        var last = new TextBox { Name = "ReviewEndLine", Width = 64, MaxLength = 10, Text = "1" };
+        var initial = source.InitialLine.ToString(CultureInfo.InvariantCulture);
+        var first = new TextBox { Name = "ReviewStartLine", Width = 64, MaxLength = 10, Text = initial };
+        var last = new TextBox { Name = "ReviewEndLine", Width = 64, MaxLength = 10, Text = initial };
         var note = new TextBox
         {
             Name = "FileReviewNote", PlaceholderText = UiText.T("撰写审查备注"), MaxLength = 4000,
@@ -99,7 +103,12 @@ public partial class RightPanelTabs
                         {
                             new TextBlock { Text = UiText.IsEnglish ? "Lines" : "行号", VerticalAlignment = VerticalAlignment.Center },
                             first, new TextBlock { Text = "–", VerticalAlignment = VerticalAlignment.Center }, last,
-                            new TextBlock { Text = $"/ {source.Rows}", VerticalAlignment = VerticalAlignment.Center }
+                            new TextBlock
+                            {
+                                Text = source.RangeFirst is { } low && source.RangeLast is { } high
+                                    ? FormattableString.Invariant($"L{low}–L{high}") : $"/ {source.Rows}",
+                                VerticalAlignment = VerticalAlignment.Center
+                            }
                         }
                     },
                     new TextBlock
@@ -108,6 +117,14 @@ public partial class RightPanelTabs
                         Text = UiText.IsEnglish
                             ? $"Select up to {FileReviewComment.MaximumSelectedLines} lines from the full file."
                             : $"可从完整文件中选取最多 {FileReviewComment.MaximumSelectedLines} 行。"
+                    },
+                    new TextBlock
+                    {
+                        IsVisible = source.RangeFirst is not null,
+                        TextWrapping = TextWrapping.Wrap,
+                        Text = UiText.IsEnglish
+                            ? $"Include the clicked line and select 2–{FileReviewComment.MaximumSelectedLines} lines in this hunk."
+                            : $"请选择此差异块中包含所点行的 2–{FileReviewComment.MaximumSelectedLines} 行。"
                     },
                     note, status,
                     new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right,
@@ -188,8 +205,35 @@ public partial class RightPanelTabs
                 status.Text = UiText.IsEnglish ? "Copying…" : "正在复制…";
                 var markdown = comment.ToMarkdown();
                 if (!MaySubmit()) return;
-                submitted = true;
-                if (await WriteInspectorClipboardAsync(owner, markdown))
+                bool completed;
+                if (source.RangeFirst is not null)
+                {
+                    // A synchronous Starting observer can retire this exact
+                    // displayed hunk, modal or clipboard route. Only the new
+                    // range path checks again inside the guarded handoff.
+                    var writer = InspectorClipboardWriter;
+                    var clipboard = owner.Clipboard;
+                    completed = (writer is not null || clipboard is not null) &&
+                        await WindowClipboardWrites.For(owner).TryCopyTextAsync(markdown, async literal =>
+                        {
+                            if (!DialogOpen() || !OwnsSource() ||
+                                !ReferenceEquals(InspectorClipboardWriter, writer) ||
+                                !ReferenceEquals(owner.Clipboard, clipboard))
+                                throw new OperationCanceledException();
+                            submitted = true;
+                            if (writer is not null)
+                            {
+                                if (!await writer(literal)) throw new InvalidOperationException();
+                            }
+                            else await clipboard!.SetTextAsync(literal);
+                        });
+                }
+                else
+                {
+                    submitted = true;
+                    completed = await WriteInspectorClipboardAsync(owner, markdown);
+                }
+                if (completed)
                 {
                     if (dialog.IsVisible) dialog.Close();
                 }

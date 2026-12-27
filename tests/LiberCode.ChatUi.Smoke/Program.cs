@@ -938,6 +938,11 @@ if (only == "native-diff-viewport-lazy-bodies")
     ChatControlChecks.NativeDiffSameViewportRedraw();
     return 0;
 }
+if (only == "native-diff-same-hunk-range-review")
+{
+    ChatControlChecks.NativeDiffSameHunkRangeReview();
+    return 0;
+}
 if (only == "native-diff-inline-context")
 {
     ChatControlChecks.NativeDiffInlineContext();
