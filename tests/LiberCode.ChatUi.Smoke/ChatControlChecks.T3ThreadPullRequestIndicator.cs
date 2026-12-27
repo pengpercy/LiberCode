@@ -21,9 +21,12 @@ internal static partial class ChatControlChecks
         // Only the explicitly static preview still needs its specimen badge.
         var projectRow = typeof(MainWindowViewModel).GetMethod("ToThreadRow",
             BindingFlags.Instance | BindingFlags.NonPublic)!;
-        var previewRow = (ThreadRow)projectRow.Invoke(workspace, [thread])!;
+        var previewRow = (ThreadRow)projectRow.Invoke(workspace, [thread, null])!;
         Require(previewRow.PullRequestLabel?.StartsWith("#42  ", StringComparison.Ordinal) == true &&
+            previewRow.Branch == "feature/diff-keyboard" &&
+            previewRow.Worktree?.EndsWith(Path.Combine(".worktrees", "diff-keyboard"), StringComparison.Ordinal) == true &&
             ordinary.PullRequestLabel is null && engine.GetThread(thread.ThreadId)?.Turns.Count == 0,
             "the preview specimen remains isolated without attaching or opening any PR");
+        Console.WriteLine("Native thread PR indicator: explicit preview specimen and isolated ordinary metadata verified.");
     }
 }

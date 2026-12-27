@@ -2722,6 +2722,11 @@ if (only == "native-draft-review-cancel")
     ChatControlChecks.T3NativeDraftReviewCancelBoundary();
     return 0;
 }
+if (only == "native-sidebar-demo-metadata")
+{
+    ChatControlChecks.NativeSidebarDemoMetadata();
+    return 0;
+}
 if (only == "native-thread-pr-indicator")
 {
     ChatControlChecks.T3ThreadPullRequestIndicator();
@@ -4982,6 +4987,7 @@ if (only is null)
     ChatControlChecks.T3UpdateRetryPresentation();
     ChatControlChecks.T3NativePendingQuestionNavigation();
     ChatControlChecks.T3NativeDraftReviewCancelBoundary();
+    ChatControlChecks.NativeSidebarDemoMetadata();
     ChatControlChecks.T3ThreadPullRequestIndicator();
     ChatControlChecks.T3NativePaletteComposition();
     ChatControlChecks.T3NativeChatCanvasLayout();

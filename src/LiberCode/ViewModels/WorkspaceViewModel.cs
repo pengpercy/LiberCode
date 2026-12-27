@@ -30,7 +30,7 @@ public sealed record ThreadRow(ThreadRecord Thread, bool IsSelected, string Stat
         _ => Thread.Selection.ModelId
     };
     internal bool CheckoutMissing { get; init; }
-    public string? Branch => CheckoutMissing ? null : WorkspaceBranch ?? (Thread.Title switch
+    public string? Branch => CheckoutMissing ? null : WorkspaceBranch ?? (ShowDemoMetadata ? Thread.Title switch
     {
         "差异视图的键盘导航" => "feature/diff-keyboard",
         "优化提供方切换" => "feature/provider-switcher",
@@ -38,22 +38,23 @@ public sealed record ThreadRow(ThreadRecord Thread, bool IsSelected, string Stat
         "验证 macOS 打包" => "release/macos",
         "检查启动性能" => "perf/startup",
         _ => null
-    });
-    public string? Worktree => CheckoutMissing ? null : WorkspaceWorktree ?? (Thread.Title switch
+    } : null);
+    public string? Worktree => CheckoutMissing ? null : WorkspaceWorktree ?? (ShowDemoMetadata ? Thread.Title switch
     {
         "差异视图的键盘导航" => Path.Combine(DemoConversation.Root, ".worktrees", "diff-keyboard"),
         "优化提供方切换" => Path.Combine(DemoConversation.Root, ".worktrees", "provider-switcher"),
         "检查启动性能" => Path.Combine(DemoConversation.Root, ".worktrees", "startup"),
         _ => null
-    });
+    } : null);
     internal string? WorkspaceBranch { get; init; }
     internal string? WorkspaceWorktree { get; init; }
-    public bool HasBranchMismatch => Thread.Title == "检查 Native AOT 启动";
-    public string? TerminalStatus => Thread.Title == "检查启动性能" ? UiText.T("1 个终端进程正在运行") : null;
-    public string? PreviousProviderLabel => Thread.Title == "优化提供方切换" ? "Claude Code" : null;
-    // A demo caption is not evidence that a real thread has a linked PR.
-    internal bool ShowDemoPullRequest { get; init; }
-    public string? PullRequestLabel => ShowDemoPullRequest && Thread.Title == "差异视图的键盘导航"
+    public bool HasBranchMismatch => ShowDemoMetadata && Thread.Title == "检查 Native AOT 启动";
+    public string? TerminalStatus => ShowDemoMetadata && Thread.Title == "检查启动性能" ? UiText.T("1 个终端进程正在运行") : null;
+    public string? PreviousProviderLabel => ShowDemoMetadata && Thread.Title == "优化提供方切换" ? "Claude Code" : null;
+    // These specimen labels belong only to the explicit non-imported demo,
+    // never to an ordinary or imported conversation with a matching title.
+    internal bool ShowDemoMetadata { get; init; }
+    public string? PullRequestLabel => ShowDemoMetadata && Thread.Title == "差异视图的键盘导航"
         ? "#42  " + UiText.T("改进差异视图中的键盘焦点")
         : null;
     public bool HasWideHoverCard => Worktree is not null || HasBranchMismatch;
@@ -1282,7 +1283,7 @@ public sealed partial class MainWindowViewModel
             CheckoutMissing = _timelineWorkspace.TryGetValue(thread.ThreadId, out var workspace) &&
                 workspace.HideCheckout && workspace.Target == CaptureThreadWorkspaceTarget(thread),
             WorkspaceBranch = _threadUiStates.GetValueOrDefault(thread.ThreadId)?.Branch,
-            ShowDemoPullRequest = IsStaticPreview,
+            ShowDemoMetadata = IsStaticPreview && !IsImportedPreview && thread.ImportedConversation is null,
             WorkspaceWorktree = _threadUiStates.GetValueOrDefault(thread.ThreadId)?.WorktreePath,
             IsUnread = unread,
             HasPlanReady = planReady,
