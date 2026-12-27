@@ -3602,9 +3602,15 @@ if (only == "native-files-search-markdown-rtl-bridge")
     return 0;
 }
 
+if (only == "native-file-name-negative-extensions")
+{
+    ChatControlChecks.NativeFileNameNegativeExtensions();
+    return 0;
+}
 if (only == "native-file-name-search-filters")
 {
     ChatControlChecks.NativeFileNameSearchFilters();
+    Console.WriteLine("native filename positive filters and scoped directory prefix accepted.");
     return 0;
 }
 if (only == "native-file-name-search-debounce")

@@ -9,11 +9,13 @@ public sealed class ProjectFileNameSearch
     private readonly string _literal;
     private readonly Rune[] _query;
     private readonly string[] _extensions = [];
+    private readonly string[] _excludedExtensions = [];
     private readonly string[] _excludedFolders = [];
     private readonly string? _scopedDirectory;
     private readonly string? _scopedFilenamePrefix;
 
-    public bool HasFilePathFilters => _extensions.Length != 0;
+    public bool HasFilePathFilters => _extensions.Length != 0 || HasNegativeOnlyExtensionFilter;
+    public bool HasNegativeOnlyExtensionFilter => _excludedExtensions.Length != 0;
     public bool HasScopedDirectoryPrefix => _scopedDirectory is not null;
     public bool RejectedScopedDirectoryPrefix { get; }
 
@@ -25,6 +27,8 @@ public sealed class ProjectFileNameSearch
             _extensions = extensions;
             _excludedFolders = folders;
         }
+        else if (TryReadNegativeExtensionFilter(_literal, out var excludedExtensions))
+            _excludedExtensions = excludedExtensions;
         else if (LooksLikeScopedPath(_literal))
         {
             if (TryReadScopedPrefix(_literal, out var directory, out var prefix))
@@ -148,12 +152,30 @@ public sealed class ProjectFileNameSearch
         return true;
     }
 
+    // A single negative-only extension or brace group. Do not interpret a
+    // short bang word, mixed expression, path, nested braces or arbitrary
+    // glob. This only filters ordinary entries already enumerated by Files.
+    private static bool TryReadNegativeExtensionFilter(string value, out string[] extensions)
+    {
+        extensions = [];
+        if (value.Length is < 4 or > 256 || !value.StartsWith("!*.", StringComparison.Ordinal))
+            return false;
+        var suffix = value[3..];
+        string[] options = suffix.StartsWith('{') && suffix.EndsWith('}')
+            ? suffix[1..^1].Split(',') : [suffix];
+        if (options.Length is 0 or > 8 || !options.All(ValidLiteralExtension)) return false;
+        extensions = options.Select(option => "." + option).ToArray();
+        return true;
+    }
+
     private static bool ValidLiteralExtension(string extension) =>
         extension.Length is > 0 and <= 24 && extension.All(char.IsAsciiLetterOrDigit);
 
     public bool MatchesFilteredRelativeFile(string relative)
     {
-        if (!HasFilePathFilters || !_extensions.Any(extension => relative.EndsWith(extension, StringComparison.OrdinalIgnoreCase)))
+        if (!HasFilePathFilters ||
+            _extensions.Length != 0 && !_extensions.Any(extension => relative.EndsWith(extension, StringComparison.OrdinalIgnoreCase)) ||
+            _excludedExtensions.Any(extension => relative.EndsWith(extension, StringComparison.OrdinalIgnoreCase)))
             return false;
         var cursor = 0;
         for (var slash = relative.IndexOf('/'); slash >= 0; slash = relative.IndexOf('/', cursor))
