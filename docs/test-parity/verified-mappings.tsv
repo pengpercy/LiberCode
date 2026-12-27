@@ -5297,7 +5297,7 @@ a684427525cf5cc8	apps/web/src/components/pullRequest/pullRequestFilesViewed.logi
 a4a08cf939a08c96	apps/web/src/components/pullRequest/guide/GuideExcerpt.logic.test.ts	17	gap_confirmed	-	No independently expanded multi-hunk guide excerpts.
 024b7e696026a1ac	apps/web/src/components/pullRequest/pullRequestStackSnapshot.test.ts	42	gap_confirmed	-	No native partially linked stack reconstruction by layer.
 ac7163611896689e	apps/web/src/components/pullRequest/pullRequestStackSnapshot.test.ts	50	gap_confirmed	-	No native fresh stack response and confirmed-null fallback distinction.
-32aee8bd7e18567c	apps/web/src/components/pullRequest/pullRequestsRouteSearch.test.ts	30	gap_confirmed	-	No T3 quoted numeric query preserved by URL scanner.
+32aee8bd7e18567c	apps/web/src/components/pullRequest/pullRequestsRouteSearch.test.ts	30	partial_verified	native-pr-quoted-number	Linux Headless 深浅主题：本地已加载 PR 列表物理输入冻结 fix 与 4089 文本及整段 ASCII 数字引号，实际按未加引号同一已加载行及排名显示；原始可见查询不改写，非数字引号/畸形/限定词保留既有处理，现有直接 PR 编号识别对加引号仍拒绝，原始列表、草稿及会话不变；没有 URL 路由解码、远程筛选或加载。
 3363679f3f3264b4	apps/web/src/components/pullRequest/pullRequestsRouteSearch.test.ts	35	gap_confirmed	-	No matching route filter/sort/PR ID codec.
 6a6b0610e16ca7f2	apps/web/src/components/pullRequest/pullRequestSavedViews.test.ts	26	gap_confirmed	-	No saved PR filters view apply while preserving selection.
 71328e8ed9c89f54	apps/mobile/src/features/pull-requests/pullRequestFileJump.test.ts	5	platform_specific	-	Mobile sheet pending file selection routing.

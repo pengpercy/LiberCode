@@ -3707,6 +3707,11 @@ if (only == "native-pr-label-query")
     ChatControlChecks.NativePrLabelQuery();
     return 0;
 }
+if (only == "native-pr-quoted-number")
+{
+    ChatControlChecks.NativePrQuotedNumber();
+    return 0;
+}
 if (only == "native-pr-query-ranking")
 {
     ChatControlChecks.NativePrQueryRanking();

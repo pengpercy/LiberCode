@@ -63,12 +63,25 @@ public sealed class PullRequestListQuery
     public PullRequestListQuery(string? query)
     {
         var source = query?.Trim() ?? "";
+        // A whole quoted decimal string is still local search text. Keep
+        // the caller's raw query untouched; this does not grant a canonical
+        // PR lookup or interpret quotes within any qualifier or other text.
+        if (IsWholeQuotedNumber(source)) source = source[1..^1];
         var (text, labels, author, invalidAuthor) = ReadQualifiers(source);
         _needle = Fold(text);
         _terms = _needle.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
         _labels = labels;
         _author = author;
         _invalidAuthor = invalidAuthor;
+    }
+
+    private static bool IsWholeQuotedNumber(string source)
+    {
+        if (source.Length is < 3 or > MaximumQualifierQueryLength || source[0] != '"' || source[^1] != '"')
+            return false;
+        foreach (var digit in source.AsSpan(1, source.Length - 2))
+            if (digit is < '0' or > '9') return false;
+        return true;
     }
 
     public bool Matches(PullRequestDetail row)
