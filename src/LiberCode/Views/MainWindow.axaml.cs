@@ -1637,7 +1637,8 @@ public partial class MainWindow : Window
                 if (IsActive && IsVisible && !DetailsPopup.IsOpen &&
                     _commandPalette is not { IsVisible: true } &&
                     !OpenedPopups.Any(popup => popup.IsLightDismissEnabled) && AddPanelButton.Flyout?.IsOpen != true &&
-                    Inspector.TryCycleInspectorSplitFocus(workspace, args, _heldInspectorSplitKeys))
+                    (Inspector.TryCycleInspectorSplitFocus(workspace, args, _heldInspectorSplitKeys) ||
+                     TryCycleOwnedDrawerSplitFocus(workspace, args)))
                 {
                     args.Handled = true;
                     return;

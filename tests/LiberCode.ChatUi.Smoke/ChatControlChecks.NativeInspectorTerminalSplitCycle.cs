@@ -315,8 +315,10 @@ internal static partial class ChatControlChecks
             var bottomPrimary = Pane(drawer, first)!;
             MouseFocus(bottomPrimary);
             Press(next: true);
-            Require(SoleFocused(bottomPrimary, drawer) && !AnyFocused(panel) && NoTransportOrMutation(),
-                "the same physical chord on an ordinary bottom canvas cannot run inspector focus traversal");
+            Require(Pane(drawer, second) is { } bottomSecondary && SoleFocused(bottomSecondary, drawer) &&
+                !AnyFocused(panel) && NoTransportOrMutation(),
+                "the ordinary bottom canvas uses only its own retained split cycle, not inspector focus traversal");
+            Console.WriteLine("Native inspector split cycle isolation: the ordinary drawer chord focuses only its exact bottom sibling.");
             var editor = window.FindControl<Composer>("ChatComposer")!.FindControl<TextBox>("MessageInput")!;
             Require(editor.Focus() || editor.IsFocused, "the real unrelated composer can receive keyboard focus");
             Press(next: false);

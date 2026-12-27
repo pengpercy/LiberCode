@@ -2189,6 +2189,11 @@ if (only == "native-inspector-terminal-pane-labels")
     ChatControlChecks.NativeInspectorTerminalSplitCycle(checkLabels: true);
     return 0;
 }
+if (only == "native-drawer-split-cycle")
+{
+    ChatControlChecks.NativeDrawerSplitCycle();
+    return 0;
+}
 if (only == "native-inspector-terminal-split-cycle")
 {
     ChatControlChecks.NativeInspectorTerminalSplitCycle();
@@ -4329,6 +4334,7 @@ if (only == "native-terminal-thread-navigation")
 if (only == "native-terminal-focus-traversal")
 {
     ChatControlChecks.T3NativeTerminalFocusTraversal();
+    Console.WriteLine("Native terminal focus traversal regression completed.");
     return 0;
 }
 if (only == "native-sidebar-modifier-marks")
