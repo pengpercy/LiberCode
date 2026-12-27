@@ -1642,6 +1642,11 @@ if (only == "native-project-content-rejected-ignore")
     ChatControlChecks.NativeProjectContentRejectedIgnore();
     return 0;
 }
+if (only == "native-project-content-ascii-wildcard-ignore")
+{
+    ChatControlChecks.NativeProjectContentAsciiWildcardIgnore();
+    return 0;
+}
 if (only == "native-project-content-root-ignore")
 {
     ChatControlChecks.NativeProjectContentRootIgnore();

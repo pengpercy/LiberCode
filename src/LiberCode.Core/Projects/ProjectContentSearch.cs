@@ -118,13 +118,13 @@ public static class ProjectContentSearch
             // a nested rule could override the root. Conservatively use none.
             // Never seek rules from a second path-based scan or a symlink.
             var rootIgnoreRules = rootIgnoreSnapshot is null || hasCapturedNestedIgnore || hasRejectedIgnore || incomplete
-                ? null : ParseRootDirectoryIgnoreRules(rootIgnoreSnapshot);
+                ? null : ProjectContentRootIgnore.Parse(rootIgnoreSnapshot);
             var matches = new List<ProjectContentMatch>();
             foreach (var (relative, bytes) in files)
             {
                 token.ThrowIfCancellationRequested();
                 if (ignored?.Contains(relative) == true ||
-                    rootIgnoreRules is not null && MatchesDirectoryIgnoreRule(relative, rootIgnoreRules)) continue;
+                    rootIgnoreRules is not null && rootIgnoreRules.Ignores(relative, token)) continue;
                 if (Decode(bytes, relative) is not { } text) continue;
 
                 using var reader = new StringReader(text);
@@ -168,51 +168,6 @@ public static class ProjectContentSearch
                         rootIgnoreRules is null };
         }
         catch (Exception error) when (IsUnavailable(error)) { return new([], false, true); }
-    }
-
-    // A deliberately small, all-or-nothing subset of the root .ignore file:
-    // a literal, unanchored directory component followed by '/'. Such rules
-    // match directory names at every depth, not similarly named files or
-    // siblings. Unsupported glob/negation/escaping must not silently apply
-    // only the positive subset and accidentally hide a user's intended files.
-    // Root rules are also withheld for securely known nested rules or an
-    // incomplete scan. The subset does not claim inaccessible/omitted rules.
-    private static HashSet<string>? ParseRootDirectoryIgnoreRules(byte[] snapshot)
-    {
-        try
-        {
-            var text = StrictUtf8.GetString(snapshot);
-            var lines = text.Split('\n');
-            if (lines.Length > 256) return null;
-            var rules = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var raw in lines)
-            {
-                // Frozen IgnorePatterns.ts splits LF only and strips at most
-                // one terminal CR. A bare CR never introduces a new rule.
-                // Comments are still comments over their complete LF line.
-                var line = raw.EndsWith('\r') ? raw[..^1] : raw;
-                if (line.Length == 0 || line.StartsWith('#')) continue;
-                if (line.Length is < 2 or > 129 || !line.EndsWith('/')) return null;
-                var name = line[..^1];
-                if (name is "." or ".." ||
-                    !name.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.')) return null;
-                rules.Add(name);
-            }
-            return rules;
-        }
-        catch (DecoderFallbackException) { return null; }
-    }
-
-    private static bool MatchesDirectoryIgnoreRule(string relative, HashSet<string> rules)
-    {
-        for (var start = 0; start < relative.Length;)
-        {
-            var slash = relative.IndexOf('/', start);
-            if (slash < 0) return false; // The final component is a file, never a directory.
-            if (rules.Contains(relative[start..slash])) return true;
-            start = slash + 1;
-        }
-        return false;
     }
 
     private static (string Text, IReadOnlyList<FileWordRange> Ranges) ProjectSnippet(string line,
