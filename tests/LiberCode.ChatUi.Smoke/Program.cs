@@ -11,6 +11,9 @@ if (args is ["--only", "native-main-workspace-zoom"] or ["--only", "native-main-
 if (args is ["--only", "native-desktop-exit-pending-draft"] or ["--only", "native-desktop-exit-pending-draft", "--dark"] or ["--dark", "--only", "native-desktop-exit-pending-draft"])
     return ChatControlChecks.NativeDesktopExitPendingDraft(args.Contains("--dark", StringComparer.Ordinal));
 
+if (args is [ChatControlChecks.StdinBeforeExitProbeSwitch])
+    return await ChatControlChecks.NativeProcessStdinEchoProbe();
+
 if (args.FirstOrDefault() == "--scheduled-background-lease-probe")
     return await ChatControlChecks.ScheduledBackgroundLeaseProbe(args);
 
@@ -25,6 +28,11 @@ Application.Current!.RequestedThemeVariant = args.Contains("--dark", StringCompa
     ? ThemeVariant.Dark : ThemeVariant.Light;
 var onlyIndex = Array.IndexOf(args, "--only");
 var only = onlyIndex < 0 ? null : args.ElementAtOrDefault(onlyIndex + 1);
+if (only == "native-process-stdin-before-exit")
+{
+    ChatControlChecks.NativeProcessStdinBeforeExit();
+    return 0;
+}
 if (only == "native-palette-workspace-focus-actions")
 {
     ChatControlChecks.NativePaletteWorkspaceFocusActions();
