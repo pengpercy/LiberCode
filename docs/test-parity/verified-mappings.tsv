@@ -3668,7 +3668,7 @@ d23c487d4dbfc32d	apps/server/src/keybindings.test.ts	410	gap_confirmed	-	No pers
 f751dbd351ac7994	packages/contracts/src/keybindings.test.ts	26	gap_confirmed	-	Native fail-closed rejects mixed profiles rather than dropping unknown commands.
 032d9b2c7f5ab9c6	apps/mobile/src/lib/markdownHtml.test.ts	20	partial_verified	-	Native authored follow-up markers, not Nitro rewrite or marker-only HTML.
 87e32cbc039bdc72	apps/mobile/src/lib/markdownHtml.test.ts	44	gap_confirmed	-	No HTML screenshot/entity to Markdown conversion.
-882db26483828da5	apps/mobile/src/lib/markdownHtml.test.ts	57	gap_confirmed	-	No comment/details unwrapping and summary promotion.
+882db26483828da5	apps/mobile/src/lib/markdownHtml.test.ts	57	partial_verified	native-pr-summary-leading-comment	Linux Headless 实际已加载且精确 owned PR Summary：仅首行列零、单行有界普通 ASCII HTML metadata 注释省略渲染，源 UTF16 与原 disclosure 范围不改，真实点击展开 Walkthrough/Changes/Text；同行/围栏/后置不明确注释及未授权、流式、inert 仍字面显示，Activity 退休和原资料/草稿不变。保留原生 disclosure，不实现冻结 mobile HTML unwrap/summary promotion 或通用注释。
 abae6e34a9ae0bc5	apps/mobile/src/lib/markdownHtml.test.ts	70	partial_verified	-	Native inert fences/inline literal behavior, no HTML/Markdown screenshot dedup.
 17b5153a74469b6c	apps/mobile/src/lib/markdownHtml.test.ts	79	partial_verified	MarkdownTableBreakTests; native-markdown-table-break	原生真实 Markdown 表格中仅顶层无属性的 br 字面变为同一单元格内换行，保留粗体、行列、可见查找、复制文本和代码字面；聊天与文件预览两种链接设置均保留普通段落、转义、畸形标记和属性内的 br，HTML anchor 原样惰性。冻结表格分隔符按既有原生语法使用三横线，不声称移动端 HTML 链接或 AST 等价。
 07063991d8d1b63f	apps/mobile/src/lib/markdownHtml.test.ts	102	partial_verified	-	Unsafe URL remains inert, not T3 raw anchor-to-label conversion.

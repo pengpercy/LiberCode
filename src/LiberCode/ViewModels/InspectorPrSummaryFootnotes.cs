@@ -13,7 +13,7 @@ public sealed partial class MainWindowViewModel
     {
         if (!CanOwnPrSummaryFootnotes ||
             SelectedPullRequest is not { ReviewDraftSource: { } source } row ||
-            row.Model.Body is not { Length: > 0 } body || !body.Contains("[^", StringComparison.Ordinal) ||
+            row.Model.Body is not { Length: > 0 } body || (!body.Contains("[^", StringComparison.Ordinal) && !body.StartsWith("<!-- ", StringComparison.Ordinal)) ||
             !OwnsInspectorPullRequest(row, source))
             return null;
         return new(row, source, row.Model, body, ComposerDraftVisit, _pullRequestNumberViewEpoch);

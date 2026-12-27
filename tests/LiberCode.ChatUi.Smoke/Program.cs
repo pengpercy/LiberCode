@@ -4328,6 +4328,11 @@ if (only == "native-pr-issue-comment")
     ChatControlChecks.NativePrIssueComment();
     return 0;
 }
+if (only == "native-pr-summary-leading-comment")
+{
+    ChatControlChecks.NativePrSummaryLeadingComment();
+    return 0;
+}
 if (only == "native-pr-summary-footnote-boundaries")
 {
     ChatControlChecks.NativePrSummaryFootnoteBoundaries();

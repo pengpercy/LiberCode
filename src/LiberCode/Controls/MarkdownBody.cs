@@ -604,6 +604,12 @@ public sealed partial class MarkdownBody : ContentControl
                 continue;
             }
 
+            if (IsOwnedLeadingPrSummaryComment(source, lines[lineIndex], lineIndex))
+            {
+                lineIndex++;
+                continue;
+            }
+
             var openingLine = lineIndex;
             if (ReadFenceBlock(lines, ref lineIndex) is { } fence)
             {
