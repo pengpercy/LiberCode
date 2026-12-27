@@ -2529,6 +2529,11 @@ if (only == "native-palette-new-thread")
     ChatControlChecks.NativePaletteNewThread();
     return 0;
 }
+if (only == "native-palette-affinity-frozen-rank")
+{
+    ChatControlChecks.NativePaletteAffinityFrozenRank();
+    return 0;
+}
 if (only == "native-palette-open-history")
 {
     ChatControlChecks.NativePaletteOpenHistory();
