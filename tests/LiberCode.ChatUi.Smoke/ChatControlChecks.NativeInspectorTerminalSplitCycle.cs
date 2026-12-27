@@ -360,8 +360,10 @@ internal static partial class ChatControlChecks
                 (paletteInput = palette.GetVisualDescendants().OfType<TextBox>()
                     .Single(control => control.Name == "PaletteSearchBox")).IsFocused,
                 "the actual command palette opens on the mounted composer and obtains keyboard focus");
+            if (palette is null)
+                throw new InvalidOperationException("Missing exact mounted palette after successful native open.");
             const string revealQuery = ">show second terminal pane";
-            palette!.KeyTextInput(revealQuery);
+            palette.KeyTextInput(revealQuery);
             var paletteResults = palette.GetVisualDescendants().OfType<ListBox>()
                 .Single(control => control.Name == "PaletteResults");
             WaitFor(() => paletteInput!.Text == revealQuery && paletteInput.IsFocused,
@@ -388,7 +390,31 @@ internal static partial class ChatControlChecks
                 "revealing the owned secondary preserves both split attachments, orientation, inert output and independent draft");
             Click(window, closeInspector);
             WaitFor(() => !vm.IsRightPanelOpen && !panel.IsEffectivelyVisible && !vm.IsTerminalOpen,
-                "the same right inspector can close normally again before a retired-tab replay");
+                "the same right inspector can close normally again before the direct target reveal");
+            // Frozen revealThreadTerminal.test.ts:19 calls the target-ID
+            // helper directly. The physical palette action above exercises
+            // a separate native entry; now exercise the actual existing
+            // target-specific VM command on the physically closed surface.
+            // Keep the inert pair, exact owner, and ordinary drawer unchanged.
+            WaitFor(() => Pane(panel, first) is null && Pane(panel, second) is null &&
+                Pane(drawer, first) is null && Pane(drawer, second) is null &&
+                !AnyFocused(panel) && !AnyFocused(drawer) && NoTransportOrMutation(),
+                "direct reveal preflight: physically closed inspector, same exact registered pair, no visible terminal or backend");
+            Console.WriteLine("Native direct secondary reveal preflight: actual physically closed inspector, exact retained pair, drawer empty/inert.");
+            vm.SelectTerminalCommand.Execute(second);
+            WaitFor(() => vm.IsRightPanelOpen && vm.ActiveRightPanelTab == "Terminal" &&
+                panel.IsEffectivelyVisible && Pane(panel, first) is not null &&
+                Pane(panel, second) is { } directSecondary && SoleFocused(directSecondary, panel) &&
+                ReferenceEquals(window.FocusManager?.GetFocusedElement(), directSecondary),
+                "the existing target-specific SelectTerminal command reveals the exact retained secondary");
+            Require(vm.IsTerminalSplitHorizontal && !vm.IsTerminalSplitVertical &&
+                !vm.IsTerminalOpen && Pane(drawer, first) is null && Pane(drawer, second) is null &&
+                !AnyFocused(drawer) && NoTransportOrMutation(),
+                "direct target reveal preserves the exact original split and all independent durable state");
+            Console.WriteLine("Native direct secondary reveal accepted: target-specific command reopens exact retained inspector split, secondary focus, no ordinary drawer/session mutation.");
+            Click(window, closeInspector);
+            WaitFor(() => !vm.IsRightPanelOpen && !panel.IsEffectivelyVisible && !vm.IsTerminalOpen &&
+                NoTransportOrMutation(), "directly revealed right inspector closes normally before retired-tab replay");
             using var removed = new TerminalTab("inert-removed-inspector-seat", "Retired exact terminal", "Retired");
             routeProperty.SetValue(removed, route);
             vm.Terminals.Add(removed);
