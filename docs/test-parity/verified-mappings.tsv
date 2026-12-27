@@ -214,7 +214,7 @@ bf32b06ee51f01e2	apps/server/src/project/AgentSessionScanner.test.ts	639	gap_con
 ce90d7db5b8fcdb6	apps/server/src/project/AgentSessionScanner.test.ts	833	partial_verified	T3ClaudeSessionScannerTests; NativeSessionImport	逐记录可读 cwd，不声称同样完整发现。
 148804319b05cc27	apps/server/src/project/AgentSessionScanner.test.ts	853	verified	T3ClaudeSessionScannerTests; NativeSessionImportTests	坏行不阻断实际临时目录扫描，跳过坏文件并保留完整记录。
 09e8850fa026ec0d	apps/server/src/project/AgentSessionScanner.test.ts	892	partial_verified	T3ClaudeSessionScannerTests; NativeSessionImport	直接读日志，不依赖 Codex 状态库，非错误回退。
-6e9d418a08375bdf	apps/server/src/project/AgentSessionScanner.test.ts	926	gap_confirmed		无 Zstd rollout 读取。
+6e9d418a08375bdf	apps/server/src/project/AgentSessionScanner.test.ts	926	partial_verified	native-codex-compressed-history	Linux x64 可用 libzstd/openat2、显式普通本机 Codex sessions 根与 canonical YYYY/MM/DD rollout UUID 子集；冻结 compressed-only prompt/answer 从真实设置项目导入选择器写入独立 SQLite 并保留原生 ID/未执行导入，扫描时已发现的普通 JSONL（含不同日期同 ID 副本）优先；选中后仅精确同名普通路径（包括符号链接）出现时拒绝压缩读，不声明跨路径实时重裁决。实际旧普通读仍返回原始两条消息，普通同名链接出现时真实重扫遗漏压缩候选，移除后恢复。严格有界单帧已知输出大小及文件连接、命名身份、普通文件与无跨挂载路径约束，拒绝截断、重复/尾字节、未知/超限帧、ID 不匹配、软/硬链接与 FIFO、外侧目录/根别名和路径逃逸；对应同一有效压缩帧在真实解析的合成默认 HOME 下仍拒绝扫描与选中读，普通 JSONL 对照可正常发现并读取。只使用合成配置根，无真实提供方或恢复请求。未声明默认根压缩支持、非标准文件名、任意 Zstd 流、跨平台/远端、超预算及其他 T3 扫描行为。
 4aa265f221561543	apps/server/src/project/AgentSessionScanner.test.ts	986	partial_verified	T3ClaudeSessionScannerTests; NativeSessionImport	三类日志、本机项目过滤；不覆盖同样的跨提供方整体配额。
 ddac2531305578ae	apps/server/src/project/AgentSessionScanner.test.ts	1150	partial_verified	T3ClaudeSessionScannerTests; NativeSessionImport	保留配置的实例，不自动决定共享 Home 所有权。
 ef03e4325c406263	apps/server/src/project/AgentSessionScanner.test.ts	1191	gap_confirmed		无 Codex scratch 移到项目的关联。

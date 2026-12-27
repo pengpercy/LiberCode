@@ -4144,6 +4144,11 @@ if (only == "native-claude-bare-command-import")
     ChatControlChecks.NativeClaudeBareCommandImport();
     return 0;
 }
+if (only == "native-codex-compressed-history")
+{
+    ChatControlChecks.NativeCodexCompressedHistory();
+    return 0;
+}
 if (only == "native-project-import-grouping")
 {
     ChatControlChecks.NativeProjectImportGrouping();
