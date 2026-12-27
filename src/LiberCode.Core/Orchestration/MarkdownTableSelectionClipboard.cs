@@ -11,13 +11,19 @@ public static class MarkdownTableSelectionClipboard
         IReadOnlyList<IReadOnlyList<string>> rows, IReadOnlyList<string> separators) =>
         rows.Count >= 2 ? SerializeRows(rows, separators, isHeader: true) : null;
 
+    // Only a physical, owned explicit blank endpoint may use this narrow grammar.
+    public static (string Text, string Html)? SerializeCompleteTableWithTrailingEmptyCell(
+        IReadOnlyList<IReadOnlyList<string>> rows, IReadOnlyList<string> separators) =>
+        rows.Count >= 2 && rows[^1].Count >= 2 && rows[^1][^1] == ""
+            ? SerializeRows(rows, separators, isHeader: true, allowTrailingEmptyCell: true) : null;
+
     public static (string Text, string Html)? SerializeWrappedDataRows(
         IReadOnlyList<IReadOnlyList<string>> rows, IReadOnlyList<string> separators) =>
         rows.Count >= 2 && rows[0].Count > 0 && rows[0][0] == "" && rows[0][^1] != ""
             ? SerializeRows(rows, separators, isHeader: false, allowLeadingPlaceholders: true) : null;
 
     private static (string Text, string Html)? SerializeRows(IReadOnlyList<IReadOnlyList<string>> rows,
-        IReadOnlyList<string> separators, bool isHeader, bool allowLeadingPlaceholders = false)
+        IReadOnlyList<string> separators, bool isHeader, bool allowLeadingPlaceholders = false, bool allowTrailingEmptyCell = false)
     {
         if (rows.Count == 0 || rows[0].Count is < 2 or > 64 || rows.Count > 64 / rows[0].Count) return null;
         var columns = rows[0].Count;
@@ -37,7 +43,8 @@ public static class MarkdownTableSelectionClipboard
             var allowPlaceholder = allowLeadingPlaceholders && r == 0;
             for (var c = 0; c < columns; c++)
             {
-                if (allowPlaceholder && source[c] == "")
+                if (source[c] == "" && (allowPlaceholder ||
+                    allowTrailingEmptyCell && r == rows.Count - 1 && c == columns - 1))
                 {
                     row[c] = "";
                     continue;

@@ -422,6 +422,11 @@ if (only == "native-markdown-table-png")
     ChatControlChecks.NativeMarkdownTablePng();
     return 0;
 }
+if (only == "native-table-trailing-empty-cell")
+{
+    ChatControlChecks.NativeTableTrailingEmptyCell();
+    return 0;
+}
 if (only == "native-table-adjacent-paragraph")
 {
     ChatControlChecks.NativeTableAdjacentParagraph();

@@ -1,4 +1,6 @@
 using System.Net;
+using Avalonia;
+using Avalonia.Input;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
 using Avalonia.Media;
@@ -9,7 +11,86 @@ namespace LiberCode.Controls;
 
 public partial class MarkdownBody
 {
-    internal sealed record TableSelectionCell(Grid Grid, int Row, int Column, string Separator);
+    internal sealed record TableSelectionCell(Grid Grid, int Row, int Column, string Separator,
+        bool ExplicitTrailingBlank = false);
+
+    private FindTextBlock? _explicitBlankEndpoint;
+    private FindTextBlock? _pendingExplicitBlankEndpoint;
+    private sealed record ExplicitBlankDrag(FindTextBlock Anchor, IPointer Pointer)
+    {
+        public bool Owns(FindTextBlock anchor, IPointer pointer) =>
+            ReferenceEquals(Anchor, anchor) && ReferenceEquals(Pointer, pointer);
+    }
+    private ExplicitBlankDrag? _explicitBlankDrag;
+
+    internal void BeginExplicitBlankDrag(FindTextBlock anchor, IPointer pointer, int start)
+    {
+        RetireExplicitBlankDrag();
+        if (start != 0 || pointer.Type != PointerType.Mouse || !ReferenceEquals(pointer.Captured, anchor) ||
+            _renderDirty || InertAttachment || !IsEffectivelyVisible ||
+            anchor.RichTableCell is not { Row: 0, Column: 0 } ||
+            !ReferenceEquals(anchor.SelectionOwner, this) || !this.IsVisualAncestorOf(anchor)) return;
+        _explicitBlankDrag = new(anchor, pointer);
+    }
+
+    internal void ConfirmExplicitBlankRelease(FindTextBlock anchor, int start, IPointer pointer, Point point)
+    {
+        if (_explicitBlankDrag is not { } drag || !drag.Owns(anchor, pointer)) return;
+        var pending = _pendingExplicitBlankEndpoint;
+        RetireExplicitBlankDrag();
+        if (pending is null || !ReferenceEquals(pointer.Captured, anchor) ||
+            _selectedBlocks is not { } range || range.First != _findBlocks.IndexOf(anchor) ||
+            range.Last != _findBlocks.IndexOf(pending) ||
+            !ReferenceEquals(HitExplicitTrailingBlank(anchor, start, point), pending)) return;
+        _explicitBlankEndpoint = pending;
+    }
+
+    internal void LoseExplicitBlankCapture(FindTextBlock anchor, IPointer pointer)
+    {
+        // The normal release consumes the pending drag before base releases
+        // capture. Any earlier capture loss cannot authorize its endpoint.
+        if (_explicitBlankDrag?.Owns(anchor, pointer) == true) RetireExplicitBlankDrag();
+    }
+
+    private void ClearExplicitBlankEndpoints() =>
+        _explicitBlankEndpoint = _pendingExplicitBlankEndpoint = null;
+
+    private void RetireExplicitBlankDrag()
+    {
+        ClearExplicitBlankEndpoints();
+        _explicitBlankDrag = null;
+    }
+
+    private FindTextBlock? HitExplicitTrailingBlank(FindTextBlock anchor, int start, Point point)
+    {
+        if (start != 0 || _renderDirty || InertAttachment || !IsEffectivelyVisible ||
+            anchor.RichTableCell is not { Row: 0, Column: 0 } origin ||
+            !ReferenceEquals(anchor.SelectionOwner, this) || !this.IsVisualAncestorOf(anchor) ||
+            TopLevel.GetTopLevel(this) is not { } top || this.TranslatePoint(point, top) is not { } at ||
+            top.InputHitTest(at) is not Visual hit) return null;
+        // A blank cell has no glyph/caret extent. Admit only a physical hit in
+        // its own mounted cell, never a nearest-block estimate from the gaps.
+        var block = hit switch
+        {
+            FindTextBlock text => text,
+            Border { Child: FindTextBlock text } => text,
+            _ => null
+        };
+        if (block is not { RichTableCell: { ExplicitTrailingBlank: true } target } ||
+            !ReferenceEquals(origin.Grid, target.Grid) ||
+            !OwnsExplicitTrailingBlank(block, target) ||
+            _findBlocks.IndexOf(block) <= _findBlocks.IndexOf(anchor)) return null;
+        return block;
+    }
+
+    private bool OwnsExplicitTrailingBlank(FindTextBlock block, TableSelectionCell cell) =>
+        cell.ExplicitTrailingBlank && cell.Row == cell.Grid.RowDefinitions.Count - 1 &&
+        cell.Column == cell.Grid.ColumnDefinitions.Count - 1 && cell.Row > 0 &&
+        block.TextLength == 0 && block.Inlines is { Count: 0 } &&
+        ReferenceEquals(block.SelectionOwner, this) && block.IsEffectivelyVisible &&
+        this.IsVisualAncestorOf(block) && block.GetVisualParent() is Border border &&
+        ReferenceEquals(border.Child, block) && ReferenceEquals(border.GetVisualParent(), cell.Grid) &&
+        Grid.GetRow(border) == cell.Row && Grid.GetColumn(border) == cell.Column;
 
     internal (string Text, string Html)? TryBuildRichTableSelection(FindTextBlock active)
     {
@@ -36,11 +117,20 @@ public partial class MarkdownBody
         var acceptDefaultHeaderWeight = _findBlocks[range.First].RichTableCell is { Row: 0 } &&
             _findBlocks[lastCellIndex].RichTableCell is { Row: > 0 };
         var skippedEmptyEndpoint = false;
+        var explicitTrailingBlank = false;
         for (var i = range.First; i <= lastCellIndex; i++)
         {
             var cell = _findBlocks[i];
             if (i == lastCellIndex && cell.SelectionStart == 0 && cell.SelectionEnd == 0)
             {
+                if (trailingParagraph is null && ReferenceEquals(cell, _explicitBlankEndpoint) &&
+                    cell.RichTableCell is { } blank && OwnsExplicitTrailingBlank(cell, blank) &&
+                    cells.Count > 0 && ReferenceEquals(cells[0].Position.Grid, blank.Grid))
+                {
+                    cells.Add((blank, ""));
+                    explicitTrailingBlank = true;
+                    continue;
+                }
                 skippedEmptyEndpoint = true;
                 continue;
             }
@@ -61,6 +151,7 @@ public partial class MarkdownBody
         var last = cells[^1].Position;
         if (first.Row == last.Row)
         {
+            if (explicitTrailingBlank) return null;
             if (trailingParagraph is not null) return null;
             for (var i = 0; i < cells.Count; i++)
                 if (cells[i].Position.Row != first.Row || cells[i].Position.Column != first.Column + i) return null;
@@ -72,7 +163,7 @@ public partial class MarkdownBody
         var columnCount = first.Grid.ColumnDefinitions.Count;
         // A full run may start in a data row's middle column. Only the
         // unselected leading positions are padded; never read their text.
-        if (!skippedEmptyEndpoint && first.Row > 0 && first.Column > 0 &&
+        if (!explicitTrailingBlank && !skippedEmptyEndpoint && first.Row > 0 && first.Column > 0 &&
             columnCount is >= 2 and <= 64 && last.Row < rowCount && last.Column == columnCount - 1)
         {
             if (trailingParagraph is not null && last.Row != rowCount - 1) return null;
@@ -116,7 +207,9 @@ public partial class MarkdownBody
                 if (r == 0) separators[c] = selected.Position.Separator;
             }
         }
-        return MarkdownTableSelectionClipboard.SerializeCompleteTable(rows, separators);
+        return explicitTrailingBlank
+            ? MarkdownTableSelectionClipboard.SerializeCompleteTableWithTrailingEmptyCell(rows, separators)
+            : MarkdownTableSelectionClipboard.SerializeCompleteTable(rows, separators);
     }
 
     private string? TryAdjacentTableParagraph(Grid table, FindTextBlock paragraph)

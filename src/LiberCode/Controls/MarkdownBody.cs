@@ -146,16 +146,27 @@ public sealed partial class MarkdownBody : ContentControl
         }
     }
 
-    internal bool ExtendSelection(FindTextBlock anchor, int start, Point position)
+    internal bool ExtendSelection(FindTextBlock anchor, int start, Point position, IPointer pointer)
     {
+        ClearExplicitBlankEndpoints();
         if (_findBlocks.Count < 2 || anchor.TranslatePoint(default, this) is not { } origin) return false;
         if (!HasBlockSelection && new Rect(origin, anchor.Bounds.Size).Contains(position)) return false;
 
-        var nearest = FindNearestBlock(position);
+        var drag = _explicitBlankDrag;
+        var blank = drag is not null && drag.Owns(anchor, pointer)
+            ? HitExplicitTrailingBlank(anchor, start, position) : null;
+        var nearest = blank ?? FindNearestBlock(position);
         if (nearest is null || (!HasBlockSelection && ReferenceEquals(nearest, anchor))) return false;
         var end = this.TranslatePoint(position, nearest);
         if (end is null) return false;
-        return SelectBlocks(_findBlocks.IndexOf(anchor), start, _findBlocks.IndexOf(nearest), nearest.OffsetAt(end.Value));
+        var first = _findBlocks.IndexOf(anchor);
+        var last = _findBlocks.IndexOf(nearest);
+        if (!SelectBlocks(first, start, last, blank is null ? nearest.OffsetAt(end.Value) : 0)) return false;
+        if (blank is not null && ReferenceEquals(_explicitBlankDrag, drag) &&
+            ReferenceEquals(pointer.Captured, anchor) && _selectedBlocks == (first, last) &&
+            ReferenceEquals(HitExplicitTrailingBlank(anchor, start, position), blank))
+            _pendingExplicitBlankEndpoint = blank;
+        return true;
     }
 
     protected override void OnPointerPressed(PointerPressedEventArgs e)
@@ -198,6 +209,7 @@ public sealed partial class MarkdownBody : ContentControl
 
     private bool SelectBlocks(int anchor, int start, int extent, int end)
     {
+        ClearExplicitBlankEndpoints();
         if (TranscriptSelectionRange.Normalize(_findBlocks.Count, anchor, start, extent, end) is not { } range ||
             range.Start > _findBlocks[range.First].TextLength || range.End > _findBlocks[range.Last].TextLength)
             return false;
@@ -222,6 +234,7 @@ public sealed partial class MarkdownBody : ContentControl
 
     internal void ClearBlockSelection()
     {
+        RetireExplicitBlankDrag();
         if (_selectedBlocks is not { } range) return;
         _selectedBlocks = null;
         for (var index = range.First; index <= range.Last; index++)
@@ -337,6 +350,9 @@ public sealed partial class MarkdownBody : ContentControl
 
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
+        if (change.Property == TurnProperty || change.Property == SourceTextProperty ||
+            change.Property == DataContextProperty || change.Property == IsVisibleProperty)
+            RetireExplicitBlankDrag();
         base.OnPropertyChanged(change);
         if (change.Property == TurnProperty || change.Property == SourceTextProperty ||
             change.Property == IsStreamingReplyProperty || change.Property == EnableSettledChatDataPngProperty)
@@ -485,6 +501,7 @@ public sealed partial class MarkdownBody : ContentControl
 
     private StackPanel Render(string source, IReadOnlyList<InlineFileReference> files, bool reusePrefix, bool retainPanel)
     {
+        RetireExplicitBlankDrag();
         // Preserve settled native controls, but reconsider boundaries affected
         // by the mutable final line or a parser's one-line lookahead.
         if (ResetChatDataPngRender(source)) reusePrefix = false;
@@ -987,6 +1004,8 @@ public sealed partial class MarkdownBody : ContentControl
         var separators = SplitCells(lines[index + 1]);
         var table = new Grid { ColumnDefinitions = new ColumnDefinitions(string.Join(",", columns.Select(_ => "Auto"))) };
         var tableRows = new List<FindTextBlock[]>();
+        var rectangular = true;
+        var lastLiteralCellEmpty = false;
         // Only explicitly hosted local file previews share the native chat's
         // bounded word-wrapped table layout. Other inert attachments, embedded
         // views and chat behavior stay unchanged.
@@ -1003,6 +1022,8 @@ public sealed partial class MarkdownBody : ContentControl
             AddRow(cells, isHeader: false);
             index++;
         }
+        if (rectangular && lastLiteralCellEmpty && tableRows.Count >= 2 && tableRows[^1][^1] is { RichTableCell: { } lastCell, TextLength: 0, Inlines.Count: 0 } blankCell)
+            blankCell.RichTableCell = lastCell with { ExplicitTrailingBlank = true };
         var scroller = HorizontalScroller(table);
         if (wrappingCells.Count > 0)
         {
@@ -1020,6 +1041,8 @@ public sealed partial class MarkdownBody : ContentControl
 
         void AddRow(string[] cells, bool isHeader)
         {
+            rectangular &= cells.Length == columns.Length;
+            lastLiteralCellEmpty = cells.Length == columns.Length && cells[^1].Length == 0;
             var row = table.RowDefinitions.Count;
             table.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
             var visibleCells = new FindTextBlock[columns.Length];
