@@ -4592,6 +4592,11 @@ if (only == "native-diff-indentation")
     ChatControlChecks.NativeDiffIndentation();
     return 0;
 }
+if (only == "native-diff-frozen-pure-insertion")
+{
+    ChatControlChecks.NativeDiffFrozenPureInsertion();
+    return 0;
+}
 if (only == "native-diff-whitespace")
 {
     ChatControlChecks.NativeDiffWhitespace();

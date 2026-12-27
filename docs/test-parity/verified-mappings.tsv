@@ -1521,7 +1521,7 @@ ffa6204b0d6fa093	apps/web/src/lib/contextWindow.test.ts	192	verified	native-cont
 83b2ab52e2276be6	apps/web/src/lib/cycleThreadTerminal.test.ts	63	partial_verified	ChatUi.Smoke/native-inspector-terminal-split-cycle; ChatUi.Smoke/native-terminal-focus-traversal; ChatUi.Smoke/native-terminal-physical-copy	Physical Linux inspector bracket chords move focus only between two existing exact owned split panes, consume held repeats, and leave terminal session identity, bottom drawer and other surfaces unchanged. Independent inspector terminal stores and multi-surface wrapping are not implemented.
 720e6bcf4dcce08e	apps/web/src/lib/diffRendering.test.ts	15	verified	native-diff-indentation	真实 Git 的非对称代码块重新缩进在忽略空白时只显示实质改动，原文件、后续行号与完整源码依据不变。
 b797bce9e8e47625	apps/web/src/lib/diffRendering.test.ts	103	verified	native-diff-whitespace	实际原生 Changes 显示纯空白配对替换为零新增与零删除，语义替换仍各一；关闭恢复原始显示，Git 工作区及索引不变。不声明不等长块语义匹配。
-9dee6a6a44a8ba3c	apps/web/src/lib/diffRendering.test.ts	122	gap_confirmed		无同模式下纯插入重排。
+9dee6a6a44a8ba3c	apps/web/src/lib/diffRendering.test.ts	122	verified	native-diff-frozen-pure-insertion	Linux 深浅主题：精确原始冻结 8 行单 hunk patch，经实际生产 Git 多文件解析器及原生 Changes 载入，物理 Ignore whitespace 开关前/中/后完整 hunk 原始文本、顺序、行号 1–8、原新增行 4–6、原始行引用与 +3/-0 总数保持不变，覆盖冻结整条纯插入不重排合同。仅此固定原生行为，不声明 T3 web DTO、其他 diff 情形或其他平台。
 69d23cb0c7fefb42	apps/web/src/lib/diffRendering.test.ts	143	partial_verified	T3NativeDiffRenderingTests; T3SharedGitPatchPathTests	本机保持重命名元数据路径；无上游路径 DTO。
 49836573bd5f3889	apps/web/src/lib/diffRendering.test.ts	170	partial_verified	T3NativeDiffRenderingTests; T3SharedGitPatchPathTests	保留分段真实行号，无虚拟化页面压缩坐标。
 2c42b6836a762d44	apps/web/src/lib/diffRendering.test.ts	205	partial_verified	T3NativeDiffRenderingTests; T3SharedGitPatchPathTests	保持相同具体起始行，标题中的数字不参与；非上游统一行号 DTO。
