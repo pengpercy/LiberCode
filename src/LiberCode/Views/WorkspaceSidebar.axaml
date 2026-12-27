@@ -25,6 +25,9 @@
         <Style Selector="Border.sidebarGroupRankGrip.dragTarget">
             <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
         </Style>
+        <Style Selector="ToggleButton.sidebarGroupJoinTarget /template/ ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource HoverBrush}" />
+        </Style>
         <Style Selector="Border.searchField">
             <Setter Property="Background" Value="{DynamicResource SubtleSurfaceBrush}" />
             <Setter Property="BorderBrush" Value="Transparent" />
@@ -460,7 +463,7 @@
                                     <Grid x:Name="SidebarActiveGroupRankHeader" IsVisible="{Binding !!Name}" ColumnDefinitions="*,Auto">
                                         <ToggleButton x:Name="SidebarActiveGroupDisclosure"
                                                       IsChecked="{Binding !IsCollapsed, Mode=OneWay}" Click="ToggleSidebarGroupDisclosure"
-                                                      ContextRequested="OpenSidebarActiveGroupHeaderMenu"
+                                                      ContextRequested="OpenSidebarActiveGroupHeaderMenu" Loaded="InitializeSidebarGroupHeadingDrop"
                                                       Classes="shelfDisclosure" Theme="{StaticResource ShelfDisclosureTheme}"
                                                       HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
                                                       AutomationProperties.Name="{Binding Name}" Margin="2,4,2,2">

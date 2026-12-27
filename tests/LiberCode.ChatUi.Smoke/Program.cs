@@ -3940,6 +3940,11 @@ if (only == "native-sidebar-named-tree-header-focus")
     ChatControlChecks.NativeSidebarNamedTreeHeaderFocus();
     return 0;
 }
+if (only == "native-sidebar-adjacent-heading-join")
+{
+    ChatControlChecks.NativeSidebarAdjacentHeadingJoin();
+    return 0;
+}
 if (only == "native-sidebar-top-group-rank-drag")
 {
     ChatControlChecks.NativeSidebarTopGroupRankDrag();

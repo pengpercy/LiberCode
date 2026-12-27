@@ -25,11 +25,11 @@ public sealed partial class SqliteOrchestrationEngine
         internal SidebarGroupRankDrag(SqliteOrchestrationEngine owner, SqliteConnection connection,
             string project, string location, string groupWitness, Guid source, SidebarSnoozeTarget[] rows,
             SidebarGroupRankOrderEntry[] globalOrder, Guid foldRevision, SidebarActiveGroupFoldKey[] collapsedGroups,
-            GroupRankSnapshot snapshot, long version)
+            GroupRankSnapshot snapshot, long version, string? headingJoinThread)
         {
             Owner = owner; _connection = connection; Project = project; Location = location;
             GroupWitness = groupWitness; Source = source; Rows = rows; GlobalOrder = globalOrder;
-            FoldRevision = foldRevision; CollapsedGroups = collapsedGroups; Snapshot = snapshot; Version = version;
+            FoldRevision = foldRevision; CollapsedGroups = collapsedGroups; Snapshot = snapshot; Version = version; HeadingJoinThread = headingJoinThread;
         }
         internal SqliteOrchestrationEngine Owner { get; }
         internal string Project { get; }
@@ -42,6 +42,7 @@ public sealed partial class SqliteOrchestrationEngine
         internal SidebarActiveGroupFoldKey[] CollapsedGroups { get; }
         internal GroupRankSnapshot Snapshot { get; }
         internal long Version { get; }
+        internal string? HeadingJoinThread { get; }
         internal SqliteConnection? Take(SqliteOrchestrationEngine owner) => ReferenceEquals(Owner, owner)
             ? Interlocked.Exchange(ref _connection, null) : null;
         public void Dispose() => Interlocked.Exchange(ref _connection, null)?.Dispose();
@@ -53,7 +54,23 @@ public sealed partial class SqliteOrchestrationEngine
     public SidebarGroupRankDrag? CaptureSidebarGroupRankDrag(string projectId, string location, SidebarActiveGroupState groupState,
         Guid sourceGroup, IReadOnlyList<SidebarSnoozeTarget> completeActiveRows,
         IReadOnlyList<SidebarGroupRankOrderEntry> globalOrder, Guid foldRevision,
-        IReadOnlyList<SidebarActiveGroupFoldKey> collapsedGroups)
+        IReadOnlyList<SidebarActiveGroupFoldKey> collapsedGroups) =>
+        CaptureSidebarGroupRankIntent(projectId, location, groupState, sourceGroup, completeActiveRows,
+            globalOrder, foldRevision, collapsedGroups, headingJoinThread: null);
+
+    public SidebarGroupRankDrag? CaptureAdjacentSidebarGroupHeadingJoin(string projectId, string location,
+        SidebarActiveGroupState groupState, Guid targetGroup, string threadId,
+        IReadOnlyList<SidebarSnoozeTarget> completeActiveRows,
+        IReadOnlyList<SidebarGroupRankOrderEntry> globalOrder, Guid foldRevision,
+        IReadOnlyList<SidebarActiveGroupFoldKey> collapsedGroups) =>
+        string.IsNullOrEmpty(threadId) ? null :
+        CaptureSidebarGroupRankIntent(projectId, location, groupState, targetGroup, completeActiveRows,
+            globalOrder, foldRevision, collapsedGroups, threadId);
+
+    private SidebarGroupRankDrag? CaptureSidebarGroupRankIntent(string projectId, string location,
+        SidebarActiveGroupState groupState, Guid sourceGroup, IReadOnlyList<SidebarSnoozeTarget> completeActiveRows,
+        IReadOnlyList<SidebarGroupRankOrderEntry> globalOrder, Guid foldRevision,
+        IReadOnlyList<SidebarActiveGroupFoldKey> collapsedGroups, string? headingJoinThread)
     {
         if (projectId is "default-workspace" or "libercode-local-scratch" || projectId.Length is 0 or > 256 || projectId.Any(char.IsControl) ||
             !Path.IsPathFullyQualified(location) || groupState is not { Enabled: true } || sourceGroup == Guid.Empty ||
@@ -91,9 +108,12 @@ public sealed partial class SqliteOrchestrationEngine
                         rows, order, foldRevision, collapsed);
                     tx.Commit();
                 }
-                if (snapshot is null || GroupRankDataVersion(connection, null) != version) return null;
+                if (snapshot is null || GroupRankDataVersion(connection, null) != version ||
+                    headingJoinThread is not null &&
+                        !CanPlanAdjacentHeadingJoin(snapshot, projectId, sourceGroup, headingJoinThread, rows, collapsed))
+                    return null;
                 var receipt = new SidebarGroupRankDrag(this, connection, projectId, location, groupWitness,
-                    sourceGroup, rows, order, foldRevision, collapsed, snapshot, version);
+                    sourceGroup, rows, order, foldRevision, collapsed, snapshot, version, headingJoinThread);
                 connection = null; // ownership transfers only for a verified receipt
                 return receipt;
             }
@@ -115,7 +135,7 @@ public sealed partial class SqliteOrchestrationEngine
         if (receipt.Take(this) is not { } connection) return null;
         using (connection)
         {
-            if (targetGroup == Guid.Empty || targetGroup == receipt.Source) return null;
+            if (receipt.HeadingJoinThread is not null || targetGroup == Guid.Empty || targetGroup == receipt.Source) return null;
             {
                 try
                 {
@@ -149,6 +169,54 @@ public sealed partial class SqliteOrchestrationEngine
                 catch (Exception error) when (error is SqliteException or InvalidOperationException or IOException) { return null; }
             }
         }
+    }
+
+    // The ungrouped row immediately before an expanded named block can
+    // become its first member without touching any rank. This uses the same
+    // complete read witness and single-use private SQLite receipt as rank
+    // moves, but writes only the exact observed group document.
+    public bool TryCommitAdjacentSidebarGroupHeadingJoin(SidebarGroupRankDrag receipt, string threadId)
+    {
+        if (receipt.Take(this) is not { } connection) return false;
+        using (connection)
+        {
+            try
+            {
+                using var tx = connection.BeginTransaction(deferred: false);
+                if (GroupRankDataVersion(connection, tx) != receipt.Version ||
+                    ReadGroupRankSnapshot(connection, tx, receipt.Project, receipt.Location, receipt.GroupWitness,
+                        receipt.Source, receipt.Rows, receipt.GlobalOrder, receipt.FoldRevision, receipt.CollapsedGroups) != receipt.Snapshot ||
+                    receipt.HeadingJoinThread is null || receipt.HeadingJoinThread != threadId ||
+                    !CanPlanAdjacentHeadingJoin(receipt.Snapshot, receipt.Project, receipt.Source, threadId,
+                        receipt.Rows, receipt.CollapsedGroups) ||
+                    !SidebarActiveGroupDocument.TryRead(receipt.Snapshot.Groups, out var document) ||
+                    SidebarActiveGroupDocument.Move(receipt.Snapshot.Groups, document.Revision, receipt.Project,
+                        threadId, null, null, receipt.Source) is not { } updated)
+                    return false;
+                using var cmd = connection.CreateCommand();
+                cmd.Transaction = tx;
+                cmd.CommandText = "UPDATE app_settings SET value=$next WHERE key=$key AND value=$expected COLLATE BINARY;";
+                cmd.Parameters.AddWithValue("$next", updated);
+                cmd.Parameters.AddWithValue("$key", SidebarActiveGroupDocument.Key);
+                cmd.Parameters.AddWithValue("$expected", receipt.Snapshot.Groups);
+                if (cmd.ExecuteNonQuery() != 1) return false;
+                tx.Commit();
+                return true;
+            }
+            catch (Exception error) when (error is SqliteException or InvalidOperationException or IOException) { return false; }
+        }
+    }
+
+    private static bool CanPlanAdjacentHeadingJoin(GroupRankSnapshot snapshot, string projectId, Guid targetGroup,
+        string threadId, SidebarSnoozeTarget[] rows, SidebarActiveGroupFoldKey[] collapsedGroups)
+    {
+        if (collapsedGroups.Contains(new SidebarActiveGroupFoldKey(projectId, targetGroup)) ||
+            !SidebarActiveGroupDocument.TryRead(snapshot.Groups, out var document) ||
+            document.Projects.FirstOrDefault(item => item.ProjectId == projectId) is not { } project ||
+            Blocks(project, rows) is not { } blocks) return false;
+        var target = blocks.FindIndex(block => block.Group == targetGroup);
+        return target > 0 && blocks[target - 1].Group is null &&
+            blocks[target - 1].Members.SequenceEqual([threadId], StringComparer.Ordinal);
     }
 
     private static long GroupRankDataVersion(SqliteConnection connection, SqliteTransaction? transaction)

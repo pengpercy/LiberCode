@@ -70,6 +70,7 @@ public partial class WorkspaceSidebar : UserControl
     {
         InitializeComponent();
         InitializeSidebarGroupRankDrag();
+        InitializeSidebarHeadingJoin();
         DragDrop.SetAllowDrop(PinnedDragLabel, true);
         PinnedDragLabel.AddHandler(DragDrop.DragOverEvent, DragOverFirstPin);
         PinnedDragLabel.AddHandler(DragDrop.DropEvent, DropFirstPin);
@@ -1075,6 +1076,8 @@ public partial class WorkspaceSidebar : UserControl
                 press.Owner.DraftThreadReference(row.Thread) is not null ? Guid.NewGuid().ToString("N") : null;
             var pinToken = _pinDragOrigin is null && _firstPinDrag is null ? null : Guid.NewGuid().ToString("N");
             _rowDrag = new(press, token, pinToken);
+            if (press.Matches(Workspace, row.Thread.ThreadId))
+                CaptureSidebarHeadingJoin(button, row);
             if (token is not null) transfer.Add(DataTransferItem.Create(DraftGrantFormat, token));
             if (pinToken is not null) transfer.Add(DataTransferItem.Create(PinDropGrantFormat, pinToken));
             if (SessionDragTransport is { } transport) await transport(start, transfer, DragDropEffects.Move);
@@ -1095,6 +1098,7 @@ public partial class WorkspaceSidebar : UserControl
             ClearPinDropPreview();
             _pinDragOrigin = null;
             _firstPinDrag = null;
+            ClearSidebarHeadingJoin();
             _rowDrag = null;
             _dragging = null;
             PinnedDragLabel.IsVisible = false;

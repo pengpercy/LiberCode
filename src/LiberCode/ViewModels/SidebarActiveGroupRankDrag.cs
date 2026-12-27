@@ -159,6 +159,41 @@ public sealed partial class MainWindowViewModel
         return null;
     }
 
+    internal sealed record SidebarGroupHeadingJoin(SidebarGroupRankScope Scope, ThreadRow Source,
+        SidebarActiveGroupSection Target, SqliteOrchestrationEngine.SidebarGroupRankDrag Receipt) : IDisposable
+    {
+        public void Dispose() => Receipt.Dispose();
+    }
+
+    internal SidebarGroupHeadingJoin? CaptureAdjacentSidebarGroupHeadingJoin(ThreadRow source)
+    {
+        if (ReadSidebarGroupRankScope() is not { } scope || source.Thread.IsPinned) return null;
+        var index = Array.FindIndex(scope.Sections, section => section.FoldKey is null &&
+            section.Rows.Count == 1 && ReferenceEquals(section.Rows[0], source));
+        if (index < 0 || index + 1 >= scope.Sections.Length ||
+            scope.Sections[index + 1] is not { IsCollapsed: false, FoldKey: { } key } target)
+            return null;
+        var receipt = scope.Store.CaptureAdjacentSidebarGroupHeadingJoin(scope.Project.Id, scope.Project.Location,
+            scope.Document, key.GroupId, source.Thread.ThreadId, scope.Active, scope.GlobalRanks,
+            scope.Folds.Revision, scope.Folds.Collapsed);
+        if (receipt is null) return null;
+        if (!OwnsSidebarGroupRankScope(scope)) { receipt.Dispose(); return null; }
+        return new(scope, source, target, receipt);
+    }
+
+    internal bool CommitAdjacentSidebarGroupHeadingJoin(SidebarGroupHeadingJoin join)
+    {
+        using (join)
+        {
+            if (!OwnsSidebarGroupRankScope(join.Scope) ||
+                !join.Scope.Store.TryCommitAdjacentSidebarGroupHeadingJoin(join.Receipt, join.Source.Thread.ThreadId))
+                return false;
+            _sidebarActiveGroupsLoaded = false;
+            RefreshSidebarActiveGroupProjection();
+            return true;
+        }
+    }
+
     internal bool CommitSidebarGroupRankDrag(SidebarGroupRankScope scope,
         SqliteOrchestrationEngine.SidebarGroupRankDrag receipt,
         SidebarActiveGroupSection source, SidebarActiveGroupSection target, bool atTop = false)
