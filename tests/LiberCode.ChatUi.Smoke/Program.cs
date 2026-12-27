@@ -2571,6 +2571,11 @@ if (only == "native-keyboard-new-conversation-project-choice")
     ChatControlChecks.NativeSidebarNewConversationProjectChoice(keyboard: true);
     return 0;
 }
+if (only == "native-sidebar-archived-only-picker")
+{
+    ChatControlChecks.NativeSidebarArchivedOnlyPicker();
+    return 0;
+}
 if (only == "native-sidebar-new-conversation-project-choice")
 {
     ChatControlChecks.NativeSidebarNewConversationProjectChoice();

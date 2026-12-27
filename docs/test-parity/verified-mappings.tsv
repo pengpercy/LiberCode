@@ -531,7 +531,7 @@ acd96c2463eeb32e	apps/web/src/components/Sidebar.logic.test.ts	864	gap_confirmed
 30ce1917e9636fc8	apps/web/src/components/Sidebar.logic.test.ts	874	gap_confirmed		无跨机器匹配分数键的离线保留。
 27264ad4a3d371a4	apps/web/src/components/Sidebar.logic.test.ts	897	verified	native-scoped-route-reveal	点击实际会话链接时，若目标仅被当前项目范围隐藏，放宽该范围并显示、选中确切行；已有草稿和其它筛选保持，不误选同名项目。
 9fc622c387d0e025	apps/web/src/components/Sidebar.logic.test.ts	913	partial_verified	sidebar-tag-goal; WorkspaceViewModel	按项目和 checkout 精确显示；不是 keep-empty 文件夹规则。
-909b5b14906d96d4	apps/web/src/components/Sidebar.logic.test.ts	969	partial_verified	sidebar-tag-goal; WorkspaceViewModel	本机一直走选择器，多个可选、排除归档。
+909b5b14906d96d4	apps/web/src/components/Sidebar.logic.test.ts	969	partial_verified	native-sidebar-archived-only-picker; native-sidebar-new-conversation-project-choice	Linux 双主题原生：仅有已归档的两个普通本机项目、无已打开项目或既有 scratch 时，真实普通 New 点击打开现有选择器，归档项不可选，返回侧栏仍保留既有 Add Project，Escape 不创建 scratch 或注册项目，原两条会话及草稿不变；显式 Shift 与真正无命名项目的既有 scratch 上下文仍直接开始，既有单/双项目选择回归通过。仅普通本机已注册项目，不涵盖网页跨环境分组或其他平台。
 8054a19a128e6c7c	apps/web/src/components/Sidebar.logic.test.ts	984	verified	sidebar-tag-goal	单项目显示范围决定选择器默认，不切换当前会话也不创建线程。
 7ae24c0cb537c5f7	apps/web/src/components/Sidebar.logic.test.ts	1001	partial_verified	sidebar-tag-goal; WorkspaceViewModel	同一验证组保留已打开 checkout，不是上游多环境引用表。
 37def5975adda002	apps/web/src/components/Sidebar.pointer.browser.test.tsx	56	gap_confirmed	-	原生平台拖放无网页主动拖放的零按键最后落点及回调契约。

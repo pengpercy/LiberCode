@@ -81,8 +81,16 @@ public sealed partial class MainWindowViewModel
     {
         if (SidebarProjectScope.ResolveSelection(_preferredProjectFilter, IsProjectFilterAvailable).Length == 1)
             return false;
-        return NewThreadProjectOptions.Where(CanOpenPaletteDraft).Select(project => project.GroupKey)
-            .Distinct().Take(2).Count() > 1;
+        var openGroups = NewThreadProjectOptions.Where(CanOpenPaletteDraft).Select(project => project.GroupKey)
+            .Distinct().Take(2).Count();
+        if (openGroups > 1) return true;
+        // Ordinary New with only archived named local projects should show
+        // the existing chooser, not silently allocate a scratch checkout.
+        // Preserve existing open, remote, legacy and owned scratch contexts.
+        if (openGroups != 0 || Projects.Any(project => project.Id == ScratchProjectId)) return false;
+        var named = Projects.Where(project => project.Id != "default-workspace").ToArray();
+        return named.Length != 0 && named.All(project => project.IsArchived && !project.IsRemote &&
+            !string.IsNullOrEmpty(project.Location));
     }
 
     [RelayCommand]
