@@ -338,7 +338,7 @@ f2a4fe124ffa6325	apps/server/src/workspace/WorkspaceEntries.test.ts	98	verified	
 a8b438c3e3da21fa	apps/server/src/workspace/WorkspaceEntries.test.ts	282	partial_verified	native-workspace-entry-label-filter	已有项过滤先于显示上限，非服务端分页或结果截断协议。
 3d10a8b32a49d282	apps/server/src/workspace/WorkspaceEntries.test.ts	303	partial_verified	native-workspace-entry-label-filter	本机合成候选中花括号和方括号保持字面，不计服务器搜索。
 d17f4657506cebb9	apps/server/src/workspace/WorkspaceEntries.test.ts	331	partial_verified	GitWorkspaceService.cs	本机已有未跟踪路径忽略规则，非服务器索引。
-53fbe5407654d210	apps/server/src/workspace/WorkspaceEntries.test.ts	588	gap_confirmed		无 T3 目录模式的隐藏前缀查询。
+53fbe5407654d210	apps/server/src/workspace/WorkspaceEntries.test.ts	588	partial_verified	native-project-folder-hidden-prefix; native-project-folder-tab-prefix	Linux 双主题实际 Add Project 本机路径框：冻结 .config/config 目录模式均显示，字面 .c 仅显示 .config；加入普通 my.config/other.c 和隐藏非前缀 .app.config 后，实际物理显式隐藏前缀不再误收模糊项，大小写与另一字面隐藏前缀通过；普通模糊顺序及目录模式返回上级仍有效，不自动注册或发消息。仅既有本机目录清单的词法过滤，不新增 I/O、远程或链接权限，不声明服务器 browse 返回 DTO、自然排序和其他平台。
 89f267decabe47d8	apps/server/src/workspace/WorkspaceFileSystem.test.ts	84	partial_verified	T3WorkspaceFileSystemBoundaryTests	真实本机枚举可区分有点目录和无后缀文件；非法原生名称与 T3 不同。
 a09ab54a6b25b612	apps/server/src/workspace/WorkspaceFileSystem.test.ts	119	partial_verified	T3WorkspaceFileSystemBoundaryTests	原生验证明确拒绝网络形态，未做任何外部读或 T3 stats。
 b4933dcef1ea7131	apps/server/src/workspace/WorkspaceFileSystem.test.ts	148	partial_verified	T3WorkspaceFileSystemBoundaryTests	现有范围内读/解码 UTF-8，普通文件验证并发消失时拒绝。

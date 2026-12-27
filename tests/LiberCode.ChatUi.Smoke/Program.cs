@@ -2518,6 +2518,11 @@ if (only == "native-palette-project-result")
     ChatControlChecks.NativePaletteProjectResult();
     return 0;
 }
+if (only == "native-project-folder-hidden-prefix")
+{
+    ChatControlChecks.NativeProjectFolderHiddenPrefix();
+    return 0;
+}
 if (only == "native-project-folder-tab-prefix")
 {
     ChatControlChecks.NativeProjectFolderTabPrefix(args.Contains("--dark", StringComparer.Ordinal));
