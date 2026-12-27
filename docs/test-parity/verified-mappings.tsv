@@ -1572,7 +1572,7 @@ e90240a6521407af	apps/web/src/lib/toolCallDiff.test.ts	24	verified	native-record
 c81cfdf7da598908	apps/web/src/lib/toolCallDiff.test.ts	105	partial_verified	T3RecordedToolDiffBoundariesTests	本机纯 parser 区分块内文字伪头，不执行 T3 聊天工作区相对头改写。
 ce58f7e424b143bb	apps/web/src/lib/toolCallDiff.test.ts	167	gap_confirmed		无 OpenCode Index 输出拆分及合成模式。
 9fa339d0bc28c2e7	apps/web/src/lib/toolCallDiff.test.ts	216	partial_verified	T3RecordedToolDiffBoundariesTests	本机短合法及未知输出保持字面，非完整上游渲染矩阵。
-f70364d1c58e8c4b	apps/web/src/lib/workspaceFocus.browser.test.ts	44	gap_confirmed	-	缺少全工作区双向焦点循环。
+f70364d1c58e8c4b	apps/web/src/lib/workspaceFocus.browser.test.ts	44	verified	native-workspace-focus-cycle	Linux Headless 双主题原生实测：实际已挂载面板头部在视觉树遍历中先于侧栏，物理 F6 仍严格侧栏→空会话区域（非消息操作）→输入框→面板→侧栏，Shift+F6 返回面板，完整反向循环也通过；不打开菜单、不滚动原会话、不改输入草稿、选区、会话和面板。仅冻结 :44 的原生等价焦点行为，不声明浏览器 DOM 或其它平台。
 e7fced53ce8c3cb7	apps/web/src/lib/workspaceFocus.browser.test.ts	64	partial_verified	native-inspector-focus	原生 Files/Diff 隐藏控件不可聚焦，非上游 F6 和最大化窗口所有区域。
 2ee042d8ba45bda4	apps/web/src/lib/workspaceFocus.browser.test.ts	80	partial_verified	-	局部弹窗绑定焦点，不是统一工作区顺序。
 4c05402b28cbc40d	apps/web/src/lib/workspaceFocus.browser.test.ts	125	verified	native-details-focus-recovery	原生详情关闭或因缩窗隐藏且此前持焦时，实际键盘焦点回到同一主输入框；草稿与选区保持，侧栏搜索等其它接管不被抢焦。
