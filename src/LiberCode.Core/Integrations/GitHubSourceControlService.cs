@@ -294,7 +294,7 @@ public sealed class GitHubSourceControlService(ProjectMachine? machine = null)
             {
                 if (!UniqueActivityProperties(review) || !TryActivityId(review, ids) ||
                     !TryActivityTime(Value(review, "submittedAt"), out var submitted) ||
-                    Value(review, "state") is not ("APPROVED" or "CHANGES_REQUESTED" or "COMMENTED") ||
+                    Value(review, "state") is not ("APPROVED" or "CHANGES_REQUESTED" or "COMMENTED" or "DISMISSED") ||
                     Property(review, "isMinimized").ValueKind is not
                         (JsonValueKind.Undefined or JsonValueKind.False or JsonValueKind.True)) return null;
 
@@ -314,8 +314,11 @@ public sealed class GitHubSourceControlService(ProjectMachine? machine = null)
 
                 text += body.Length + login.Length;
                 if (text > maximumText) return null;
+                // A known dismissed review is omitted from this passive view,
+                // but only after all ordinary ID/time/body/author/budget checks.
+                // It cannot invalidate otherwise complete valid review events.
                 if (Property(review, "isMinimized").ValueKind == JsonValueKind.True ||
-                    state == "COMMENTED" && string.IsNullOrWhiteSpace(body)) continue;
+                    state == "DISMISSED" || state == "COMMENTED" && string.IsNullOrWhiteSpace(body)) continue;
                 rows.Add(new(login, string.IsNullOrWhiteSpace(body) ? "" : body, submitted)
                 {
                     ActivityReviewState = state

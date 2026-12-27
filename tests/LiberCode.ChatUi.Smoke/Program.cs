@@ -822,6 +822,11 @@ if (only == "native-pr-activity-repository")
     ChatControlChecks.NativePrActivityReviewEvents(repositoryScopeOnly: true);
     return 0;
 }
+if (only == "native-pr-activity-dismissed")
+{
+    ChatControlChecks.NativePrActivityDismissed();
+    return 0;
+}
 if (only == "native-pr-activity-review-events")
 {
     ChatControlChecks.NativePrActivityReviewEvents();
