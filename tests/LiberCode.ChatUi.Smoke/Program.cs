@@ -1004,6 +1004,11 @@ if (only == "native-terminal-paste-controls")
     ChatControlChecks.NativeTerminalPasteControls();
     return 0;
 }
+if (only == "native-terminal-mixed-utf8-clipboard")
+{
+    ChatControlChecks.NativeTerminalPasteControls(mixedUtf8: true);
+    return 0;
+}
 if (only == "native-terminal-context-bottom")
 {
     ChatControlChecks.NativeTerminalShiftPaging(contextBottom: true);

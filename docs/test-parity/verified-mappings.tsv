@@ -1239,11 +1239,11 @@ c8231e778f2f831a	apps/web/src/components/sidebar/updateEverything.logic.test.ts	
 7e96e9ebcaeeaa19	apps/web/src/components/sidebar/updateEverything.logic.test.ts	234	gap_confirmed	-	无已连接宿主及子系统的逐台迁移预检。
 836d2f9fb8af12b9	apps/web/src/components/sidebar/updateEverything.logic.test.ts	276	gap_confirmed	-	无本机下载失败后继续的远程和提供方一体化升级。
 4bf25fa5f18e473c	apps/web/src/components/sidebar/updateEverything.logic.test.ts	307	gap_confirmed	-	本机可重试检查或使用缓存，不含重启后重新组装服务器重试目标。
-02e76548ebb68d92	apps/web/src/components/terminal/terminalInputWriter.test.ts	41	gap_confirmed	-	没有 T3 的 64KiB 分块和包裹。
+02e76548ebb68d92	apps/web/src/components/terminal/terminalInputWriter.test.ts	41	partial_verified	native-terminal-mixed-utf8-clipboard; native-terminal-paste-controls	Linux Headless 实际粘贴手势经原生画布及内存传输：混合 Unicode 100000 UTF-16 单元、123078 UTF-8 字节，边界完整标量且各帧独立严格 UTF-8 解码，纯文本及括号框架完整重组，后续普通输入正常；原生按字节切分并独立包裹，未验证冻版浏览器 RPC schema、服务器接收或其他平台。
 45a012243b4e18a0	apps/web/src/components/terminal/terminalInputWriter.test.ts	54	gap_confirmed	-	没有按分块响应串行的写入。
 502dbf060d3b6a98	apps/web/src/components/terminal/terminalInputWriter.test.ts	81	gap_confirmed	-	没有多个小输入并发与后续屏障。
 60841ba136669fe1	apps/web/src/components/terminal/terminalInputWriter.test.ts	109	partial_verified	native-cancel-writing-bracketed-paste; native-terminal-paste-order	真实原生画布接内存传输：中断已经开始的括号粘贴只等在途受限分块，随后闭合，再发 Ctrl+C 和普通键；被撤销按键不串入，换终端不泄漏。未实现冻版浏览器 plainWrite:abort RPC。
-05ebeae4db346d84	apps/web/src/components/terminal/terminalInputWriter.test.ts	132	gap_confirmed	T3TerminalInputAttachmentTests	防止旧剪贴板结果落入错误窗口，不等同于保留排队后续输入。
+05ebeae4db346d84	apps/web/src/components/terminal/terminalInputWriter.test.ts	132	partial_verified	native-interrupted-paste; T3TerminalInputAttachmentTests	Linux Headless 实际粘贴及后续普通文本输入：140000 字节首个 65536 字节帧在内存传输中保持待决，后续输入确实排队；首帧拒绝后丢弃剩余、不重放，仅当前终端接收后续输入；未证明冻版浏览器 plainWrite:start/abort RPC 合同或真实 PTY/SSH/其他平台。
 019cfaf9a6a17169	apps/web/src/components/terminal/terminalInputWriter.test.ts	152	partial_verified	ChatControlChecks.NativeInterruptedPaste	本机终端分块粘贴有实际载荷写入后传输中断提示一次，主动取消或未开始不报，不自动重放；无网页 recover RPC 合同。
 3a19a61d5b0d68ed	apps/web/src/components/threadActionMenu.logic.test.ts	30	gap_confirmed	-	原生会话菜单没有网页统一授权门控与批量反向操作。
 4ed6c1152d48af4c	apps/web/src/components/threadActionMenu.logic.test.ts	69	partial_verified	WorkspaceSidebar.axaml.cs	原生运行时禁用归档，未实现网页转成项目或异地继续的限制。
