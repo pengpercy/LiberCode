@@ -3602,6 +3602,11 @@ if (only == "native-files-search-markdown-rtl-bridge")
     return 0;
 }
 
+if (only == "native-home-root-filename-search")
+{
+    ChatControlChecks.NativeHomeRootFilenameSearch();
+    return 0;
+}
 if (only == "native-file-name-negative-extensions")
 {
     ChatControlChecks.NativeFileNameNegativeExtensions();

@@ -1703,6 +1703,7 @@ Webhook 地址	Webhook URL
 还有更多匹配项，请缩小搜索范围。	More matches available. Refine your search.
 正在搜索文件…	Searching files…
 没有匹配的文件。	No matching files.
+无法搜索整个主目录，请选择其中的项目文件夹。	Cannot search the entire home directory. Choose a project folder inside it.
 无法搜索文件。点击重试。	Could not search files. Click to retry.
 在可见文件中查找整词	Find whole word in visible files
 在可见文件中查找文本	Find text in visible files
