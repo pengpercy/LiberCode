@@ -9,6 +9,7 @@ using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Styling;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using LiberCode.Core.Terminal;
 using LiberCode.Helpers;
 using LiberCode.ViewModels;
@@ -97,10 +98,15 @@ public sealed partial class TerminalCanvas : Control
 
     private bool _selecting;
     private int _terminalAttachmentVisit;
+    private int _compilerPointerVisit;
+    private int _standaloneCompilerLifetime;
+    private Visual[] _standaloneVisibilityAncestors = [];
     private sealed record CompilerPress(TerminalTab Session, MainWindowViewModel Workspace, TopLevel Window,
         IPointer Pointer, (int Row, int Col) Cell, VtScreenBuffer.DragRowAnchor Row, TerminalCompilerLink Link,
-        long DraftVisit, int AttachmentVisit, int ScreenRevision, int ScrollOffset);
+        long DraftVisit, int AttachmentVisit, int ScreenRevision, int ScrollOffset, int PointerVisit, int StandaloneLifetime);
     private CompilerPress? _compilerPress;
+    private sealed record StandaloneCompilerNavigation(CancellationTokenSource Cancellation, Task<bool?> Completion);
+    private StandaloneCompilerNavigation? _standaloneCompilerNavigation;
     private sealed record PrintedWebPress(TerminalTab Session, MainWindowViewModel Workspace, TopLevel Window,
         IPointer Pointer, (int Row, int Col) Cell, VtScreenBuffer.DragRowAnchor Row, TerminalPrintedWebLink Link,
         long DraftVisit, int AttachmentVisit, int ScreenRevision, int ScrollOffset);
@@ -157,6 +163,10 @@ public sealed partial class TerminalCanvas : Control
     {
         var screen = terminal.ScreenBuffer.GetSourceLocationSnapshot(_scrollOffset);
         var link = TerminalCompilerLink.AtCell(screen, cell);
+        if (link is { IsStandaloneRelativeFile: true } &&
+            (DataContext is not MainWindowViewModel workspace ||
+             workspace.CompilerHoverProject(terminal, workspace.ComposerDraftVisit) is null))
+            return null;
         if (link is not null && Path.IsPathRooted(link.Path) &&
             (terminal.InteractiveRoute is not { Host: null } scope ||
              WorkspaceFilePreviewRoute.Resolve(link.Path, scope.Checkout, [scope.Checkout]).Kind != WorkspaceFilePreviewKind.File))
@@ -176,23 +186,97 @@ public sealed partial class TerminalCanvas : Control
         if (session.ScreenBuffer.CaptureDragRow(cell.Row, scroll) is not { } row ||
             CompilerLinkAt(session, cell) is not { } link || revision != Volatile.Read(ref _printedWebScreenRevision)) return null;
         return new(session, workspace, window, e.Pointer, cell, row, link, workspace.ComposerDraftVisit,
-            _terminalAttachmentVisit, revision, scroll);
+            _terminalAttachmentVisit, revision, scroll, _compilerPointerVisit, _standaloneCompilerLifetime);
     }
 
     private void ArmCompilerPress(CompilerPress press)
     {
         _compilerPress = press;
+        if (press.Link.IsStandaloneRelativeFile) WatchStandaloneVisibility();
         press.Window.AddHandler(KeyUpEvent, CompilerPressModifierReleased, RoutingStrategies.Tunnel, handledEventsToo: true);
         if (press.Window is Window window) window.Deactivated += CompilerPressWindowDeactivated;
     }
 
-    private void CancelCompilerPress()
+    private void CancelCompilerPress(bool keepStandaloneWatch = false)
     {
         var press = _compilerPress;
         _compilerPress = null;
         if (press is null) return;
         press.Window.RemoveHandler(KeyUpEvent, CompilerPressModifierReleased);
         if (press.Window is Window window) window.Deactivated -= CompilerPressWindowDeactivated;
+        if (press.Link.IsStandaloneRelativeFile && !keepStandaloneWatch) StopStandaloneVisibilityWatch();
+    }
+
+    // IsEffectivelyVisibleChanged is not a public Avalonia event. Use public
+    // IsVisible property notifications on this exact mounted visual chain,
+    // only for the standalone held press and its transferred async visit.
+    // This catches a hidden/shown ancestor even when all final predicates
+    // become equal again, without subscribing inactive panes.
+    private void WatchStandaloneVisibility()
+    {
+        StopStandaloneVisibilityWatch();
+        _standaloneVisibilityAncestors = this.GetVisualAncestors().Prepend(this).Distinct().ToArray();
+        foreach (var visual in _standaloneVisibilityAncestors) visual.PropertyChanged += StandaloneVisibilityChanged;
+    }
+
+    private void StopStandaloneVisibilityWatch()
+    {
+        var previous = _standaloneVisibilityAncestors;
+        _standaloneVisibilityAncestors = [];
+        foreach (var visual in previous) visual.PropertyChanged -= StandaloneVisibilityChanged;
+    }
+
+    private void StandaloneVisibilityChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
+    {
+        if (e.Property != Visual.IsVisibleProperty || sender is not Visual visual ||
+            !_standaloneVisibilityAncestors.Any(owner => ReferenceEquals(owner, visual))) return;
+        // Also invalidate a release transferring its watch but not yet owning
+        // a task. Its captured lifetime cannot be resurrected by the show.
+        if (_compilerPress?.Link.IsStandaloneRelativeFile == true) CancelCompilerPress();
+        RetireStandaloneCompilerNavigation();
+    }
+
+    // Only standalone quick-click verification is off-dispatcher; a new
+    // pointer visit/detachment retires it instead of leaving a stale local
+    // metadata request running. Established numbered compiler clicks retain
+    // their existing route. The latest receipt belongs only to this canvas.
+    private void StartStandaloneCompilerNavigation(CompilerPress press)
+    {
+        // Transfer the existing press watch: do not leave an unsubscribe/
+        // resubscribe gap across release or invalidate its captured lifetime.
+        RetireStandaloneCompilerNavigation(keepStandaloneWatch: true);
+        var cancellation = new CancellationTokenSource();
+        var completion = press.Workspace.OpenTerminalCompilerLocationAsync(press.Session, press.Link,
+            () => OwnsCompilerPress(press, requirePressRevision: false), cancellation.Token);
+        var visit = new StandaloneCompilerNavigation(cancellation, completion);
+        _standaloneCompilerNavigation = visit;
+        _ = DisposeStandaloneNavigationAsync(visit);
+    }
+
+    private async Task DisposeStandaloneNavigationAsync(StandaloneCompilerNavigation visit)
+    {
+        try { await visit.Completion; }
+        catch (Exception) { AppDiagnostics.Event("terminal.standalone_location_unavailable"); }
+        finally
+        {
+            // A previous completion must not remove a replacement watch.
+            if (ReferenceEquals(_standaloneCompilerNavigation, visit)) StopStandaloneVisibilityWatch();
+            visit.Cancellation.Dispose();
+        }
+    }
+
+    private void RetireStandaloneCompilerNavigation(bool keepStandaloneWatch = false)
+    {
+        var visit = _standaloneCompilerNavigation;
+        _standaloneCompilerNavigation = null;
+        if (!keepStandaloneWatch)
+        {
+            unchecked { _standaloneCompilerLifetime++; }
+            StopStandaloneVisibilityWatch();
+        }
+        // Completion and retirement both run on the owning dispatcher.
+        // A completed visit's cancellation source may already be disposed.
+        if (visit is not null && !visit.Completion.IsCompleted) visit.Cancellation.Cancel();
     }
 
     private void CompilerPressModifierReleased(object? sender, KeyEventArgs e)
@@ -213,8 +297,10 @@ public sealed partial class TerminalCanvas : Control
         // ordinary compiler locations still tolerate unrelated output while the
         // original row and compiler hit remain current.
         var strict = requirePressRevision || press.Link.IsGrepToken || press.Link.IsUnixQuotedEnoent ||
-            press.Link.IsWrappedLocalDiagnostic;
-        return ReferenceEquals(_boundSession, press.Session) && ReferenceEquals(DataContext, press.Workspace) &&
+            press.Link.IsWrappedLocalDiagnostic || press.Link.IsStandaloneRelativeFile;
+        return (!press.Link.IsStandaloneRelativeFile || press.PointerVisit == _compilerPointerVisit &&
+            press.StandaloneLifetime == _standaloneCompilerLifetime) &&
+            ReferenceEquals(_boundSession, press.Session) && ReferenceEquals(DataContext, press.Workspace) &&
             ReferenceEquals(TopLevel.GetTopLevel(this), press.Window) && IsEffectivelyVisible &&
             press.DraftVisit == press.Workspace.ComposerDraftVisit && press.AttachmentVisit == _terminalAttachmentVisit &&
             press.ScrollOffset == _scrollOffset && (!strict || press.ScreenRevision == Volatile.Read(ref _printedWebScreenRevision)) &&
@@ -395,6 +481,7 @@ public sealed partial class TerminalCanvas : Control
         DataContextChanged += RetireCompilerHover;
         DataContextChanged += (_, _) =>
         {
+            RetireStandaloneCompilerNavigation();
             CancelCompilerPress();
             CancelPrintedWebPress();
             RetireTerminalMouse();
@@ -547,6 +634,7 @@ public sealed partial class TerminalCanvas : Control
         if (history <= 0) return;
         var next = history - Math.Clamp(fromOldest, 0, history);
         if (_scrollOffset == next) return;
+        RetireStandaloneCompilerNavigation();
         _scrollOffset = next;
         _wheelRowRemainder = 0;
         CancelCompilerPress();
@@ -572,6 +660,7 @@ public sealed partial class TerminalCanvas : Control
 
     private void DetachSession()
     {
+        RetireStandaloneCompilerNavigation();
         RetireTerminalMouse();
         _reportedSurfaceBackground = null;
         StopCursorBlink();
@@ -928,6 +1017,8 @@ public sealed partial class TerminalCanvas : Control
 
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
+        unchecked { _compilerPointerVisit++; }
+        RetireStandaloneCompilerNavigation();
         CancelCompilerPress();
         CancelPrintedWebPress();
         ClearCompilerHover();
@@ -1069,8 +1160,21 @@ public sealed partial class TerminalCanvas : Control
         var click = _compilerPress;
         var ownsCompilerCapture = ReferenceEquals(e.Pointer.Captured, this) && ReferenceEquals(e.Pointer, _selectionPointer);
         var webClick = ReferenceEquals(e.Pointer.Captured, this) ? _printedWebPress : null;
-        CancelCompilerPress();
+        var transferStandaloneWatch = click?.Link.IsStandaloneRelativeFile == true ? _standaloneVisibilityAncestors : null;
+        CancelCompilerPress(keepStandaloneWatch: transferStandaloneWatch is not null);
         CancelPrintedWebPress();
+        try { FinishPointerRelease(e, click, ownsCompilerCapture, webClick); }
+        finally
+        {
+            if (transferStandaloneWatch is not null && _standaloneCompilerNavigation is null &&
+                ReferenceEquals(transferStandaloneWatch, _standaloneVisibilityAncestors))
+                StopStandaloneVisibilityWatch();
+        }
+    }
+
+    private void FinishPointerRelease(PointerReleasedEventArgs e, CompilerPress? click, bool ownsCompilerCapture,
+        PrintedWebPress? webClick)
+    {
         if (!_selecting) return;
         var completingWord = _wordDrag is not null;
         if (_wordDrag is { } word)
@@ -1108,8 +1212,11 @@ public sealed partial class TerminalCanvas : Control
             e.InitialPressMouseButton == MouseButton.Left && e.KeyModifiers == TerminalLocationModifier &&
             ContainsPrintedWebPoint(e.GetPosition(this)) && PointToCell(e.GetPosition(this)) == press.Cell &&
             OwnsCompilerPress(press, requirePressRevision: true))
-            _ = press.Workspace.OpenTerminalCompilerLocationAsync(press.Session, press.Link,
+        {
+            if (press.Link.IsStandaloneRelativeFile) StartStandaloneCompilerNavigation(press);
+            else _ = press.Workspace.OpenTerminalCompilerLocationAsync(press.Session, press.Link,
                 () => OwnsCompilerPress(press, requirePressRevision: false));
+        }
         if (webClick is not null) OpenPrintedWebPress(webClick, e);
         if (click is not null || webClick is not null || (_selStart == _selEnd && _clickSpanAnchor is null &&
             ReferenceEquals(_dragStartRow, _dragEndRow)))
@@ -1134,6 +1241,7 @@ public sealed partial class TerminalCanvas : Control
 
     protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
     {
+        RetireStandaloneCompilerNavigation();
         CancelCompilerPress();
         CancelPrintedWebPress();
         ClearCompilerHover();

@@ -2266,6 +2266,12 @@ if (only == "native-compiler-unrelated-feed-gesture")
 if (only == "native-terminal-compiler-location")
 {
     ChatControlChecks.TerminalCompilerLocation();
+    Console.WriteLine("native terminal compiler location regression accepted: all existing assertions completed");
+    return 0;
+}
+if (only == "native-terminal-standalone-source")
+{
+    ChatControlChecks.NativeTerminalStandaloneSource();
     return 0;
 }
 if (only == "native-draft-svg-retry")

@@ -8,6 +8,10 @@ namespace LiberCode.Core.Terminal;
 public sealed partial record TerminalCompilerLink(string Path, int? Line, int? Column, int Start, int End)
 {
     private const int MaximumRowLength = 8192;
+
+    // A complete ordinary Linux checkout-relative display row, never a
+    // generic filename embedded in prose. Rendering alone grants no access.
+    public bool IsStandaloneRelativeFile { get; private init; }
     private const string EnoentQuotedLead = "{\"msg\":\"ENOENT: no such file, open '";
     private const string EnoentQuotedTail = "'\"}";
     public bool IsUnixQuotedEnoent { get; private init; }
@@ -305,6 +309,9 @@ public sealed partial record TerminalCompilerLink(string Path, int? Line, int? C
                 span[i] = char.IsControl(cells[i].AddressChar) ? ' ' : cells[i].AddressChar;
         });
         var link = At(content, cell.Col, windows);
+        if (link is null && !windows && OperatingSystem.IsLinux())
+            link = StandaloneRelativeFileAtCell(screen, cell, row, content);
+        if (link is { IsStandaloneRelativeFile: true }) return link;
         if (link is null || link.IsGrepToken &&
             (link.End >= row.Length || TerminalLogicalLink.IsSoftWrapped(screen, cell.Row))) return null;
         if (link.IsUnixQuotedEnoent)
@@ -338,6 +345,42 @@ public sealed partial record TerminalCompilerLink(string Path, int? Line, int? C
         return previous.Skip(boundary).Any(last =>
             (last.Flags & TerminalCellFlags.WideContinuation) != 0 ||
             !char.IsWhiteSpace(last.Char) && !char.IsControl(last.Char)) ? null : link;
+    }
+
+    private static TerminalCompilerLink? StandaloneRelativeFileAtCell(TerminalRenderSnapshot screen,
+        (int Row, int Col) cell, TerminalCell[] row, string content)
+    {
+        // No guessing at resized/cropped or soft-wrapped suffixes. A complete
+        // row also needs padding beyond the hit, rather than a right-edge cut.
+        if (screen.KnownHardDiagnosticRows.Count != screen.Lines.Length ||
+            !screen.KnownHardDiagnosticRows[cell.Row] || TerminalLogicalLink.IsSoftWrapped(screen, cell.Row)) return null;
+        // The rendered grid exposes a visible token and blank padding, not
+        // a filesystem identity for names containing trailing ASCII spaces.
+        var literal = content.AsSpan().TrimEnd(' ');
+        if (literal.Length is < 4 or > 1024 || literal.Length >= row.Length - 1 ||
+            cell.Col >= literal.Length) return null;
+        for (var i = 0; i < literal.Length; i++)
+            if (row[i].Char != literal[i] || row[i].HasWideScalar || row[i].CombiningSuffix is not null ||
+                (row[i].Flags & (TerminalCellFlags.WideContinuation | TerminalCellFlags.ScalarContinuation)) != 0 ||
+                !char.IsAsciiLetterOrDigit(literal[i]) && literal[i] is not ('/' or '_' or '-' or '.' or '@'))
+                return null;
+        for (var i = literal.Length; i < row.Length; i++)
+            if (row[i].Char != ' ' || row[i].HasWideScalar || row[i].CombiningSuffix is not null ||
+                (row[i].Flags & (TerminalCellFlags.WideContinuation | TerminalCellFlags.ScalarContinuation)) != 0)
+                return null;
+        var path = literal.ToString();
+        // An ordinary directory-qualified file (optionally with ./), with
+        // a literal extension. Refuse traversal, aliases, absolute and home
+        // paths, hidden components, URLs, quotes, spaces and generic basenames.
+        var parts = path.Split('/');
+        var first = path.StartsWith("./", StringComparison.Ordinal) ? 1 : 0;
+        if (parts.Length - first < 2) return null;
+        foreach (var part in parts.Skip(first))
+            if (part.Length == 0 || part[0] == '.' || part[^1] == '.') return null;
+        var file = parts[^1];
+        var dot = file.LastIndexOf('.');
+        if (dot <= 0 || dot == file.Length - 1 || !file[(dot + 1)..].All(char.IsAsciiLetterOrDigit)) return null;
+        return new(path, null, null, 0, literal.Length) { IsStandaloneRelativeFile = true };
     }
 
     public static TerminalCompilerLink? At(string text, int character) =>
