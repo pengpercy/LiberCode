@@ -1074,6 +1074,11 @@ if (only == "native-terminal-select-all-shortcut")
     ChatControlChecks.NativeInspectorTerminalSplitCycle(checkSelectAllShortcut: true);
     return 0;
 }
+if (only == "native-terminal-application-keypad")
+{
+    ChatControlChecks.NativeTerminalApplicationKeypad();
+    return 0;
+}
 if (only == "native-terminal-normal-navigation")
 {
     ChatControlChecks.NativeTerminalNormalNavigation();

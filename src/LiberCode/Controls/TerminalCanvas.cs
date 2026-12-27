@@ -1414,6 +1414,7 @@ public sealed partial class TerminalCanvas : Control
             return;
         }
 
+        if (TryHandleLinuxApplicationKeypad(e)) return;
         var appCursor = _boundSession.ScreenBuffer.ApplicationCursorKeys;
         string? seq = e.Key switch
         {

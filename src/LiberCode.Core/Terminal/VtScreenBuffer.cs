@@ -116,6 +116,11 @@ public sealed partial class VtScreenBuffer
     private bool _cursorBlock;
     private bool _cursorBlinking;
     private bool _applicationCursorKeys;
+    private bool _applicationKeypadKeys;
+    // Until a program explicitly resets DEC 1035, a numeric OS keypad
+    // result keeps its existing ordinary text path. This narrow native
+    // implementation does not guess a hardware NumLock modifier mask.
+    private bool _numericApplicationKeypadOptIn;
     private bool _bracketedPasteMode;
     private bool _focusReportingMode;
 
@@ -138,6 +143,17 @@ public sealed partial class VtScreenBuffer
 
     public string Title { get; private set; } = "";
     public bool ApplicationCursorKeys { get { lock (_sync) return _applicationCursorKeys; } }
+    public string? EncodeApplicationKeypadDigit(int digit)
+    {
+        if (digit is < 0 or > 9) return null;
+        lock (_sync)
+            return _applicationKeypadKeys && _numericApplicationKeypadOptIn
+                ? "\x1bO" + (char)('p' + digit) : null;
+    }
+    public string? EncodePlainKeypadCenter()
+    {
+        lock (_sync) return !_applicationKeypadKeys ? "\x1b[E" : null;
+    }
     // Operates only on exact macOS Option or Command horizontal chords, not DECCKM.
     // The application and prompt use different protocols when the alternate screen is active.
     public string? EncodeMacHorizontalCursorKey(char direction, bool commandOnly)
@@ -681,6 +697,11 @@ public sealed partial class VtScreenBuffer
             case >= '\x20' and <= '\x2F':
                 _state = ParseState.EscapeIntermediate;
                 return;
+            case '=': // DECKPAM
+            case '>': // DECKPNM
+                _applicationKeypadKeys = ch == '=';
+                _state = ParseState.Ground;
+                return;
             case '7':
                 _savedCursorCol = _cursorCol;
                 _savedCursorRow = _cursorRow;
@@ -707,6 +728,7 @@ public sealed partial class VtScreenBuffer
                 _state = ParseState.Ground;
                 return;
             case 'c':
+                _applicationKeypadKeys = _numericApplicationKeypadOptIn = false;
                 _cursorBlock = _cursorBlinking = false;
                 _focusReportingMode = false;
                 ResetTerminalMouseMode();
@@ -811,6 +833,8 @@ public sealed partial class VtScreenBuffer
                     {
                         case 1: _applicationCursorKeys = enable; break;
                         case 25: _cursorVisible = enable; break;
+                        case 66 when ordinaryDecParameters: _applicationKeypadKeys = enable; break;
+                        case 1035 when ordinaryDecParameters: _numericApplicationKeypadOptIn = !enable; break;
                         case 1000 or 1002 or 1003 or 1005 or 1006 or 1016 when ordinaryDecParameters:
                             ApplyTerminalMouseMode(p, enable);
                             break;
