@@ -669,6 +669,14 @@ public sealed partial class MarkdownBody : ContentControl
                 body.Children.Add(LocalFootnoteDefinition(footnotes, footnote.Note, definition));
                 lineIndex = footnote.After;
             }
+            else if (_localFootnotes is { } localNotes && IsRenderedLocalDuplicateFootnote(localNotes, lineIndex))
+            {
+                // No rendered block or Find ordinal is allocated for a
+                // duplicate definition. The original source and line offsets
+                // remain untouched, including the source editor's raw Find.
+                lineIndex++;
+                continue;
+            }
             else if (IsTableStart(lines, lineIndex))
             {
                 body.Children.Add(BuildTable(lines, ref lineIndex, files));

@@ -2870,7 +2870,7 @@ b54d1e5e24352094	packages/shared/src/markdownChunks.test.ts	175	gap_confirmed		�
 7bebf1de986227f8	packages/shared/src/markdownChunks.test.ts	198	gap_confirmed		不引入跨分片引用定义传播和附加的路径授权。
 ffb65807f671ef0d	packages/shared/src/markdownChunks.test.ts	298	gap_confirmed		没有分片引用定义首文档优先机制，不能把显式链接等同为该规则。
 92a37c9168f19b9b	packages/shared/src/markdownChunks.test.ts	307	partial_verified	T3MarkdownFrontmatterTests; ChatControlChecks.T3NativeFrontmatterMasking	BOM/CRLF 和前置元数据偏移验证；无 T3 引用种子/任务写入偏移。
-0a596949de53cd7c	packages/shared/src/markdownChunks.test.ts	323	gap_confirmed		未实现跨分片脚注定义、占位与导航索引。
+0a596949de53cd7c	packages/shared/src/markdownChunks.test.ts	323	partial_verified	native-files-duplicate-footnote; T3MarkdownFootnoteSpansTests	Linux Headless 深浅主题：原生本地 Files Markdown 预览精确冻结长文档的两个首定义、三个引用和延续文本，普通单行重复定义仅在其首定义与引用实际已渲染后不再显示；物理跳转返回第二个独立引用，源编辑器原始 UTF-16 Find、文件字节及会话记录不变；结构化、多行、未引用、嵌套、代码围栏与未知内容保留。未实现 T3 跨分片脚注种子、占位或浏览器完整分块；聊天、PR 路径不变。
 6002a688d809f7c8	packages/shared/src/markdownChunks.test.ts	393	gap_confirmed		原生任务完成态只读，无脚注种子和偏移驱动的任务编辑。
 8fa13089b6f11fd6	packages/shared/src/markdownChunks.test.ts	430	gap_confirmed		28 个启用数学的上游参数都依赖尚无的 GFM/数学脚注导航。
 688a72d0c96b0487	packages/shared/src/markdownChunks.test.ts	522	gap_confirmed		3 个禁用数学的上游参数也依赖同一尚未实现的脚注模型。
