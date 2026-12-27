@@ -80,6 +80,7 @@ public sealed class InspectorXlsxGrid : UserControl
         IsEffectivelyVisible && IsEffectivelyEnabled && _canCopyCell &&
         _selected is { IsRange: false } selection && address.Length != 0 &&
         string.Equals(selection.Address, address, StringComparison.Ordinal) &&
+        HasCopyableCachedCell(sheet, selection.Focus) &&
         string.Equals(sheet.ValueAt(selection.Focus), value, StringComparison.Ordinal) &&
         string.Equals(_selectedAddress, address, StringComparison.Ordinal) &&
         string.Equals(_selectedValue, value, StringComparison.Ordinal);
@@ -219,9 +220,17 @@ public sealed class InspectorXlsxGrid : UserControl
         SetAndRaise(SelectedAddressProperty, ref _selectedAddress, _selected?.Address ?? "");
         SetAndRaise(SelectedValueProperty, ref _selectedValue,
             _selected is { IsRange: false } cell ? Sheet?.ValueAt(cell.Focus) ?? "" : "");
-        SetAndRaise(CanCopyCellProperty, ref _canCopyCell, _selected is { IsRange: false });
+        SetAndRaise(CanCopyCellProperty, ref _canCopyCell, _selected is { IsRange: false } selected &&
+            Sheet is { } sheet && HasCopyableCachedCell(sheet, selected.Focus));
         PublishRangeCopy();
     }
+
+    // Header-mode cached tables can contain a visual blank where the
+    // original delimited record omitted its trailing field. It has no copy
+    // authority; an explicitly present empty source cell still does.
+    private bool HasCopyableCachedCell(XlsxSheetPreview sheet, XlsxGridCell cell) =>
+        !FirstRowAsHeader || cell.Row > 1 && cell.Row <= sheet.Rows.Count &&
+        cell.Column > 0 && cell.Column <= sheet.Rows[cell.Row - 1].Count;
 
     // This is a snapshot of the actual current cached selection, not a new file
     // read. Its identity is retired even when a later selection has equal values.

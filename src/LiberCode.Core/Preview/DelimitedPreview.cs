@@ -36,9 +36,12 @@ public sealed record DelimitedPreview(IReadOnlyList<IReadOnlyList<string>> Rows,
     public XlsxSheetPreview? CreateReadOnlyGrid()
     {
         if (Truncated || Rows.Count is < 2 or > 100) return null;
-        var columns = ColumnCount;
+        // The header defines the visible column extent. A complete short
+        // record (including an empty record) may omit trailing fields.
+        // Never synthesize source cells or admit a field beyond the header.
+        var columns = Rows[0].Count;
         if (columns is < 1 or > 30 ||
-            Rows.Any(row => row.Count != columns || row.Any(cell => cell.Length > 2000)))
+            Rows.Any(row => row.Count < 1 || row.Count > columns || row.Any(cell => cell.Length > 2000)))
             return null;
         var navigation = XlsxSheetNavigation.CreatePlain(Rows);
         return navigation is null ? null : new("Delimited table", Rows, false) { Navigation = navigation };

@@ -942,7 +942,7 @@ fe8e721d0c76ae06	apps/web/src/components/files/RenderedMarkdownFind.logic.test.t
 725293bf5da53f72	apps/web/src/components/files/binaryPreview.worker.test.ts	26	partial_verified	LocalArchivePreviewTests.OnlyPreviewableTarMembersExposeBytesWithoutCopyingTheSnapshot; chat-browser-links	Linux 深浅主题真实原生条目列表、超限/空与硬链接、继续预览与缺少条目；零拷贝持有快照切片，不复用上游 Worker 的精确复制字节计数。
 2fedeb0e4c5469ef	apps/web/src/components/files/binaryPreview.worker.test.ts	113	verified	LocalArchivePreviewTests.PlainGzipOnlyBecomesTarWhenFirstHeaderChecksOut; chat-browser-links	两种冻结 GZIP 首部数据，真 TAR 列 notes.txt / 3 字节并读出正文，伪首部保持普通 GZIP notes / 2048 字节；用原生点击深浅主题验证。
 378209a03d3160f6	apps/web/src/components/files/largeText.worker.test.ts	46	partial_verified	T3LargeTextWorkerContentBoundaryTests	保留原生有界 TSV 行和内部 BOM，不涵盖 worker 页面索引。
-1836488f3f3de41f	apps/web/src/components/files/largeText.worker.test.ts	60	partial_verified	T3LargeTextWorkerContentBoundaryTests	离线验证带引号跨行、空记录和分号 CSV，不分块读取。
+1836488f3f3de41f	apps/web/src/components/files/largeText.worker.test.ts	60	partial_verified	T3LargeTextWorkerContentBoundaryTests; native-delimited-ragged-grid	离线验证带引号跨行、空记录和分号 CSV，不分块读取。 Linux 深浅主题真实本机完整冻结分号 CSV 可开启只读表格，原始五条记录、标题列宽、引号和 CRLF 字段原样；空记录/普通缺尾字段显示空格位但绝不授予不存在单元格 Copy，明确存在空字段与真实原始多行 Copy 保留。超标题列和截断仍无表格，原始文件/草稿/队列不变。非远程流式分块 worker，部分验证。
 cffe3ee10d3483b1	apps/web/src/components/files/largeText.worker.test.ts	90	partial_verified	T3LargeTextWorkerContentBoundaryTests	验证两行 CP949 单元格，未验证 worker 流式加载分页。
 7b66baf2f5c93740	apps/web/src/components/files/office/sheet-resize.browser.test.ts	8	gap_confirmed		无 XLSX canvas 的 Shift+点击抑制和普通链接打开；原生 ODS 为只读文字。
 ef3e8f5c697bfc4a	apps/web/src/components/files/office/sheet-viewport.test.ts	4	gap_confirmed	-	原生 ODS 文本预览无可复用位图范围内的视口限制。
