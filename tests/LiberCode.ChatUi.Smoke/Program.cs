@@ -3650,6 +3650,11 @@ if (only == "native-home-root-filename-search")
     ChatControlChecks.NativeHomeRootFilenameSearch();
     return 0;
 }
+if (only == "native-file-name-relative-exclusion")
+{
+    ChatControlChecks.NativeFileNameRelativeExclusion();
+    return 0;
+}
 if (only == "native-file-name-negative-extensions")
 {
     ChatControlChecks.NativeFileNameNegativeExtensions();
