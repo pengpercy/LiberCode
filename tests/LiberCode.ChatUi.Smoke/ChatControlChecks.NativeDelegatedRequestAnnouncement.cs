@@ -15,7 +15,7 @@ namespace LiberCode.ChatUi.Smoke;
 
 internal static partial class ChatControlChecks
 {
-    internal static void NativeDelegatedRequestAnnouncement()
+    internal static void NativeDelegatedRequestAnnouncement(bool attentionStretch = false)
     {
         // Frozen ThreadNotificationCoordinator.badge.browser.test.ts:264, 2d6c90b22d76a833.
         const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
@@ -109,6 +109,32 @@ internal static partial class ChatControlChecks
                 Frame();
                 Pump(120);
                 AssertOnly(2);
+                if (attentionStretch)
+                {
+                    MountReceipt(task with { PendingApprovalId = a.Id }, a);
+                    Frame();
+                    Pump(150);
+                    if (notices.Count == 3)
+                        Console.WriteLine("attention-stretch native old outcome: A was announced again during uninterrupted A-B-A.");
+                    Require(notices.Count == 2,
+                        "attention-stretch red: actual parent approval A must not repeat before attention ends.");
+                    AssertOnly(2);
+                    tasks.Remove(taskId);
+                    pending.Remove(child.ThreadId);
+                    typeof(MainWindowViewModel).GetMethod("UpdateThreadRows", hidden)!.Invoke(vm, [false]);
+                    Pump(150);
+                    Require(vm.RunningThreads.Single(row => row.Thread.ThreadId == parent.ThreadId) is
+                        { IsRunning: true, HasPendingTitleInput: false } &&
+                        Field<IReadOnlyDictionary<string, BackgroundThreadAnnouncement.MemoryEntry>>(
+                            vm, "_backgroundAnnouncementMemory")[parent.ThreadId] is { Pending: null, RequestId: null },
+                        "the same mounted parent now has a genuine non-attention frame");
+                    AssertOnly(2);
+                    MountReceipt(task with { PendingApprovalId = a.Id }, a);
+                    Frame();
+                    WaitFor(() => notices.Count >= 3, "the same receipt may announce after a genuine non-attention frame");
+                    AssertOnly(3);
+                    Console.WriteLine("attention-stretch native final: A-B-A quiet, reset then A announces again.");
+                }
                 Require(database.GetThread(parent.ThreadId)!.Turns.Count == 0 &&
                     database.GetThread(child.ThreadId)!.Turns.Count == 0 &&
                     database.GetThread(foreground.ThreadId)!.Turns.Count == 0 &&

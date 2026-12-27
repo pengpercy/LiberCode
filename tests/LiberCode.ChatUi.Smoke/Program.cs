@@ -3406,6 +3406,16 @@ if (only == "native-background-visit")
     ChatControlChecks.NativeBackgroundVisit();
     return 0;
 }
+if (only == "native-attention-stretch-vectors")
+{
+    ChatControlChecks.NativeAttentionStretchVectors();
+    return 0;
+}
+if (only == "native-attention-stretch")
+{
+    ChatControlChecks.NativeDelegatedRequestAnnouncement(attentionStretch: true);
+    return 0;
+}
 if (only == "native-delegated-request-announcement")
 {
     ChatControlChecks.NativeDelegatedRequestAnnouncement();
