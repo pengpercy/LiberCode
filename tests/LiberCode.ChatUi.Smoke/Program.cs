@@ -4761,19 +4761,27 @@ if (only == "native-large-markdown")
     ChatControlChecks.NativeLargeMarkdown();
     return 0;
 }
+if (only == "native-markdown-task-offset-vectors")
+{
+    ChatControlChecks.NativeMarkdownTaskMarkerOffsetVectors();
+    return 0;
+}
 if (only == "native-markdown-task-continuation")
 {
     ChatControlChecks.NativeMarkdownTaskSave(continuation: true);
+    Console.WriteLine("native markdown task continuation guarded actual save accepted.");
     return 0;
 }
 if (only == "native-markdown-task-rebind")
 {
     ChatControlChecks.NativeMarkdownTaskRebind();
+    Console.WriteLine("native markdown task rebind guarded actual save accepted.");
     return 0;
 }
 if (only == "native-markdown-task-save")
 {
     ChatControlChecks.NativeMarkdownTaskSave();
+    Console.WriteLine("native markdown task guarded actual save accepted.");
     return 0;
 }
 if (only == "native-inspector-external-reload-undo")

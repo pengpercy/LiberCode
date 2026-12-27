@@ -2923,8 +2923,8 @@ b6f42194a94962fa	packages/shared/src/markdownPipeline.test.ts	276	gap_confirmed	
 488589ae78bc276e	packages/shared/src/markdownPipeline.test.ts	425	verified	T3MarkdownPipelineNativeTests.WindowsDriveWordsKeepSeparatorsWhileProseEscapesStayLiteral; ChatControlChecks.T3NativeProseEscapes	冻结普通与双反斜杠 Windows、已转义星号、真实 inline code 均显示和搜索一致，不生成新的点击权限。
 05d79c2645ae5511	packages/shared/src/markdownPipeline.test.ts	539	gap_confirmed		原生用户消息另有文字控件，不冒充完整 GFM 用户 AST 和空白的等同。
 b97dfb74b523c765	packages/shared/src/markdownPipeline.test.ts	628	gap_confirmed		明确不把正文绝对路径无条件变成可点文件；只保留已授权结构化入口。
-1e00b502190cee2b	packages/shared/src/markdownTaskList.test.ts	9	gap_confirmed		公共聊天 Markdown 为只读，不移植精确偏移修改源文件或 PR 描述。
-dabbe013560309a9	packages/shared/src/markdownTaskList.test.ts	15	gap_confirmed		没有任务状态编辑入口，不能把无需变更的只读显示当成拒绝过期编辑行为。
+1e00b502190cee2b	packages/shared/src/markdownTaskList.test.ts	9	verified	native-markdown-task-offset-vectors	冻结纯函数三例逐字等价：左括号偏移 2 勾选、14 取消、3 有序列表大写 X 取消；实际原生 SetRenderedTask 经既有行/围栏/状态守卫后调用同一生产 SetTaskMarkerChecked。仅该平台无关纯函数声明，不扩大文件权限或宣称网页/手机点击定位、PR 编辑。
+dabbe013560309a9	packages/shared/src/markdownTaskList.test.ts	15	verified	native-markdown-task-offset-vectors	冻结纯函数两例直接使用偏移 0/200，原文逐字不变；额外负值、整数溢出、残缺/非法标记拒绝，已有实际文件编辑调用仍受原有渲染行与生命周期守卫。仅该纯函数声明，不声称手机点击索引状态或更广编辑权限。
 2637b9907add775c	packages/shared/src/markdownTaskList.test.ts	36	partial_verified	native-markdown-task-continuation	本机可编辑 Markdown 预览可勾选正文在缩进续行的任务；只改该标记的单字节，保留混合行尾、BOM、重复名称和围栏。仍不覆盖移动端通用源码偏移。
 e4033d6345a87d02	packages/shared/src/markdownTaskList.test.ts	47	gap_confirmed		静态相同标签按列表顺序显示，不支持按索引点选并修改文档。
 734ed09cabe36906	packages/shared/src/markdownTaskList.test.ts	58	gap_confirmed		没有可写任务点击或偏移流程，未移植过期索引/文本检查。
