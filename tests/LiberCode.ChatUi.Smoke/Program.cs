@@ -471,6 +471,7 @@ if (only == "native-gitlab-project-merge-strategies")
 if (only == "native-sidebar-missing-worktree")
 {
     ChatControlChecks.NativeSidebarMissingWorktree();
+    Console.WriteLine("native sidebar missing worktree regression accepted: all existing assertions completed");
     return 0;
 }
 if (only == "native-collapsed-plan-fence")
@@ -2770,6 +2771,11 @@ if (only == "native-pending-question-navigation")
 if (only == "native-draft-review-cancel")
 {
     ChatControlChecks.T3NativeDraftReviewCancelBoundary();
+    return 0;
+}
+if (only == "native-sidebar-committed-copy-path")
+{
+    ChatControlChecks.NativeSidebarCommittedCopyPath();
     return 0;
 }
 if (only == "native-sidebar-demo-metadata")
