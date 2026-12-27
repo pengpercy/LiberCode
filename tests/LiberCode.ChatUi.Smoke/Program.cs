@@ -2867,9 +2867,15 @@ if (only == "native-composer-plan-mode-label")
     ChatControlChecks.NativeComposerPlanModeLabel();
     return 0;
 }
+if (only == "native-composer-ordered-prose-paste")
+{
+    ChatControlChecks.NativeComposerOrderedProsePaste();
+    return 0;
+}
 if (only == "native-composer-list-literal")
 {
     ChatControlChecks.T3NativeComposerListLiteral();
+    Console.WriteLine("Native existing composer literal list paste regression completed.");
     return 0;
 }
 if (only == "native-historical-agent-completion")

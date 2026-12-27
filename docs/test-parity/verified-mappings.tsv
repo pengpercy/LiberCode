@@ -1293,7 +1293,7 @@ b6a6e43345d97f5f	apps/web/src/composer-list-continuation.test.ts	72	verified	nat
 18a2cc0797e70a2d	apps/web/src/composer-list-continuation.test.ts	86	verified	native-composer-ordered-newline	实际原生 Enter 对点和右括号两类有序分隔符按各自格式续编号。
 ca0498d319d6018d	apps/web/src/composer-list-continuation.test.ts	96	verified	native-composer-ordered-newline	重新编号仅作用在连续同级项，在空行或换分隔符停止，保持原缩进和嵌套。
 3a74a62c5cd4b203	apps/web/src/composer-list-split.browser.test.ts	63	verified	native-composer-fence-exit	原生编辑器在完整顶层代码围栏第一行行首按退格，移除两端围栏，正文、光标和撤销保持正确，SQLite 重开保留。未宣称其他嵌套富文本语义。
-0d743e6ccf6ede34	apps/web/src/composer-list-split.browser.test.ts	75	partial_verified	native-composer-list-literal	现有本机正文多行带空行保留原文，无富文本自动列表退出。
+0d743e6ccf6ede34	apps/web/src/composer-list-split.browser.test.ts	75	partial_verified	native-composer-list-literal; native-composer-ordered-prose-paste	Linux原生普通列表尾部真实物理粘贴两行纯文本：既有顶层 bullet 和新增经相邻同分隔符普通编号链及边界证明的顶层有序项插入两换行，保持后续正文、一次撤销和独立持久草稿；新增编号路径遇代码、任务、模糊行、嵌套编号正文、硬换行、可能的更早原始HTML或编号结构剪贴板仍字面处理；非空选区、明确纯文本粘贴及非普通格式行为不变。未验证网页富文本节点树、任意多块或其他平台。
 997f8c4e106399f7	apps/web/src/composer-list-split.browser.test.ts	85	partial_verified	native-composer-list-literal	原生 Shift+Enter 字面换行保持实际标记，无富文本结构拆分。
 59fac3d276a2e84c	apps/web/src/composer-logic.test.ts	58	partial_verified	ComposerEnterPolicy; Composer source	原生区分发送、原生编辑和拦截，非 T3 完整快速/后台矩阵。
 bb0eba44d26aed3d	apps/web/src/composer-logic.test.ts	77	verified	native-draft-background-shortcut	Linux light/dark local project draft shortcut sends one background turn without selecting it; Core verifies stale receipt refusal and single-winner promotion, not remote or worktree parity.
