@@ -180,6 +180,11 @@ public sealed partial class MainWindowViewModel
                 var ignore = UiText.T("未能应用 Git 忽略规则。");
                 status = status.Length == 0 ? ignore : status + " " + ignore;
             }
+            if (result.RootIgnoreRulesUnavailable)
+            {
+                var ignore = UiText.T("无法完整应用 .ignore 规则，未应用这些规则。");
+                status = status.Length == 0 ? ignore : status + " " + ignore;
+            }
             var fallback = UiText.T("正则表达式无效，已按字面文本搜索。");
             FileContentSearchStatus = !result.IsLiteralFallback ? status :
                 status.Length == 0 ? fallback : fallback + " " + status;

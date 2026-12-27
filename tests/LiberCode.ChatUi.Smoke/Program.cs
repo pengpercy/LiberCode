@@ -1621,11 +1621,17 @@ if (only == "native-project-content-search-file-cap")
 if (only == "native-project-content-git-ignore")
 {
     ChatControlChecks.NativeProjectContentSearch(checkGitIgnore: true);
+    Console.WriteLine("Native project content Git ignore regression completed: existing native assertions returned");
     return 0;
 }
 if (only == "native-project-content-search")
 {
     ChatControlChecks.NativeProjectContentSearch();
+    return 0;
+}
+if (only == "native-project-content-root-ignore")
+{
+    ChatControlChecks.NativeProjectContentRootIgnore();
     return 0;
 }
 if (only == "native-project-content-extension")

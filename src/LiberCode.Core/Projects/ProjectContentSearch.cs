@@ -20,6 +20,7 @@ public sealed record ProjectContentSearchResult(IReadOnlyList<ProjectContentMatc
     bool IsIncomplete, bool RootUnavailable, bool IsLiteralFallback = false)
 {
     public bool IgnoreRulesUnavailable { get; init; }
+    public bool RootIgnoreRulesUnavailable { get; init; }
 }
 
 public sealed record VerifiedProjectContentPreview(string FullPath, string Text);
@@ -53,6 +54,8 @@ public static class ProjectContentSearch
         var literal = !useRegex && !matchCase && query.Any(c => c > 0x7f)
             ? new ProjectSearchLiteral(query, wholeWord) : null;
         var files = new List<(string Relative, byte[] Bytes)>();
+        byte[]? rootIgnoreSnapshot = null;
+        var hasCapturedNestedIgnore = false;
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var remaining = TotalBytes;
         var incomplete = false;
@@ -87,6 +90,11 @@ public static class ProjectContentSearch
                     if (!SafeRelative(relative) || !seen.Add(relative)) return new([], false, true);
                     var bytes = new byte[(int)size];
                     await output.ReadExactlyAsync(bytes, token).ConfigureAwait(false);
+                    // These bytes have already passed the same handle-relative, same-mount
+                    // regular single-link snapshot guard as all other search candidates.
+                    // Keep the root rules even when the query has an extension selector.
+                    if (relative == ".ignore") rootIgnoreSnapshot = bytes;
+                    else if (relative.EndsWith("/.ignore", StringComparison.Ordinal)) hasCapturedNestedIgnore = true;
                     if (extension is not null && !relative.EndsWith(extension, StringComparison.OrdinalIgnoreCase))
                         continue;
                     files.Add((relative, bytes));
@@ -99,11 +107,19 @@ public static class ProjectContentSearch
             var ignored = await LocalFileTreeIgnoredPaths.ReadCheckoutPathsAsync(fullRoot,
                 files.Select(file => file.Relative).ToArray(), token).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
+            // This post-capture presentation filter does not prune traversal:
+            // even excluded files consume the native scan budgets. If the
+            // scan is incomplete, an omitted nested .ignore could override a
+            // root rule. Conservatively use none when that cannot be excluded.
+            // Never seek rules from a second path-based scan or a symlink.
+            var rootIgnoreRules = rootIgnoreSnapshot is null || hasCapturedNestedIgnore || incomplete
+                ? null : ParseRootDirectoryIgnoreRules(rootIgnoreSnapshot);
             var matches = new List<ProjectContentMatch>();
             foreach (var (relative, bytes) in files)
             {
                 token.ThrowIfCancellationRequested();
-                if (ignored?.Contains(relative) == true) continue;
+                if (ignored?.Contains(relative) == true ||
+                    rootIgnoreRules is not null && MatchesDirectoryIgnoreRule(relative, rootIgnoreRules)) continue;
                 if (Decode(bytes, relative) is not { } text) continue;
 
                 using var reader = new StringReader(text);
@@ -142,9 +158,56 @@ public static class ProjectContentSearch
             }
             return new(matches.OrderBy(hit => hit.RelativePath, StringComparer.Ordinal)
                 .ThenBy(hit => hit.LineNumber).ToArray(), incomplete, false, pattern?.IsLiteralFallback == true)
-                { IgnoreRulesUnavailable = ignored is null };
+                { IgnoreRulesUnavailable = ignored is null,
+                    RootIgnoreRulesUnavailable = (rootIgnoreSnapshot is not null || hasCapturedNestedIgnore) &&
+                        rootIgnoreRules is null };
         }
         catch (Exception error) when (IsUnavailable(error)) { return new([], false, true); }
+    }
+
+    // A deliberately small, all-or-nothing subset of the root .ignore file:
+    // a literal, unanchored directory component followed by '/'. Such rules
+    // match directory names at every depth, not similarly named files or
+    // siblings. Unsupported glob/negation/escaping must not silently apply
+    // only the positive subset and accidentally hide a user's intended files.
+    // Root rules are also withheld for securely known nested rules or an
+    // incomplete scan. The subset does not claim inaccessible/omitted rules.
+    private static HashSet<string>? ParseRootDirectoryIgnoreRules(byte[] snapshot)
+    {
+        try
+        {
+            var text = StrictUtf8.GetString(snapshot);
+            var lines = text.Split('\n');
+            if (lines.Length > 256) return null;
+            var rules = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var raw in lines)
+            {
+                // Frozen IgnorePatterns.ts splits LF only and strips at most
+                // one terminal CR. A bare CR never introduces a new rule.
+                // Comments are still comments over their complete LF line.
+                var line = raw.EndsWith('\r') ? raw[..^1] : raw;
+                if (line.Length == 0 || line.StartsWith('#')) continue;
+                if (line.Length is < 2 or > 129 || !line.EndsWith('/')) return null;
+                var name = line[..^1];
+                if (name is "." or ".." ||
+                    !name.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.')) return null;
+                rules.Add(name);
+            }
+            return rules;
+        }
+        catch (DecoderFallbackException) { return null; }
+    }
+
+    private static bool MatchesDirectoryIgnoreRule(string relative, HashSet<string> rules)
+    {
+        for (var start = 0; start < relative.Length;)
+        {
+            var slash = relative.IndexOf('/', start);
+            if (slash < 0) return false; // The final component is a file, never a directory.
+            if (rules.Contains(relative[start..slash])) return true;
+            start = slash + 1;
+        }
+        return false;
     }
 
     private static (string Text, IReadOnlyList<FileWordRange> Ranges) ProjectSnippet(string line,
