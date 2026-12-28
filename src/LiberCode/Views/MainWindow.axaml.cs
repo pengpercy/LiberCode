@@ -246,6 +246,7 @@ public partial class MainWindow : Window
         {
             if (change.Property == WindowStateProperty || change.Property == IsVisibleProperty)
             {
+                ++_titlebarHistorySurfaceRevision;
                 if (!IsVisible || WindowState == WindowState.Minimized) CancelPendingBackgroundAnnouncements();
                 RefreshConversationVisit();
             }
@@ -352,6 +353,7 @@ public partial class MainWindow : Window
         }
         if (!ReferenceEquals(_workspace, workspace))
         {
+            ++_titlebarHistorySurfaceRevision;
             _pendingInspectorClose = null;
             _newConversationShortcutHeld = false;
             _archiveUndoOwnsEditor = false;
@@ -557,6 +559,12 @@ public partial class MainWindow : Window
     {
         if (sender is not MainWindowViewModel workspace)
             return;
+
+        if (ReferenceEquals(_workspace, workspace) &&
+            (args.PropertyName is nameof(MainWindowViewModel.IsOverlayOpen) or nameof(MainWindowViewModel.IsModelPickerOpen)
+                or nameof(MainWindowViewModel.IsSettingsOpen) or nameof(MainWindowViewModel.IsComposerMenuOpen)
+                or nameof(MainWindowViewModel.IsViewingNativeAgent)))
+            ++_titlebarHistorySurfaceRevision;
 
         if ((args.PropertyName is nameof(MainWindowViewModel.ActiveThread) or nameof(MainWindowViewModel.ComposerDraftVisit) or
                 nameof(MainWindowViewModel.IsProjectDraftOpen)) &&
@@ -1244,17 +1252,33 @@ public partial class MainWindow : Window
                 RequestFocusAfterSideReplyEntry(workspace, entry);
         }
     }
-    private void PreviousThread(object? sender, RoutedEventArgs args) => StepThread(-1);
-    private void NextThread(object? sender, RoutedEventArgs args) => StepThread(1);
-
-    private void StepThread(int direction)
+    private long _titlebarHistorySurfaceRevision;
+    private async void PreviousThread(object? sender, RoutedEventArgs args)
     {
-        if (_workspace?.ActiveThread is not { } active)
-            return;
+        if (sender is Button button) await StepThreadHistoryAsync(button, -1);
+    }
 
-        var index = _workspace.Threads.IndexOf(active) + direction;
-        if (index >= 0 && index < _workspace.Threads.Count)
-            _workspace.SelectThreadCommand.Execute(_workspace.Threads[index]);
+    private async void NextThread(object? sender, RoutedEventArgs args)
+    {
+        if (sender is Button button) await StepThreadHistoryAsync(button, 1);
+    }
+
+    private async Task StepThreadHistoryAsync(Button button, int direction)
+    {
+        if (_workspace is not { } workspace) return;
+        var inputRevision = _terminalThreadNavigationInputRevision;
+        var surfaceRevision = _titlebarHistorySurfaceRevision;
+        if (!CanNavigate()) return;
+        try { await workspace.NavigateThreadVisitAsync(direction, CanNavigate); }
+        catch (OperationCanceledException) { }
+
+        bool CanNavigate() => ReferenceEquals(_workspace, workspace) && ReferenceEquals(DataContext, workspace) &&
+            inputRevision == _terminalThreadNavigationInputRevision && surfaceRevision == _titlebarHistorySurfaceRevision &&
+            TopLevel.GetTopLevel(button) == this && button.IsEffectivelyVisible && button.IsEffectivelyEnabled &&
+            IsActive && IsVisible && !workspace.IsOverlayOpen && !workspace.IsSettingsOpen &&
+            !workspace.IsModelPickerOpen && !workspace.IsComposerMenuOpen &&
+            !DetailsPopup.IsOpen && !DeleteConversationOverlay.IsVisible && _conversationTitleEdit is null &&
+            _commandPalette is not { IsVisible: true } && !OpenedPopups.Any(popup => popup.IsLightDismissEnabled);
     }
 
     internal Task<bool> ConfirmConversationDeletionAsync(IReadOnlyList<ThreadRecord> threads, Control invoker)

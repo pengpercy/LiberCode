@@ -3136,6 +3136,11 @@ if (only == "native-thread-navigation-shortcuts")
     ChatControlChecks.NativeThreadNavigationShortcuts();
     return 0;
 }
+if (only == "native-titlebar-thread-history")
+{
+    ChatControlChecks.NativeTitlebarThreadHistory();
+    return 0;
+}
 if (only == "native-composer-usage-shortcut")
 {
     ChatControlChecks.NativeComposerUsageShortcut();
@@ -4760,6 +4765,8 @@ if (only is "inspector-sidebar-latest" or "inspector-sidebar-conflict" or "inspe
     ChatControlChecks.InspectorExistingTextSave(sidebarNavigation: true,
         sidebarConflict: only == "inspector-sidebar-conflict", sidebarReselect: only == "inspector-sidebar-reselect",
         paletteNavigation: only == "inspector-palette-latest");
+    if (only == "inspector-sidebar-latest") Console.WriteLine("Existing guarded sidebar latest route regression completed.");
+    if (only == "inspector-sidebar-conflict") Console.WriteLine("Existing guarded sidebar conflict regression completed.");
     return 0;
 }
 if (only == "native-inspector-window-close")
