@@ -7,6 +7,10 @@ namespace LiberCode.Core.Persistence;
 /// <summary>Activity and measured root token observations recorded by this LiberCode workspace, not account or billing usage.</summary>
 public sealed record LocalUsageSummary(long StartedRuns, long TimedRuns, long ProviderMilliseconds, long MalformedEvents = 0)
 {
+    // Only inspected, already typed local token candidates excluded by the
+    // existing scalar/model/session validation. Not SQL-filtered records or
+    // external/provider usage. Zero also means no completed bounded scan on a limit.
+    public int RejectedMeasuredTokenRows { get; init; }
     public LocalMeasuredTokenSummary? MeasuredTokens { get; init; }
     public LocalReferenceCostSummary? ReferenceCosts { get; init; }
 }
@@ -86,9 +90,9 @@ public sealed partial class SqliteOrchestrationEngine
             activity = new(reader.GetInt64(0), reader.GetInt64(1), reader.GetInt64(2), reader.GetInt64(3));
         }
         // Read measured counts from the very same read snapshot and time range.
-        var tokens = ReadLocalMeasuredTokens(conn, snapshot, start, end, includeThrough);
+        var tokens = ReadLocalMeasuredTokens(conn, snapshot, start, end, includeThrough, out var rejected);
         var reference = ReadLocalReferenceCosts(conn, snapshot, tokens);
         snapshot.Commit();
-        return activity with { MeasuredTokens = tokens, ReferenceCosts = reference };
+        return activity with { MeasuredTokens = tokens, ReferenceCosts = reference, RejectedMeasuredTokenRows = rejected };
     }
 }

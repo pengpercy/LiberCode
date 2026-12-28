@@ -13,8 +13,9 @@ public sealed partial class SqliteOrchestrationEngine
     private const int LocalMeasuredModelLimit = 64;
 
     private static LocalMeasuredTokenSummary? ReadLocalMeasuredTokens(SqliteConnection connection,
-        SqliteTransaction snapshot, DateTimeOffset start, DateTimeOffset end, bool includeThrough)
+        SqliteTransaction snapshot, DateTimeOffset start, DateTimeOffset end, bool includeThrough, out int rejected)
     {
+        rejected = 0;
         using var command = connection.CreateCommand();
         command.Transaction = snapshot;
         // Only constant internal paths enter this SQL builder. Null means an
@@ -113,23 +114,40 @@ public sealed partial class SqliteOrchestrationEngine
         var inspected = 0;
         while (reader.Read())
         {
-            if (++inspected > LocalMeasuredRecordLimit) return new([], LimitExceeded: true);
+            if (++inspected > LocalMeasuredRecordLimit)
+            {
+                // A stopped scan cannot claim a complete rejected-row count.
+                rejected = 0;
+                return new([], LimitExceeded: true);
+            }
             var driver = (ProviderDriverKind)reader.GetInt64(0);
             var model = reader.GetString(1);
             if (model.Length is 0 or > 200 || string.IsNullOrWhiteSpace(model) ||
                 model.Any(ch => char.IsControl(ch) || char.GetUnicodeCategory(ch) is UnicodeCategory.Format or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator) ||
-                !ProviderSessionCheckpoint.IsNativeSessionId(reader.GetString(2))) continue;
+                !ProviderSessionCheckpoint.IsNativeSessionId(reader.GetString(2)))
+            {
+                rejected++;
+                continue;
+            }
 
             long? input = ReadCount(3), output = ReadCount(4), read = ReadCount(5), write = ReadCount(6);
             if (input is not { } knownInput || knownInput < 0 || output is not { } knownOutput || knownOutput < 0 ||
                 read < 0 || write < 0 || read > knownInput || write > knownInput ||
-                driver == ProviderDriverKind.Claude && (decimal)(read ?? 0) + (write ?? 0) > knownInput) continue;
+                driver == ProviderDriverKind.Claude && (decimal)(read ?? 0) + (write ?? 0) > knownInput)
+            {
+                rejected++;
+                continue;
+            }
 
             chart.Add(reader.IsDBNull(8) ? null : reader.GetString(8), driver, (decimal)knownInput + knownOutput);
             var key = (driver, model);
             if (!groups.TryGetValue(key, out var group))
             {
-                if (groups.Count == LocalMeasuredModelLimit) return new([], LimitExceeded: true);
+                if (groups.Count == LocalMeasuredModelLimit)
+                {
+                    rejected = 0;
+                    return new([], LimitExceeded: true);
+                }
                 group = new(driver, model, 0, 0, 0, 0, 0, 0, 0);
             }
             // Both providers report total input with cache subsets already

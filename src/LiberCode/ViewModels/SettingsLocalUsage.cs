@@ -124,7 +124,11 @@ public sealed partial class SettingsViewModel
         }
         if (summary.MeasuredTokens is not { Models.Count: > 0 } measured)
         {
-            row.SetInformationalHelp("没有完整的本机 Token 观测；不把缺失或部分观测当作零。");
+            if (summary.RejectedMeasuredTokenRows > 0)
+                row.SetInformationalHelp("在已检查的完整原生 Token 候选中，有 {0:N0} 条因缺少必需字段、无效或不一致而跳过；统计可能不完整。{1}没有完整的本机 Token 观测；不把缺失或部分观测当作零。",
+                    summary.RejectedMeasuredTokenRows, Environment.NewLine);
+            else
+                row.SetInformationalHelp("没有完整的本机 Token 观测；不把缺失或部分观测当作零。");
             return;
         }
         static string Cache(decimal count, int known, int total) =>
@@ -133,8 +137,12 @@ public sealed partial class SettingsViewModel
             $"{model.Driver} · {model.ModelId}: {model.Input:N0} / {model.Output:N0} · " +
             $"{Cache(model.CacheRead, model.CacheReadRecords, model.Records)} / " +
             $"{Cache(model.CacheWrite, model.CacheWriteRecords, model.Records)}"));
-        row.SetInformationalHelp("完整原生根轮次观测 {0:N0} 条 / 已开始记录 {1:N0} 条。观测不含部分数据、子代理或唤醒。仅供参考，不是账单或剩余额度。{2}模型：输入 / 输出 · 缓存读取 / 写入（已知条数/总条数；已包含在输入中）{2}{3}",
-            measured.Models.Sum(model => model.Records), summary.StartedRuns, Environment.NewLine, lines);
+        if (summary.RejectedMeasuredTokenRows > 0)
+            row.SetInformationalHelp("在已检查的完整原生 Token 候选中，有 {0:N0} 条因缺少必需字段、无效或不一致而跳过；统计可能不完整。{1}完整原生根轮次观测 {2:N0} 条 / 已开始记录 {3:N0} 条。观测不含部分数据、子代理或唤醒。仅供参考，不是账单或剩余额度。{1}模型：输入 / 输出 · 缓存读取 / 写入（已知条数/总条数；已包含在输入中）{1}{4}",
+                summary.RejectedMeasuredTokenRows, Environment.NewLine, measured.Models.Sum(model => model.Records), summary.StartedRuns, lines);
+        else
+            row.SetInformationalHelp("完整原生根轮次观测 {0:N0} 条 / 已开始记录 {1:N0} 条。观测不含部分数据、子代理或唤醒。仅供参考，不是账单或剩余额度。{2}模型：输入 / 输出 · 缓存读取 / 写入（已知条数/总条数；已包含在输入中）{2}{3}",
+                measured.Models.Sum(model => model.Records), summary.StartedRuns, Environment.NewLine, lines);
     }
 
     private static void SetReferenceCostHelp(SettingRowViewModel row, LocalUsageSummary usage)

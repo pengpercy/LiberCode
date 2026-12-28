@@ -3296,7 +3296,7 @@ d7ad048a2219dc6d	packages/shared/src/toolOutput.test.ts	158	partial_verified	T3T
 e389e4d3879abdad	packages/shared/src/triagePrompt.test.ts	13	gap_confirmed		原生不解析或跨机器重写排查手册指令；不会从普通草稿复制冒充迁移。
 b9cefd4af602d1eb	packages/shared/src/triagePrompt.test.ts	22	gap_confirmed		无既有准备好 playbook 目标与来源范围的重写入口。
 1663dfe9d3a8faf8	packages/shared/src/triagePrompt.test.ts	34	gap_confirmed		原生普通草稿不认排查手册提示类型；无匹配的原生识别器可验。
-b229d5c27e5bbe8f	packages/shared/src/usageFormat.test.ts	26	gap_confirmed		本机跳过坏记录的提示不同于跨环境合并多类被跳过记录。
+b229d5c27e5bbe8f	packages/shared/src/usageFormat.test.ts	26	partial_verified	native-local-token-invalid-warning	冻结 :26 Linux 原生同一 SQLite 读快照已有类型的完整本机 Token 候选，实际检查的 Codex 1 + Claude 11 条必需字段缺失、无效或不一致被拒绝，挂载 Usage 显示一条合计 12 警告；24h 精确 7、只有无效记录时不宣称零、正常清除告警、超限不提供部分拒绝数。原有效计数、图形、手动参考估算及原始存储不变，不计其他 SQL 排除项或跨主机/提供方/账户记录。非上游跨环境来源警告合并。
 2af35282165746ad	packages/shared/src/usageFormat.test.ts	39	partial_verified	ChatControlChecks.AccountUsageSettings	本机实际额度卡片使用选定应用语言的小数点或系统小数逗号，不把 0 当缺失；不是上游 token/费用微型格式化向量。
 99f86c8e94e7908c	packages/shared/src/usageFormat.test.ts	56	partial_verified	NativeLocalUsage24HourTests.ReadsExactlyTheMinuteAlignedTwentyFourHourWindowFromLocalSqlite; native-local-usage-24h	本机用量设置在既有最近七天之外可切换最近24小时；真实 SQLite 固定时钟 2026-08-11T12:37:42.123Z 严格匹配冻结分钟边界（左闭右开，3条合计6000ms），原7天读数与原始事件不变。仅统计本机执行/耗时，不声称 T3 跨环境 token、逐小时请求合同或账户用量等价。
 96db80c802e1cd5c	packages/shared/src/usageLimits.test.ts	75	gap_confirmed		缺少 T3 的空会话、明确拒绝及到期后候补路由语义。
