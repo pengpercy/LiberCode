@@ -2229,6 +2229,11 @@ if (only == "native-terminal-fractional-wheel")
     Console.WriteLine("Native existing terminal fractional wheel regression completed.");
     return 0;
 }
+if (only == "native-terminal-stationary-triple")
+{
+    ChatControlChecks.NativeTerminalStationaryTriple();
+    return 0;
+}
 if (only == "native-terminal-word-drag")
 {
     ChatControlChecks.NativeTerminalWordDrag();
