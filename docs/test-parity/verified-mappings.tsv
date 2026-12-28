@@ -1783,7 +1783,7 @@ aab310a902ef5193	apps/web/src/themeCssHooks.test.ts	23	gap_confirmed		无网页 
 3b3dd8a3f238d203	apps/web/src/themePalette.test.ts	60	partial_verified	native-palette-contrast	内置主题的界面文字对比度实测，不验证任意种子派生或 OKLCH。
 6037cfcf5b36e407	apps/web/src/themePalette.test.ts	125	partial_verified	native-palette-contrast	有内置原生浅深两套配色，非单个导入 ID 的变体结构。
 86c47e294c74f575	apps/web/src/themePalette.test.ts	155	gap_confirmed		无导入集合原子替换与清除旧变体。
-4bcfb060a4182179	apps/web/src/themePalette.test.ts	249	partial_verified	native-imported-theme-removal-raw; native-imported-theme-edit	Linux 双主题实际 Appearance：普通未应用主题 Remove 确认绑定完整已知原始注册表；独立 SQLite 同一 revision 给未修改的已应用主题增加未知元数据后，旧确认不可覆盖，已含未知字段时新确认也不开放；恢复精确原始值后实际只移除目标，不改变应用画布。已有编辑语义无操作、取消和原始值 CAS 回归。保守拒绝未知字段而非 T3 保存任意扩展主题字段，未覆盖浏览器主题规范化、CSS、多变体或其他平台。
+4bcfb060a4182179	apps/web/src/themePalette.test.ts	249	partial_verified	native-imported-theme-removal-raw; native-imported-theme-edit; native-imported-theme-removal-canonical	Linux 双主题实际 Appearance：普通未应用主题 Remove 确认绑定完整已知原始注册表；独立 SQLite 同一 revision 给未修改的已应用主题增加未知元数据后，旧确认不可覆盖，已含未知字段时新确认也不开放；恢复精确原始值后实际只移除目标，不改变应用画布。已有编辑语义无操作、取消和原始值 CAS 回归。原生设置未挂载期间 Reset 后，重开真实 Appearance 的非活动主题值相等但不同对象选择仍可确认移除；按完整值重新解析精确注册表归属并核对收据，取消和同一 revision 未知字段拒绝、恢复精确原始值后仅移除目标，内置画布不变。保守拒绝未知字段而非 T3 保存任意扩展主题字段，未覆盖浏览器主题规范化、CSS、多变体或其他平台。
 6a929b36e46aab39	apps/web/src/themePalette.test.ts	309	gap_confirmed		无外部主题库与读取失败禁止覆盖的契约。
 c3615a5ba329a072	apps/web/src/threadNotifications.test.ts	52	gap_confirmed	-	没有启动时的两种内置通知音解码预加载与复用。
 40285249a2688b73	apps/web/src/threadRoutes.test.ts	18	partial_verified	T3NativeThreadLinkTests	本地链接解析与窗内导航，不同于网页绝对路由及严格编码路径。

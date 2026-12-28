@@ -3155,6 +3155,11 @@ if (only == "native-editor-theme-canvas-fallback")
     ChatControlChecks.NativeEditorThemeCanvasFallback();
     return 0;
 }
+if (only == "native-imported-theme-removal-canonical")
+{
+    ChatControlChecks.NativeImportedThemeRemovalCanonical();
+    return 0;
+}
 if (only == "native-imported-theme-removal-raw")
 {
     ChatControlChecks.NativeImportedThemeRemovalRaw();

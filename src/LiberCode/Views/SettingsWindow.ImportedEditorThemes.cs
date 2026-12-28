@@ -140,8 +140,8 @@ public partial class SettingsWindow
             !ReferenceEquals(TopLevel.GetTopLevel(invoker), this) || _importedThemeRemovalDialog is not null ||
             _settings is not { } owner || !ReferenceEquals(DataContext, owner) ||
             panel.Children.OfType<ComboBox>().FirstOrDefault(item => item.Name == "ImportedThemeSelector") is not { } selector ||
-            !ReferenceEquals(selector.SelectedItem, owner.ChosenImportedEditorTheme) ||
-            owner.CaptureImportedThemeRemoval() is not { } removal)
+            selector.SelectedItem is not ImportedEditorTheme selection || selection != owner.ChosenImportedEditorTheme ||
+            owner.CaptureImportedThemeRemoval() is not { } removal || selection != removal.Entry)
             return;
 
         var cancel = new Button
@@ -174,7 +174,8 @@ public partial class SettingsWindow
             ReferenceEquals(DataContext, owner) && ReferenceEquals(_importedThemeRemovalDialog, dialog) &&
             invoker.IsEffectivelyVisible && ReferenceEquals(invoker.Parent, panel) && ReferenceEquals(selector.Parent, panel) &&
             ReferenceEquals(TopLevel.GetTopLevel(invoker), this) &&
-            ReferenceEquals(selector.SelectedItem, removal.Entry) && owner.OwnsImportedThemeRemoval(removal);
+            selector.SelectedItem is ImportedEditorTheme selected && selected == removal.Entry &&
+            owner.OwnsImportedThemeRemoval(removal);
         void LoseOwner(object? source, EventArgs eventArgs) => ownershipLost = true;
         void VisibilityChanged(object? source, AvaloniaPropertyChangedEventArgs change)
         {

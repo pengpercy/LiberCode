@@ -98,13 +98,13 @@ public sealed partial class SettingsViewModel
     partial void OnChosenImportedEditorThemeChanged(ImportedEditorTheme? value) => ++_importedThemeChoiceVisit;
 
     public bool CanRemoveImportedEditorTheme =>
-        CanImportEditorThemes && ChosenImportedEditorTheme is { } entry &&
-        _importedEditorThemesState.SelectedName != entry.Name && _importedEditorThemesState.Themes.Contains(entry);
+        CanImportEditorThemes && CanonicalImportedThemeChoice is { } entry &&
+        _importedEditorThemesState.SelectedName != entry.Name;
 
     internal ImportedThemeRemoval? CaptureImportedThemeRemoval()
     {
         if (_importedEditorThemeStore is not { } store || !CanRemoveImportedEditorTheme ||
-            ChosenImportedEditorTheme is not { } entry) return null;
+            CanonicalImportedThemeChoice is not { } entry) return null;
         var registry = _importedEditorThemesState;
         var visit = _importedThemeChoiceVisit;
         try
@@ -118,7 +118,7 @@ public sealed partial class SettingsViewModel
                 return null;
             if (!ReferenceEquals(_importedEditorThemeStore, store) ||
                 !ReferenceEquals(_importedEditorThemesState, registry) ||
-                !ReferenceEquals(ChosenImportedEditorTheme, entry) || _importedThemeChoiceVisit != visit ||
+                !ReferenceEquals(CanonicalImportedThemeChoice, entry) || _importedThemeChoiceVisit != visit ||
                 !CanRemoveImportedEditorTheme) return null;
             return new(store, registry, entry, visit, raw);
         }
@@ -128,7 +128,7 @@ public sealed partial class SettingsViewModel
     internal bool OwnsImportedThemeRemoval(ImportedThemeRemoval removal) =>
         ReferenceEquals(_importedEditorThemeStore, removal.Store) &&
         ReferenceEquals(_importedEditorThemesState, removal.Registry) &&
-        ReferenceEquals(ChosenImportedEditorTheme, removal.Entry) && _importedThemeChoiceVisit == removal.ChoiceVisit &&
+        ReferenceEquals(CanonicalImportedThemeChoice, removal.Entry) && _importedThemeChoiceVisit == removal.ChoiceVisit &&
         CanRemoveImportedEditorTheme;
 
     internal bool TryRemoveImportedEditorTheme(ImportedThemeRemoval removal)
