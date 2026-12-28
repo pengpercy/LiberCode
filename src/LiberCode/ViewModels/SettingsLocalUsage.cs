@@ -13,6 +13,7 @@ public sealed partial class SettingsViewModel
     private const string RecordedRuns = "本机执行记录";
     private const string RecordedTime = "已测量的提供方耗时";
     private const string RecordedTokens = "本机记录的模型 Token";
+    private const string ReferenceCosts = "本机手动费率参考估算";
     private const string UsageUnavailable = "无法读取本机记录。重新打开本页可重试。";
     private const string UsageLoading = "正在读取本机记录…";
     private const string UsageRefreshing = "正在刷新；当前显示 {0:g} 读取的记录。";
@@ -108,7 +109,8 @@ public sealed partial class SettingsViewModel
             SettingRowViewModel.Informational(UsageStatus, NoWorkspaceUsage),
             SettingRowViewModel.Informational(RecordedRuns, NoWorkspaceUsage),
             SettingRowViewModel.Informational(RecordedTime, NoWorkspaceUsage),
-            SettingRowViewModel.Informational(RecordedTokens, NoWorkspaceUsage)
+            SettingRowViewModel.Informational(RecordedTokens, NoWorkspaceUsage),
+            SettingRowViewModel.Informational(ReferenceCosts, NoWorkspaceUsage)
         ])
     ]);
 
@@ -134,12 +136,53 @@ public sealed partial class SettingsViewModel
             measured.Models.Sum(model => model.Records), summary.StartedRuns, Environment.NewLine, lines);
     }
 
+    private static void SetReferenceCostHelp(SettingRowViewModel row, LocalUsageSummary usage)
+    {
+        if (usage.ReferenceCosts is not { } reference)
+        {
+            row.SetInformationalHelp(usage.MeasuredTokens is null
+                ? "没有完整的本机 Token 观测；未提供参考估算。"
+                : "本机参考估算不可用。");
+            return;
+        }
+        switch (reference.Status)
+        {
+            case LocalReferenceCostStatus.ObservationLimit:
+                row.SetInformationalHelp("Token 观测超过限制；未提供部分参考估算。");
+                return;
+            case LocalReferenceCostStatus.RatesUnreadable:
+                row.SetInformationalHelp("本机已保存费率无法读取；未提供参考估算。");
+                return;
+        }
+        var lines = string.Join(Environment.NewLine, reference.Rows.Select(model =>
+        {
+            var detail = model.Reason == LocalReferenceCostReason.Priced
+                ? string.Format(System.Globalization.CultureInfo.CurrentCulture,
+                    UiText.T("USD {0}（未缓存输入 {1}；缓存读取 {2}；缓存写入 {3}；输出 {4}；缓存读取相对基础费率差额 {5}）"),
+                    model.TotalUsd, model.UncachedInputUsd, model.CacheReadUsd, model.CacheWriteUsd,
+                    model.OutputUsd, model.CacheReadDifferenceUsd)
+                : UiText.T(model.Reason switch
+                {
+                    LocalReferenceCostReason.UnsupportedDriver => "未定价：此提供方的缓存分项尚未验证",
+                    LocalReferenceCostReason.AmbiguousModel => "未定价：不同驱动使用同一模型 ID",
+                    LocalReferenceCostReason.MissingRate => "未定价：没有完全匹配的手动费率",
+                    LocalReferenceCostReason.IncompleteCounts => "未定价：缓存观测不完整、引导轮次或计数超限",
+                    LocalReferenceCostReason.MissingCacheRates => "未定价：缓存费率留空",
+                    _ => "未定价：计数不符合参考估算范围"
+                });
+            return $"{model.Driver} · {model.ModelId}: {detail}";
+        }));
+        row.SetInformationalHelp("所选时段本机已记录的完整原生根轮次 × 当前已保存的手动费率（仅 Claude 已验证分项）。不是实际费用、账单或账户总额；不汇总未定价项目。{0}{1}",
+            Environment.NewLine, lines);
+    }
+
     private async Task RefreshLocalUsageAsync()
     {
         if (_localUsageViewClosed) return;
         var runs = FindDeviceRow(UsagePage, RecordedRuns);
         var time = FindDeviceRow(UsagePage, RecordedTime);
         var tokens = FindDeviceRow(UsagePage, RecordedTokens);
+        var reference = FindDeviceRow(UsagePage, ReferenceCosts);
         var status = FindDeviceRow(UsagePage, UsageStatus);
         CancelLocalUsageRead();
         var version = _localUsageVersion;
@@ -158,6 +201,7 @@ public sealed partial class SettingsViewModel
             runs.SetInformationalHelp(unavailable);
             time.SetInformationalHelp(unavailable);
             tokens.SetInformationalHelp(unavailable);
+            reference.SetInformationalHelp(unavailable);
             return;
         }
         if (_lastLocalUsage is { } previous)
@@ -169,6 +213,8 @@ public sealed partial class SettingsViewModel
             time.SetInformationalHelp(UsageLoading);
             tokens.SetInformationalHelp(UsageLoading);
         }
+        // Never display an older price projection as the current estimate.
+        reference.SetInformationalHelp(UsageLoading);
         var cancellation = new CancellationTokenSource();
         _localUsageReadCancellation = cancellation;
         try
@@ -189,11 +235,13 @@ public sealed partial class SettingsViewModel
                 time.SetInformationalHelp("{0:N0}/{1:N0} 次有测量，总计 {2:N3} 秒。不含准备、排队和本地保存耗时。",
                     summary.TimedRuns, summary.StartedRuns, summary.ProviderMilliseconds / 1000m);
             SetMeasuredTokenHelp(tokens, summary);
+            SetReferenceCostHelp(reference, summary);
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
         catch (Exception exception) when (exception is DbException or IOException or UnauthorizedAccessException)
         {
             if (version != _localUsageVersion || cancellation.IsCancellationRequested || _localUsageViewClosed || SelectedPage?.Name != UsagePage) return;
+            reference.SetInformationalHelp("本机参考估算不可用。");
             if (_lastLocalUsage is { } stale)
             {
                 status.SetInformationalHelp(UsageStale, stale.ReadAt.ToLocalTime());

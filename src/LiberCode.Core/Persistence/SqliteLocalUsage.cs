@@ -8,11 +8,17 @@ namespace LiberCode.Core.Persistence;
 public sealed record LocalUsageSummary(long StartedRuns, long TimedRuns, long ProviderMilliseconds, long MalformedEvents = 0)
 {
     public LocalMeasuredTokenSummary? MeasuredTokens { get; init; }
+    public LocalReferenceCostSummary? ReferenceCosts { get; init; }
 }
 
 public sealed record LocalMeasuredTokenSummary(IReadOnlyList<LocalModelTokenSummary> Models, bool LimitExceeded = false);
 public sealed record LocalModelTokenSummary(ProviderDriverKind Driver, string ModelId, int Records,
-    decimal Input, decimal Output, decimal CacheRead, int CacheReadRecords, decimal CacheWrite, int CacheWriteRecords);
+    decimal Input, decimal Output, decimal CacheRead, int CacheReadRecords, decimal CacheWrite, int CacheWriteRecords)
+{
+    // Additional strict eligibility for pricing only. The raw observed
+    // counter summary remains unchanged.
+    public int ReferenceEligibleRecords { get; init; }
+}
 
 public sealed partial class SqliteOrchestrationEngine
 {
@@ -78,7 +84,8 @@ public sealed partial class SqliteOrchestrationEngine
         }
         // Read measured counts from the very same read snapshot and time range.
         var tokens = ReadLocalMeasuredTokens(conn, snapshot, start, end, includeThrough);
+        var reference = ReadLocalReferenceCosts(conn, snapshot, tokens);
         snapshot.Commit();
-        return activity with { MeasuredTokens = tokens };
+        return activity with { MeasuredTokens = tokens, ReferenceCosts = reference };
     }
 }

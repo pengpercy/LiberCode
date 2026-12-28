@@ -75,7 +75,17 @@ public sealed partial class SqliteOrchestrationEngine
                 CASE driver WHEN $codex THEN {CountField("$.execution.codexUsage.observedTurn.cachedInput")}
                     WHEN $claude THEN {CountField("$.execution.claudeUsage.cachedInputTokens")} END,
                 CASE driver WHEN $codex THEN {CountField("$.execution.codexUsage.observedTurn.cacheWriteInput")}
-                    WHEN $claude THEN {CountField("$.execution.claudeUsage.cacheCreationTokens")} END
+                    WHEN $claude THEN {CountField("$.execution.claudeUsage.cacheCreationTokens")} END,
+                CASE WHEN
+                    (json_type(body, '$.execution.nativeSteerMessages') IS NULL
+                     OR json_type(body, '$.execution.nativeSteerMessages') = 'null'
+                     OR (json_type(body, '$.execution.nativeSteerMessages') = 'array'
+                         AND json_array_length(body, '$.execution.nativeSteerMessages') = 0))
+                    AND (json_type(body, '$.execution.nativeFollowUps') IS NULL
+                     OR json_type(body, '$.execution.nativeFollowUps') = 'null'
+                     OR (json_type(body, '$.execution.nativeFollowUps') = 'array'
+                         AND json_array_length(body, '$.execution.nativeFollowUps') = 0))
+                    THEN 1 ELSE 0 END
             FROM eligible
             WHERE (driver = $codex AND json_type(body, '$.execution.codexUsage') = 'object'
                    AND json_type(body, '$.execution.codexUsage.observedTurn') = 'object'
@@ -123,7 +133,18 @@ public sealed partial class SqliteOrchestrationEngine
             // Both providers report total input with cache subsets already
             // included. Never substitute last-response/thread totals or add
             // cache subsets again. Decimal totals cannot overflow this bound.
+            // Claude accounting accepts only JS-safe integers; even if
+            // a malformed persisted value slips into the raw counter view,
+            // it cannot become a monetary estimate. Both disjoint subsets
+            // must be explicitly measured, including actual zero.
+            const long claudeCounterMaximum = 9_007_199_254_740_991;
+            // A steered result may aggregate a missing cache segment into a
+            // known total. Its original model/category provenance is not
+            // complete enough for pricing, even when aggregate fields exist.
+            var priceEligible = driver == ProviderDriverKind.Claude && read.HasValue && write.HasValue &&
+                knownInput <= claudeCounterMaximum && knownOutput <= claudeCounterMaximum && reader.GetInt64(7) == 1;
             groups[key] = group with { Records = group.Records + 1,
+                ReferenceEligibleRecords = group.ReferenceEligibleRecords + (priceEligible ? 1 : 0),
                 Input = group.Input + knownInput, Output = group.Output + knownOutput,
                 CacheRead = group.CacheRead + (read ?? 0), CacheReadRecords = group.CacheReadRecords + (read.HasValue ? 1 : 0),
                 CacheWrite = group.CacheWrite + (write ?? 0), CacheWriteRecords = group.CacheWriteRecords + (write.HasValue ? 1 : 0) };
