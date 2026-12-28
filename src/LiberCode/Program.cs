@@ -162,9 +162,13 @@ sealed partial class Program
         DesktopInstanceActivation? activation = null)
     {
         var windowsOptions = OperatingSystem.IsWindows() ? new Win32PlatformOptions() : null;
+        // Resolve the local desktop preference before any editable window
+        // is created. Preview and background workers do not probe GTK.
+        var gtkPrimaryPasteEnabled = preview || worker is not null || GtkPrimaryPaste.ReadEnabled();
         var builder = AppBuilder.Configure(() => new App
         {
-            WindowsOptions = windowsOptions, IsPreview = preview, ScheduledWorker = worker, InstanceActivation = activation
+            WindowsOptions = windowsOptions, IsPreview = preview, ScheduledWorker = worker, InstanceActivation = activation,
+            GtkPrimaryPasteEnabled = gtkPrimaryPasteEnabled
         });
         // User systemd does not depend on DISPLAY, Wayland, portal or an open LiberCode window.
         if (worker is not null && OperatingSystem.IsLinux())

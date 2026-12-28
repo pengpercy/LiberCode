@@ -23,6 +23,7 @@ public partial class App : Application
     private DesktopWebLinkActivation? _desktopWebLinks;
 
     internal bool IsPreview { get; init; }
+    internal bool GtkPrimaryPasteEnabled { get; init; } = true;
     internal ScheduledWorkerBootstrap? ScheduledWorker { get; init; }
     internal DesktopInstanceActivation? InstanceActivation { get; init; }
 
@@ -52,6 +53,7 @@ public partial class App : Application
         {
             Styles.Add((Styles)this.FindResource("LinuxWindowChromeStyles")!);
             DesktopWindowChrome.AttachLinuxWindowChrome();
+            if (!GtkPrimaryPasteEnabled) GtkPrimaryPaste.AttachDisabledGuard();
         }
         else if (OperatingSystem.IsWindows())
         {
