@@ -42,7 +42,7 @@ public sealed partial class MainWindowViewModel
         if (row.Number <= 0 || row.Repository.Length is 0 or > 256 ||
             row.HasAdditionalRevealedIssueComments || row.Comments.Count is < 2 or > 256 ||
             row.Model.ReviewVerdicts is { Count: > 0 } || row.Model.BodyReviewFindings is { Count: > 0 } ||
-            CurrentPrActivityReviews(row).Count > 0)
+            CurrentPrActivityReviews(row).Count > 0 || CurrentPrActivityTimeline(row).Count > 0)
             return null;
         var parts = row.Repository.Split('/');
         if (parts.Length != 2 || parts.Any(part => part.Length == 0 || part is "." or ".." ||
@@ -83,6 +83,8 @@ public sealed partial class MainWindowViewModel
 
         OnPropertyChanged(nameof(VisiblePrActivityComments));
         OnPropertyChanged(nameof(HasPrActivityEntries));
+        OnPropertyChanged(nameof(HasPrActivityTimeline));
+        OnPropertyChanged(nameof(VisiblePrActivityTimeline));
     }
 
     internal bool OwnsPrActivityCommentGroup(PullRequestActivityCommentGroup group) =>

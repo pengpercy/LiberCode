@@ -19,7 +19,7 @@ public sealed partial class MainWindowViewModel
         // from an older accepted response, even on the identical repository.
         if (request != _workspaceRequest || visit != ComposerDraftVisit ||
             threadId != ActiveThread?.ThreadId ||
-            row.Model.ActivityReviews is not { Count: > 0 } ||
+            (row.Model.ActivityReviews is not { Count: > 0 } && row.Model.ActivityTimeline is not { Count: > 0 }) ||
             CurrentProject is not { IsRemote: false, IsArchived: false } project || project.Id != projectId ||
             !ProjectWorkspace.PathComparer.Equals(directory, InspectorWorkingDirectory) ||
             row.Model.IssueReferenceRepository is not { } home ||
@@ -32,7 +32,7 @@ public sealed partial class MainWindowViewModel
             directory, repository, row.Url);
     }
 
-    private IReadOnlyList<PullRequestCommentItem> CurrentPrActivityReviews(PullRequestItemViewModel row) =>
+    private bool OwnsPrActivityObservation(PullRequestItemViewModel row) =>
         IsRightPanelOpen && IsPullRequestTab && IsPrActivitySubTab && !_showingOfflinePullRequestList &&
         ReferenceEquals(SelectedPullRequest, row) && row.ActivityReviewScope is { } scope &&
         scope.Request == _workspaceRequest && scope.Visit == ComposerDraftVisit && CurrentProject is { IsRemote: false, IsArchived: false } project &&
@@ -40,6 +40,8 @@ public sealed partial class MainWindowViewModel
         ProjectWorkspace.PathComparer.Equals(scope.Directory, InspectorWorkingDirectory) &&
         row.Url == scope.Url && scope.Repository == "github.com/" + row.Repository &&
         InspectorRecentPullRequests.Count(item => item.Number == row.Number) == 1 &&
-        InspectorRecentPullRequests.Any(item => ReferenceEquals(item, row))
-            ? row.Model.ActivityReviews ?? [] : [];
+        InspectorRecentPullRequests.Any(item => ReferenceEquals(item, row));
+
+    private IReadOnlyList<PullRequestCommentItem> CurrentPrActivityReviews(PullRequestItemViewModel row) =>
+        OwnsPrActivityObservation(row) ? row.Model.ActivityReviews ?? [] : [];
 }

@@ -207,7 +207,8 @@ public partial class RightPanelTabs
         var scope = _workspace?.CurrentPullRequestReadingScope;
         var row = _workspace?.SelectedPullRequest;
         if (!ReferenceEquals(_pullRequestReadingOwner, _workspace) || _visiblePullRequestReadingScope != scope ||
-            scope?.ActivityGroupSignature is not null && !ReferenceEquals(_pullRequestReadingRow, row))
+            (scope?.ActivityGroupSignature is not null || scope?.ActivityTimelineSignature is not null) &&
+            !ReferenceEquals(_pullRequestReadingRow, row))
         {
             _pullRequestReadingOwner = _workspace;
             _visiblePullRequestReadingScope = scope;
@@ -244,6 +245,18 @@ public partial class RightPanelTabs
             }
         }
 
+        if (!_pullRequestReadingRestored && scope.Value.ActivityTimelineSignature is not null)
+        {
+            // The flat fallback has different geometry. Restore a typed
+            // timeline only after that exact current event roster is mounted.
+            var expected = owner.VisiblePrActivityTimeline.SelectMany(section => section.Events).ToArray();
+            var mounted = PrActivityTimelineRows.GetVisualDescendants().OfType<StackPanel>()
+                .Where(row => row.Name == "PrActivityTimelineEvent" && row.IsEffectivelyVisible &&
+                    row.Bounds.Height > 0 && row.DataContext is PullRequestActivityEvent)
+                .Select(row => (PullRequestActivityEvent)row.DataContext!).ToArray();
+            if (expected.Length == 0 || !mounted.SequenceEqual(expected, ReferenceEqualityComparer.Instance)) return;
+        }
+
         if (_pullRequestReadingRestored) return;
         var maximum = Math.Max(0, scroll.Extent.Height - scroll.Viewport.Height);
         var remembered = owner.PullRequestReadingOffset(scope.Value);
@@ -261,6 +274,7 @@ public partial class RightPanelTabs
             scope.ActivityGroupSignature is not null &&
                 (owner.PrActivityCommentGroup is not { IsExpanded: true } ||
                  !ReferenceEquals(_pullRequestReadingRow, owner.SelectedPullRequest)) ||
+            scope.ActivityTimelineSignature is not null && !ReferenceEquals(_pullRequestReadingRow, owner.SelectedPullRequest) ||
             args.OffsetDelta.Y == 0 || args.ExtentDelta.Y != 0 || args.ViewportDelta.Y != 0) return;
 
         owner.SetPullRequestReadingOffset(scope, scroll.Offset.Y);

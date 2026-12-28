@@ -1828,7 +1828,61 @@
                                     </DataTemplate>
                                 </ContentControl.ContentTemplate>
                             </ContentControl>
-                            <ItemsControl x:Name="PrActivityCommentRows" ItemsSource="{Binding VisiblePrActivityComments}">
+                            <ItemsControl x:Name="PrActivityTimelineRows" IsVisible="{Binding HasPrActivityTimeline}"
+                                          ItemsSource="{Binding VisiblePrActivityTimeline}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:PullRequestActivityTimelineSection">
+                                        <StackPanel x:Name="PrActivityTimelineSection" Margin="0,0,0,10" Spacing="4">
+                                            <TextBlock x:Name="PrActivityTimelineGroupHeading" Classes="muted" FontSize="12"
+                                                       IsVisible="{Binding IsCommentGroup}" Text="{Binding Heading}" />
+                                            <ItemsControl ItemsSource="{Binding Events}">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate x:DataType="integrations:PullRequestActivityEvent">
+                                                        <StackPanel x:Name="PrActivityTimelineEvent">
+                                                            <ContentControl Content="{Binding Comment}" IsVisible="{Binding !!Comment}">
+                                                                <ContentControl.ContentTemplate>
+<DataTemplate x:DataType="integrations:PullRequestCommentItem">
+                                    <Border Background="{DynamicResource SubtleSurfaceBrush}" CornerRadius="8" Padding="10,8" Margin="0,0,0,8">
+                                        <StackPanel Spacing="6">
+                                            <TextBlock Text="{Binding Author}" FontSize="12" FontWeight="SemiBold" />
+                                            <TextBlock Text="{local:UiString '已批准'}" Classes="muted" FontSize="12"
+                                                       IsVisible="{Binding IsActivityApproval}" />
+                                            <TextBlock Text="{local:UiString '要求修改'}" Classes="muted" FontSize="12"
+                                                       IsVisible="{Binding IsActivityChangeRequest}" />
+                                            <TextBlock Text="{local:UiString '评论'}" Classes="muted" FontSize="12"
+                                                       IsVisible="{Binding IsActivityReviewComment}" />
+                                            <SelectableTextBlock Text="{Binding Body}" TextWrapping="Wrap"
+                                                                 IsVisible="{Binding IsActivityReview}" />
+                                            <local:MarkdownBody Focusable="True" IsTabStop="False" OpenChatLinksExternally="True"
+                                                                IsVisible="{Binding !IsActivityReview}" SourceText="{Binding ActivityCommentMarkdown}" />
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                                                                </ContentControl.ContentTemplate>
+                                                            </ContentControl>
+                                                            <Border IsVisible="{Binding !Comment}" Background="{DynamicResource SubtleSurfaceBrush}"
+                                                                    CornerRadius="8" Padding="10,8">
+                                                                <StackPanel Spacing="4">
+                                                                    <TextBlock Text="{local:UiString '拉取请求已创建'}" IsVisible="{Binding IsOpened}" FontWeight="Medium"/>
+                                                                    <TextBlock Text="{local:UiString '拉取请求已合并'}" IsVisible="{Binding IsMerged}" FontWeight="Medium"/>
+                                                                    <TextBlock Text="{local:UiString '拉取请求已关闭'}" IsVisible="{Binding IsClosed}" FontWeight="Medium"/>
+                                                                    <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding IsCommit}">
+                                                                        <TextBlock Text="{local:UiString '提交记录'}" FontWeight="Medium"/>
+                                                                        <SelectableTextBlock Text="{Binding Id}" Classes="mono" TextWrapping="Wrap"/>
+                                                                    </StackPanel>
+                                                                    <TextBlock Text="{Binding AtLabel}" Classes="muted" FontSize="11"/>
+                                                                    <SelectableTextBlock Text="{Binding Detail}" IsVisible="{Binding !!Detail}" TextWrapping="Wrap"/>
+                                                                </StackPanel>
+                                                            </Border>
+                                                        </StackPanel>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <ItemsControl x:Name="PrActivityCommentRows" IsVisible="{Binding !HasPrActivityTimeline}" ItemsSource="{Binding VisiblePrActivityComments}">
                                 <ItemsControl.ItemTemplate><DataTemplate x:DataType="integrations:PullRequestCommentItem">
                                     <Border Background="{DynamicResource SubtleSurfaceBrush}" CornerRadius="8" Padding="10,8" Margin="0,0,0,8">
                                         <StackPanel Spacing="6">

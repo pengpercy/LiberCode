@@ -143,6 +143,7 @@ public sealed partial class PullRequestItemViewModel : ObservableObject
     internal PalettePullRequestObservation? PaletteObservation { get; set; }
     internal bool HasUnambiguousPrSeenHeadObservation { get; set; }
     internal PrActivityReviewScope? ActivityReviewScope { get; set; }
+    internal string? ActivityTimelineSignature { get; }
     public bool OffersBodyReviewDraft => ReviewDraftSource is not null && Model.BodyReviewFindings is { Count: > 0 };
     internal bool IsLocallyLinked { get; set; }
     [ObservableProperty] private string _threadLinkAction = "";
@@ -270,6 +271,15 @@ public sealed partial class PullRequestItemViewModel : ObservableObject
     public PullRequestItemViewModel(PullRequestDetail model)
     {
         Model = model;
+        if (model.ActivityTimeline is { Count: > 0 } events)
+        {
+            // Bounded, precomputed membership/order identity. No bodies or
+            // author text retained in the session reading-position key.
+            var signature = string.Join(";", events.Select(item =>
+                FormattableString.Invariant($"{item.Kind}:{item.Id}:{item.At.UtcTicks}")));
+            ActivityTimelineSignature = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+                System.Text.Encoding.UTF8.GetBytes(signature)));
+        }
         if (!string.IsNullOrWhiteSpace(model.Author))
             _ = LoadAuthorAvatarAsync(model.Author);
     }
@@ -507,7 +517,7 @@ public sealed partial class MainWindowViewModel
     private bool _isPrCommentsNewestFirst = true;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(PrActivitySortLabel), nameof(PrActivitySortAction), nameof(VisiblePrActivityComments))]
+    [NotifyPropertyChangedFor(nameof(PrActivitySortLabel), nameof(PrActivitySortAction), nameof(VisiblePrActivityComments), nameof(VisiblePrActivityTimeline))]
     private bool _isPrActivityNewestFirst = true;
 
     public bool IsPullRequestDetailVisible => SelectedPullRequest is not null;
@@ -530,7 +540,8 @@ public sealed partial class MainWindowViewModel
         get
         {
             if (!IsRightPanelOpen || !IsPullRequestTab || !IsPrActivitySubTab ||
-                PrActivityCommentGroup is { IsExpanded: false } || SelectedPullRequest is not { } pr) return [];
+                PrActivityCommentGroup is { IsExpanded: false } || SelectedPullRequest is not { } pr ||
+                CurrentPrActivityTimeline(pr).Count > 0) return [];
             if (CurrentPrActivityReviews(pr) is not { Count: > 0 } reviews)
                 return IsPrActivityNewestFirst ? pr.CommentsNewestFirst : pr.CommentsOldestFirst;
             var all = pr.Comments.Concat(reviews);
@@ -540,7 +551,7 @@ public sealed partial class MainWindowViewModel
     }
 
     public bool HasPrActivityEntries => SelectedPullRequest is { } row &&
-        (row.HasComments || CurrentPrActivityReviews(row).Count > 0);
+        (row.HasComments || CurrentPrActivityReviews(row).Count > 0 || CurrentPrActivityTimeline(row).Count > 0);
 
     partial void OnActivePullRequestSubTabChanged(string value)
     {
@@ -833,7 +844,7 @@ public sealed partial class MainWindowViewModel
     {
         try
         {
-            var (prs, error, verifiedRepository) = await _inspectorGitHub.GetRecentPullRequestSnapshotAsync(root, includeLocalCheckoutEvidence: true, includeReviewVerdicts: true);
+            var (prs, error, verifiedRepository) = await _inspectorGitHub.GetRecentPullRequestSnapshotAsync(root, includeLocalCheckoutEvidence: true, includeReviewVerdicts: true, includeActivityTimeline: surface == "PR");
             Dispatcher.UIThread.Post(() =>
             {
                 if (request != _workspaceRequest || reopening is not null &&
