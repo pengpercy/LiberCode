@@ -1,5 +1,6 @@
 using System.Reflection;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.VisualTree;
 using LiberCode.Contracts;
 using LiberCode.Core.Persistence;
@@ -76,6 +77,36 @@ internal static partial class ChatControlChecks
                     reader.ReadProjectComposerDraft(projectId) is null && input.Text is null or "",
                     "no thread or draft was sent or created, and all original persisted model preferences remain exact");
                 Console.WriteLine("Native model default frozen :365 accepted: physical pre-thread project composer retains exact saved high effort in production dispatch selection; catalog default medium and prior thread unchanged.");
+
+                // Frozen modelSelection.test.ts:358. Return through the actual
+                // sidebar to the saved ordinary conversation, rather than
+                // assigning ActiveThread or reconstructing its picker options.
+                Button? priorRow = null;
+                WaitFor(() => (priorRow = sidebar.GetVisualDescendants().OfType<Button>().SingleOrDefault(button =>
+                    button.IsEffectivelyVisible && button.IsEffectivelyEnabled && button.Classes.Contains("threadRow") &&
+                    button.DataContext is ThreadRow row && row.Thread.ThreadId == seed.ThreadId)) is not null,
+                    "the original saved conversation is a live sidebar row");
+                var target = priorRow!;
+                target.BringIntoView();
+                WaitFor(() => window.InputHitTest(Center(target, window)) is Avalonia.Visual hit &&
+                    (ReferenceEquals(hit, target) || target.IsVisualAncestorOf(hit)),
+                    "the exact saved conversation owns the physical sidebar pointer");
+                Click(window, target, 300);
+                WaitFor(() => vm.ActiveThread?.ThreadId == seed.ThreadId && !vm.IsProjectDraftOpen &&
+                    vm.SelectedProvider?.InstanceId == instance && vm.SelectedModel?.Id == modelId &&
+                    vm.SelectedEffort == "medium" && DispatchSelection() == prior &&
+                    trigger.GetVisualDescendants().OfType<TextBlock>().Any(label => label.IsEffectivelyVisible &&
+                        label.Text == vm.ActiveModelTriggerLabel),
+                    "physical return to existing conversation retains the previously saved medium dispatch option, not the project's high");
+                var returned = reader.ListThreads().Single();
+                Require(returned.ThreadId == seed.ThreadId && returned.Selection == prior && returned.Turns.Count == 0 &&
+                    project.Configuration.DefaultModel == saved && reader.ReadSetting(key) == configuration &&
+                    reader.ReadSetting("project.location:" + projectId) == location &&
+                    reader.ReadComposerDraft(seed.ThreadId) is null or "" &&
+                    reader.ReadProjectComposerDraft(projectId) is null && reader.ReadComposerQueue().Count == 0 &&
+                    input.Text is null or "",
+                    "actual returned thread, preferences, source path and all unsent state independently remain unchanged");
+                Console.WriteLine("Native model selection frozen :358 accepted: physical sidebar reopens the existing saved medium selection after the same project's high pre-thread draft; production dispatch options and durable preferences remain exact.");
             }
             finally
             {
