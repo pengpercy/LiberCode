@@ -2203,6 +2203,11 @@ if (only == "native-terminal-cursor-resume")
     ChatControlChecks.NativeTerminalCursorResume();
     return 0;
 }
+if (only == "native-terminal-tracked-sgr-wheel")
+{
+    ChatControlChecks.NativeTerminalTrackedSgrWheel();
+    return 0;
+}
 if (only == "native-terminal-alternate-wheel")
 {
     ChatControlChecks.NativeTerminalAlternateWheel();
