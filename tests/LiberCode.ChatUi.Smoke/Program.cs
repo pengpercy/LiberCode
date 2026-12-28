@@ -3630,6 +3630,11 @@ if (only == "native-raw-github-release-notes")
     ChatControlChecks.NativeRawGitHubReleaseNotes();
     return 0;
 }
+if (only == "native-opencode-simple-add-patch")
+{
+    ChatControlChecks.NativeOpenCodeSimpleAddPatch();
+    return 0;
+}
 if (only == "native-opencode-whole-read-boundary")
 {
     ChatControlChecks.NativeOpenCodeWholeReadBoundary();

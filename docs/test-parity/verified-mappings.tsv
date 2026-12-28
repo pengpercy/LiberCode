@@ -2553,7 +2553,7 @@ cdd46924ede1fbde	packages/provider-opencode/src/server/textGeneration.test.ts	40
 7518ac9b60bc248c	packages/provider-opencode/src/server/textGeneration.test.ts	419	gap_confirmed	-	没有在共享配置服务上复用的专用文本生成。
 a7871077259fc23a	packages/provider-opencode/src/server/toolItems.test.ts	13	gap_confirmed	-	此 OpenCode 工具投影不呈现内联图像。
 247b5d06ba40ebb3	packages/provider-opencode/src/server/toolItems.test.ts	48	gap_confirmed	-	没有结构化文件编辑投影。
-dd48d6f7cfa2ca7f	packages/provider-opencode/src/server/toolItems.test.ts	83	gap_confirmed	-	没有工具结果变更列表与补丁投影。
+dd48d6f7cfa2ca7f	packages/provider-opencode/src/server/toolItems.test.ts	83	partial_verified	native-opencode-simple-add-patch	冻结 :83 OpenCode 1.19.4 已收到完成态简单 add 单/多文件 metadata.diff 的完整原始 Index 文本；严格输入简单新增正文与 metadata files/路径/头/行数相符及预算，通过原生惰性 work-log 输出、实际 keyed history、双主题物理选择/文本复制/展开。拒绝缺失/混合/move/截断/歧义/控制字符。无文件读写/导航、无提供方调用、无变更文件或权限声明；未实现 T3 结构化 fileName/changes 或 :167 混合补丁包装解析。
 ec05819f139edffc	packages/provider-opencode/src/server/toolItems.test.ts	123	partial_verified	T3OpenCodeToolItemProjectionTests	原生保留 grep 文件、行号和预览文本，非结构化文件搜索结果。
 3bbaee1425167a31	packages/provider-opencode/src/server/usage.test.ts	107	gap_confirmed	-	没有扫描 OpenCode WAL 的去重用量汇总。
 7a06fb8d67532e46	packages/provider-opencode/src/server/usage.test.ts	182	gap_confirmed	-	没有重复分支推理用量去重。
