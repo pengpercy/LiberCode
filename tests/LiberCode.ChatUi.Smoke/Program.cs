@@ -1863,6 +1863,11 @@ if (only == "native-markdown-relative-image")
     ChatControlChecks.NativeMarkdownRelativeImage();
     return 0;
 }
+if (only == "native-files-passive-reference")
+{
+    ChatControlChecks.NativeFilesPassiveReferences();
+    return 0;
+}
 if (only == "native-files-duplicate-footnote")
 {
     ChatControlChecks.NativeFilesDuplicateFootnote();

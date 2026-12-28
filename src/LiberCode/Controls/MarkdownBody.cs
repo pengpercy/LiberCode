@@ -533,6 +533,9 @@ public sealed partial class MarkdownBody : ContentControl
         var previousReferences = _webReferences;
         _webReferences = _renderedWebReferencesEnabled && maskedSource.Contains("]:", StringComparison.Ordinal)
             ? ReadWebReferenceLinks(maskedSource) : null;
+        _localPassiveReferences = EnableLocalPassiveReferences && InertAttachment && OwnsLocalFootnotePreview is not null &&
+            !IsStreamingReply && !InsideMarkdownDisclosure && maskedSource.Contains("]:", StringComparison.Ordinal)
+            ? ReadPassiveReferenceLinks(maskedSource) : null;
         // Reference definitions may resolve earlier text, so an append is not
         // safe if either revision has one. Streaming never enters this branch.
         var hadLocalFootnotes = _localFootnotes is not null;
@@ -555,6 +558,9 @@ public sealed partial class MarkdownBody : ContentControl
         if (_webReferences is { Definitions.Count: > 0 } references)
             for (var row = 0; row < lines.Length; row++)
                 if (references.IsDefinitionLine(row)) lines[row] = "";
+        if (_localPassiveReferences is { Definitions.Count: > 0 } passiveReferences)
+            for (var row = 0; row < lines.Length; row++)
+                if (passiveReferences.IsDefinitionLine(row)) lines[row] = "";
         var keep = append ? Math.Max(0, _renderedBlocks.Count - 1) : 0;
         // An enabled template button is bound to the exact authored reply.
         // Keep the unrelated prefix, but never retain an action across a reply revision.
@@ -1438,6 +1444,23 @@ public sealed partial class MarkdownBody : ContentControl
                 inlineLabel = webReference.Label;
                 inline = new InlineUIContainer(ChatBrowserLink.Build(block, inlineLabel, webDestination));
                 end = webReference.End;
+            }
+            else if (InertAttachment && allowWebReferences && _localPassiveReferences is { Definitions.Count: > 0 } localReferences &&
+                     localReferences.TryReadLink(text, index, out var localReference))
+            {
+                // Plain text plus an exact literal tooltip. No button, URI
+                // target, browser, filesystem or image route is created.
+                var label = new TextBlock
+                {
+                    Text = localReference.Label, Focusable = false,
+                    Classes = { "file-markdown-passive-reference" }
+                };
+                ToolTip.SetTip(label, localReference.Destination);
+                AutomationProperties.SetName(label, localReference.Label);
+                AutomationProperties.SetHelpText(label, localReference.Destination);
+                inlineLabel = localReference.Label;
+                inline = new InlineUIContainer(label);
+                end = localReference.End;
             }
             else if (!inert && TryReadCodexFollowUp(text, index, out var followUpLabel, out var followUpEnd))
             {

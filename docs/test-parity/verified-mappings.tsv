@@ -2868,7 +2868,7 @@ b54d1e5e24352094	packages/shared/src/markdownChunks.test.ts	175	gap_confirmed		�
 04ee05e254890367	packages/shared/src/markdownChunks.test.ts	183	partial_verified	T3MarkdownFrontmatterTests; ChatControlChecks.T3NativeFrontmatterMasking	原生隐藏闭合前置元数据并保持首次显示的正文；没有 T3 物理首分片。
 063c687034076064	packages/shared/src/markdownChunks.test.ts	188	partial_verified	T3MarkdownFrontmatterTests; ChatControlChecks.T3NativeFrontmatterMasking	实际不遮蔽未闭合头部规则；没有原文按阈值的分片。
 7bebf1de986227f8	packages/shared/src/markdownChunks.test.ts	198	gap_confirmed		不引入跨分片引用定义传播和附加的路径授权。
-ffb65807f671ef0d	packages/shared/src/markdownChunks.test.ts	298	gap_confirmed		没有分片引用定义首文档优先机制，不能把显式链接等同为该规则。
+ffb65807f671ef0d	packages/shared/src/markdownChunks.test.ts	298	partial_verified	native-files-passive-reference	Linux Headless 双主题真实本机 Files Markdown 预览读取冻结长文档的首个 /first 定义优先于 /later 重复，唯一惰性标签与准确字面 tooltip，物理点击不导航或打开路径，原始编辑器 Find 仍精确选择后定义。受限顶层规范根路径和既有安全 HTTP(S)，首个不支持定义保留字面，不采用后续目标；其后相邻歧义行保守保持普通段落至新块，代码/嵌套/图片/未知/超限保留原样；已有网页引用解析及未授权附件不变。非浏览器跨分片打包、完整 GFM/路径权限或网络。
 92a37c9168f19b9b	packages/shared/src/markdownChunks.test.ts	307	partial_verified	T3MarkdownFrontmatterTests; ChatControlChecks.T3NativeFrontmatterMasking	BOM/CRLF 和前置元数据偏移验证；无 T3 引用种子/任务写入偏移。
 0a596949de53cd7c	packages/shared/src/markdownChunks.test.ts	323	partial_verified	native-files-duplicate-footnote; T3MarkdownFootnoteSpansTests	Linux Headless 深浅主题：原生本地 Files Markdown 预览精确冻结长文档的两个首定义、三个引用和延续文本，普通单行重复定义仅在其首定义与引用实际已渲染后不再显示；物理跳转返回第二个独立引用，源编辑器原始 UTF-16 Find、文件字节及会话记录不变；结构化、多行、未引用、嵌套、代码围栏与未知内容保留。未实现 T3 跨分片脚注种子、占位或浏览器完整分块；聊天、PR 路径不变。
 6002a688d809f7c8	packages/shared/src/markdownChunks.test.ts	393	gap_confirmed		原生任务完成态只读，无脚注种子和偏移驱动的任务编辑。

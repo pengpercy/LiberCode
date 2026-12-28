@@ -131,7 +131,7 @@ public partial class RightPanelTabs
                 context == workspace.ComposerContextId && visit is not null &&
                 visit == workspace.InspectorTaskScope &&
                 string.Equals(source, workspace.InspectorTextDraft, StringComparison.Ordinal),
-            InertAttachment = true, EditLocalTask = workspace.CaptureInspectorTaskEdit(),
+            InertAttachment = true, EnableLocalPassiveReferences = true, EditLocalTask = workspace.CaptureInspectorTaskEdit(),
             LocalFilesListDirection = true, WrapLocalFileTableText = true, LocalImageSlot = Reserve, SourceText = source
         };
         exactBody = body;

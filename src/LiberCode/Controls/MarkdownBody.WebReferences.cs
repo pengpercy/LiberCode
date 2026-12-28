@@ -16,6 +16,10 @@ public sealed partial class MarkdownBody
 
     private bool _renderedWebReferencesEnabled;
     private TranscriptMarkdown.WebReferenceLinks? _webReferences;
+    private TranscriptMarkdown.WebReferenceLinks? _localPassiveReferences;
+    // Opt in only from the owned complete local Files preview. It never
+    // enables ordinary web/file/image actions.
+    internal bool EnableLocalPassiveReferences { get; init; }
 
     private bool CanRenderWebReferences(string source) =>
         EnableWebReferenceLinks && !IsStreamingReply && !InertAttachment && OpenChatLinksExternally &&
