@@ -1129,6 +1129,11 @@ if (only == "native-startup-paste-attachment")
     ChatControlChecks.NativeStartupPasteAttachment();
     return 0;
 }
+if (only == "native-terminal-acknowledged-paste-order")
+{
+    ChatControlChecks.NativeTerminalAcknowledgedPasteOrder();
+    return 0;
+}
 if (only == "native-interrupted-paste")
 {
     ChatControlChecks.NativeInterruptedPaste();
