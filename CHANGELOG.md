@@ -1,5 +1,49 @@
 # Changelog
 
+## 0.1.68
+
+### 中文
+
+#### 本地用量、自定义费率与参考成本估算
+
+- 汇总本地记录的各模型 token 观测数据。
+- 新增用户自定义模型参考费率编辑器（支持 `decimal` 精确数值校验与并发保存保护）。
+- 支持依据已提交的手动费率估算本地 Claude 会话参考成本。
+
+#### 会话访问历史、内置终端与系统剪贴板
+
+- 标题栏支持在实际本地会话访问历史间前进与后退，并配套受保护的键盘快捷键。
+- 聚焦的终端新增有界跟踪 SGR 滚轮上报；终端抽屉新增受管的会话选择器菜单。
+- 原生输入框遵循 Linux GTK 中键主选区粘贴关闭偏好（仅读系统设置，不经 shell/PATH，超时或失败保持默认启用）。
+
+#### 命令面板、图片压缩、PR 与主题修复
+
+- 命令面板改善标题拼写容错，并拒绝被截断的超长查询。
+- 支持将选中的有界超大静态 PNG 自动转换为 WebP 副本（严格限制像素、边长与块数并回读校验）。
+- 支持将已加载的受保护本地 PR 引用拖拽至输入框；渲染有界受保护的本地 PR 活动时间线。
+- 在所属本地 Files Markdown 预览中渲染静态参考式链接；修复规范选择重绑后的导入主题删除逻辑。
+
+### English
+
+#### Local usage, custom rates, and reference cost estimation
+
+- Summarize locally recorded per-model token observations.
+- Added a local user-defined model reference rate editor with `decimal` validation and optimistic concurrency checks.
+- Estimate local Claude reference costs from committed manual rates.
+
+#### Visit history, built-in terminal, and Linux primary paste
+
+- Navigate actual local conversation visit history from the titlebar with guarded keyboard shortcuts.
+- Support bounded native tracked SGR terminal wheel reports and a guarded native terminal drawer session chooser.
+- Respect Linux GTK primary-selection paste opt-out in native text boxes (fixed read-only system probes without shell/PATH, defaulting to enabled on failure).
+
+#### Command palette, image compression, PRs, and theme fixes
+
+- Improve palette title typo fallback and reject clipped oversized queries.
+- Convert bounded selected oversized static PNGs to validated WebP copies with strict pixel, edge, and chunk limits.
+- Drag guarded loaded local PR references into the composer and render bounded guarded local PR activity timelines.
+- Render inert reference-style links in owned local Files Markdown previews, and repair imported theme removal after canonical choice rebinding.
+
 ## 0.1.67
 
 ### 中文
