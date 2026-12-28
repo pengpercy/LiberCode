@@ -1845,7 +1845,7 @@ ec145afa0e67f835	packages/client-runtime/src/filePreview.test.ts	15	partial_veri
 eed9a2d085dbca0d	packages/client-runtime/src/hostPressureDismissals.test.ts	35	verified	T3NativeHostPressureDismissalsTests	本机同一主机不同资源隐藏状态独立，不隐去其他告警。
 8058d8750ad823ef	packages/client-runtime/src/imageAttachmentSize.test.ts	6	partial_verified	native-attachment-preview-sizing	本机预览等比缩放不放大；保留原附件，没有 T3 发送附件限制与舍入规则。
 3966669a3c9066eb	packages/client-runtime/src/locales.test.ts	8	partial_verified	T3NativeLocaleFormattingBoundaryTests	已传入的 pt-BR 格式能够被使用，非浏览器备选翻译列表和中文变体跳过。
-c4c93d35bb8ecc15	packages/client-runtime/src/modelSearch.test.ts	6	partial_verified	T3ModelSearchNormalizationTests	同一查询精确命中优先且仍接受模糊命中，未映射跨查询的数字得分。
+c4c93d35bb8ecc15	packages/client-runtime/src/modelSearch.test.ts	6	verified	T3ModelSearchNormalizationTests; native-model-score-frozen-6	Linux 本机真实 ModelPickerSearch 生产分词/评分方法重放完整冻结 :6：同一 Claude Opus 4.7/opencode/GitHub Copilot 模型，copilot opus 与 coplt op 的分数均非空且精确分数严格小于模糊分数；真实公开 Rank 两查询返回同一对象，无关查询拒绝。仅此冻结比较契约，不声明 T3 数值逐项相等或浏览器/其他平台。
 cd73f84ff3825c72	packages/client-runtime/src/modelSearch.test.ts	31	verified	T3ModelSearchNormalizationTests	组合和分解重音的模型名称、查询可双向匹配，保持原名称和非重音区别。
 e7b87f72dec03f46	packages/client-runtime/src/modelSearch.test.ts	129	verified	T3ModelSearchNormalizationTests	原生 Rank 对冻结的 Opus 名称序列保持对应顺序。
 4468bd22a446ee00	packages/client-runtime/src/modelSearch.test.ts	140	verified	T3ModelSearchNormalizationTests	原生 Rank 对冻结的精确 GPT、Claude、Grok 查询返回先位。
