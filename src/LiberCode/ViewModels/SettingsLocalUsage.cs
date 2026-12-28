@@ -74,6 +74,7 @@ public sealed partial class SettingsViewModel
         var needsRefresh = _localUsageViewClosed || _localUsageViewOwner is not null;
         _localUsageViewOwner = owner;
         _localUsageViewClosed = false;
+        if (SelectedPage?.Name == UsagePage) LoadLocalModelRates();
         if (needsRefresh && SelectedPage?.Name == UsagePage)
         {
             _lastLocalUsage = null;
@@ -86,6 +87,7 @@ public sealed partial class SettingsViewModel
         if (!ReferenceEquals(_localUsageViewOwner, owner)) return;
         _localUsageViewOwner = null;
         _localUsageViewClosed = true;
+        RetireLocalModelRates();
         _lastLocalUsage = null;
         CancelLocalUsageRead();
     }

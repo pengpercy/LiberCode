@@ -341,6 +341,7 @@
                                 </StackPanel>
                                 <StackPanel IsVisible="{Binding IsAccountUsageSection}">
                                     <views:AccountUsageSettingsView DataContext="{Binding $parent[Window].((vm:SettingsViewModel)DataContext)}" />
+                                    <views:LocalModelRatesSettingsView DataContext="{Binding $parent[Window].((vm:SettingsViewModel)DataContext)}" />
                                 </StackPanel>
                                 <StackPanel IsVisible="{Binding IsKeybindingsSection}">
                                     <Border Classes="setCard" Padding="13,11" Margin="0,0,0,15">

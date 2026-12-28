@@ -5474,8 +5474,8 @@ d7071f490198bee7	apps/mobile-nitro/src/features/usage/usageLimitsRefresh.test.ts
 215911b73b7ed8fa	apps/mobile-nitro/src/features/usage/usageLimitsRefresh.test.ts	96	gap_confirmed	-	Native selection/request generation; no environment aggregate automatic refresh and outcome reconciliation.
 502f809cdcc381cc	apps/mobile-nitro/src/widgets/subscriptionUsageSnapshot.test.ts	50	partial_verified	-	Native obscures email and dates per window; no widget identity order/expiry deadlines.
 009ccc1b7b643758	apps/mobile-nitro/src/widgets/subscriptionUsageSnapshot.test.ts	77	partial_verified	-	Native obscures email and dates per window; no widget identity order/expiry deadlines.
-021bf65292ec007a	apps/web/src/components/usage/usagePriceTable.test.ts	26	gap_confirmed	-	No per-environment price table/explicit zero save.
-18cd43082a1219ba	apps/web/src/components/usage/usagePriceTable.test.ts	47	gap_confirmed	-	No per-environment price table/explicit zero save.
+021bf65292ec007a	apps/web/src/components/usage/usagePriceTable.test.ts	26	partial_verified	native-local-model-rate-table	Linux Headless 双主题实际本机 Usage 自定义费率编辑器：手动原始模型 ID 和十进制美元/百万 Token；物理只更改输入费率后，输出、显式零缓存和另一模型记录均保留，无操作 Save 保持原始 revision；独立 SQLite CAS 拒绝陈旧及同值新 revision 写入，清空保留新空收据且普通定向设置写入不覆盖。本机范围，无 T3 多环境 fanout、提供方价格查询、费用或账单估算。
+18cd43082a1219ba	apps/web/src/components/usage/usagePriceTable.test.ts	47	partial_verified	native-local-model-rate-table	Linux Headless 双主题实际本机 Usage 费率编辑器：物理批量 Reset/Add 后明确 Save，模型 ID 首尾空格裁剪，输入/输出必填，缓存空值与显式零区分；非法/重复/超长物理粘贴/损坏记录拒绝覆盖，独立 SQLite 读回原始持久化。不覆盖 T3 多环境、远端价格或发票契约。
 17801fd525c9ce05	apps/web/src/components/usage/usagePriceTargets.test.ts	17	gap_confirmed	-	No multi-environment price target patch.
 e562f3aa7478709e	apps/mobile/src/features/review/reviewCommentSelection.test.ts	56	partial_verified	-	Native plain local hunk note and exact request owner guard, no T3 review chip/route or payload serialization.
 f8e671fd7f631ccc	apps/mobile/src/features/review/reviewCommentSelection.test.ts	79	gap_confirmed	-	Native plain local hunk note and exact request owner guard, no T3 review chip/route or payload serialization.

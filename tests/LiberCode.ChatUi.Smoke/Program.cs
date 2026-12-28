@@ -33,6 +33,11 @@ if (only == "native-process-stdin-before-exit")
     ChatControlChecks.NativeProcessStdinBeforeExit();
     return 0;
 }
+if (only == "native-local-model-rate-table")
+{
+    ChatControlChecks.NativeLocalModelRateTable();
+    return 0;
+}
 if (only == "native-gtk-primary-paste")
 {
     ChatControlChecks.NativeGtkPrimaryPaste();
