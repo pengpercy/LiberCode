@@ -1618,7 +1618,7 @@ cd653bcfec4629a6	apps/web/src/modelSelection.test.ts	186	partial_verified	T3WebM
 42870053ee5cc90b	apps/web/src/modelSelection.test.ts	218	partial_verified	T3WebModelChoiceTests; NewThreadDraftPreferences	现有本机保存线程可显示不可用，未启动真实提供方或验证 T3 调度。
 04e6b7c8cbd94247	apps/web/src/modelSelection.test.ts	242	partial_verified	T3WebModelChoiceTests; NewThreadDraftPreferences	原生缺清单时可在暂存草稿保留模型，不保证在 picker 显示。
 3abf9bfc5c7834a8	apps/web/src/modelSelection.test.ts	268	gap_confirmed		不能选择不可用模型继续派发，也未扩大授权。
-33641c225e443ae7	apps/web/src/modelSelection.test.ts	353	partial_verified	T3WebModelChoiceTests; NewThreadDraftPreferences	原生已保存选择整体同步，不走上游 dispatcher。
+33641c225e443ae7	apps/web/src/modelSelection.test.ts	353	verified	native-saved-claude-optionless	冻结 :353 完整本机普通未开始 Claude 已存同实例/模型无 effort 选择：真实侧栏从项目 high 返回，目录默认 medium 不再自动继承，实际派发 CurrentSelection 精确空；目录刷新/切换后仍保持，已开始 completed/继承 fork、非空 context/medium、无效非空回退与新项目 high 保持原策略，明确物理选择 high 才更新原会话。独立 SQLite 双主题，未执行提供方、无网页调度/跨平台或运行中会话主张。
 af7e40cc87b91b97	apps/web/src/modelSelection.test.ts	358	verified	native-model-default-frozen-365	冻结 :358 完整原生向量：同实例 Claude Opus 5.5，目录默认 medium，项目设置 high；先真实新建显示 high，再物理点击原普通会话，生产 CurrentSelection 派发选择与其保存的 medium 完全相同。独立 SQLite 原会话/项目/model 选项/未发送草稿无改变。Linux Headless 双主题，不声明实际 provider、网页调度或无选项 :353。
 b05cf1a2e9e5b3a4	apps/web/src/modelSelection.test.ts	365	verified	native-model-default-frozen-365	冻结 :365 完整原生向量：真实侧栏新建进入尚无会话的项目输入框，同实例 Claude Opus 5.5 的目录默认 medium，已存项目 high 原样进入实际派发选择 CurrentSelection；原会话 medium / 项目设置与 SQLite 未发送状态不变。Linux Headless 双主题，无真实提供方或浏览器调度主张。
 9c9785239ba3cd47	apps/web/src/modelSelection.test.ts	370	partial_verified	T3WebModelChoiceTests; NewThreadDraftPreferences	去掉没有描述符的选项，保留真正的 false 值；不等价 T3 全清单。

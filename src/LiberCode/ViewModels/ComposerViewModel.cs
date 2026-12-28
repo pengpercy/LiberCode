@@ -418,7 +418,12 @@ public sealed partial class MainWindowViewModel
     }
 
     private void SetModel(ProviderInstanceInfo provider, ModelDescriptor model, string effort, string? serviceTier = null,
-        bool? thinking = null, bool? ultracode = null, bool restoreTier = false, string? contextWindow = null)
+        bool? thinking = null, bool? ultracode = null, bool restoreTier = false, string? contextWindow = null) =>
+        SetModelCore(provider, model, effort, serviceTier, thinking, ultracode, restoreTier, contextWindow,
+            preserveSavedEmptyClaudeEffort: false);
+
+    private void SetModelCore(ProviderInstanceInfo provider, ModelDescriptor model, string effort, string? serviceTier,
+        bool? thinking, bool? ultracode, bool restoreTier, string? contextWindow, bool preserveSavedEmptyClaudeEffort)
     {
         if (_unavailablePickerModel is not null && AttachmentFeedback == UiText.T(UnavailablePickerDraftFeedback))
             AttachmentFeedback = "";
@@ -432,6 +437,10 @@ public sealed partial class MainWindowViewModel
         var validated = ComposerModelOptionPolicy.ValidateCatalogSelection(
             new(provider.InstanceId, provider.Driver, model.Id, effort, candidateTier, thinking, ultracode, contextWindow), model)
             ?? new ModelSelection(provider.InstanceId, provider.Driver, model.Id, "", null);
+        // Only an exact saved blank from the ordinary local existing-thread
+        // restoration path is distinct from a missing/invalid draft default.
+        if (preserveSavedEmptyClaudeEffort && effort == "" && model.Driver == ProviderDriverKind.Claude)
+            validated = validated with { Effort = "" };
         _selectedServiceTier = validated.ServiceTier;
         ResponseSpeed = model.ServiceTiers?.FirstOrDefault(tier => tier.Id == (_selectedServiceTier ?? model.DefaultServiceTier))?.Label ?? "Standard";
         _selectedThinking = validated.Thinking;

@@ -48,6 +48,11 @@ if (only == "native-model-legacy-auto-default")
     ChatControlChecks.NativeModelLegacyAutoDefault();
     return 0;
 }
+if (only == "native-saved-claude-optionless")
+{
+    ChatControlChecks.NativeSavedClaudeOptionless();
+    return 0;
+}
 if (only == "native-model-default-frozen-365")
 {
     ChatControlChecks.NativeModelDefaultFrozen365();

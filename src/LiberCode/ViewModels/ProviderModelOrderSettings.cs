@@ -223,13 +223,28 @@ public sealed partial class MainWindowViewModel
         var model = ProviderModelAliasLookup.Resolve(provider, selection.ModelId);
         if (model is null || (!HasUsablePickerModels(provider) && !IsProviderModelHidden(provider.InstanceId, model.Id))) return false;
         if (!IsProviderModelHidden(provider.InstanceId, model.Id))
-            SetModel(provider, model, selection.Effort, selection.ServiceTier, selection.Thinking, selection.Ultracode, restoreTier: true, contextWindow: selection.ContextWindow);
+            SetModelCore(provider, model, selection.Effort, selection.ServiceTier, selection.Thinking,
+                selection.Ultracode, restoreTier: true, contextWindow: selection.ContextWindow,
+                preserveSavedEmptyClaudeEffort: PreservesSavedEmptyClaudeEffort(provider, model, selection));
         else if (AutomaticPickerModel(provider) is { } fallback && HasUsablePickerModels(provider))
             SetModel(provider, fallback, fallback.DefaultEffort);
         else
             PreserveUnavailablePickerSelection(selection, provider, model);
         return true;
     }
+
+    private bool PreservesSavedEmptyClaudeEffort(ProviderInstanceInfo provider, ModelDescriptor model, ModelSelection selection) =>
+        selection is { Effort: "", Driver: ProviderDriverKind.Claude,
+            ServiceTier: null, Thinking: null, Ultracode: null, ContextWindow: null } &&
+        provider.Driver == ProviderDriverKind.Claude && model.Driver == ProviderDriverKind.Claude &&
+        provider.InstanceId == selection.InstanceId && model.Id == selection.ModelId &&
+        string.IsNullOrEmpty(provider.Configuration?.RemoteHost) &&
+        ActiveThread is { Status: ThreadStatus.Idle, Turns.Count: 0, ForkedFrom: null } thread &&
+        thread.Selection == selection && !IsRunning(thread) && !IsActiveThreadSettling &&
+        !_preparingProviderExecutions.ContainsKey(thread.ThreadId) && !_activeProviderExecutions.ContainsKey(thread.ThreadId) &&
+        LocalThreadVisit(thread) is not null &&
+        UniqueThreadVisitOwner(thread.ThreadId) is { Status: ThreadStatus.Idle, Turns.Count: 0, ForkedFrom: null } owner &&
+        owner.Selection == selection;
 
     private readonly Dictionary<string, IReadOnlyList<string>> _providerModelOrders = new(StringComparer.Ordinal);
 
