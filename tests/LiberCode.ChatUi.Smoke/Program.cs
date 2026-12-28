@@ -2786,6 +2786,11 @@ if (only == "native-recall-without-context")
     ChatControlChecks.NativeRecallWithoutContext();
     return 0;
 }
+if (only == "native-composer-history-edited-frozen-72")
+{
+    ChatControlChecks.NativeComposerHistoryEditedFrozen72();
+    return 0;
+}
 if (only == "native-composer-history-skips-scheduled")
 {
     ChatControlChecks.NativeComposerHistorySkipsScheduled();
