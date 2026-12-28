@@ -110,8 +110,16 @@ public sealed class ComposerAttachment
         catch (UnauthorizedAccessException) { }
     }
 
-    public static async Task<ComposerAttachment> ReadAsync(string name, Stream stream,
-        CancellationToken cancellationToken = default, IProgress<int>? progress = null)
+    public static Task<ComposerAttachment> ReadAsync(string name, Stream stream,
+        CancellationToken cancellationToken = default, IProgress<int>? progress = null) =>
+        ReadCoreAsync(name, stream, cancellationToken, progress, compressSelectedPng: false);
+
+    internal static Task<ComposerAttachment> ReadSelectedAttachmentAsync(string name, Stream stream,
+        CancellationToken cancellationToken, IProgress<int>? progress) =>
+        ReadCoreAsync(name, stream, cancellationToken, progress, compressSelectedPng: true);
+
+    private static async Task<ComposerAttachment> ReadCoreAsync(string name, Stream stream,
+        CancellationToken cancellationToken, IProgress<int>? progress, bool compressSelectedPng)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var total = stream.CanSeek ? Math.Max(0, stream.Length - stream.Position) : (long?)null;
@@ -146,25 +154,57 @@ public sealed class ComposerAttachment
                 }
             }
             cancellationToken.ThrowIfCancellationRequested();
-            using var original = File.OpenRead(path);
-            using var wrapped = new SKManagedStream(original, false);
-            using var codec = SKCodec.Create(wrapped);
-            var mime = codec?.EncodedFormat switch
-            {
-                SKEncodedImageFormat.Png => "image/png", SKEncodedImageFormat.Jpeg => "image/jpeg",
-                SKEncodedImageFormat.Gif => "image/gif", SKEncodedImageFormat.Webp => "image/webp",
-                _ => "application/octet-stream"
-            };
-            // Storage pickers expose the local filename, not an authenticated
-            // MIME type. Compare only the image formats we already support,
-            // using the codec's byte-derived format for the immutable snapshot.
-            if (DeclaredImageMime(name) is { } declared && declared != mime)
-                throw new InvalidDataException("image-type");
-            cancellationToken.ThrowIfCancellationRequested();
+            string mime;
             var fingerprint = Convert.ToHexString(hash.GetHashAndReset());
-            if (codec is null || !mime.StartsWith("image/", StringComparison.Ordinal))
-                return new(path, fingerprint, name, mime, size, null);
-            if (size > MaxImageBytes) throw new InvalidDataException("image-size");
+            // The opt-in oversized PNG path applies geometry, chunk and format
+            // gates before any native codec construction. All other imports
+            // retain their existing byte-preserving probe/admission.
+            if (size > MaxImageBytes && compressSelectedPng && DeclaredImageMime(name) == "image/png")
+            {
+                var encoded = SelectedPngCompression.TryEncode(path, cancellationToken)
+                    ?? throw new InvalidDataException("image-size");
+                cancellationToken.ThrowIfCancellationRequested();
+                var converted = Path.Combine(DraftRoot, Guid.NewGuid().ToString("N"));
+                try
+                {
+                    await using (var file = new FileStream(converted, FileMode.CreateNew, FileAccess.Write, FileShare.None, 65536, useAsync: true))
+                        await file.WriteAsync(encoded, cancellationToken).ConfigureAwait(false);
+                    cancellationToken.ThrowIfCancellationRequested();
+                    // The original private snapshot has no owners and no open
+                    // streams. Only the derived bytes enter queue admission.
+                    DeleteDraft(path);
+                    path = converted;
+                }
+                catch
+                {
+                    DeleteDraft(converted);
+                    throw;
+                }
+                fingerprint = Convert.ToHexString(SHA256.HashData(encoded));
+                size = encoded.Length;
+                name = CompressedPngName(name);
+                mime = "image/webp";
+            }
+            else
+            {
+                using var original = File.OpenRead(path);
+                using var wrapped = new SKManagedStream(original, false);
+                using var codec = SKCodec.Create(wrapped);
+                mime = codec?.EncodedFormat switch
+                {
+                    SKEncodedImageFormat.Png => "image/png", SKEncodedImageFormat.Jpeg => "image/jpeg",
+                    SKEncodedImageFormat.Gif => "image/gif", SKEncodedImageFormat.Webp => "image/webp",
+                    _ => "application/octet-stream"
+                };
+                // Keep the existing byte-derived type agreement for all other
+                // paths, including annotation and draft package validation.
+                if (DeclaredImageMime(name) is { } declared && declared != mime)
+                    throw new InvalidDataException("image-type");
+                cancellationToken.ThrowIfCancellationRequested();
+                if (mime == "application/octet-stream")
+                    return new(path, fingerprint, name, mime, size, null);
+                if (size > MaxImageBytes) throw new InvalidDataException("image-size");
+            }
             using var content = File.OpenRead(path);
             var preview = DecodePreview(content, 128);
             if (cancellationToken.IsCancellationRequested)
@@ -179,6 +219,15 @@ public sealed class ComposerAttachment
             DeleteDraft(path);
             throw;
         }
+    }
+
+    private static string CompressedPngName(string name)
+    {
+        const string suffix = ".compressed.webp";
+        var stem = Path.GetFileNameWithoutExtension(name);
+        var length = Math.Min(stem.Length, 255 - suffix.Length);
+        if (length > 0 && char.IsHighSurrogate(stem[length - 1])) length--;
+        return stem[..length] + suffix;
     }
 
     private static string? DeclaredImageMime(string name) => Path.GetExtension(name).ToLowerInvariant() switch

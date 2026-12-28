@@ -587,7 +587,7 @@ public partial class Composer
                 {
                     workspace.ShowAttachmentPreparation(import);
                     await using var stream = await file.OpenReadAsync();
-                    await workspace.PrepareComposerAttachmentAsync(import, file.Name, stream);
+                    await workspace.PrepareSelectedComposerAttachmentAsync(import, file.Name, stream);
                 }
                 catch (Exception ex) when (IsAttachmentError(ex)) { ReportAttachmentError(workspace, import.Context, ex); }
             }

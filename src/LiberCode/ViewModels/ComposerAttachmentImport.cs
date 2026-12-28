@@ -122,7 +122,14 @@ public sealed partial class MainWindowViewModel
         OnPropertyChanged(nameof(IsAttachmentImportIndeterminate));
     }
 
-    internal async Task PrepareComposerAttachmentAsync(ComposerImport import, string name, Stream stream)
+    internal Task PrepareComposerAttachmentAsync(ComposerImport import, string name, Stream stream) =>
+        PrepareComposerAttachmentCoreAsync(import, name, stream, compressSelectedPng: false);
+
+    internal Task PrepareSelectedComposerAttachmentAsync(ComposerImport import, string name, Stream stream) =>
+        PrepareComposerAttachmentCoreAsync(import, name, stream, compressSelectedPng: true);
+
+    private async Task PrepareComposerAttachmentCoreAsync(ComposerImport import, string name, Stream stream,
+        bool compressSelectedPng)
     {
         if (!ReferenceEquals(_composerImport, import)) return;
         var token = import.Token;
@@ -139,7 +146,9 @@ public sealed partial class MainWindowViewModel
         {
             // Storage streams may be synchronously backed; hashing and image probing
             // must not monopolize the desktop dispatcher while the user can cancel.
-            var attachment = await Task.Run(() => ComposerAttachment.ReadAsync(name, stream, token, progress), token);
+            var attachment = await Task.Run(() => compressSelectedPng
+                ? ComposerAttachment.ReadSelectedAttachmentAsync(name, stream, token, progress)
+                : ComposerAttachment.ReadAsync(name, stream, token, progress), token);
             reading = false;
             SetAttachmentReadProgress(null); // durable verification/commit has no measured progress
             await AddComposerAttachmentAsync(import.Context, attachment, token);

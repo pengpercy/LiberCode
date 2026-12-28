@@ -3282,6 +3282,17 @@ if (only == "native-composer-pdf-paste")
 if (only == "native-attachment-combined-quota")
 {
     ChatControlChecks.NativeAttachmentQuota();
+    Console.WriteLine("Existing native combined attachment quota regression completed.");
+    return 0;
+}
+if (only == "native-selected-oversize-png")
+{
+    ChatControlChecks.NativeSelectedOversizePng();
+    return 0;
+}
+if (only == "composer-attachment-import")
+{
+    ChatControlChecks.ComposerAttachmentImport();
     return 0;
 }
 if (only == "native-image-draft-retention")

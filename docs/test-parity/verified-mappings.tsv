@@ -1531,7 +1531,7 @@ b797bce9e8e47625	apps/web/src/lib/diffRendering.test.ts	103	verified	native-diff
 147700209eb8cc18	apps/web/src/lib/discardComposerDraft.test.ts	56	partial_verified	project-stash	已有原生暂存恢复文本和附件；非浏览器丢弃撤销与重新挂接预览。
 b345fb6aec0bb345	apps/web/src/lib/discardComposerDraft.test.ts	83	partial_verified	native-draft-review-cancel	关闭旧预览保留较新本机草稿；不是远程撤销或 URL 回收。
 1c894e39371d9c0f	apps/web/src/lib/imageCompression.test.ts	147	partial_verified	T3ImageCompressionMetadataTests; T3RasterHeaderDimensionsTests; LocalMediaPreviewPolicyTests	本机文件快照和头有像素上限；不是上传 URL 字符预算。
-201b198b07d99c61	apps/web/src/lib/imageCompression.test.ts	161	gap_confirmed		无 WebP 重新编码。
+201b198b07d99c61	apps/web/src/lib/imageCompression.test.ts	161	partial_verified	native-selected-oversize-png	Linux Avalonia 实际选取文件 Copy 导入有效静态 PNG（大于10MiB、至多50MiB），严格16M像素/4096边长、完整PNG块CRC/终止校验和有限非压缩元数据白名单（拒绝动画/方向/ICC及未知块）；Skia WebP有界质量编码、保持原几何/alpha、派生文件名、准确字节哈希及独立SQLite草稿快照，原文件与普通小图/默认字节保留及取消/损坏拒绝不变。仅此有界原生附件路径；T3 stash data URL预算、浏览器编码、JPEG回退/动画转换及跨平台未完全对齐。
 fc17e7709bc42d98	apps/web/src/lib/imageCompression.test.ts	175	gap_confirmed		无 JPEG 白色底回退编码。
 0d3f716dad94af21	apps/web/src/lib/imageCompression.test.ts	185	gap_confirmed		无 T3 迭代画质编码。
 50d35a67f0b8a697	apps/web/src/lib/imageCompression.test.ts	195	gap_confirmed		无选最小编码时的回退。
