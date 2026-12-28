@@ -211,14 +211,9 @@ public sealed partial class MainWindowViewModel
         else if (ActiveThread is null && SelectedProvider is { } selected && selected.InstanceId == instanceId && SelectedModel is { } current &&
             IsProviderModelHidden(instanceId, current.Id))
         {
-            if (OrderedPickerModels(selected).FirstOrDefault() is { } alternate)
+            if (AutomaticPickerModel(selected) is { } alternate)
                 SetModel(selected, alternate, alternate.DefaultEffort);
-            else
-            {
-                SelectedProvider = null;
-                SelectedModel = null;
-                SelectedEffort = "";
-            }
+            else ClearAutomaticPickerModel();
         }
         RefreshPicker();
     }
@@ -229,7 +224,7 @@ public sealed partial class MainWindowViewModel
         if (model is null || (!HasUsablePickerModels(provider) && !IsProviderModelHidden(provider.InstanceId, model.Id))) return false;
         if (!IsProviderModelHidden(provider.InstanceId, model.Id))
             SetModel(provider, model, selection.Effort, selection.ServiceTier, selection.Thinking, selection.Ultracode, restoreTier: true, contextWindow: selection.ContextWindow);
-        else if (OrderedPickerModels(provider).FirstOrDefault() is { } fallback && HasUsablePickerModels(provider))
+        else if (AutomaticPickerModel(provider) is { } fallback && HasUsablePickerModels(provider))
             SetModel(provider, fallback, fallback.DefaultEffort);
         else
             PreserveUnavailablePickerSelection(selection, provider, model);

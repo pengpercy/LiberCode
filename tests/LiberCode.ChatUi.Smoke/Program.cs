@@ -43,6 +43,11 @@ if (only == "native-local-model-rate-table")
     ChatControlChecks.NativeLocalModelRateTable();
     return 0;
 }
+if (only == "native-model-legacy-auto-default")
+{
+    ChatControlChecks.NativeModelLegacyAutoDefault();
+    return 0;
+}
 if (only == "native-model-default-frozen-365")
 {
     ChatControlChecks.NativeModelDefaultFrozen365();

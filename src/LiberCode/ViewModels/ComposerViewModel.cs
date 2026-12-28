@@ -371,14 +371,50 @@ public sealed partial class MainWindowViewModel
         else if (CurrentSelection() is { } selection && SessionProviders.FirstOrDefault(provider => provider.InstanceId == selection.InstanceId && HasUsablePickerModels(provider)) is { } provider &&
                  FindPickerModel(provider, selection.ModelId) is { } updated && !IsProviderModelHidden(provider.InstanceId, updated.Id))
             SetModel(provider, updated, selection.Effort, selection.ServiceTier, selection.Thinking, selection.Ultracode, contextWindow: selection.ContextWindow);
-        else if (SessionProviders.FirstOrDefault(HasUsablePickerModels) is { } first)
-            SetModel(first, OrderedPickerModels(first)[0], OrderedPickerModels(first)[0].DefaultEffort);
-        else
-        {
-            SelectedProvider = null;
-            SelectedModel = null;
-            RefreshPicker();
-        }
+        else if (!TryApplyAutomaticPickerModel())
+            ClearAutomaticPickerModel();
+    }
+
+    // Catalogue-generated defaults are not an explicit choice. Keep retired
+    // models in the picker and respect an already selected/saved identity,
+    // but never generate a new choice from a legacy-only visible roster.
+    private ModelDescriptor? AutomaticPickerModel(ProviderInstanceInfo provider)
+    {
+        var models = OrderedPickerModels(provider);
+        // The frozen defaultability rule exempts Antigravity; leave remote
+        // and unknown project routes on their established selection policy.
+        return CurrentProject is { IsRemote: false } &&
+            string.IsNullOrEmpty(provider.Configuration?.RemoteHost) && provider.Driver != ProviderDriverKind.Antigravity
+            ? models.FirstOrDefault(model => !model.IsLegacy)
+            : models.FirstOrDefault();
+    }
+
+    private bool TryApplyAutomaticPickerModel()
+    {
+        // Preserve the historical implicit provider route. A local
+        // legacy-only roster is not authority to switch to another provider
+        // (especially a remote or exempt Antigravity instance).
+        var provider = SessionProviders.FirstOrDefault(HasUsablePickerModels);
+        if (provider is null || AutomaticPickerModel(provider) is not { } model) return false;
+        SetModel(provider, model, model.DefaultEffort);
+        return true;
+    }
+
+    private void ClearAutomaticPickerModel()
+    {
+        _unavailablePickerModel = null;
+        // Retire the old model authority before notifying option changes:
+        // synchronous observers cannot dispatch the old choice with reset options.
+        SelectedProvider = null;
+        SelectedModel = null;
+        _modelOptionsRequest?.Cancel();
+        IsLoadingPickerModelOptions = false;
+        _selectedServiceTier = null;
+        _selectedThinking = null;
+        _selectedContextWindow = null;
+        SelectedUltracode = null;
+        SelectedEffort = "";
+        RefreshPicker();
     }
 
     private void SetModel(ProviderInstanceInfo provider, ModelDescriptor model, string effort, string? serviceTier = null,

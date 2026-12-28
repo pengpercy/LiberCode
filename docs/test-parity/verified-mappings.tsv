@@ -4307,7 +4307,7 @@ af6f10eb5e19171c	apps/mobile/src/lib/modelOptions.test.ts	100	gap_confirmed	-	No
 216738a1fff3f5ba	apps/mobile/src/lib/modelOptions.test.ts	122	gap_confirmed	-	No T3 same-thread driver/group continuation gate.
 0f3c7eb387f486f5	apps/mobile/src/lib/modelOptions.test.ts	144	partial_verified	-	Native unavailable placeholder only, not exact mobile rationale metadata.
 1c128215df5b94cc	apps/mobile/src/lib/modelOptions.test.ts	173	partial_verified	-	Native usable picker guard, but retains invalid saved draft identity.
-e4a6f9c189200b33	apps/mobile/src/lib/modelOptions.test.ts	216	gap_confirmed	-	No native promise to exclude legacy implicit default.
+e4a6f9c189200b33	apps/mobile/src/lib/modelOptions.test.ts	216	partial_verified	native-model-legacy-auto-default	冻结 :216 本机主输入框的已知目录自动选择子集：legacy-first 顺序不再自动选旧 GPT-5.4；已知仅 legacy 刷新无隐式选择且不自动跨到后一远程实例；物理明确选择旧模型及保存的原会话身份保留，不自动换模型或写偏好。隐藏后的同目录候选也只自动选非旧模型。Linux Headless 双主题；仅已知本地非 Antigravity 目录回退，Antigravity/远程及未知项目策略保留；已保存项目/明确草稿选择不变，不声称移动端完整 defaultable 配置。
 9c57388b4643073e	apps/mobile/src/lib/modelOptions.test.ts	248	partial_verified	-	Native selection precedence is draft/project/current/first, not same environment/sticky layers.
 b54671423ef4afd4	apps/mobile/src/lib/modelOptions.test.ts	321	gap_confirmed	-	No per-project disabled-provider exclusion on same host.
 0ed845d896792f9c	apps/mobile/src/lib/modelOptions.test.ts	371	partial_verified	-	Native per-instance order, no server model visibility contract.
