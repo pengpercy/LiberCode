@@ -43,6 +43,11 @@ if (only == "native-local-model-rate-table")
     ChatControlChecks.NativeLocalModelRateTable();
     return 0;
 }
+if (only == "native-model-default-frozen-365")
+{
+    ChatControlChecks.NativeModelDefaultFrozen365();
+    return 0;
+}
 if (only == "native-gtk-primary-paste")
 {
     ChatControlChecks.NativeGtkPrimaryPaste();

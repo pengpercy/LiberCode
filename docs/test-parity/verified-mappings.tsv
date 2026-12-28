@@ -1620,7 +1620,7 @@ cd653bcfec4629a6	apps/web/src/modelSelection.test.ts	186	partial_verified	T3WebM
 3abf9bfc5c7834a8	apps/web/src/modelSelection.test.ts	268	gap_confirmed		不能选择不可用模型继续派发，也未扩大授权。
 33641c225e443ae7	apps/web/src/modelSelection.test.ts	353	partial_verified	T3WebModelChoiceTests; NewThreadDraftPreferences	原生已保存选择整体同步，不走上游 dispatcher。
 af7e40cc87b91b97	apps/web/src/modelSelection.test.ts	358	partial_verified	T3WebModelChoiceTests; NewThreadDraftPreferences	原生已有线程不会借别的 tier；不是该网页完整矩阵。
-b05cf1a2e9e5b3a4	apps/web/src/modelSelection.test.ts	365	partial_verified	T3WebModelChoiceTests; NewThreadDraftPreferences	本机新会话与已存会话选项保持精确范围。
+b05cf1a2e9e5b3a4	apps/web/src/modelSelection.test.ts	365	verified	native-model-default-frozen-365	冻结 :365 完整原生向量：真实侧栏新建进入尚无会话的项目输入框，同实例 Claude Opus 5.5 的目录默认 medium，已存项目 high 原样进入实际派发选择 CurrentSelection；原会话 medium / 项目设置与 SQLite 未发送状态不变。Linux Headless 双主题，无真实提供方或浏览器调度主张。
 9c9785239ba3cd47	apps/web/src/modelSelection.test.ts	370	partial_verified	T3WebModelChoiceTests; NewThreadDraftPreferences	去掉没有描述符的选项，保留真正的 false 值；不等价 T3 全清单。
 127ac4d1f953bdef	apps/web/src/modelSelection.test.ts	408	verified	T3WebModelChoiceTests	原生真实草稿选项解析按实例隔离，不借用另一个提供方实例的参数。
 788b49729c633d67	apps/web/src/modelSelection.test.ts	440	gap_confirmed		无该 T3 默认系统文本能力过滤。
