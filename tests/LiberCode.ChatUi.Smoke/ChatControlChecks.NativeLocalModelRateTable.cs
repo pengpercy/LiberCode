@@ -5,6 +5,7 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
+using Avalonia.Input.Raw;
 using Avalonia.VisualTree;
 using LiberCode.Core.Persistence;
 using LiberCode.ViewModels;
@@ -86,6 +87,58 @@ internal static partial class ChatControlChecks
                     "batch reset/add commits exact trimmed model and distinguishes blank cache from zero");
                 var afterBatch = observer.ReadSetting(key)!;
                 Console.WriteLine("Native local model rates vector: actual batch reset/add Save, exact trimmed ID, zero versus blank cache, independent durable rows.");
+
+                // Exact frozen usagePriceForm.test.ts:6/:22, through the real
+                // mounted form and durable SQLite readback, not a parallel parser.
+                Press(Named<Button>("AddLocalRate")!);
+                fresh = ModelBoxes().Single(item => item.Text == "");
+                row = fresh.DataContext;
+                Set(fresh, "example-model");
+                Set(Field(row, "LocalRateInput"), "2");
+                Set(Field(row, "LocalRateOutput"), "8");
+                Set(Field(row, "LocalRateCacheRead"), "0");
+                Set(Field(row, "LocalRateCacheWrite"), " ");
+                Require(observer.ReadSetting(key) == afterBatch && Field(row, "LocalRateCacheWrite").Text == " ",
+                    "exact frozen whitespace stays pending until the explicit Save");
+                Press(Named<Button>("SaveLocalRates")!);
+                WaitFor(() => Read().Rows.Count == 3 &&
+                    Read().Rows.GetValueOrDefault("example-model") == (2m, 8m, (decimal?)0m, (decimal?)null),
+                    "exact frozen free cache read versus whitespace cache write persisted distinctly");
+                var frozenRaw = observer.ReadSetting(key)!;
+                Console.WriteLine("Native frozen rate form :6: actual 2/8/0/whitespace fields commit exact zero and absent optional cache rate.");
+                foreach (var invalid in new[] { "", "$2" })
+                {
+                    var required = RowText("example-model", "LocalRateInput")!;
+                    if (invalid.Length == 0)
+                    {
+                        Press(required);
+                        WaitFor(() => required.IsFocused, "actual required rate input owns focus before clearing");
+                        required.SelectAll();
+                        window.KeyPress(Key.Back, RawInputModifiers.None, PhysicalKey.Backspace, null);
+                        window.KeyRelease(Key.Back, RawInputModifiers.None, PhysicalKey.Backspace, null);
+                        WaitFor(() => required.Text == "", "actual physical Backspace clears the required input");
+                    }
+                    else Set(required, invalid);
+                    Press(Named<Button>("SaveLocalRates")!);
+                    Require(observer.ReadSetting(key) == frozenRaw && required.Text == invalid &&
+                        HasFeedback("模型名称必须唯一", "Model IDs must be unique"),
+                        "exact frozen invalid required input is visibly refused without any registry change");
+                    Press(Named<Button>("ReloadLocalRates")!);
+                    WaitFor(() => RowText("example-model", "LocalRateInput")?.Text == "2" &&
+                        RowText("example-model", "LocalRateOutput")?.Text == "8" &&
+                        RowText("example-model", "LocalRateCacheRead")?.Text == "0" &&
+                        RowText("example-model", "LocalRateCacheWrite")?.Text == "" &&
+                        observer.ReadSetting(key) == frozenRaw,
+                        "explicit Reload recovers exact previously committed fields");
+                }
+                Console.WriteLine("Native frozen rate form :22: actual empty and dollar-prefixed required inputs refused atomically; durable row recovered.");
+                Press(RowButton("example-model"));
+                Press(Named<Button>("SaveLocalRates")!);
+                WaitFor(() => Read().Rows.Count == 2 && !Read().Rows.ContainsKey("example-model") &&
+                    Read().Rows.GetValueOrDefault("vendor/Model") == (2m, 8m, (decimal?)0m, (decimal?)null) &&
+                    Read().Rows.GetValueOrDefault("untouched") == (2m, 8m, (decimal?)null, (decimal?)null),
+                    "exact frozen-only row reset leaves original regression fixture intact");
+                afterBatch = observer.ReadSetting(key)!;
 
                 // Invalid values and duplicate IDs cannot replace any row.
                 Set(RowText("vendor/Model", "LocalRateInput")!, "-1");

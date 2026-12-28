@@ -5407,8 +5407,8 @@ c737b943a16525b4	apps/server/src/usage/usageScanCache.test.ts	350	gap_confirmed	
 a3689dd46521a0f5	apps/mobile-nitro/src/features/usage/usageChartData.test.ts	43	gap_confirmed	-	No native per-provider token chart stacks or scrubber model.
 f3d4992f1d28f897	apps/mobile-nitro/src/features/usage/usageChartData.test.ts	49	gap_confirmed	-	No native per-provider token chart stacks or scrubber model.
 401780cd5edb8b3c	apps/mobile-nitro/src/features/usage/usageChartData.test.ts	53	gap_confirmed	-	No native per-provider token chart stacks or scrubber model.
-7d199b492caf6b9e	apps/web/src/components/usage/usagePriceForm.test.ts	6	gap_confirmed	-	No editable per-token rate form.
-5970829288990a7f	apps/web/src/components/usage/usagePriceForm.test.ts	22	gap_confirmed	-	No editable per-token rate form.
+7d199b492caf6b9e	apps/web/src/components/usage/usagePriceForm.test.ts	6	verified	native-local-model-rate-table	Linux Headless 双主题实际 Usage 费率表：物理填写 example-model 的输入 2、输出 8、缓存读取 0、缓存写入单个空格，明确 Save 后独立 SQLite 核对显式零与未填写缓存费率保持不同。仅本机手动参考费率表的原生表单语义，不声明网页或远端协议。
+5970829288990a7f	apps/web/src/components/usage/usagePriceForm.test.ts	22	verified	native-local-model-rate-table	Linux Headless 双主题实际 Usage 费率表：在已保存 example-model 上分别物理清空必填输入费率及粘贴 $2，明确 Save 拒绝且独立 SQLite 原始记录不变，明确 Reload 恢复原值和其他字段。仅本机表单语义，不声明网页或远端协议。
 3674a9065914b4a2	apps/web/src/components/usage/usagePriceForm.test.ts	34	gap_confirmed	-	No editable per-token rate form.
 4dff5324098c8e14	packages/client-runtime/src/state/serverUsage.test.ts	296	partial_verified	-	Native prior timestamped local stats preserved after fail, not shared server cache contract.
 bc58a3bcc603f2ae	packages/client-runtime/src/pullRequestReactions.test.ts	34	gap_confirmed	-	No native pending reaction membership/ack rules.
