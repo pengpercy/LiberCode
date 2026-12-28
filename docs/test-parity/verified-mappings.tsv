@@ -4302,7 +4302,7 @@ e8ff71e9857c79bd	apps/desktop/src/app/DesktopEarlyElectronStartup.test.ts	67	pla
 d8a4786a70a26985	apps/desktop/src/app/DesktopEnvironment.test.ts	63	gap_confirmed	-	Native isolated preview only; no verified dev/release profile split.
 0b22557a44b3cf5b	apps/server/src/claudeModelOptions.test.ts	69	partial_verified	T3ClaudeGatewayOptionLabelTests	Native opaque gateway ID and explicit max/empty effort preserved; no identical SDK settings object.
 34a850e81d613c5c	apps/mobile/src/lib/modelOptions.test.ts	25	partial_verified	-	Native refresh clears picker cache; no reference identity memoization contract.
-dfaebbc4b0a15271	apps/mobile/src/lib/modelOptions.test.ts	51	partial_verified	-	Native provider groups keep distinct IDs, labels differ.
+dfaebbc4b0a15271	apps/mobile/src/lib/modelOptions.test.ts	51	partial_verified	native-opencode-search-sources	冻结 :51 本机同实例 OpenCode Work 三个同名 Claude Fable 5 的实际扁平检索行现在用原目录 Anthropic/GitHub Copilot/OpenCode Zen 字面来源区别，辅助名称包含各来源；三个物理点击精确选择各原始 model ID 和同 provider，普通来源分组及原持久选择不变。Linux Headless 双主题，无提供方执行、权限或配置改动；移动 DTO groupByProvider/跨平台未验证。
 af6f10eb5e19171c	apps/mobile/src/lib/modelOptions.test.ts	100	gap_confirmed	-	No T3 continuation group restriction on handoff.
 216738a1fff3f5ba	apps/mobile/src/lib/modelOptions.test.ts	122	gap_confirmed	-	No T3 same-thread driver/group continuation gate.
 0f3c7eb387f486f5	apps/mobile/src/lib/modelOptions.test.ts	144	partial_verified	-	Native unavailable placeholder only, not exact mobile rationale metadata.

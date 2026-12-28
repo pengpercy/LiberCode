@@ -58,6 +58,11 @@ public sealed class PickerModel : ObservableObject
     public string FavoriteIcon => IsFavorite ? "FavoriteIcon" : "StarIcon";
     public bool IsUnavailable => !IsSelectable;
     public string DisplayName { get; init; }
+    // Literal source metadata is shown only for otherwise indistinguishable
+    // flattened OpenCode search rows. It never participates in model routing.
+    public string SearchSourceLabel { get; init; } = "";
+    public bool HasSearchSourceLabel => SearchSourceLabel.Length > 0;
+    public string AccessibleName => HasSearchSourceLabel ? $"{DisplayName} — {SearchSourceLabel}" : DisplayName;
     public string Tooltip => $"{DisplayName}\n{Provider.DisplayName} · {Model.Id}";
     public bool ShowProviderBadge { get; init; }
     public bool ShowNewBadge => IsSelectable && Provider.NewModelIds?.Contains(Model.Id, StringComparer.Ordinal) == true;
@@ -580,6 +585,13 @@ public sealed partial class MainWindowViewModel
         var modelRows = new List<PickerModel>();
         var pickerRows = new List<PickerListEntry>();
         var choices = candidates.ToArray();
+        // A search flattens the ordinary backend section headings. Retain a
+        // literal source label for same-instance, same-display-name OpenCode
+        // choices only; provider/model IDs and rank/order stay unchanged.
+        var ambiguousOpenCodeNames = term.Length == 0 ? new HashSet<(string, string)>()
+            : choices.Where(item => item.Selectable && item.Provider.Driver == ProviderDriverKind.OpenCode)
+                .GroupBy(item => (item.Provider.InstanceId, PickerDisplayName(item.Provider, item.Model)))
+                .Where(group => group.Count() > 1).Select(group => group.Key).ToHashSet();
         if (term.Length > 0 || browsing is null)
         {
             foreach (var (provider, model, selectable) in choices) AddModel(provider, model, selectable);
@@ -615,11 +627,16 @@ public sealed partial class MainWindowViewModel
             var favorite = IsFavorite(provider, model);
             var showBadge = availableProviders.Count(instance => instance.Driver == provider.Driver) > 1;
             var displayName = PickerDisplayName(provider, model);
+            var sourceLabel = provider.Driver == ProviderDriverKind.OpenCode &&
+                ambiguousOpenCodeNames.Contains((provider.InstanceId, displayName)) &&
+                model.SubProvider is { Length: > 0 } source && PlainModelName(source) ? source.Trim() : "";
             var previous = modelRows.Count < PickerModels.Count ? PickerModels[modelRows.Count] : null;
             var row = previous is { IsSelectable: true } && previous.Provider == provider && previous.Model == model &&
-                previous.DisplayName == displayName && previous.Shortcut == shortcut && previous.IsFavorite == favorite && previous.ShowProviderBadge == showBadge
+                previous.DisplayName == displayName && previous.SearchSourceLabel == sourceLabel &&
+                previous.Shortcut == shortcut && previous.IsFavorite == favorite && previous.ShowProviderBadge == showBadge
                 ? previous
-                : new PickerModel(provider, model, shortcut, selected, favorite) { ShowProviderBadge = showBadge, DisplayName = displayName };
+                : new PickerModel(provider, model, shortcut, selected, favorite)
+                    { ShowProviderBadge = showBadge, DisplayName = displayName, SearchSourceLabel = sourceLabel };
             // Update the checkmark and selected style without replacing a clickable row.
             row.IsSelected = selected;
             modelRows.Add(row);

@@ -3206,6 +3206,11 @@ if (only == "native-project-disabled-model-picker-frozen-321")
     ChatControlChecks.NativeProjectDisabledModelPickerFrozen321();
     return 0;
 }
+if (only == "native-opencode-search-sources")
+{
+    ChatControlChecks.NativeOpenCodeSearchSources();
+    return 0;
+}
 if (only == "native-model-score-frozen-6")
 {
     ChatControlChecks.NativeModelScoreFrozen6();
