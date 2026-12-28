@@ -3196,6 +3196,11 @@ if (only == "native-thread-navigation-shortcuts")
     ChatControlChecks.NativeThreadNavigationShortcuts();
     return 0;
 }
+if (only == "native-project-disabled-model-picker-frozen-321")
+{
+    ChatControlChecks.NativeProjectDisabledModelPickerFrozen321();
+    return 0;
+}
 if (only == "native-model-score-frozen-6")
 {
     ChatControlChecks.NativeModelScoreFrozen6();
