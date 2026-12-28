@@ -1449,6 +1449,7 @@ public sealed partial class MainWindowViewModel
         OnPropertyChanged(nameof(HasProjectFilter));
         OnPropertyChanged(nameof(ShowEmptySidebarTagFilter));
         OnPropertyChanged(nameof(IsBatchSelection));
+        NotifyThreadVisitAvailability();
         PublishBackgroundAnnouncementFrame(announcements);
     }
 

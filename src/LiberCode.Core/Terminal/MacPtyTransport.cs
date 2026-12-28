@@ -224,6 +224,29 @@ internal sealed class MacPtyTransport : ITerminalPtyTransport
         finally { _writer.Release(); }
     }
 
+    // Like the alternate cursor route, mode admission must occur after
+    // acquiring the actual framed writer; the outer PTY gate alone is insufficient.
+    internal async ValueTask WriteTrackedWheelAsync(VtScreenBuffer buffer, TerminalTrackedWheelMode expected,
+        int row, int column, int rows, CancellationToken token)
+    {
+        if (!OperatingSystem.IsLinux() || _framed is null || token.IsCancellationRequested) return;
+        await _writer.WaitAsync(token).ConfigureAwait(false);
+        try
+        {
+            token.ThrowIfCancellationRequested();
+            ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+            if (buffer.EncodeTrackedWheel(expected, row, column, rows) is not { Length: > 0 and <= MaxInput } bytes) return;
+            var packet = new byte[5 + bytes.Length];
+            packet[0] = 1;
+            BinaryPrimitives.WriteInt32BigEndian(packet.AsSpan(1, 4), bytes.Length);
+            bytes.AsSpan().CopyTo(packet.AsSpan(5));
+            token.ThrowIfCancellationRequested();
+            await _input.WriteAsync(packet, _lifetime.Token).ConfigureAwait(false);
+            await _input.FlushAsync(_lifetime.Token).ConfigureAwait(false);
+        }
+        finally { _writer.Release(); }
+    }
+
     internal ValueTask<NativePtyInputMode> ProbeInputModeAsync(CancellationToken token) =>
         _framed?.ProbeAsync((packet, ct) => SendPacketAsync(packet, ct), token) ??
         ValueTask.FromResult(NativePtyInputMode.Unknown);

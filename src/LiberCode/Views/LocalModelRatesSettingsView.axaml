@@ -1,0 +1,53 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:LiberCode.ViewModels" xmlns:local="using:LiberCode.Controls"
+             x:Class="LiberCode.Views.LocalModelRatesSettingsView" x:DataType="vm:SettingsViewModel">
+    <Border Classes="setCard" Padding="13,11" Margin="0,0,0,15" IsVisible="{Binding LocalModelRatesAvailable}">
+        <StackPanel Spacing="8">
+            <TextBlock Text="{local:UiString '本机自定义模型费率'}" FontWeight="SemiBold" />
+            <TextBlock Classes="muted" TextWrapping="Wrap" Text="{local:UiString '手动记录单位为美元/百万 Token 的参考费率；不查询提供方、不计算账单。缓存费率留空表示未知，0 表示明确为零。'}" />
+            <StackPanel IsEnabled="{Binding LocalModelRatesEditable}" Spacing="8">
+                <ItemsControl Name="LocalModelRateRows" ItemsSource="{Binding LocalModelRates}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:LocalModelRateDraft">
+                            <Border BorderBrush="{DynamicResource BorderHairlineBrush}" BorderThickness="0,0,0,1" Padding="0,5,0,8">
+                                <StackPanel Spacing="6">
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                        <TextBox Name="LocalRateModelId" Text="{Binding ModelId, Mode=TwoWay}" IsReadOnly="{Binding !IsNew}"
+                                                 PlaceholderText="{local:UiString '模型 ID'}" AutomationProperties.Name="{local:UiString '模型 ID'}" MaxLength="257" />
+                                        <Button Grid.Column="1" Name="ResetLocalRateRow" Classes="ghost" Content="{local:UiString '重置费率行'}" Click="ResetRow" />
+                                    </Grid>
+                                    <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="6">
+                                        <StackPanel Spacing="3">
+                                            <TextBlock Text="{local:UiString '输入费率'}" Classes="muted"/>
+                                            <TextBox Name="LocalRateInput" Text="{Binding Input, Mode=TwoWay}" AutomationProperties.Name="{local:UiString '输入费率'}" MaxLength="25"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" Spacing="3">
+                                            <TextBlock Text="{local:UiString '输出费率'}" Classes="muted"/>
+                                            <TextBox Name="LocalRateOutput" Text="{Binding Output, Mode=TwoWay}" AutomationProperties.Name="{local:UiString '输出费率'}" MaxLength="25"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2" Spacing="3">
+                                            <TextBlock Text="{local:UiString '缓存读取费率'}" Classes="muted"/>
+                                            <TextBox Name="LocalRateCacheRead" Text="{Binding CacheRead, Mode=TwoWay}" AutomationProperties.Name="{local:UiString '缓存读取费率'}" MaxLength="25"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="3" Spacing="3">
+                                            <TextBlock Text="{local:UiString '缓存写入费率'}" Classes="muted"/>
+                                            <TextBox Name="LocalRateCacheWrite" Text="{Binding CacheWrite, Mode=TwoWay}" AutomationProperties.Name="{local:UiString '缓存写入费率'}" MaxLength="25"/>
+                                        </StackPanel>
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button Name="AddLocalRate" Classes="ghost" Content="{local:UiString '添加模型费率'}" Click="AddRow" />
+                    <Button Name="SaveLocalRates" Classes="ghost" Content="{local:UiString '保存费率'}" Click="SaveRows" />
+                </StackPanel>
+            </StackPanel>
+            <Button Name="ReloadLocalRates" Classes="ghost" Content="{local:UiString '重新读取费率（放弃未保存变更）'}" Click="ReloadRows" HorizontalAlignment="Left" />
+            <TextBlock Name="LocalRateFeedback" Classes="muted" Text="{Binding LocalModelRateFeedback}" TextWrapping="Wrap"
+                       AutomationProperties.LiveSetting="Polite" />
+        </StackPanel>
+    </Border>
+</UserControl>

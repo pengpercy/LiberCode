@@ -169,6 +169,13 @@ public sealed partial class TerminalTab : ObservableObject, IDisposable
             ? ready.Result.TryWriteAlternateWheelAsync(mode, rows, token)
             : Task.CompletedTask;
 
+    internal Task SendOwnedTrackedWheelAsync(TerminalTrackedWheelMode mode, int row, int column, int rows,
+        CancellationToken token) =>
+        CanReportLocalMouse && RemoteHost is null && LifecycleRoute is null &&
+        _ptySession is { IsCompletedSuccessfully: true } ready
+            ? ready.Result.TryWriteTrackedWheelAsync(mode, row, column, rows, token)
+            : Task.CompletedTask;
+
     internal bool TryTrackOwnedDrawerExit() => Interlocked.Exchange(ref _ownedDrawerExitTracked, 1) == 0;
 
     internal Task WaitForStartupAsync(CancellationToken token)

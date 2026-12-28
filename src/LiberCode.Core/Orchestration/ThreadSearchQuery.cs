@@ -37,9 +37,14 @@ public sealed partial class ThreadSearchQuery
     private readonly string[] _words;
     private readonly string _phrase;
     private readonly bool _exact;
+    // The palette must not search a silently clipped prefix. Keep existing
+    // bounded shared/sidebar query normalization and remember raw admission
+    // separately for palette consumers.
+    private readonly bool _paletteQueryWithinLimit;
 
     public ThreadSearchQuery(string text)
     {
+        _paletteQueryWithinLimit = text.Length <= MaximumLength;
         // Attachment cards intentionally use their literal display names, not
         // the transcript's search grammar (e.g. a filename may start with a backtick).
         var literal = Limit(text.Trim());

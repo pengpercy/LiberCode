@@ -16,6 +16,8 @@ public sealed record PullRequestCommentItem(string Author, string Body, DateTime
     // A local navigation hint on a live observation, not extra offline history.
     [System.Text.Json.Serialization.JsonIgnore]
     public string? IssueCommentUrl { get; internal init; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    internal string? ActivityObservationId { get; init; }
     // An inert review-event presentation, never part of the ordinary Comments
     // collection or any draft/action evidence.
     [System.Text.Json.Serialization.JsonIgnore]
@@ -63,6 +65,8 @@ public sealed record PullRequestDetail(
     public IReadOnlyList<PullRequestBodyReview>? BodyReviewFindings { get; init; }
     [System.Text.Json.Serialization.JsonIgnore]
     public IReadOnlyList<PullRequestCommentItem>? ActivityReviews { get; internal init; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public IReadOnlyList<PullRequestActivityEvent>? ActivityTimeline { get; internal init; }
     public string? HeadRepository { get; init; }
     // Only the validated repository route of the live GitHub observation may mint targets.
     [System.Text.Json.Serialization.JsonIgnore]
@@ -89,7 +93,7 @@ public sealed class GitHubLocalPullRequestBranch
 /// <summary>
 /// Zero-reflection GitHub CLI (gh) integration for Pull Requests & Issues.
 /// </summary>
-public sealed class GitHubSourceControlService(ProjectMachine? machine = null)
+public sealed partial class GitHubSourceControlService(ProjectMachine? machine = null)
 {
     private readonly ProjectMachine _machine = machine ?? ProjectMachine.Local;
     private readonly ConditionalWeakTable<PullRequestDetail, GitHubLocalPullRequestBranch> _boundLocalPullRequests = new();
@@ -130,7 +134,7 @@ public sealed class GitHubSourceControlService(ProjectMachine? machine = null)
 
     public async Task<(IReadOnlyList<PullRequestDetail> Items, string? Error, string? VerifiedRepository)> GetRecentPullRequestSnapshotAsync(
         string workingDirectory, CancellationToken ct = default, bool includeShippingEvidence = false,
-        bool includeLocalCheckoutEvidence = false, bool includeReviewVerdicts = false)
+        bool includeLocalCheckoutEvidence = false, bool includeReviewVerdicts = false, bool includeActivityTimeline = false)
     {
         var (repo, targetError) = await ResolveReadOnlyRepositoryAsync(workingDirectory, ct);
         if (targetError is not null) return ([], targetError, null);
@@ -145,7 +149,11 @@ public sealed class GitHubSourceControlService(ProjectMachine? machine = null)
         if (includeShippingEvidence || includeLocalCheckoutEvidence) args[5] += ",headRefOid,headRepository,headRepositoryOwner";
         if (includeLocalCheckoutEvidence && repo is not null) args[5] += ",isDraft";
         if (includeReviewVerdicts && repo is not null) args[5] += ",reviews";
-        var (stdout, error) = await RunGhAsync(workingDirectory, repo is null ? args : [.. args, "--repo", repo], ct);
+        var requestTimeline = includeActivityTimeline && includeReviewVerdicts && before is { } timelineScope &&
+            string.Equals(repo, timelineScope.Repository, StringComparison.OrdinalIgnoreCase);
+        if (requestTimeline) args[5] += ",createdAt,mergedAt,closedAt,commits";
+        var (stdout, error) = await RunGhAsync(workingDirectory, repo is null ? args : [.. args, "--repo", repo], ct,
+            boundedLocalTimeline: requestTimeline);
         // For a recognized temporary transport failure, the locally resolved
         // repository still establishes the scope of the read-only offline list.
         // Authentication, authorization and ambiguous routing never do.
@@ -160,7 +168,7 @@ public sealed class GitHubSourceControlService(ProjectMachine? machine = null)
         // review verdicts, draft and branch evidence keep their contracts.
         // The passive transient event projection requires the same successful
         // local before/after observation as the existing checkout evidence.
-        var rows = ParseObservedPullRequestDetailsJson(stdout, repoDisplay, repo, includeReviewVerdicts && exactLocalObservation);
+        var rows = ParseObservedPullRequestDetailsJson(stdout, repoDisplay, repo, includeReviewVerdicts && exactLocalObservation, requestTimeline && exactLocalObservation);
         if (exactLocalObservation && before is { } boundScope)
         {
             foreach (var group in rows.GroupBy(row => row.Number))
@@ -270,7 +278,7 @@ public sealed class GitHubSourceControlService(ProjectMachine? machine = null)
         catch (InvalidOperationException) { return null; } // malformed escaped string
     }
 
-    private static IReadOnlyList<PullRequestCommentItem>? ReadActivityReviewsCore(JsonElement pr)
+    private static IReadOnlyList<PullRequestCommentItem>? ReadActivityReviewsCore(JsonElement pr, bool allowEmpty = false)
     {
         const int maximumRows = 256, maximumBody = 4096, maximumText = 64 * 1024;
         if (!UniqueActivityProperties(pr) ||
@@ -321,12 +329,12 @@ public sealed class GitHubSourceControlService(ProjectMachine? machine = null)
                     state == "DISMISSED" || state == "COMMENTED" && string.IsNullOrWhiteSpace(body)) continue;
                 rows.Add(new(login, string.IsNullOrWhiteSpace(body) ? "" : body, submitted)
                 {
-                    ActivityReviewState = state
+                    ActivityReviewState = state, ActivityObservationId = Value(review, "id")
                 });
             }
         }
         catch (InvalidOperationException) { return null; } // malformed escaped string
-        return rows.Count == 0 ? null : rows.AsReadOnly();
+        return rows.Count == 0 && !allowEmpty ? null : rows.AsReadOnly();
     }
 
     private static bool UniqueActivityProperties(JsonElement item)
@@ -397,7 +405,7 @@ public sealed class GitHubSourceControlService(ProjectMachine? machine = null)
         ParseObservedPullRequestDetailsJson(json, fallbackRepo, verifiedGitHubRepository: null);
 
     private static IReadOnlyList<PullRequestDetail> ParseObservedPullRequestDetailsJson(string json, string fallbackRepo,
-        string? verifiedGitHubRepository, bool includeActivityReviews = false)
+        string? verifiedGitHubRepository, bool includeActivityReviews = false, bool includeActivityTimeline = false)
     {
         if (string.IsNullOrWhiteSpace(json)) return [];
         try
@@ -508,6 +516,9 @@ public sealed class GitHubSourceControlService(ProjectMachine? machine = null)
                     ActivityReviews = includeActivityReviews &&
                         ResolveIssueReferenceRepository(verifiedGitHubRepository, repo, number, url) is not null
                         ? ReadActivityReviews(pr) : null,
+                    ActivityTimeline = includeActivityTimeline &&
+                        ResolveIssueReferenceRepository(verifiedGitHubRepository, repo, number, url) is not null
+                        ? ReadActivityTimeline(pr, comments) : null,
                     HeadObject = Value(pr, "baseRefName") is { Length: > 0 } ? Value(pr, "headRefOid") : null,
                     HeadRepository = sourceRepo is not null && IsRepositoryName(sourceRepo) ? sourceRepo : null
                 });
@@ -1008,20 +1019,32 @@ public sealed class GitHubSourceControlService(ProjectMachine? machine = null)
     private static string? Value(JsonElement element, string key) =>
         Property(element, key) is { ValueKind: JsonValueKind.String } item ? item.GetString() : null;
 
-    private async Task<(string StdOut, string? Error)> RunGhAsync(string cwd, IReadOnlyList<string> args, CancellationToken ct)
+    private async Task<(string StdOut, string? Error)> RunGhAsync(string cwd, IReadOnlyList<string> args, CancellationToken ct,
+        bool boundedLocalTimeline = false)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromSeconds(20));
         try
         {
-            var result = await _machine.RunAsync(cwd, "gh", args, timeout.Token,
-                environment: new Dictionary<string, string> { ["GH_PROMPT_DISABLED"] = "1" });
+            var environment = new Dictionary<string, string> { ["GH_PROMPT_DISABLED"] = "1" };
+            // Only the explicit verified-local timeline list adds commit
+            // metadata. Keep the existing invocation/timeout, but bound both
+            // pipes before parsing and never retry a failed enlarged read.
+            var result = boundedLocalTimeline
+                ? await _machine.RunBoundedLocalUtf8Async(cwd, "gh", args, 8 * 1024 * 1024, 64 * 1024,
+                    timeout.Token, environment)
+                : await _machine.RunAsync(cwd, "gh", args, timeout.Token, environment: environment);
             return result.ExitCode == 0 ? (result.StdOut, null)
                 : ("", GitHubCliFailure(result.ExitCode, result.StdErr));
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
             return ("", GitHubTimeout);
+        }
+        catch (Exception error) when (boundedLocalTimeline && error is
+            (InvalidDataException or System.Text.DecoderFallbackException or System.Text.EncoderFallbackException))
+        {
+            return ("", "GitHub 动态观察超出安全读取范围或编码无效。");
         }
         catch (System.ComponentModel.Win32Exception error) when (error.NativeErrorCode is 2 or 3)
         {

@@ -66,7 +66,10 @@ internal sealed partial class WorkspaceCommandPalette : Window
 
     private readonly Button _back = new() { Content = UiText.T("返回"), Classes = { "ghost" }, IsVisible = false };
     private readonly TextBlock _heading = new() { TextTrimming = TextTrimming.CharacterEllipsis, FontWeight = FontWeight.SemiBold, FontSize = 15, VerticalAlignment = VerticalAlignment.Center };
-    private readonly TextBox _query = new() { Name = "PaletteSearchBox", Classes = { "compact" }, Height = 36, MaxLength = 200 };
+    // Retain exactly one overflow character so overlong entries cannot
+    // silently become a different, valid 200-character query.
+    private readonly TextBox _query = new() { Name = "PaletteSearchBox", Classes = { "compact" }, Height = 36,
+        MaxLength = ThreadSearchQuery.MaximumLength + 1 };
     private readonly ListBox _items = new() { Name = "PaletteResults", Background = Brushes.Transparent };
     private readonly TextBlock _status = new() { Classes = { "muted" }, FontSize = 12, TextWrapping = TextWrapping.Wrap };
     private readonly KeyModifiers _primary = OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control;
@@ -321,7 +324,8 @@ internal sealed partial class WorkspaceCommandPalette : Window
             // bounded ordinary local recents, not project or search results.
             list = list.Concat(WorkspaceResults(_workspace.PaletteRecentThreads(_threadPicks, DateTimeOffset.UtcNow))).ToArray();
         }
-        var searchBodies = _picker is null && !_renderedQuery.StartsWith('>') && _displayQuery.CanSearchMessages;
+        var searchBodies = _picker is null && !_renderedQuery.StartsWith('>') &&
+            _displayQuery.IsPaletteQueryWithinLimit && _displayQuery.CanSearchMessages;
         if (searchBodies && prior.Length > 0)
         {
             // Keep same-query message hits only while their exact underlying thread
@@ -345,7 +349,8 @@ internal sealed partial class WorkspaceCommandPalette : Window
             _ => "按数字快捷键或 Enter 选择项目，Esc 返回。"
         });
         AutomationProperties.SetHelpText(_query, help);
-        _status.Text = list.Length != 0 ? help :
+        _status.Text = !_displayQuery.IsPaletteQueryWithinLimit ? UiText.T("搜索词过长（最多 200 字符）。") :
+            list.Length != 0 ? help :
             UiText.T(_picker?.Project is not null ? "未找到匹配的会话。" :
                 rows is null ? "未找到匹配的命令。" : "正在搜索会话消息…");
         if (rows is not null)
@@ -542,7 +547,10 @@ internal sealed partial class WorkspaceCommandPalette : Window
         Dictionary<string, SemanticRank>? displayRanks = null)
     {
         var actionsOnly = rawQuery.StartsWith('>');
-        query = new ThreadSearchQuery(actionsOnly ? rawQuery[1..] : rawQuery);
+        // Count the raw input, including an action prefix, against the
+        // same control bound. Never rank a clipped prefix.
+        query = new ThreadSearchQuery(actionsOnly && rawQuery.Length <= ThreadSearchQuery.MaximumLength
+            ? rawQuery[1..] : rawQuery);
         // The same stripped query drives the matcher and visible highlight spans.
         var candidates = actionsOnly ? catalog.Where(item => item.Kind == 0)
             : query.HasPaletteTerms ? catalog.Concat(workspace) : catalog;
@@ -556,6 +564,7 @@ internal sealed partial class WorkspaceCommandPalette : Window
         IReadOnlyList<PaletteThreadPick> picks, ILookup<SemanticRank, string>? openingOrder = null,
         Dictionary<string, SemanticRank>? displayRanks = null)
     {
+        if (!query.IsPaletteQueryWithinLimit) return [];
         var key = query.PalettePickKey;
         var now = DateTimeOffset.UtcNow;
         var opens = picks.Where(pick => key.Length >= 3 && pick.HasOpenScore(now))
@@ -567,8 +576,21 @@ internal sealed partial class WorkspaceCommandPalette : Window
             .Select(group => group.OrderByDescending(pick => pick.Query == key).ThenByDescending(pick => pick.At).First())
             .ToArray();
         var preferred = matching.ToDictionary(pick => pick.ThreadId, StringComparer.Ordinal);
-        return catalog.Where(item => item.Kind != 0 || item.CanRun).Select(item => (item, score: Score(item, query)))
-            .Where(value => value.score >= 0)
+        var scored = catalog.Where(item => item.Kind != 0 || item.CanRun)
+            .Select(item => (item, score: Score(item, query)));
+        if (query.CanUsePaletteTitleTypo)
+        {
+            var evaluated = scored.ToArray();
+            scored = evaluated;
+            // Ordinary results, even a weak metadata match or a command,
+            // always win. Only existing eligible thread titles can receive
+            // this bounded fallback; it is not a strong-title pick score.
+            if (evaluated.Length <= 4096 && evaluated.All(value => value.score < 0))
+                scored = evaluated.Where(value => value.item.Kind == 1 && value.item.ThreadId is not null &&
+                    query.IsPaletteTitleTypo(value.item.Label) && value.item.CanRun)
+                    .Select(value => (value.item, score: 1));
+        }
+        return scored.Where(value => value.score >= 0)
             .GroupBy(value => value.item.Kind)
             .OrderByDescending(group => group.Max(value => value.score))
             .SelectMany(group =>

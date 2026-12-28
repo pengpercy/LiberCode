@@ -215,6 +215,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         if (PersistentEngine is { } sqlite)
         {
             Settings.BindLocalUsageReader(sqlite.ReadLocalUsage);
+            Settings.BindLocalModelRateStore(sqlite);
             Settings.BindLocalHourlyUsageReader(() => sqlite.ReadLocalUsageLast24Hours(DateTimeOffset.UtcNow));
             Settings.BindDefaultPermission(sqlite.ReadSetting, sqlite.WriteSetting);
             Settings.BindInterfaceFont(sqlite.ReadSetting, sqlite.WriteSetting);
@@ -284,6 +285,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
                 RetireStalePrLinkedThreadSummaries();
             if (args.PropertyName == nameof(IsViewingNativeAgent))
             {
+                NotifyThreadVisitAvailability();
                 OnPropertyChanged(nameof(SupportsLiteralPreTranscript));
                 if (IsThreadFindOpen) QueueThreadFind(preserveSelection: true);
             }
@@ -390,6 +392,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
 
     partial void OnActiveThreadChanged(ThreadRecord? oldValue, ThreadRecord? newValue)
     {
+        ObserveThreadVisit(oldValue, newValue);
         RefreshConversationStart();
         OnPropertyChanged(nameof(SupportsLiteralPreTranscript));
         OnPropertyChanged(nameof(LocalIssueAssociationLabel));
@@ -462,6 +465,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         RefreshUsageLimitBanner();
         RefreshComposerProviderStatus();
         NotifyRecordedDetails();
+        NotifyThreadVisitAvailability();
     }
 
     private void RestoreComposerDraft(string? previous, string? next)

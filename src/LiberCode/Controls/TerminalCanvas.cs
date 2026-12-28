@@ -641,6 +641,7 @@ public sealed partial class TerminalCanvas : Control
         var next = history - Math.Clamp(fromOldest, 0, history);
         if (_scrollOffset == next) return;
         RetireStandaloneCompilerNavigation();
+        RetireTrackedWheelVisit();
         _scrollOffset = next;
         _wheelRowRemainder = 0;
         CancelCompilerPress();
@@ -658,6 +659,7 @@ public sealed partial class TerminalCanvas : Control
         ClearCompilerHover();
         _wheelRowRemainder = 0;
         if (_scrollOffset == 0) return;
+        RetireTrackedWheelVisit();
         _scrollOffset = 0;
         NotifyScrollbackViewport();
         // Input need not produce any echo to repaint the live viewport or restart its cursor.
@@ -710,6 +712,7 @@ public sealed partial class TerminalCanvas : Control
 
     protected override void OnSizeChanged(SizeChangedEventArgs e)
     {
+        RetireTrackedWheelVisit();
         base.OnSizeChanged(e);
         RetirePixelMouseGeometry();
         CancelCompilerPress();
@@ -1271,7 +1274,7 @@ public sealed partial class TerminalCanvas : Control
 
     protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
     {
-        var alternateWheel = CaptureAlternateWheelVisit(e);
+        var alternateWheel = CaptureAlternateWheelVisit(e, out var trackedCell);
         RetireStandaloneCompilerNavigation();
         CancelCompilerPress();
         CancelPrintedWebPress();
@@ -1279,7 +1282,7 @@ public sealed partial class TerminalCanvas : Control
         base.OnPointerWheelChanged(e);
         if (alternateWheel is not null)
         {
-            HandleAlternateWheel(e, alternateWheel);
+            HandleAlternateWheel(e, alternateWheel, trackedCell);
             return;
         }
         if (_boundSession is not { } terminal || e.Delta.Y is 0 || !double.IsFinite(e.Delta.Y)) return;
@@ -1384,6 +1387,7 @@ public sealed partial class TerminalCanvas : Control
             var maxScroll = terminal.ScreenBuffer.ScrollbackCount;
             if (maxScroll > 0)
             {
+                RetireTrackedWheelVisit();
                 if (jumpHistory)
                     _scrollOffset = e.Key == Key.Home ? maxScroll : 0;
                 else

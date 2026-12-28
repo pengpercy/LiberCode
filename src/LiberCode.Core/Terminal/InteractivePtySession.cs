@@ -322,6 +322,28 @@ public sealed class InteractivePtySession : IDisposable
             !Completion.IsCompleted && Kind == InteractiveTerminalKind.LinuxNativePty;
     }
 
+    /// <summary>Writes only bounded SGR cell wheel presses to the same live Linux mouse mode.</summary>
+    public async Task TryWriteTrackedWheelAsync(TerminalTrackedWheelMode mode, int row, int column, int rows,
+        CancellationToken attachment)
+    {
+        if (!CanWrite() || attachment.IsCancellationRequested) return;
+        var entered = false;
+        try
+        {
+            await _writeGate.WaitAsync(attachment).ConfigureAwait(false);
+            entered = true;
+            if (!CanWrite() || attachment.IsCancellationRequested || _native is not MacPtyTransport local ||
+                Buffer.CaptureTrackedWheelMode() != mode) return;
+            await local.WriteTrackedWheelAsync(Buffer, mode, row, column, rows, attachment).ConfigureAwait(false);
+        }
+        catch (Exception error) when (error is IOException or ObjectDisposedException or
+            InvalidOperationException or OperationCanceledException or System.ComponentModel.Win32Exception) { }
+        finally { if (entered) _writeGate.Release(); }
+
+        bool CanWrite() => OperatingSystem.IsLinux() && Volatile.Read(ref _disposed) == 0 &&
+            !Completion.IsCompleted && Kind == InteractiveTerminalKind.LinuxNativePty;
+    }
+
     /// <summary>Writes an already formatted application mouse report only to this live local native PTY.</summary>
     public async Task TryWriteMouseReportAsync(byte[] bytes, long expectedRevision, CancellationToken attachment,
         TerminalMousePixelGeometry? pixels = null)

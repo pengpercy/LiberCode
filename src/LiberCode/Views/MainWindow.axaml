@@ -142,8 +142,10 @@
                             ToolTip.Tip="{local:UiString '切换侧边栏'}" AutomationProperties.Name="{local:UiString '切换侧边栏'}"
                             Command="{Binding ToggleSidebarCommand}"><local:SymbolIcon Classes="icon" IconKey="SidebarIcon" /></Button>
                     <TextBlock Classes="windowTitle" Text="LiberCode" FontWeight="SemiBold" FontSize="12" Margin="4,0,4,0"/>
-                    <Button Classes="ghost tool" Width="24" Height="24" ToolTip.Tip="{local:UiString '上一个会话'}" AutomationProperties.Name="{local:UiString '上一个会话'}" Click="PreviousThread"><local:SymbolIcon Classes="icon xs" IconKey="LeftIcon" /></Button>
-                    <Button Classes="ghost tool" Width="24" Height="24" ToolTip.Tip="{local:UiString '下一个会话'}" AutomationProperties.Name="{local:UiString '下一个会话'}" Click="NextThread"><local:SymbolIcon Classes="icon xs" IconKey="RightIcon" /></Button>
+                    <Button Classes="ghost tool" Width="24" Height="24" ToolTip.Tip="{local:UiString '后退'}" AutomationProperties.Name="{local:UiString '后退'}"
+                            IsEnabled="{Binding CanNavigateThreadVisitBack}" Click="PreviousThread"><local:SymbolIcon Classes="icon xs" IconKey="LeftIcon" /></Button>
+                    <Button Classes="ghost tool" Width="24" Height="24" ToolTip.Tip="{local:UiString '前进'}" AutomationProperties.Name="{local:UiString '前进'}"
+                            IsEnabled="{Binding CanNavigateThreadVisitForward}" Click="NextThread"><local:SymbolIcon Classes="icon xs" IconKey="RightIcon" /></Button>
                 </StackPanel>
                 <Border x:Name="LeadingToolbarDivider" Grid.Column="3" Classes="windowDivider" IsVisible="False" />
             </Grid>

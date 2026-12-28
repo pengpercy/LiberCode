@@ -145,7 +145,13 @@ internal static partial class ChatControlChecks
             Silent("Shift never acquires this alternate cursor route");
             Send("\x1b[?1000;1006h");
             Wheel(1);
-            Silent("enabled application mouse tracking never uses alternate cursor arrows");
+            var wheelWidth = (double)typeof(TerminalCanvas).GetField("_cellWidth", hidden)!.GetValue(canvas)!;
+            var wheelHeight = (double)typeof(TerminalCanvas).GetField("_cellHeight", hidden)!.GetValue(canvas)!;
+            var wheelX = (int)((25 - 14d) / wheelWidth) + 1;
+            var wheelY = (int)((22 - 10d) / wheelHeight) + 1;
+            Exact(Arrows(FormattableString.Invariant($"\x1b[<64;{wheelX};{wheelY}M"), 3),
+                "enabled SGR cell tracking takes priority and sends no alternate cursor arrows");
+            Console.WriteLine("Native alternate wheel tracked priority accepted: exact SGR wheel presses replace cursor arrows.");
             Send("\x1b[?1000;1006l");
             Require(editor.Focus(), "actual unrelated editor focused");
             Wheel(1);

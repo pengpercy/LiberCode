@@ -7,12 +7,13 @@ namespace LiberCode.Core.Orchestration;
 public sealed partial class ThreadSearchQuery
 {
     public bool HasPaletteTerms => _words.Length > 0;
+    public bool IsPaletteQueryWithinLimit => _paletteQueryWithinLimit;
 
     /// <summary>One visible transcript hit per eligible conversation, after palette metadata results.</summary>
     public IReadOnlyList<(ThreadRecord Thread, ThreadMessageHit Hit)> RankPaletteMessages(
         IReadOnlyList<ThreadRecord> candidates, CancellationToken token = default)
     {
-        if (!CanSearchMessages) return [];
+        if (!IsPaletteQueryWithinLimit || !CanSearchMessages) return [];
         var matches = new List<(ThreadRecord Thread, ThreadMessageHit Hit)>();
         foreach (var thread in candidates)
         {
@@ -45,6 +46,7 @@ public sealed partial class ThreadSearchQuery
     {
         get
         {
+            if (!IsPaletteQueryWithinLimit) return "";
             var key = _phrase.ToUpperInvariant();
             if (key.Length <= 32) return key;
             return key[..(char.IsHighSurrogate(key[31]) ? 31 : 32)].TrimEnd();
@@ -69,11 +71,43 @@ public sealed partial class ThreadSearchQuery
     }
 
     public bool IsPaletteWholeName(string text) =>
-        _phrase.Length > 0 && Comparison.Compare(_phrase, Normalize(BoundPaletteText(text)), Fold) == 0;
+        IsPaletteQueryWithinLimit && _phrase.Length > 0 &&
+        Comparison.Compare(_phrase, Normalize(BoundPaletteText(text)), Fold) == 0;
+
+    // A narrow typo fallback is useful only for an ordinary single ASCII
+    // title word. IDs, quotations, phrases and long pasted text never gain
+    // fuzzy eligibility, and the palette invokes it only when all ordinary
+    // metadata candidates failed.
+    public bool CanUsePaletteTitleTypo => IsPaletteQueryWithinLimit && !_exact && _words.Length == 1 &&
+        LiteralQuery.Length is >= 4 and <= 24 &&
+        LiteralQuery.All(char.IsAsciiLetterOrDigit) && LiteralQuery.Count(char.IsAsciiLetter) >= 3;
+
+    public bool IsPaletteTitleTypo(string title)
+    {
+        if (!CanUsePaletteTitleTypo || title.Length is 0 or > 1024) return false;
+        for (var start = 0; start < title.Length;)
+        {
+            if (!char.IsAsciiLetterOrDigit(title[start])) { start++; continue; }
+            var end = start + 1;
+            while (end < title.Length && char.IsAsciiLetterOrDigit(title[end])) end++;
+            // Don't infer an ASCII fragment within a non-ASCII word. Keep
+            // the same literal source/title intact, and use the existing
+            // sidebar's bounded one-edit/transposition primitive.
+            if (start == 0 || char.IsAscii(title[start - 1]))
+                if (end == title.Length || char.IsAscii(title[end]))
+                    if (end - start >= 4 && Math.Abs(end - start - LiteralQuery.Length) <= 1 &&
+                        char.ToUpperInvariant(title[start]) == char.ToUpperInvariant(LiteralQuery[0]) &&
+                        WithinOneEdit(title[start..end], LiteralQuery))
+                        return true;
+            start = end;
+        }
+        return false;
+    }
 
     /// <summary>Ranks one displayed palette term; words from unrelated labels are not pooled.</summary>
     public int ScorePaletteTerm(string text)
     {
+        if (!IsPaletteQueryWithinLimit) return -1;
         if (!HasPaletteTerms) return 0;
         var source = Normalize(BoundPaletteText(text));
         if (_exact) return FindPaletteWord(source, _phrase, exact: true) == 3 ? 16 : -1;
@@ -96,6 +130,7 @@ public sealed partial class ThreadSearchQuery
     /// <summary>Qualifies all query terms against one conversation's own displayed metadata.</summary>
     public int ScorePaletteThreadFields(string title, string project, string branch)
     {
+        if (!IsPaletteQueryWithinLimit) return -1;
         if (!HasPaletteTerms) return 0;
         var fields = new[] { title, project, branch }.Select(BoundPaletteText).Select(Normalize).ToArray();
         if (_exact) return fields.Any(field => FindPaletteWord(field, _phrase, exact: true) == 3) ? 15 : -1;
@@ -115,6 +150,7 @@ public sealed partial class ThreadSearchQuery
 
     public IReadOnlyList<SearchSpan> PaletteHighlightSpans(string text)
     {
+        if (!IsPaletteQueryWithinLimit) return [];
         var source = BoundPaletteText(text).Replace('’', '\'').Replace('‘', '\'');
         var spans = new List<SearchSpan>();
         foreach (var word in _exact ? [_phrase] : _words)

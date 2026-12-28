@@ -8,7 +8,7 @@ public static partial class TranscriptMarkdown
 
     public sealed record WebReferenceDefinition(string Id, string Destination, int Line, Range Source);
 
-    /// <summary>Web-only declarations and original source positions; does not open or fetch links.</summary>
+    /// <summary>Bounded declarations and original source positions; does not open or fetch links.</summary>
     public sealed class WebReferenceLinks
     {
         internal static readonly WebReferenceLinks Empty = new([], []);
@@ -55,7 +55,15 @@ public static partial class TranscriptMarkdown
         }
     }
 
-    public static WebReferenceLinks ReadWebReferenceLinks(string source, CancellationToken cancellation = default)
+    public static WebReferenceLinks ReadWebReferenceLinks(string source, CancellationToken cancellation = default) =>
+        ReadReferenceLinks(source, cancellation, passive: false);
+
+    // Exact local Files Markdown preview only. Rooted lexical labels are
+    // neither filesystem paths to open nor URL/route authority.
+    public static WebReferenceLinks ReadPassiveReferenceLinks(string source, CancellationToken cancellation = default) =>
+        ReadReferenceLinks(source, cancellation, passive: true);
+
+    private static WebReferenceLinks ReadReferenceLinks(string source, CancellationToken cancellation, bool passive)
     {
         cancellation.ThrowIfCancellationRequested();
         if (source.Length is 0 or > MaximumWebReferenceSourceCharacters ||
@@ -65,6 +73,7 @@ public static partial class TranscriptMarkdown
         var definitions = new List<WebReferenceDefinition>();
         var lines = new HashSet<int>();
         var observed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var passiveDeclarations = 0;
         CodeFence? fence = null;
         var blockStart = true;
         var inDisplayMath = false;
@@ -116,13 +125,32 @@ public static partial class TranscriptMarkdown
                 inContainer = true;
             // Only top-level starts: no container continuation or indented
             // code can contribute an ambient URL to another block.
-            if (blockStart && !inContainer && indent <= 3 && unpadded[0] == '[' &&
-                TryReadWebReferenceDefinition(unpadded, out var id, out var destination))
+            if (blockStart && !inContainer && indent <= 3 && unpadded[0] == '[')
             {
-                if (lines.Count == MaximumWebReferenceDefinitions) break;
-                lines.Add(number);
-                if (observed.Add(id)) definitions.Add(new(id, destination, number, lineRange));
-                continue;
+                if (passive && TryReadWebReferenceDefinitionId(unpadded, out var declared, out _))
+                {
+                    // A first syntactically recognized but unsupported target
+                    // reserves its ID; never make a later safe URL look like
+                    // the first definition. Keep unsupported lines literal;
+                    // following ambiguous lines remain one ordinary paragraph
+                    // until a new block begins.
+                    if (++passiveDeclarations > MaximumWebReferenceDefinitions) return WebReferenceLinks.Empty;
+                    var first = observed.Add(declared);
+                    if (TryReadWebReferenceDefinition(unpadded, out var id, out var destination, passive: true) &&
+                        (first || definitions.Any(item => item.Id.Equals(id, StringComparison.OrdinalIgnoreCase))))
+                    {
+                        lines.Add(number);
+                        if (first) definitions.Add(new(id, destination, number, lineRange));
+                        continue;
+                    }
+                }
+                else if (!passive && TryReadWebReferenceDefinition(unpadded, out var webId, out var webDestination))
+                {
+                    if (lines.Count == MaximumWebReferenceDefinitions) break;
+                    lines.Add(number);
+                    if (observed.Add(webId)) definitions.Add(new(webId, webDestination, number, lineRange));
+                    continue;
+                }
             }
             blockStart = !inContainer && indent <= 3 && unpadded[0] == '#' && HeadingLevel(unpadded.ToString()) > 0;
         }
@@ -142,12 +170,21 @@ public static partial class TranscriptMarkdown
         return end == line.Length || line[end] is ' ' or '\t' or '>' or '/';
     }
 
-    private static bool TryReadWebReferenceDefinition(ReadOnlySpan<char> line, out string id, out string destination)
+    private static bool TryReadWebReferenceDefinitionId(ReadOnlySpan<char> line, out string id, out int labelEnd)
     {
-        id = destination = "";
-        if (!ReadWebReferenceBracket(line, 0, out var labelEnd) || labelEnd + 1 >= line.Length ||
+        id = "";
+        if (!ReadWebReferenceBracket(line, 0, out labelEnd) || labelEnd + 1 >= line.Length ||
             line[labelEnd + 1] != ':' || NormalizeWebReferenceId(line[1..labelEnd]) is not { } key)
             return false;
+        id = key;
+        return true;
+    }
+
+    private static bool TryReadWebReferenceDefinition(ReadOnlySpan<char> line, out string id, out string destination,
+        bool passive = false)
+    {
+        id = destination = "";
+        if (!TryReadWebReferenceDefinitionId(line, out var key, out var labelEnd)) return false;
         var target = line[(labelEnd + 2)..].Trim(" \t");
         if (target.Length is 0 or > AppLinkClassifier.MaximumUrlLength + 2) return false;
         if (target[0] == '<')
@@ -157,11 +194,17 @@ public static partial class TranscriptMarkdown
         }
         if (target.IndexOfAny('<', '>') >= 0) return false;
         var url = target.ToString();
-        if (!ChatWebUrls.TryCreate(url, out var uri) || uri.UserInfo.Length != 0) return false;
+        if (!(passive && IsPassiveRootedReference(url)) &&
+            (!ChatWebUrls.TryCreate(url, out var uri) || uri.UserInfo.Length != 0)) return false;
         id = key;
         destination = url;
         return true;
     }
+
+    private static bool IsPassiveRootedReference(string value) =>
+        value.Length is > 1 and <= 4096 && value[0] == '/' &&
+        value[1..].Split('/').All(segment => segment.Length is > 0 and <= 128 &&
+            segment is not ("." or "..") && segment.All(ch => char.IsAsciiLetterOrDigit(ch) || ch is '.' or '_' or '-'));
 
     private static bool ReadWebReferenceBracket(ReadOnlySpan<char> text, int start, out int end)
     {

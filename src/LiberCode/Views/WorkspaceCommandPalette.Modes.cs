@@ -175,7 +175,8 @@ internal sealed partial class WorkspaceCommandPalette
         var query = _renderedQuery = _query.Text ?? "";
         _displayQuery = new ThreadSearchQuery(query);
         _items.SelectedIndex = -1;
-        _items.ItemsSource = session is null ? Array.Empty<WorkspacePaletteItem>() : session.Rows
+        _items.ItemsSource = session is null || !_displayQuery.IsPaletteQueryWithinLimit
+            ? Array.Empty<WorkspacePaletteItem>() : session.Rows
             .Where(row => _displayQuery.ScorePaletteTerm(row.Label) >= 0 ||
                 _displayQuery.ScorePaletteTerm(row.RelativePath) >= 0)
             .Take(100)
@@ -188,7 +189,8 @@ internal sealed partial class WorkspaceCommandPalette
                     () => { if (CanRun()) ExecuteCommittedFile(session, row); }, CanRun, Detail: row.RelativePath);
             }).ToArray();
         _items.SelectedIndex = -1;
-        _status.Text = UiText.T(session is null ? "尚未加载当前项目的文件。" :
+        _status.Text = UiText.T(!_displayQuery.IsPaletteQueryWithinLimit ? "搜索词过长（最多 200 字符）。" :
+            session is null ? "尚未加载当前项目的文件。" :
             _items.ItemCount == 0 ? "没有匹配的文件。" : "仅显示已加载的文件。");
     }
 

@@ -83,20 +83,39 @@ internal static partial class ChatControlChecks
                     $"the PR tab is inactive and panel closed before the keyboard request (tab={vm.ActiveRightPanelTab}, open={vm.IsRightPanelOpen})");
                 Wait(() => !inspector.IsVisible && panes.ColumnDefinitions[2].Width.Value == 0,
                     "the native inspector is physically collapsed before requesting PR focus");
-                query.IsVisible = false;
-                Require(!query.IsVisible && !query.IsFocused &&
-                    (TopLevel.GetTopLevel(query) != window || !query.IsEffectivelyVisible || query.Bounds.Width == 0),
-                    "the exact PR input is deliberately unavailable until the fixture releases the native layout");
+                // Frozen workspaceFocus.browser.test.ts:157 requests the
+                // area before it mounts. Hide alone is insufficient evidence:
+                // detach the exact existing native input, then reinsert it.
+                var queryGrid = query.Parent as Grid ??
+                    throw new InvalidOperationException("the exact PR query belongs to its native row Grid");
+                var queryIndex = queryGrid.Children.IndexOf(query);
+                Require(queryIndex >= 0 && ReferenceEquals(inspector.FindControl<TextBox>("PrListQuery"), query),
+                    "the fixture locates the real named PR input and its original position");
+                queryGrid.Children.RemoveAt(queryIndex);
+                Require(!query.IsFocused && TopLevel.GetTopLevel(query) != window &&
+                    !queryGrid.Children.Contains(query), "the exact PR input is actually unmounted, not merely hidden");
+                var requestField = typeof(MainWindow).GetField("_cancelSidebarPullRequestsFocus", hidden)!;
+                Require(requestField.GetValue(window) is null, "no older deferred PR focus request exists");
                 EnterFromComposer(repeatWhileHeld: true);
                 Wait(() => vm.IsRightPanelOpen && vm.IsPullRequestTab && Volatile.Read(ref reads) == 1,
                     "the real sidebar keyboard entry opens PR and starts its inert loader");
-                Require(!query.IsFocused && !query.IsEffectivelyVisible && !blocked.Task.IsCompleted && entry.IsFocused,
-                    "waiting does not move focus into a hidden or unready list");
-                query.IsVisible = true;
-                Wait(() => TopLevel.GetTopLevel(query) == window && query.IsEffectivelyVisible &&
+                Require(!query.IsFocused && TopLevel.GetTopLevel(query) != window &&
+                    !queryGrid.Children.Contains(query) && !blocked.Task.IsCompleted && entry.IsFocused &&
+                    ReferenceEquals(window.FocusManager?.GetFocusedElement(), entry) &&
+                    requestField.GetValue(window) is Action && store.ReadComposerDraft(thread.ThreadId) == draft,
+                    "waiting retains the exact real request while the native list target is unmounted");
+                Console.WriteLine("Native PR focus frozen preflight: actual keyboard request retains its sidebar owner while exact named PR input is unmounted.");
+                queryGrid.Children.Insert(queryIndex, query);
+                Wait(() => ReferenceEquals(queryGrid.Children[queryIndex], query) &&
+                    ReferenceEquals(inspector.FindControl<TextBox>("PrListQuery"), query) &&
+                    TopLevel.GetTopLevel(query) == window && query.IsEffectivelyVisible &&
                     query.IsEffectivelyEnabled && query.Bounds.Width > 0 && query.Bounds.Height > 0,
-                    "the released PR input is mounted, laid out and ready before comparing focus");
-                Wait(() => query.IsFocused && ReferenceEquals(window.FocusManager?.GetFocusedElement(), query), pendingFocus);
+                    "the exact reinserted PR input is mounted, laid out and ready before comparing focus");
+                Wait(() => query.IsFocused && ReferenceEquals(window.FocusManager?.GetFocusedElement(), query) &&
+                    requestField.GetValue(window) is null, pendingFocus);
+                Require(!blocked.Task.IsCompleted && store.ReadComposerDraft(thread.ThreadId) == draft,
+                    "the native request focuses the same mounted target and retires without waiting for PR data");
+                Console.WriteLine("Native PR focus frozen vector: same query mounts and takes actual focus, exact request consumed before list data.");
                 Require(blocked.TrySetResult((0, snapshot, "")), "publish the exact delayed list once");
                 Wait(() => vm.InspectorRecentPullRequests.Count == 2, "both native fixtures arrive through the local loader");
                 Require(vm.SelectedPullRequest is null && query.IsFocused,

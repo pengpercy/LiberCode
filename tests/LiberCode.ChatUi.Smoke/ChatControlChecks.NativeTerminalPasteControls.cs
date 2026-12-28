@@ -117,8 +117,14 @@ internal static partial class ChatControlChecks
             var controls = Paste(c0 + "\u007f漢字🙂\r\nA\nB\rC\t", 1);
             Require(Exact(controls, expected + "漢字🙂\rA\rB\rC\t"),
                 "each denied C0 and DEL is one space, preserving tabs, CR, Unicode and normalized line breaks");
-            Require(Exact(Paste("one\ntwo\r\nthree\n", 1), "one\rtwo\rthree\r"),
-                "LF and CRLF each produce one carriage return");
+            // Exact frozen terminalInput.test.ts:50. Use actual clipboard and
+            // mounted canvas, not a duplicated newline replacement formula.
+            const string frozenNewlines = "one\ntwo\r\nthree\n";
+            const string frozenNormalized = "one\rtwo\rthree\r";
+            Require(Exact(Paste(frozenNewlines, 1), frozenNormalized) &&
+                clipboard.TryGetTextAsync().GetAwaiter().GetResult() == frozenNewlines &&
+                !tab.ScreenBuffer.BracketedPasteMode && canvas.IsFocused && ReferenceEquals(canvas.Session, tab),
+                "frozen LF and CRLF each produce exactly one CR without rewriting actual clipboard or owner");
 
             var prefix = new string('p', 65_535);
             var large = prefix + close + "tail\t🙂\n";
@@ -126,6 +132,11 @@ internal static partial class ChatControlChecks
                 "large plain paste is filtered before the 64 KiB boundary");
             tab.ScreenBuffer.FeedText("\u001b[?2004h");
             Require(tab.ScreenBuffer.BracketedPasteMode, "the original canvas now uses bracketed paste");
+            Require(Exact(Paste(frozenNewlines, 3), open, frozenNormalized, close) &&
+                clipboard.TryGetTextAsync().GetAwaiter().GetResult() == frozenNewlines &&
+                canvas.IsFocused && ReferenceEquals(canvas.Session, tab) && !tab.HasInputFeedback,
+                "the same exact frozen normalized payload is unchanged between single owned bracket frames");
+            Console.WriteLine("Native terminal paste frozen :50 accepted: exact LF/CRLF to single CR in plain and bracketed clipboard frames, source clipboard unchanged.");
             Require(Exact(Paste("A" + open + "B" + close + "C", 3), open, "A [200~B [201~C", close),
                 "clipboard delimiters are text; only the transport owns framing");
             Require(Exact(Paste(large, 4), open, prefix + " ", "[201~tail\t🙂\r", close),

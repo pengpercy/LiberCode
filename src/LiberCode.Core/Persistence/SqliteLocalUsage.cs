@@ -1,10 +1,24 @@
 using System.Globalization;
+using LiberCode.Contracts;
 using Microsoft.Data.Sqlite;
 
 namespace LiberCode.Core.Persistence;
 
-/// <summary>Activity recorded by this LiberCode workspace, not token or account usage.</summary>
-public sealed record LocalUsageSummary(long StartedRuns, long TimedRuns, long ProviderMilliseconds, long MalformedEvents = 0);
+/// <summary>Activity and measured root token observations recorded by this LiberCode workspace, not account or billing usage.</summary>
+public sealed record LocalUsageSummary(long StartedRuns, long TimedRuns, long ProviderMilliseconds, long MalformedEvents = 0)
+{
+    public LocalMeasuredTokenSummary? MeasuredTokens { get; init; }
+    public LocalReferenceCostSummary? ReferenceCosts { get; init; }
+}
+
+public sealed record LocalMeasuredTokenSummary(IReadOnlyList<LocalModelTokenSummary> Models, bool LimitExceeded = false);
+public sealed record LocalModelTokenSummary(ProviderDriverKind Driver, string ModelId, int Records,
+    decimal Input, decimal Output, decimal CacheRead, int CacheReadRecords, decimal CacheWrite, int CacheWriteRecords)
+{
+    // Additional strict eligibility for pricing only. The raw observed
+    // counter summary remains unchanged.
+    public int ReferenceEligibleRecords { get; init; }
+}
 
 public sealed partial class SqliteOrchestrationEngine
 {
@@ -34,7 +48,9 @@ public sealed partial class SqliteOrchestrationEngine
         };
         using var conn = new SqliteConnection(connectionString.ToString());
         conn.Open();
+        using var snapshot = conn.BeginTransaction(deferred: true);
         using var cmd = conn.CreateCommand();
+        cmd.Transaction = snapshot;
         cmd.CommandText = """
             WITH local_events AS (
                 SELECT CASE WHEN json_valid(payload_json) THEN payload_json END AS body
@@ -60,8 +76,16 @@ public sealed partial class SqliteOrchestrationEngine
         cmd.Parameters.AddWithValue("$from", start.ToString("O", CultureInfo.InvariantCulture));
         cmd.Parameters.AddWithValue("$through", end.ToString("O", CultureInfo.InvariantCulture));
         cmd.Parameters.AddWithValue("$includeThrough", includeThrough ? 1 : 0);
-        using var reader = cmd.ExecuteReader();
-        reader.Read();
-        return new(reader.GetInt64(0), reader.GetInt64(1), reader.GetInt64(2), reader.GetInt64(3));
+        LocalUsageSummary activity;
+        using (var reader = cmd.ExecuteReader())
+        {
+            reader.Read();
+            activity = new(reader.GetInt64(0), reader.GetInt64(1), reader.GetInt64(2), reader.GetInt64(3));
+        }
+        // Read measured counts from the very same read snapshot and time range.
+        var tokens = ReadLocalMeasuredTokens(conn, snapshot, start, end, includeThrough);
+        var reference = ReadLocalReferenceCosts(conn, snapshot, tokens);
+        snapshot.Commit();
+        return activity with { MeasuredTokens = tokens, ReferenceCosts = reference };
     }
 }

@@ -26,6 +26,7 @@ public partial class TerminalDrawer : UserControl
             _fillAvailableSpace = value;
             SetAndRaise(ContentHeightProperty, ref _contentHeight, value ? double.NaN : DrawerHeight);
             SetAndRaise(TopBorderThicknessProperty, ref _topBorderThickness, value ? new Thickness(0) : new Thickness(0, 1, 0, 0));
+            RefreshTerminalSessionMenu();
         }
     }
 
@@ -51,6 +52,7 @@ public partial class TerminalDrawer : UserControl
     public TerminalDrawer()
     {
         InitializeComponent();
+        BindTerminalSessionMenu();
         if (!OperatingSystem.IsLinux()) return;
         BindForegroundHint();
         var item = new MenuItem { Name = "OpenLocalLinuxPtyTerminal" };
