@@ -2218,6 +2218,11 @@ if (only == "native-terminal-foreground-command")
     ChatControlChecks.NativeForegroundCommand();
     return 0;
 }
+if (only == "native-drawer-session-menu")
+{
+    ChatControlChecks.NativeDrawerSessionMenu();
+    return 0;
+}
 if (only == "native-nearest-drawer-terminal-exit")
 {
     ChatControlChecks.NativeNearestDrawerTerminalExit();

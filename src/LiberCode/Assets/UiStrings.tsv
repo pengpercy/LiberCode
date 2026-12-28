@@ -2818,3 +2818,6 @@ USD {0}（未缓存输入 {1}；缓存读取 {2}；缓存写入 {3}；输出 {4}
 拉取请求已关闭	Pull request closed
 提交记录	Commit
 GitHub 动态观察超出安全读取范围或编码无效。	GitHub activity observation exceeds the safe read limit or has invalid encoding.
+终端会话	Terminal sessions
+当前终端	Current terminal
+暂无项目脚本	No project scripts
