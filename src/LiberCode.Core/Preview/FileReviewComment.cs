@@ -75,6 +75,15 @@ public sealed class FileReviewComment
             preserveSourceEnd: true, sourceLanguage: "diff");
     }
 
+    /// <summary>One exact admitted old-side row, without opening or reconstructing the old file.</summary>
+    public static FileReviewComment? CreateDeletedReviewedLine(string relativePath, int oldNumber, string source, string note)
+    {
+        if (!HasLiteralPath(relativePath) || !HasNote(note) || oldNumber <= 0 ||
+            source.Length >= 65536 || source.IndexOfAny(['\r', '\n', '\0']) >= 0) return null;
+        return new(relativePath, FormattableString.Invariant($"old L{oldNumber}"), note.Trim(), "-" + source,
+            preserveSourceEnd: true, sourceLanguage: "diff");
+    }
+
     private static bool HasLiteralPath(string path) =>
         path.Length is > 0 and <= 1024 && !path.Any(char.IsControl) &&
         !path.Contains('\\') && !path.Contains(':') &&

@@ -88,23 +88,41 @@ public partial class RightPanelTabs
                  !ReferenceEquals(owner.FocusManager?.GetFocusedElement(), body))
             return Refuse("focus-owner");
 
-        if (vm.CaptureDiffLineReview(file, line) is not { } review) return Refuse("source-receipt");
+        var review = vm.CaptureDiffLineReview(file, line);
+        var deleted = review is null ? vm.CaptureDeletedDiffReview(file, line) : null;
+        if (review is null && deleted is null) return Refuse("source-receipt");
         var visit = _reviewViewGeneration;
         bool Current() => ReferenceEquals(_workspace, vm) && ReferenceEquals(DataContext, vm) &&
             ReferenceEquals(row.DataContext, line) && ReferenceEquals(fileView.DataContext, file) &&
             fileView.IsVisualAncestorOf(row) && row.IsVisualAncestorOf(source) &&
             this.IsVisualAncestorOf(fileView) && ReferenceEquals(TopLevel.GetTopLevel(source), owner) &&
-            source.IsEffectivelyVisible && review.Current();
+            source.IsEffectivelyVisible && (review?.Current() ?? deleted!.Current());
         if (!Current()) return Refuse("mounted-receipt");
 
         var action = new MenuItem
         {
-            Name = "CopyDiffLineReview",
-            Header = UiText.IsEnglish ? "Copy review note for this line…" : "复制此行评审备注…"
+            Name = deleted is null ? "CopyDiffLineReview" : "CopyDeletedDiffReview",
+            Header = deleted is null
+                ? UiText.IsEnglish ? "Copy review note for this line…" : "复制此行评审备注…"
+                : UiText.IsEnglish ? "Copy review note for deleted line…" : "复制删除行评审备注…"
         };
         var menu = new ContextMenu { Placement = pointer ? PlacementMode.Pointer : PlacementMode.Bottom };
         menu.Items.Add(action);
-        action.Click += CopyReview;
+        if (deleted is null) action.Click += CopyReview;
+        else
+        {
+            bool MountedDeleted() => visit == _reviewViewGeneration && Current();
+            WireGuardedDiffReviewAction(menu, action, owner, visit, MountedDeleted, source, row, [], owns =>
+            {
+                var label = UiText.IsEnglish
+                    ? FormattableString.Invariant($"Before L{deleted.OldNumber} (deleted)")
+                    : FormattableString.Invariant($"变更前 L{deleted.OldNumber}（已删除）");
+                return new(vm, deleted.Path, 0, deleted.OldNumber, owns,
+                    token => Task.FromResult(!token.IsCancellationRequested && owns()),
+                    (first, last, note) => first == deleted.OldNumber && last == first ? deleted.Create(note) : null,
+                    FixedLabel: label, GuardedHandoff: true);
+            });
+        }
         if (vm.CaptureDiffRangeReview(file, line) is { } range)
         {
             var rangeAction = new MenuItem
@@ -224,6 +242,7 @@ public partial class RightPanelTabs
         async void CopyReview(object? item, RoutedEventArgs clicked)
         {
             action.Click -= CopyReview;
+            if (review is null) return;
             await ShowReviewCopyDialogAsync(owner, new(vm, review.Path, 0, review.Number, Current, token =>
                 Task.FromResult(!token.IsCancellationRequested && Current()), (first, _, note) =>
                     FileReviewComment.CreateSingleReviewedLine(review.Path, first, review.Source, note)), visit);

@@ -29,9 +29,25 @@ public partial class RightPanelTabs
             Header = UiText.IsEnglish ? "Copy before/after review note…" : "复制变更前后评审备注…"
         };
         menu.Items.Add(action);
-        // Hold only the exact two mounted rows. Even if identical visual
-        // owners are recovered after hiding/recycling, a retired grant stays
-        // retired, including during synchronous clipboard Starting observers.
+        WireGuardedDiffReviewAction(menu, action, owner, visit, Mounted, source, row, [beforeRow], owns =>
+        {
+            var label = UiText.IsEnglish
+                ? FormattableString.Invariant($"Before L{replacement.OldNumber} → after L{replacement.NewNumber}")
+                : FormattableString.Invariant($"变更前 L{replacement.OldNumber} → 变更后 L{replacement.NewNumber}");
+            return new(vm, replacement.Path, 0, replacement.NewNumber, owns,
+                token => Task.FromResult(!token.IsCancellationRequested && owns()),
+                (first, last, note) => first == replacement.NewNumber && last == first ? replacement.Create(note) : null,
+                FixedLabel: label, GuardedHandoff: true);
+        });
+    }
+
+    // Exact mounted-row lifetime and guarded clipboard handoff are shared by
+    // passive original-side review actions. A visually restored row cannot
+    // restore a retired grant, including during synchronous clipboard Starting.
+    private void WireGuardedDiffReviewAction(ContextMenu menu, MenuItem action, Window owner, long visit,
+        Func<bool> mounted, Control source, Grid row, Grid[] extraRows,
+        Func<Func<bool>, ReviewCopyDialogSource> dialogSource)
+    {
         var watched = new HashSet<Visual>(ReferenceEqualityComparer.Instance);
         var retired = false;
         var dialogOwnsWatch = false;
@@ -51,15 +67,18 @@ public partial class RightPanelTabs
             watched.Clear();
             source.DataContextChanged -= ContextChanged;
             row.DataContextChanged -= ContextChanged;
-            beforeRow.DataContextChanged -= ContextChanged;
+            foreach (var extra in extraRows) extra.DataContextChanged -= ContextChanged;
         }
         menu.Opened += (_, _) =>
         {
-            if (watched.Count != 0 || retired || !Mounted()) { retired = true; return; }
+            if (watched.Count != 0 || retired || !mounted()) { retired = true; return; }
             watched.Add(source);
-            watched.Add(beforeRow);
             watched.UnionWith(source.GetVisualAncestors());
-            watched.UnionWith(beforeRow.GetVisualAncestors());
+            foreach (var extra in extraRows)
+            {
+                watched.Add(extra);
+                watched.UnionWith(extra.GetVisualAncestors());
+            }
             foreach (var visual in watched)
             {
                 visual.PropertyChanged += VisibilityChanged;
@@ -67,7 +86,7 @@ public partial class RightPanelTabs
             }
             source.DataContextChanged += ContextChanged;
             row.DataContextChanged += ContextChanged;
-            beforeRow.DataContextChanged += ContextChanged;
+            foreach (var extra in extraRows) extra.DataContextChanged += ContextChanged;
         };
         menu.Closed += (_, _) =>
         {
@@ -81,18 +100,12 @@ public partial class RightPanelTabs
         };
         action.Click += async (_, _) =>
         {
-            bool OwnsPair() => !retired && watched.Count != 0 && Mounted();
+            bool OwnsPair() => !retired && watched.Count != 0 && mounted();
             if (dialogOwnsWatch || !menu.IsOpen || !OwnsPair()) return;
             dialogOwnsWatch = true;
             try
             {
-                var label = UiText.IsEnglish
-                    ? FormattableString.Invariant($"Before L{replacement.OldNumber} → after L{replacement.NewNumber}")
-                    : FormattableString.Invariant($"变更前 L{replacement.OldNumber} → 变更后 L{replacement.NewNumber}");
-                await ShowReviewCopyDialogAsync(owner, new(vm, replacement.Path, 0, replacement.NewNumber, OwnsPair,
-                    token => Task.FromResult(!token.IsCancellationRequested && OwnsPair()),
-                    (first, last, note) => first == replacement.NewNumber && last == first ? replacement.Create(note) : null,
-                    FixedLabel: label, GuardedHandoff: true), visit);
+                await ShowReviewCopyDialogAsync(owner, dialogSource(OwnsPair), visit);
             }
             finally
             {

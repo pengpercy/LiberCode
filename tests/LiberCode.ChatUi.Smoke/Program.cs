@@ -1008,6 +1008,11 @@ if (only == "native-diff-viewport-lazy-bodies")
     ChatControlChecks.NativeDiffSameViewportRedraw();
     return 0;
 }
+if (only == "native-deleted-diff-review")
+{
+    ChatControlChecks.NativeDeletedDiffReview();
+    return 0;
+}
 if (only == "native-diff-replacement-review")
 {
     ChatControlChecks.NativeDiffReplacementReview();
