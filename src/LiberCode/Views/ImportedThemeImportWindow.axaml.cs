@@ -15,12 +15,23 @@ public partial class ImportedThemeImportWindow : Window
     private readonly SettingsViewModel? _settings;
     private readonly Func<FilePickerOpenOptions, Task<IReadOnlyList<IStorageFile>>>? _select;
     private bool _reading;
+    private string? _browsedFileName;
+    private string? _browsedJson;
+
+    private void ClearBrowseProvenance() => (_browsedFileName, _browsedJson) = (null, null);
 
     public ImportedThemeImportWindow()
     {
         InitializeComponent();
+        // Observe the actual text property, not just the final value: an
+        // edit followed by Undo/Paste of the same text retires file provenance.
+        ThemeJsonText.PropertyChanged += (_, changed) =>
+        {
+            if (changed.Property == TextBox.TextProperty) ClearBrowseProvenance();
+        };
         Closed += (_, _) =>
         {
+            ClearBrowseProvenance();
             _lifetime.Cancel();
             _lifetime.Dispose();
         };
@@ -40,6 +51,7 @@ public partial class ImportedThemeImportWindow : Window
     {
         if (!IsCurrent || _reading || (_select is null && !StorageProvider.CanOpen)) return;
         var token = _lifetime.Token;
+        ClearBrowseProvenance();
         _reading = true;
         BrowseThemeJson.IsEnabled = AddImportedTheme.IsEnabled = ThemeJsonText.IsEnabled = false;
         try
@@ -91,6 +103,14 @@ public partial class ImportedThemeImportWindow : Window
             var text = StrictUtf8.GetString(bytes, start, n - start);
             if (token.IsCancellationRequested || !IsCurrent) return;
             ThemeJsonText.Text = text;
+            if (string.Equals(ThemeJsonText.Text, text, StringComparison.Ordinal))
+            {
+                // The selected local file has already passed the existing
+                // ordinary-file read checks. Keep only its basename in this
+                // modal; never persist the source path.
+                _browsedFileName = Path.GetFileName(path);
+                _browsedJson = text;
+            }
             ThemeImportStatus.Text = "";
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
@@ -117,12 +137,16 @@ public partial class ImportedThemeImportWindow : Window
         {
             if (raw.Length > ImportedEditorTheme.MaximumBytes ||
                 StrictUtf8.GetByteCount(raw) > ImportedEditorTheme.MaximumBytes ||
-                !ImportedEditorTheme.TryRead(StrictUtf8.GetBytes(raw), out var theme))
+                !ImportedEditorTheme.TryReadWithKind(StrictUtf8.GetBytes(raw), out var theme, out var vsCode))
             {
                 ThemeImportStatus.Text = UiText.T("主题无效或包含不支持的字段。");
                 return;
             }
-            if (!_settings.TryAddImportedEditorTheme(theme))
+            var added = vsCode && _browsedFileName is { } sourceName &&
+                string.Equals(_browsedJson, raw, StringComparison.Ordinal)
+                ? _settings.TryAddImportedEditorThemeFromFile(theme, sourceName)
+                : _settings.TryAddImportedEditorTheme(theme);
+            if (!added)
             {
                 ThemeImportStatus.Text = UiText.T("无法保存主题，名称可能重复。");
                 return;

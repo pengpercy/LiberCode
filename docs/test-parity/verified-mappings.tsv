@@ -1803,7 +1803,7 @@ f5a0d51ba86b0c65	apps/web/src/vscodeThemeImport.test.ts	73	partial_verified	nati
 a0526d8e398cc5ef	apps/web/src/vscodeThemeImport.test.ts	112	partial_verified	ChatUi.Smoke/native-editor-theme-canvas-fallback; ChatUi.Smoke/native-editor-theme-import-file; ChatUi.Smoke/native-editor-theme-import-paste	Native owned theme import accepts both exact frozen untyped and hc-light inputs, derives light editor canvas from the exact accepted background, validates optional foreground but does not apply it as a global palette, and rejects unknown or unsafe metadata. Broader web theme derivation is not claimed.
 4ac6d25e6894dae4	apps/web/src/vscodeThemeImport.test.ts	126	gap_confirmed		无 TextMate 主题语法优先级。
 8a9c6dfdc08c2e04	apps/web/src/vscodeThemeImport.test.ts	156	gap_confirmed		无按导入主题家族配对深浅两色。
-924bf7d436b40e56	apps/web/src/vscodeThemeImport.test.ts	185	gap_confirmed		无导入命名碰撞和 CSS 保留。
+924bf7d436b40e56	apps/web/src/vscodeThemeImport.test.ts	185	partial_verified	native-theme-file-variant	冻结 :185 Linux 原生 VS Code 受限画布 JSON 文件选择：同内部名称 Dracula、不同有效色值的 dracula.json 与 dracula-soft.json 物理导入后保留 Dracula 与 Dracula Soft；仅未编辑的本次实际本地 Browse、规范家族文件名可解重名，原子注册表去重拒绝同色同源、粘贴、编辑恢复、取消选择及原生 T3 JSON 重名，非规范注册表原始字节拒绝重写，独立同修订未知字段保持；不覆盖、不自动 Apply 或保存源路径。实际独立 SQLite 重开、Apply/Reset；未移植 CSS、全角色、Web ID、无文件名编号或其他平台。
 b434736b000f08ad	apps/web/src/workspaceBasenameLookup.test.ts	17	partial_verified	T3WorkspaceBasenameReferenceTests	原生引用表精确匹配文件名，不用 T3 整库索引和重复名称首选。
 39aefa315e89d81b	apps/web/src/workspaceBasenameLookup.test.ts	34	verified	native-package-links	原生聊天链接以完整路径分段匹配同一回复的已知本地文件，唯一短后缀打开正确行列，歧义或未登记拒绝。
 d957b40535f07bf4	apps/web/src/workspaceBasenameLookup.test.ts	43	verified	native-package-links	实际短链重复项目名前缀的具体形态可解析到唯一已登记目标；保留行列并拒绝无授权或歧义路径。

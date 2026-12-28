@@ -3276,6 +3276,11 @@ if (only == "native-imported-theme-removal-raw")
     ChatControlChecks.NativeImportedThemeRemovalRaw();
     return 0;
 }
+if (only == "native-theme-file-variant")
+{
+    ChatControlChecks.NativeThemeFileVariant();
+    return 0;
+}
 if (only == "native-theme-canonical-name-vectors")
 {
     ChatControlChecks.NativeThemeCanonicalNameVectors();
