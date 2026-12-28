@@ -105,6 +105,11 @@ if (only == "native-local-usage-24h")
     ChatControlChecks.NativeLocalUsage24Hours();
     return 0;
 }
+if (only == "native-local-model-token-usage")
+{
+    ChatControlChecks.NativeLocalModelTokenUsage();
+    return 0;
+}
 if (only == "native-literal-file-citation")
 {
     ChatControlChecks.NativeLiteralFileCitation();

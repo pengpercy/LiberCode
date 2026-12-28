@@ -2778,3 +2778,7 @@ SQLite 只读快照。每表最多显示 32 行，计数最多 200，单元格�
 有新提交。首次查看的提交：{0}。	New commits were pushed. First commit shown: {0}.
 更改：{0}	Changes: {0}
 搜索词过长（最多 200 字符）。	Search is too long (200 characters maximum).
+本机记录的模型 Token	Model tokens recorded here
+模型 Token 记录超过显示限制，未提供部分总计。	Model token records exceed the display limit; no partial totals are shown.
+没有完整的本机 Token 观测；不把缺失或部分观测当作零。	No complete local token observations. Missing or partial observations are not treated as zero.
+完整原生根轮次观测 {0:N0} 条 / 已开始记录 {1:N0} 条。观测不含部分数据、子代理或唤醒。仅供参考，不是账单或剩余额度。{2}模型：输入 / 输出 · 缓存读取 / 写入（已知条数/总条数；已包含在输入中）{2}{3}	{0:N0} complete native root observations / {1:N0} started records. Observations exclude partial data, subagents and wakes. Informational only, not a bill or remaining allowance.{2}Model: input / output · cache read / write (known/total records; included in input){2}{3}

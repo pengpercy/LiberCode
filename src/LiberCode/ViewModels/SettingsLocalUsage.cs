@@ -12,6 +12,7 @@ public sealed partial class SettingsViewModel
     private const string UsageStatus = "本机记录状态";
     private const string RecordedRuns = "本机执行记录";
     private const string RecordedTime = "已测量的提供方耗时";
+    private const string RecordedTokens = "本机记录的模型 Token";
     private const string UsageUnavailable = "无法读取本机记录。重新打开本页可重试。";
     private const string UsageLoading = "正在读取本机记录…";
     private const string UsageRefreshing = "正在刷新；当前显示 {0:g} 读取的记录。";
@@ -104,15 +105,39 @@ public sealed partial class SettingsViewModel
                 UsageSevenDays, UsageSevenDays, UsageTwentyFourHours),
             SettingRowViewModel.Informational(UsageStatus, NoWorkspaceUsage),
             SettingRowViewModel.Informational(RecordedRuns, NoWorkspaceUsage),
-            SettingRowViewModel.Informational(RecordedTime, NoWorkspaceUsage)
+            SettingRowViewModel.Informational(RecordedTime, NoWorkspaceUsage),
+            SettingRowViewModel.Informational(RecordedTokens, NoWorkspaceUsage)
         ])
     ]);
+
+    private static void SetMeasuredTokenHelp(SettingRowViewModel row, LocalUsageSummary summary)
+    {
+        if (summary.MeasuredTokens is { LimitExceeded: true })
+        {
+            row.SetInformationalHelp("模型 Token 记录超过显示限制，未提供部分总计。");
+            return;
+        }
+        if (summary.MeasuredTokens is not { Models.Count: > 0 } measured)
+        {
+            row.SetInformationalHelp("没有完整的本机 Token 观测；不把缺失或部分观测当作零。");
+            return;
+        }
+        static string Cache(decimal count, int known, int total) =>
+            known == 0 ? "—" : $"{count:N0} ({known:N0}/{total:N0})";
+        var lines = string.Join(Environment.NewLine, measured.Models.Select(model =>
+            $"{model.Driver} · {model.ModelId}: {model.Input:N0} / {model.Output:N0} · " +
+            $"{Cache(model.CacheRead, model.CacheReadRecords, model.Records)} / " +
+            $"{Cache(model.CacheWrite, model.CacheWriteRecords, model.Records)}"));
+        row.SetInformationalHelp("完整原生根轮次观测 {0:N0} 条 / 已开始记录 {1:N0} 条。观测不含部分数据、子代理或唤醒。仅供参考，不是账单或剩余额度。{2}模型：输入 / 输出 · 缓存读取 / 写入（已知条数/总条数；已包含在输入中）{2}{3}",
+            measured.Models.Sum(model => model.Records), summary.StartedRuns, Environment.NewLine, lines);
+    }
 
     private async Task RefreshLocalUsageAsync()
     {
         if (_localUsageViewClosed) return;
         var runs = FindDeviceRow(UsagePage, RecordedRuns);
         var time = FindDeviceRow(UsagePage, RecordedTime);
+        var tokens = FindDeviceRow(UsagePage, RecordedTokens);
         var status = FindDeviceRow(UsagePage, UsageStatus);
         CancelLocalUsageRead();
         var version = _localUsageVersion;
@@ -130,6 +155,7 @@ public sealed partial class SettingsViewModel
             status.SetInformationalHelp(unavailable);
             runs.SetInformationalHelp(unavailable);
             time.SetInformationalHelp(unavailable);
+            tokens.SetInformationalHelp(unavailable);
             return;
         }
         if (_lastLocalUsage is { } previous)
@@ -139,6 +165,7 @@ public sealed partial class SettingsViewModel
             status.SetInformationalHelp(UsageLoading);
             runs.SetInformationalHelp(UsageLoading);
             time.SetInformationalHelp(UsageLoading);
+            tokens.SetInformationalHelp(UsageLoading);
         }
         var cancellation = new CancellationTokenSource();
         _localUsageReadCancellation = cancellation;
@@ -159,6 +186,7 @@ public sealed partial class SettingsViewModel
             else
                 time.SetInformationalHelp("{0:N0}/{1:N0} 次有测量，总计 {2:N3} 秒。不含准备、排队和本地保存耗时。",
                     summary.TimedRuns, summary.StartedRuns, summary.ProviderMilliseconds / 1000m);
+            SetMeasuredTokenHelp(tokens, summary);
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
         catch (Exception exception) when (exception is DbException or IOException or UnauthorizedAccessException)
@@ -172,6 +200,7 @@ public sealed partial class SettingsViewModel
             status.SetInformationalHelp(UsageUnavailable);
             runs.SetInformationalHelp(UsageUnavailable);
             time.SetInformationalHelp(UsageUnavailable);
+            tokens.SetInformationalHelp(UsageUnavailable);
         }
         finally
         {
