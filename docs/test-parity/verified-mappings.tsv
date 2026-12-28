@@ -5404,7 +5404,7 @@ e6ae2afd8e74aed1	packages/source-control-github/src/server/GitHubPullRequestApi.
 e565af51f73d93de	apps/server/src/usage/usageScanCache.test.ts	329	gap_confirmed	-	No versioned historical usage scan/persist/reducer cache.
 c737b943a16525b4	apps/server/src/usage/usageScanCache.test.ts	350	gap_confirmed	-	No versioned historical usage scan/persist/reducer cache.
 6e86f63afedca601	apps/mobile-nitro/src/features/usage/usageChartData.test.ts	33	gap_confirmed	-	No native per-provider token chart stacks or scrubber model.
-a3689dd46521a0f5	apps/mobile-nitro/src/features/usage/usageChartData.test.ts	43	gap_confirmed	-	No native per-provider token chart stacks or scrubber model.
+a3689dd46521a0f5	apps/mobile-nitro/src/features/usage/usageChartData.test.ts	43	partial_verified	native-local-token-chart	Linux Headless 双主题本机原生完整根轮次 Token 时段图：实际 SQLite 同一读快照中 Codex 300 与 Claude 100 的峰值 80、随后空白与显式零时段高度 0；实际挂载底部 60/顶部 20，指针与物理左右键选择原始计数，24h UTC 分钟半开区间保留边界零记录，异常时间拒绝图表但不改原计数，读写不改变事件。不是 T3 移动端、跨环境、费用图或账户用量。
 f3d4992f1d28f897	apps/mobile-nitro/src/features/usage/usageChartData.test.ts	49	gap_confirmed	-	No native per-provider token chart stacks or scrubber model.
 401780cd5edb8b3c	apps/mobile-nitro/src/features/usage/usageChartData.test.ts	53	gap_confirmed	-	No native per-provider token chart stacks or scrubber model.
 7d199b492caf6b9e	apps/web/src/components/usage/usagePriceForm.test.ts	6	verified	native-local-model-rate-table	Linux Headless 双主题实际 Usage 费率表：物理填写 example-model 的输入 2、输出 8、缓存读取 0、缓存写入单个空格，明确 Save 后独立 SQLite 核对显式零与未填写缓存费率保持不同。仅本机手动参考费率表的原生表单语义，不声明网页或远端协议。

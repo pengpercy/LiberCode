@@ -2821,3 +2821,7 @@ GitHub 动态观察超出安全读取范围或编码无效。	GitHub activity ob
 终端会话	Terminal sessions
 当前终端	Current terminal
 暂无项目脚本	No project scripts
+本机 Token 时段图	Local token chart
+仅完整本机根轮次已观测的输入与输出 Token（非费用或账户用量）。UTC 时段首尾可能不完整；空白不表示未观测用量为零。	Observed input and output tokens from complete local root turns only (not cost or account usage). UTC edge periods may be partial; blank periods do not imply unobserved usage is zero.
+无完整本机 Token 观测	No complete local token observations
+已观测 Token 合计 {0:N0}；Codex {1:N0}（{2:N0} 条）；Claude {3:N0}（{4:N0} 条）	Observed token total {0:N0}; Codex {1:N0} ({2:N0} records); Claude {3:N0} ({4:N0} records)

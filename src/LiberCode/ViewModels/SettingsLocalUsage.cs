@@ -99,6 +99,7 @@ public sealed partial class SettingsViewModel
         var cancellation = _localUsageReadCancellation;
         _localUsageReadCancellation = null;
         cancellation?.Cancel();
+        SetLocalTokenChart(null);
     }
 
     private static SettingsPage BuildUsagePage() => new(UsagePage, "用量",
@@ -236,6 +237,7 @@ public sealed partial class SettingsViewModel
                     summary.TimedRuns, summary.StartedRuns, summary.ProviderMilliseconds / 1000m);
             SetMeasuredTokenHelp(tokens, summary);
             SetReferenceCostHelp(reference, summary);
+            SetLocalTokenChart(summary.MeasuredTokens?.Chart);
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
         catch (Exception exception) when (exception is DbException or IOException or UnauthorizedAccessException)

@@ -11,7 +11,10 @@ public sealed record LocalUsageSummary(long StartedRuns, long TimedRuns, long Pr
     public LocalReferenceCostSummary? ReferenceCosts { get; init; }
 }
 
-public sealed record LocalMeasuredTokenSummary(IReadOnlyList<LocalModelTokenSummary> Models, bool LimitExceeded = false);
+public sealed record LocalMeasuredTokenSummary(IReadOnlyList<LocalModelTokenSummary> Models, bool LimitExceeded = false)
+{
+    public LocalTokenChart? Chart { get; init; }
+}
 public sealed record LocalModelTokenSummary(ProviderDriverKind Driver, string ModelId, int Records,
     decimal Input, decimal Output, decimal CacheRead, int CacheReadRecords, decimal CacheWrite, int CacheWriteRecords)
 {
