@@ -6,6 +6,8 @@ using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.VisualTree;
 using LiberCode.Contracts;
+using LiberCode.Controls;
+using LiberCode.Core.Preview;
 using LiberCode.Core.Persistence;
 using LiberCode.Providers;
 using LiberCode.ViewModels;
@@ -15,14 +17,23 @@ namespace LiberCode.ChatUi.Smoke;
 
 internal static partial class ChatControlChecks
 {
-    internal static void NativeSourcePatchReview()
+    internal static void NativeSourcePatchReview(bool frozen60 = false)
     {
         // Frozen MessagesTimeline.browser.test.tsx:1555 / 6ed732edbb72023f.
         // This mount authors an actual file-range note, unlike the seeded sent-review test.
         const BindingFlags hidden = BindingFlags.NonPublic | BindingFlags.Instance;
         const string project = "source-patch-review", relative = "patches/fix.diff", note = "Is this still needed?";
         const string lines = "-const retries = 1;\n+const retries = 3;";
-        const string source = "diff --git a/settings.ts b/settings.ts\n--- a/settings.ts\n+++ b/settings.ts\n@@ -1 +1 @@\n" + lines + "\n";
+        const string standard = "diff --git a/settings.ts b/settings.ts\n--- a/settings.ts\n+++ b/settings.ts\n@@ -1 +1 @@\n" + lines + "\n";
+        const string frozen = "diff --git a/a.ts b/a.ts\n--- a/a.ts\n+++ b/a.ts\n@@ -1 +1 @@\n" + lines + "\n";
+        var source = frozen60 ? frozen : standard;
+        if (frozen60)
+        {
+            var comment = FileReviewComment.Create(relative, source, 5, 6, note);
+            Require(comment is not null && comment.Source == lines && comment.FilePath == relative &&
+                comment.Range == "L5 to L6" && comment.Text == note,
+                "frozen :60 actual file review selects exact literal minus/plus rows, not a generated hunk");
+        }
         const string draft = "Please check";
         var folder = Directory.CreateTempSubdirectory("lc-source-patch-review-");
         try
@@ -172,10 +183,22 @@ internal static partial class ChatControlChecks
                 Require(display.Contains(note) && display.Contains(lines) &&
                     !dialog.GetVisualDescendants().OfType<TextBox>().Any() && File.ReadAllText(file) == source,
                     "the read-only review shows exact plain comment and original minus/plus lines");
+                if (frozen60)
+                {
+                    var literalRows = dialog.GetVisualDescendants().OfType<SelectableTextBlock>()
+                        .Where(text => text.IsEffectivelyVisible && text.Bounds.Height > 0).ToArray();
+                    Require(literalRows.Length == 2 && literalRows.All(text => text.GetType() == typeof(SelectableTextBlock)) &&
+                        literalRows[0].Text == note && literalRows[1].Text == lines &&
+                        !dialog.GetVisualDescendants().OfType<MarkdownBody>().Any() &&
+                        !dialog.GetVisualDescendants().OfType<FindTextBlock>().Any(),
+                        "actual file review read-only dialog contains exactly two plain selectable text surfaces; no rendered patch rows or Markdown");
+                }
                 Click(dialog, dialog.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "CloseSentReview"));
             }
             finally { historyWindow.Close(); Close(history); }
             Console.WriteLine("W1133 native .diff review: mounted exact source note, peer edit survived, and sent lines reopened literally.");
+            if (frozen60)
+                Console.WriteLine("Native file review frozen :60 accepted: exact a.ts .diff source file L5-L6, literal minus/plus lines in owned plain read-only review dialog, no patch rendering or file mutation.");
 
             MainWindowViewModel Open(SqliteOrchestrationEngine db)
             {

@@ -4820,6 +4820,16 @@ if (only == "native-diff-review-draft-reference")
     ChatControlChecks.NativeDiffReviewDraftReference();
     return 0;
 }
+if (only == "native-file-review-frozen-46")
+{
+    ChatControlChecks.NativeFileReviewFrozen46();
+    return 0;
+}
+if (only == "native-file-review-frozen-60")
+{
+    ChatControlChecks.NativeSourcePatchReview(frozen60: true);
+    return 0;
+}
 if (only == "native-source-patch-review")
 {
     ChatControlChecks.NativeSourcePatchReview();
