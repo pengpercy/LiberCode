@@ -1895,7 +1895,7 @@
                                    Text="{local:UiString '没有符合当前筛选条件的 PR。'}" />
                         <ItemsControl ItemsSource="{Binding VisibleInspectorPullRequests}">
                             <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:PullRequestItemViewModel">
-                                <Button Classes="ghost row" Height="44" Padding="8,4" CornerRadius="6"
+                                <Button Classes="ghost row" Loaded="EnablePullRequestComposerDrag" Height="44" Padding="8,4" CornerRadius="6"
                                         HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
                                         Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).SelectPullRequestCommand}"
                                         CommandParameter="{Binding}">

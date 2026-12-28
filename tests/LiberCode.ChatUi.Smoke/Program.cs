@@ -3161,6 +3161,11 @@ if (only == "native-thread-navigation-shortcuts")
     ChatControlChecks.NativeThreadNavigationShortcuts();
     return 0;
 }
+if (only == "native-pr-composer-drag")
+{
+    ChatControlChecks.NativePullRequestComposerDrag();
+    return 0;
+}
 if (only == "native-thread-visit-shortcut")
 {
     ChatControlChecks.NativeThreadVisitShortcut();

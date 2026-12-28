@@ -407,6 +407,7 @@ public partial class Composer
 
     private void DragOverComposer(object? sender, DragEventArgs args)
     {
+        if (HandlePullRequestComposerDrag(args, dropping: false)) return;
         if (HandleThreadReferenceDrag(args, dropping: false)) return;
         if (HasFileMentionDrag(args.DataTransfer))
         {
@@ -432,6 +433,7 @@ public partial class Composer
     private async void DropIntoComposer(object? sender, DragEventArgs args)
     {
         InputCard.Classes.Set("attachmentDrop", false);
+        if (HandlePullRequestComposerDrag(args, dropping: true)) return;
         if (HandleThreadReferenceDrag(args, dropping: true)) return;
         if (HasFileMentionDrag(args.DataTransfer))
         {
