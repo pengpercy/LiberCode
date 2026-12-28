@@ -1722,6 +1722,7 @@ public partial class MainWindow : Window
                     ToggleSidebar();
                 return;
             }
+            if (TryHandleThreadVisitShortcut(workspace, args)) return;
             if (args.Key == Key.F6 && TryCycleWorkspaceFocus(workspace, args))
             {
                 args.Handled = true;

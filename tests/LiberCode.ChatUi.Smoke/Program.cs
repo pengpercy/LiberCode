@@ -3151,6 +3151,11 @@ if (only == "native-thread-navigation-shortcuts")
     ChatControlChecks.NativeThreadNavigationShortcuts();
     return 0;
 }
+if (only == "native-thread-visit-shortcut")
+{
+    ChatControlChecks.NativeThreadVisitShortcut();
+    return 0;
+}
 if (only == "native-titlebar-thread-history")
 {
     ChatControlChecks.NativeTitlebarThreadHistory();

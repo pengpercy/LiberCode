@@ -127,12 +127,16 @@ public sealed partial class MainWindowViewModel
     // A deleted/archived/changed checkout is not a visit that can be replayed.
     // Find only the exact immediate neighbor, never extrapolate from shelf
     // ordering or skip into an unrelated route when ownership is unavailable.
+    private ThreadVisit? CurrentThreadVisit() =>
+        !IsOrchestrationClosing && !IsViewingNativeAgent && LocalThreadVisit(ActiveThread) is { } source &&
+        _threadVisitIndex >= 0 && _threadVisitIndex < _threadVisitHistory.Count &&
+        _threadVisitHistory[_threadVisitIndex] == source ? source : null;
+
+    internal bool OwnsThreadVisitHistory => CurrentThreadVisit() is not null;
+
     private ThreadVisitMove? FindThreadVisit(int direction)
     {
-        if (direction is not (-1 or 1) || IsOrchestrationClosing || IsViewingNativeAgent ||
-            LocalThreadVisit(ActiveThread) is not { } source ||
-            _threadVisitIndex < 0 || _threadVisitHistory[_threadVisitIndex] != source)
-            return null;
+        if (direction is not (-1 or 1) || CurrentThreadVisit() is not { } source) return null;
         var index = _threadVisitIndex + direction;
         if (index < 0 || index >= _threadVisitHistory.Count) return null;
         var destination = _threadVisitHistory[index];
