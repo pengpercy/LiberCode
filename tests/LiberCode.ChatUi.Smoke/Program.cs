@@ -2590,6 +2590,7 @@ if (only == "native-palette-message-word-starts")
 if (only == "native-palette-messages")
 {
     ChatControlChecks.NativePaletteMessages();
+    Console.WriteLine("Native palette messages regression completed.");
     return 0;
 }
 if (only == "native-palette-project-result")
@@ -2661,6 +2662,16 @@ if (only == "native-palette-new-thread")
 if (only == "native-palette-rank-groups-vectors")
 {
     ChatControlChecks.NativePaletteRankGroupsVectors();
+    return 0;
+}
+if (only == "native-palette-title-typo")
+{
+    ChatControlChecks.NativePaletteTitleTypo();
+    return 0;
+}
+if (only == "native-palette-oversized-query")
+{
+    ChatControlChecks.NativePaletteOversizedQuery();
     return 0;
 }
 if (only == "native-palette-affinity-frozen-rank")
