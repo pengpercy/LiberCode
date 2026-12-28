@@ -1003,6 +1003,11 @@ if (only == "native-diff-viewport-lazy-bodies")
     ChatControlChecks.NativeDiffSameViewportRedraw();
     return 0;
 }
+if (only == "native-diff-replacement-review")
+{
+    ChatControlChecks.NativeDiffReplacementReview();
+    return 0;
+}
 if (only == "native-diff-same-hunk-range-review")
 {
     ChatControlChecks.NativeDiffSameHunkRangeReview();

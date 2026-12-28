@@ -176,6 +176,7 @@ public partial class RightPanelTabs
                 }
             };
         }
+        AddDiffReplacementReviewAction(menu, source, row, fileView, vm, file, line, owner, visit, Current);
         if (!pointer)
         {
             menu.Closed += (_, _) => DiffLineReviewKeyboardTrace?.Invoke("menu-closed");

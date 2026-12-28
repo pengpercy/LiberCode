@@ -5488,7 +5488,7 @@ f0f4fe79ea177bcd	packages/client-runtime/src/reviewGuideTour.test.ts	104	gap_con
 b845c3075ece4593	packages/client-runtime/src/reviewGuideTour.test.ts	111	gap_confirmed	-	Native diff counters, not exact old/live excerpt hunk reconstruction and ranges.
 b5c99246577fb6a1	packages/client-runtime/src/reviewGuideTour.test.ts	126	gap_confirmed	-	Native diff counters, not exact old/live excerpt hunk reconstruction and ranges.
 dca902ed580740ab	packages/client-runtime/src/reviewGuideTour.test.ts	150	gap_confirmed	-	Native diff counters, not exact old/live excerpt hunk reconstruction and ranges.
-f516e945cade8b24	apps/web/src/reviewCommentContext.test.ts	73	partial_verified	-	Native exact local hunk metadata, not mixed-side serialized comment range.
+f516e945cade8b24	apps/web/src/reviewCommentContext.test.ts	73	partial_verified	native-diff-replacement-review	冻结 :73 Linux 原生本机 Changes 实际原始完整 Git hunk 中两侧完整上下文中的独立一对 -two/+TWO 右侧菜单可显式复制变更前后评审；固定旧 L2/新 L2 字面 diff fence 和备注，另实测旧 L4/新 L5 独立侧编号。两原始挂载行及 receipt/visit/clipboard Starting 仲裁，模糊多行/截断/EOF边缘/错误侧/已关闭或已消费菜单重放/折叠恢复/刷新/Starting ABA 拒绝，真实 Headless 剪贴板、Git/SQLite 不变。无附加文件读取、附入草稿、发送或权限变化；非通用混合范围、浏览器/mobile section/selection DTO 或其他平台。
 4a76465afdee2cbc	apps/web/src/browser/BrowserDeviceToolbar.browser.test.tsx	34	gap_confirmed	-	No per-device width editor commit.
 99f5200df4393a00	apps/web/src/browser/browserViewportActions.test.ts	25	gap_confirmed	-	No per-tab viewport commit ordering.
 1a027205ecd61d9b	apps/web/src/browser/recordingCompositor.browser.test.ts	23	gap_confirmed	-	Native static bitmap; no video composited resize/letterbox.

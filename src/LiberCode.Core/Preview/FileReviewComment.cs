@@ -7,13 +7,14 @@ public sealed class FileReviewComment
 {
     public const int MaximumSelectedLines = 200;
 
-    private FileReviewComment(string path, string range, string text, string source, bool preserveSourceEnd = false)
+    private FileReviewComment(string path, string range, string text, string source, bool preserveSourceEnd = false, string? sourceLanguage = null)
     {
         FilePath = path;
         Range = range;
         Text = text;
         Source = source;
         _preserveSourceEnd = preserveSourceEnd;
+        _sourceLanguage = sourceLanguage;
     }
 
     public string FilePath { get; }
@@ -21,6 +22,7 @@ public sealed class FileReviewComment
     public string Text { get; }
     public string Source { get; }
     private readonly bool _preserveSourceEnd;
+    private readonly string? _sourceLanguage;
 
     public static FileReviewComment? Create(string relativePath, string source, int first, int last, string note)
     {
@@ -58,6 +60,21 @@ public sealed class FileReviewComment
             note.Trim(), string.Join("\n", sourceLines), preserveSourceEnd: true);
     }
 
+    /// <summary>One exact original replacement pair already admitted by a complete local hunk.
+    /// A passive clipboard comment only; neither side confers file or editing authority.</summary>
+    public static FileReviewComment? CreateReviewedReplacementPair(string relativePath, int oldNumber, int newNumber,
+        string before, string after, string note)
+    {
+        if (!HasLiteralPath(relativePath) || !HasNote(note) || oldNumber <= 0 || newNumber <= 0 ||
+            before.IndexOfAny(['\r', '\n', '\0']) >= 0 || after.IndexOfAny(['\r', '\n', '\0']) >= 0)
+            return null;
+        var header = FormattableString.Invariant($"@@ -{oldNumber},1 +{newNumber},1 @@");
+        if ((long)header.Length + 4 + before.Length + after.Length > 65536) return null;
+        var range = FormattableString.Invariant($"old L{oldNumber} to new L{newNumber}");
+        return new(relativePath, range, note.Trim(), header + "\n-" + before + "\n+" + after,
+            preserveSourceEnd: true, sourceLanguage: "diff");
+    }
+
     private static bool HasLiteralPath(string path) =>
         path.Length is > 0 and <= 1024 && !path.Any(char.IsControl) &&
         !path.Contains('\\') && !path.Contains(':') &&
@@ -67,7 +84,7 @@ public sealed class FileReviewComment
 
     public string FormatSource()
     {
-        var language = Path.GetExtension(FilePath).TrimStart('.').ToLowerInvariant();
+        var language = _sourceLanguage ?? Path.GetExtension(FilePath).TrimStart('.').ToLowerInvariant();
         if (language.Length is 0 or > 24 || !language.All(char.IsAsciiLetterOrDigit)) language = "text";
         return Fence(language, Source, _preserveSourceEnd);
     }
