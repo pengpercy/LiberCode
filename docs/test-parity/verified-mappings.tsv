@@ -1779,7 +1779,7 @@ c1361a0ad5b5fff5	apps/web/src/terminalUiStateStore.test.ts	100	gap_confirmed	-	�
 6dd2da009a6f674a	apps/web/src/themeBoot.test.ts	197	partial_verified	native-theme-boot-choice	本机内置跟随系统、浅色、深色共用解析；没有自定义或网页存储、matchMedia 合约。
 3812eb3da81ae6d5	apps/web/src/themeBoot.test.ts	202	gap_confirmed		本机不运行网页 DOM 启动画面或多配色 CSS/meta。
 aab310a902ef5193	apps/web/src/themeCssHooks.test.ts	23	gap_confirmed		无网页 CSS 选择器契约；原生浅深返回的同控件色彩仅相邻验证。
-622ca92d2429e76f	apps/web/src/themePalette.test.ts	55	gap_confirmed		无自定义主题规范化名称键。
+622ca92d2429e76f	apps/web/src/themePalette.test.ts	55	partial_verified	native-theme-canonical-name-vectors	Linux 双主题实际原生 Import：冻结拉丁 Cafe+组合重音与日文 テ+组合浊点原始两组字面 Unicode，经实际剪贴板导入保存 NFC 名称；对应预组合名称经同一实际解析器证明有效且同键后，实际 Import 显示精确名称重复保存提示（非格式或读取错误）；原始不同画布、独立 SQLite 字节和当前内置画布不变，同颜色的独立新名称可正常保存。验证已有原生规范化名称键，非 T3 独立 opaque ID/浏览器或其他平台。
 3b3dd8a3f238d203	apps/web/src/themePalette.test.ts	60	partial_verified	native-palette-contrast	内置主题的界面文字对比度实测，不验证任意种子派生或 OKLCH。
 6037cfcf5b36e407	apps/web/src/themePalette.test.ts	125	partial_verified	native-palette-contrast	有内置原生浅深两套配色，非单个导入 ID 的变体结构。
 86c47e294c74f575	apps/web/src/themePalette.test.ts	155	gap_confirmed		无导入集合原子替换与清除旧变体。
