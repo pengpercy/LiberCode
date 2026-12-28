@@ -660,7 +660,7 @@ public sealed partial class MainWindowViewModel
                             ParsedDiffLineKind.ModeChange => UiText.T("文件模式已更改") + " · " + line.Content +
                                 $" ({line.PreviousMode} → {line.CurrentMode})",
                             _ => line.Content
-                        })));
+                        }) { MissingNewline = line.MissingNewline }));
                     if (diffs.Count >= 400) break;
                 }
                 lines = diffs.ToArray();
@@ -1518,6 +1518,16 @@ public sealed record DiffLine(string Number, string Marker, string Source)
     private GitHunkLinePreview Preview => GitHunkLinePreview.Measure(Marker, Source);
     public string DisplaySource => Source[..Preview.VisibleLength];
     public string? CutNote => Preview.Omitted == 0 ? null : Preview.FormatNote(UiText.T("…[另有 {0:N0} 个字符]"));
+
+    public GitDiffMissingNewline MissingNewline { get; init; }
+    public bool HasMissingNewline => MissingNewline != GitDiffMissingNewline.None;
+    public string MissingNewlineLabel => MissingNewline switch
+    {
+        GitDiffMissingNewline.Old => UiText.T("原版文件末尾无换行"),
+        GitDiffMissingNewline.New => UiText.T("当前文件末尾无换行"),
+        GitDiffMissingNewline.Both => UiText.T("两侧文件末尾无换行"),
+        _ => ""
+    };
 
     internal string? PreviousNumber { get; init; }
     public string ReviewNumber => PreviousNumber is { } old && old != Number ? $"{old} → {Number}" : Number;

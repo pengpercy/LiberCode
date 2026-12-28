@@ -1038,6 +1038,11 @@ if (only == "native-rename-diff-full-source")
     ChatControlChecks.NativeRenameDiffFullSource();
     return 0;
 }
+if (only == "native-diff-eof-newline")
+{
+    ChatControlChecks.NativeDiffEofNewline();
+    return 0;
+}
 if (only == "native-diff-whitespace-full-source")
 {
     ChatControlChecks.NativeDiffWhitespaceFullSource();

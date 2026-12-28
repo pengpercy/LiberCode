@@ -26,7 +26,8 @@ public sealed partial class RecordedEditReview : ObservableObject
         Revision = row.Revision;
         Reference = source.Match(turn.Record.ReferencedFiles);
         Lines = UnifiedDiffParser.Parse(row.RecordedEditPatch!).Select(line =>
-            new DiffLine(line.LineNumber, line.Prefix, line.Content)).ToArray();
+            new DiffLine(line.LineNumber, line.Prefix, line.Content)
+                { MissingNewline = line.MissingNewline }).ToArray();
     }
 
     internal ChatTurnViewModel Turn { get; }

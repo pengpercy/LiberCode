@@ -72,7 +72,10 @@ public sealed partial class DiffFileGroupViewModel
                     output ??= original.Take(start).ToList();
                     while (left < before) output.Add(original[left++]);
                     while (right < after) output.Add(original[right++]);
-                    output.Add(original[right++] with { Marker = " ", PreviousNumber = original[left++].Number });
+                    var prior = original[left++];
+                    var next = original[right++];
+                    output.Add(next with { Marker = " ", PreviousNumber = prior.Number,
+                        MissingNewline = prior.MissingNewline | next.MissingNewline });
                     pairs++;
                 }
                 if (output is not null)
@@ -98,7 +101,8 @@ public sealed partial class DiffFileGroupViewModel
         if (removed == added)
         {
             for (var i = 0; i < removed; i++)
-                if (WithoutWhitespaceEqual(rows[start + i].Source, rows[middle + i].Source))
+                if (rows[start + i].HasMissingNewline == rows[middle + i].HasMissingNewline &&
+                    WithoutWhitespaceEqual(rows[start + i].Source, rows[middle + i].Source))
                     yield return (start + i, middle + i);
             yield break;
         }
@@ -108,14 +112,14 @@ public sealed partial class DiffFileGroupViewModel
         // subsequence compares integers, not a long source string for every cell.
         if (end - start > 256) yield break;
         var budget = 128 * 1024;
-        var keys = new Dictionary<string, int>(StringComparer.Ordinal);
+        var keys = new Dictionary<(string Text, bool MissingNewline), int>();
         var tokens = new int[end - start];
         for (var line = start; line < end; line++)
         {
             var text = rows[line].Source;
             if (text.Length > budget) yield break;
             budget -= text.Length;
-            var key = new string(text.Where(c => !char.IsWhiteSpace(c)).ToArray());
+            var key = (new string(text.Where(c => !char.IsWhiteSpace(c)).ToArray()), rows[line].HasMissingNewline);
             if (!keys.TryGetValue(key, out var token)) keys.Add(key, token = keys.Count);
             tokens[line - start] = token;
         }

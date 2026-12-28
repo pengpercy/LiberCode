@@ -536,7 +536,8 @@ public sealed partial class MainWindowViewModel
         {
             var oldLine = row.Lines[i];
             var newLine = entry.Lines[i];
-            if (oldLine.Number != newLine.LineNumber || oldLine.Marker != newLine.Marker || oldLine.Source != newLine.Content)
+            if (oldLine.Number != newLine.LineNumber || oldLine.Marker != newLine.Marker || oldLine.Source != newLine.Content ||
+                oldLine.MissingNewline != newLine.MissingNewline)
                 return false;
         }
         return true;

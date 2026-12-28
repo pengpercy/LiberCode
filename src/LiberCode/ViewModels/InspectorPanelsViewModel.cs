@@ -32,9 +32,11 @@ public sealed partial class DiffFileGroupViewModel : ObservableObject
             Status == "R" && CanVerifyFullVersionSource);
     public bool ShowsFullVersionsControl => OffersFullVersions && IsExpanded;
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowsFullVersions))]
+    [NotifyPropertyChangedFor(nameof(ShowsFullVersions), nameof(OldFullVersionMissingNewline), nameof(NewFullVersionMissingNewline))]
     private GitDiffFileVersions? _fullVersions;
     public bool ShowsFullVersions => FullVersions is not null;
+    public bool OldFullVersionMissingNewline => FullVersions?.OldContents is { Length: > 0 } old && !old.EndsWith('\n');
+    public bool NewFullVersionMissingNewline => FullVersions?.NewContents is { Length: > 0 } current && !current.EndsWith('\n');
     [ObservableProperty] private bool _isReadingFullVersions;
     [ObservableProperty] private bool _isFullVersionSourceStale;
     internal GitFileDiffEntry ReviewEntry { get; }
@@ -104,7 +106,8 @@ public sealed partial class DiffFileGroupViewModel : ObservableObject
         AddedLines = entry.AddedLines;
         LineCountsUnavailable = entry.LineCountsUnavailable;
         RemovedLines = entry.RemovedLines;
-        Lines = entry.Lines.Select(l => new DiffLine(l.LineNumber, l.Marker, l.Content)).ToArray();
+        Lines = entry.Lines.Select(l => new DiffLine(l.LineNumber, l.Marker, l.Content)
+            { MissingNewline = l.MissingNewline }).ToArray();
         ReviewEntry = entry;
         CanVerifyFullVersionSource = !entry.IsBinary &&
             (entry.Status == "M" && (entry.AddedLines > 0 || entry.RemovedLines > 0) ||

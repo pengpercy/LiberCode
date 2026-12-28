@@ -233,13 +233,19 @@ public partial class RightPanelTabs
     private void RefreshDiffLineCutNote(object? sender, EventArgs args)
     {
         if (sender is not Grid row) return;
-        // Keep ordinary rows at their original visual cost. Only clipped rows need a second line.
+        // Rebuild only the needed slots. The original source stays row 0;
+        // passive EOF evidence and clipping actions each have their own row.
+        // Ordinary rows retain the implicit single-row layout after recycling.
         if (row.Children.LastOrDefault() is StackPanel { Name: "DiffLineCutActions" } previous)
-        {
             row.Children.Remove(previous);
-            row.RowDefinitions.Clear();
-        }
-        if (row.DataContext is not DiffLine { CutNote: { } note } line) return;
+        if (row.RowDefinitions.Count != 0) row.RowDefinitions.Clear();
+        if (row.DataContext is not DiffLine line) return;
+        var note = line.CutNote;
+        if (line.HasMissingNewline || note is not null)
+            row.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+        if (line.HasMissingNewline)
+            row.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+        if (note is null) return;
         var copy = new Button
         {
             Name = "CopyCompleteDiffLine", Classes = { "ghost" }, FontSize = 11.5,
@@ -258,9 +264,8 @@ public partial class RightPanelTabs
             }
         };
         row.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
-        row.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
         Grid.SetColumn(actions, 2);
-        Grid.SetRow(actions, 1);
+        Grid.SetRow(actions, line.HasMissingNewline ? 2 : 1);
         row.Children.Add(actions);
     }
 

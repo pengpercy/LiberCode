@@ -15,9 +15,20 @@ public static class GitDiffFullSourceIdentity
         var newLength = LogicalLength(newLines);
         var deletions = new HashSet<int>();
         var additions = new HashSet<int>();
+        var observedMissing = rows.Any(row => row.MissingNewline != GitDiffMissingNewline.None);
         foreach (var row in rows)
         {
-            if (row.Marker is not ("-" or "+")) continue;
+            if (row.Marker is not ("-" or "+"))
+            {
+                if (row.MissingNewline != GitDiffMissingNewline.None &&
+                    (row.Marker != " " || row.MissingNewline != (GitDiffMissingNewline.Old | GitDiffMissingNewline.New) ||
+                     !int.TryParse(row.LineNumber, NumberStyles.None, CultureInfo.InvariantCulture, out var contextLine) ||
+                     contextLine != newLength || oldLength == 0 || newLength == 0 ||
+                     versions.OldContents.EndsWith('\n') || versions.NewContents.EndsWith('\n') ||
+                     !SameSource(row.Content, oldLines[oldLength - 1], oldLength) ||
+                     !SameSource(row.Content, newLines[newLength - 1], newLength))) return false;
+                continue;
+            }
             var removed = row.Marker == "-";
             var side = removed ? oldLines : newLines;
             var limit = removed ? oldLength : newLength;
@@ -25,10 +36,15 @@ public static class GitDiffFullSourceIdentity
             if (!int.TryParse(row.LineNumber, NumberStyles.None, CultureInfo.InvariantCulture, out var index) ||
                 index < 1 || index > limit || !edited.Add(index - 1))
                 return false;
-            var expected = row.Content.AsSpan();
-            if (index == 1 && !side[0].StartsWith('\uFEFF') && expected.StartsWith("\uFEFF".AsSpan()))
-                expected = expected[1..]; // the existing full preview strips a leading UTF-8 BOM
-            if (!expected.SequenceEqual(side[index - 1].AsSpan())) return false;
+            // An observed EOF marker is part of the exact displayed source
+            // evidence. Do not accept a later newline-only change at that row.
+            var missing = row.MissingNewline != GitDiffMissingNewline.None;
+            var contents = removed ? versions.OldContents : versions.NewContents;
+            if (missing && (row.MissingNewline != (removed ? GitDiffMissingNewline.Old : GitDiffMissingNewline.New) ||
+                            index != limit) ||
+                observedMissing && index == limit && missing == contents.EndsWith('\n'))
+                return false;
+            if (!SameSource(row.Content, side[index - 1], index)) return false;
         }
         if (deletions.Count != expectedRemovals || additions.Count != expectedAdditions) return false;
 
@@ -50,5 +66,13 @@ public static class GitDiffFullSourceIdentity
         }
 
         static int LogicalLength(string[] lines) => lines[^1].Length == 0 ? lines.Length - 1 : lines.Length;
+
+        static bool SameSource(string wire, string actual, int index)
+        {
+            var expected = wire.AsSpan();
+            if (index == 1 && !actual.StartsWith('\uFEFF') && expected.StartsWith("\uFEFF".AsSpan()))
+                expected = expected[1..]; // the existing full preview strips a leading UTF-8 BOM
+            return expected.SequenceEqual(actual.AsSpan());
+        }
     }
 }
