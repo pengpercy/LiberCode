@@ -58,6 +58,8 @@ public sealed record GitWorkspaceFileDiffSnapshot(IReadOnlyList<GitFileDiffEntry
     public bool OmitsUntrackedFilesAtLimit { get; init; }
     public bool IsIncomplete { get; init; }
     public bool PatchesDeferred { get; init; }
+    // Only a successful lossless local ordinary tracked patch may carry this receipt.
+    public bool CapturedPatchCountsCoverPreview { get; init; }
     public bool UsesEmptyTree { get; init; }
     public string? BaselineObject { get; init; }
     public bool IsAvailable { get; init; } = true;
@@ -692,7 +694,10 @@ public sealed partial class GitWorkspaceService(ProjectMachine? machine = null)
         string workingDirectory, string? relativePath, bool repositoryRelative, CancellationToken ct, string? diffBaseReference = null)
     {
         // Blank context must still carry its diff marker so native line numbers do not drift.
+        // A read-only patch must not refresh the index stat cache: GIT_OPTIONAL_LOCKS=0
+        // alone does not prevent git diff from doing so after a same-byte restore.
         string[] baseArgs = ["--literal-pathspecs", "-c", "core.quotepath=false", "-c", "diff.suppressBlankEmpty=false",
+            "-c", "diff.autoRefreshIndex=false",
             "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--find-renames",
             "--src-prefix=a/", "--dst-prefix=b/", .. (repositoryRelative ? new[] { "--no-relative" } : Array.Empty<string>())];
         if (diffBaseReference is not null)
@@ -819,7 +824,12 @@ public sealed partial class GitWorkspaceService(ProjectMachine? machine = null)
             if (!available) return new(new([], false) { IsAvailable = false }, null);
             var rows = new List<GitFileDiffEntry>();
             ParseMultiFileUnifiedDiff(raw, rows);
-            tracked = new(rows.AsReadOnly(), false) { UsesEmptyTree = empty, BaselineObject = baseline, IsIncomplete = true };
+            tracked = new(rows.AsReadOnly(), false)
+            {
+                UsesEmptyTree = empty, BaselineObject = baseline, IsIncomplete = true,
+                CapturedPatchCountsCoverPreview = _machine.SupportsLosslessLocalOutput &&
+                    !empty && baseline is not null && GitCapturedPatchCounts.CoversClippedPreview(raw, rows)
+            };
         }
         ct.ThrowIfCancellationRequested();
         if (!tracked.IsAvailable) return new(tracked, null);
@@ -934,6 +944,9 @@ public sealed partial class GitWorkspaceService(ProjectMachine? machine = null)
             UsesEmptyTree = tracked.UsesEmptyTree,
             BaselineObject = tracked.BaselineObject,
             PatchesDeferred = tracked.PatchesDeferred,
+            CapturedPatchCountsCoverPreview = tracked.CapturedPatchCountsCoverPreview &&
+                untrackedCode == 0 && untrackedOut.Length == 0 && !wroteRename &&
+                !omitsOversizedUntracked && !omitsUntrackedFilesAtLimit,
             OmitsUntrackedFilesAtLimit = omitsUntrackedFilesAtLimit,
             IsIncomplete = untrackedCode != 0,
             CompletionMode = mode

@@ -109,6 +109,9 @@ public sealed partial class MainWindowViewModel
         ResetDiffHunkPanel();
         if (reload is not null && !CanStartPrSeenHeadReload(reload)) return Abandon();
         var request = ++_workspaceRequest;
+        RetireCapturedPatchCounts();
+        if (request != _workspaceRequest ||
+            reload is not null && !OwnsPrSeenHeadReloadSource(reload, request)) return Abandon();
         // A same-project/thread refresh leaves the ordinary PR list mounted
         // while its read is pending. Its old transient review receipt is
         // already invalid, so retire the visible projection synchronously.

@@ -6,11 +6,34 @@ public sealed partial class MainWindowViewModel
 {
     [ObservableProperty] private bool _ignoreDiffWhitespace;
     private bool _diffTotalsAreProvisional;
+    private int? _capturedPatchCountsRequest;
+    [ObservableProperty] private string _capturedPatchCountsNotice = "";
+
+    private void RetireCapturedPatchCounts()
+    {
+        _capturedPatchCountsRequest = null;
+        CapturedPatchCountsNotice = "";
+    }
+
+    private void RefreshCapturedPatchCountsNotice()
+    {
+        CapturedPatchCountsNotice = _capturedPatchCountsRequest == _workspaceRequest &&
+            !IgnoreDiffWhitespace && IsRightPanelOpen && IsDiffTab &&
+            CurrentProject is { IsRemote: false } && !IsStaticPreview
+            ? UiText.T("统计包含超出预览的已捕获差异行。") : "";
+    }
 
     partial void OnIgnoreDiffWhitespaceChanged(bool value)
     {
+        var request = _workspaceRequest;
+        // Retire the raw-count explanation before transformed rows can publish.
+        if (value) CapturedPatchCountsNotice = "";
+        if (request != _workspaceRequest || IgnoreDiffWhitespace != value) return;
         ApplyDiffWhitespacePresentation();
+        if (request != _workspaceRequest) return;
         OnPropertyChanged(nameof(DiffJumpRows));
+        if (request == _workspaceRequest && IgnoreDiffWhitespace == value)
+            RefreshCapturedPatchCountsNotice();
     }
 
     private void ApplyDiffWhitespacePresentation()

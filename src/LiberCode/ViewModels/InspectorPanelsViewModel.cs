@@ -623,6 +623,8 @@ public sealed partial class MainWindowViewModel
         RetireHiddenDiffHunkReveal(discardNotes: true);
         ResetDiffHunkPanel();
         var request = ++_workspaceRequest;
+        RetireCapturedPatchCounts();
+        if (request != _workspaceRequest) return;
         QueueDetailsLinkedPullRequestRefresh();
         var root = InspectorWorkingDirectory;
         QueueStructuredDiff(root, request);
@@ -774,6 +776,8 @@ public sealed partial class MainWindowViewModel
                     PublishUnavailable();
                     return;
                 }
+                RetireCapturedPatchCounts();
+                if (cancelled.IsCancellationRequested || request != _workspaceRequest) return;
                 IsDiffLoading = scanPending;
                 DiffCompareRef = frame.UsesEmptyTree ? UiText.T("空树") : basis?.Label ?? "HEAD";
                 // Non-empty totals are projected from the reconciled rows, including
@@ -813,6 +817,15 @@ public sealed partial class MainWindowViewModel
                 if (status.Count == 0 && frame.Entries.Count == 0)
                     status.Add(UiText.T("工作区暂无改动。"));
                 InspectorWorkspaceStatus = string.Join(" ", status);
+                if (cancelled.IsCancellationRequested || request != _workspaceRequest) return;
+                if (!scanPending && !frame.IsIncomplete && frame.CapturedPatchCountsCoverPreview &&
+                    frame.OmitsDisplayedLines && !frame.OmitsOversizedUntracked && !frame.OmitsUntrackedFilesAtLimit &&
+                    !frame.PatchesDeferred && frame.Entries.All(entry => !entry.LineCountsUnavailable))
+                {
+                    _capturedPatchCountsRequest = request;
+                    RefreshCapturedPatchCountsNotice();
+                }
+                if (cancelled.IsCancellationRequested || request != _workspaceRequest) return;
                 // Partial frames share the request but cannot authorize a reopened note.
                 if (!scanPending && !frame.IsIncomplete) RestoreNotesFromCompletedDiffFrame(request);
             }
@@ -825,6 +838,8 @@ public sealed partial class MainWindowViewModel
 
         void PublishUnavailable()
         {
+            if (cancelled.IsCancellationRequested || request != _workspaceRequest) return;
+            RetireCapturedPatchCounts();
             if (cancelled.IsCancellationRequested || request != _workspaceRequest) return;
             IsDiffLoading = false;
             DiffCompareRef = basis?.Label ?? "";

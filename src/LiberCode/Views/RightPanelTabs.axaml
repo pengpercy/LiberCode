@@ -373,6 +373,9 @@
                     <StackPanel Spacing="0" Margin="0,4,0,16">
                         <TextBlock Text="{Binding InspectorWorkspaceStatus}" Classes="muted" FontSize="12.5" TextWrapping="Wrap"
                                    Margin="14,12" IsVisible="{Binding !!InspectorWorkspaceStatus}" />
+                        <TextBlock x:Name="CapturedPatchCountsNotice" Text="{Binding CapturedPatchCountsNotice}"
+                                   Classes="muted" FontSize="12.5" TextWrapping="Wrap"
+                                   Margin="14,0,14,12" IsVisible="{Binding !!CapturedPatchCountsNotice}" />
                         <Button x:Name="OpenCommittedBranchChangesButton" Classes="ghost" HorizontalAlignment="Left" Margin="12,4"
                                 IsVisible="{Binding CanOpenCommittedBranchChanges}" Command="{Binding ToggleCommittedBranchChangesCommand}"
                                 AutomationProperties.Name="{local:UiString '已提交的文件改动'}"

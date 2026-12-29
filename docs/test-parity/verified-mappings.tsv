@@ -4573,7 +4573,7 @@ d233715b0b8c495c	apps/mobile/src/features/files/source-file-document.test.ts	4	v
 e970ea4112088446	apps/web/src/lib/assistantCitationNavigation.test.ts	42	partial_verified	-	Native citation literal serialization boundary, no web reload/query router.
 11808246064263e6	apps/web/src/reviewCommentContext.test.ts	127	partial_verified	-	Native captures Git review line/side context, not all T3 comment labels/ranges.
 0fedcd00ac5cd467	apps/web/src/session-logic.test.ts	809	partial_verified	-	Native plan and file detail rows distinct, not T3 plan-store status and ordering.
-bd8e2f93553f9905	apps/mobile/src/features/review/reviewModel.test.ts	292	partial_verified	-	Native diff summaries separate from rendered caps, no partial metadata merge notice.
+bd8e2f93553f9905	apps/mobile/src/features/review/reviewModel.test.ts	292	partial_verified	ChatControlChecks.NativeDiffCapturedCounts	Native Linux mounted Changes: exact completed local ordinary tracked patch counts 4000/3000 and 100/20, capped body and passive captured-count scope notice; mixed/untracked/unknown/whitespace/stale frames refuse. Mobile independent metadata merge and unseen source-contract cases remain unverified.
 6235b662335e819b	apps/mobile/src/features/pull-requests/pullRequestDiffDebug.test.ts	15	platform_specific	-	iOS RN visible-window warm token source.
 809a4e39aaf12da4	apps/mobile/src/features/files/fileTree.test.ts	5	verified	native-file-tree-search-projection	Linux 原生 Files 的真实目录与键盘查询：保留匹配项、祖先及原始深度，排除无关兄弟。匹配文件夹不带入后代，无结果不显示祖先，清除查询恢复原展开状态；不声明移动端或其他桌面系统运行。
 7dd8deb3825d65c5	packages/source-control-core/src/server/mergeMessage.test.ts	54	gap_confirmed	-	No equivalent semantic attribution cleanup/preservation display routine.

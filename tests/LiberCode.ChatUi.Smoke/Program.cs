@@ -1048,6 +1048,16 @@ if (only == "native-rename-diff-full-source")
     ChatControlChecks.NativeRenameDiffFullSource();
     return 0;
 }
+if (only == "native-diff-captured-counts-index")
+{
+    ChatControlChecks.NativeDiffCapturedCounts(indexOnly: true);
+    return 0;
+}
+if (only == "native-diff-captured-counts")
+{
+    ChatControlChecks.NativeDiffCapturedCounts();
+    return 0;
+}
 if (only == "native-diff-eof-newline")
 {
     ChatControlChecks.NativeDiffEofNewline();
