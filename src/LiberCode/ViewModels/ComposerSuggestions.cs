@@ -45,6 +45,8 @@ public sealed record ComposerSubmission(string Text, IReadOnlyList<ComposerAttac
     internal ReviewSubmissionSnapshot? ReviewSnapshot { get; init; }
     internal CodexGoalCommand? CodexGoal { get; init; }
     internal bool FreshContextRequested { get; init; }
+    // Ephemeral presentation provenance only. Never an execution capability.
+    internal bool DirectComposerViewportOrigin { get; init; }
     internal ComposerCodexManualResume? ManualCodexResume { get; init; }
     internal ClaudeResumeContextOffer? ExplicitClaudeCompactionOffer { get; init; }
     internal bool SuppressAutomaticContinuation { get; init; }

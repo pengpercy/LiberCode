@@ -862,6 +862,11 @@ if (only == "native-timeline-reflow-reading-anchor")
     ChatControlChecks.NativeTimelineReflowReadingAnchor();
     return 0;
 }
+if (only == "native-direct-followup-timeline-anchor")
+{
+    ChatControlChecks.NativeDirectFollowUpTimelineAnchor();
+    return 0;
+}
 if (only == "native-timeline-new-turn-anchor")
 {
     ChatControlChecks.T3TimelineNewTurnAnchor();

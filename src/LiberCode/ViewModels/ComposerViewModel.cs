@@ -1176,10 +1176,13 @@ public sealed partial class MainWindowViewModel
             return;
         }
         if (SnapshotComposer(prompt, selection) is not { } baseSubmission) return;
-        var submission = baseSubmission with
-        {
-            FreshContextRequested = HasFreshComposerContext, CodexGoal = goal, SuppressAutomaticContinuation = goal is not null
-        };
+        // Citation modal, alternate action, first project draft and
+        // originating live/Stop route keep their existing layout semantics.
+        // Only this exact existing ordinary direct send may capture the
+        // transient follow-up viewport origin (not dispatch authority).
+        var submission = PrepareDirectComposerViewportSubmission(baseSubmission, goal,
+            ordinaryDirect: action is null && citation is null && originatingThread is not null &&
+                originatingRun is null && !originatedDuringRun && stoppedOwner is null);
         if (!ValidateExpandedTerminalDraftSubmission(prompt, submission)) return;
         var selections = IsActiveThreadRunning || stoppedOwner is not null ? [selection] : ComposerSelections(selection);
         if (citation is not null && (selections.Count != 1 || submission.Actions.Count != 0)) return;
