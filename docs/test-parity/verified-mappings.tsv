@@ -1004,7 +1004,7 @@ cc7e37b4eede67ce	apps/web/src/components/pullRequest/PullRequestMarkdown.browser
 8f99ec21cc5506f1	apps/web/src/components/pullRequest/PullRequestMarkdown.browser.test.tsx	56	gap_confirmed	-	原生无基于 PR 所在仓库上下文加载远程托管媒体的路径。
 811dd935b3479ae6	apps/web/src/components/pullRequest/PullRequestMarkdownEditor.browser.test.tsx	102	gap_confirmed	-	原生 PR 描述及评论为只读，没有权限撤销期间的编辑草稿保留。
 2284a10944053f13	apps/web/src/components/pullRequest/PullRequestMarkdownEditor.browser.test.tsx	119	gap_confirmed	-	原生 PR 无编辑器的范围提及与引用补全。
-b09ffc0e4dcabaab	apps/web/src/components/pullRequest/PullRequestTimelineTab.browser.test.tsx	82	gap_confirmed	-	原生平面评论列表不是带提交的虚拟化混合时间线。
+b09ffc0e4dcabaab	apps/web/src/components/pullRequest/PullRequestTimelineTab.browser.test.tsx	82	partial_verified	tests/LiberCode.ChatUi.Smoke/ChatControlChecks.NativePrActivityVirtualCommits.cs	Linux 原生已接纳的长纯提交 Activity：220 条提交和创建事件，仅挂视口邻域；真实滚轮首/中/尾、精确同源事件位置恢复、物理排序、用户输入取消旧恢复与小 PR 保持原布局。原 256 条/128KiB 数据边界不扩大，不增取数；评论/混合时间线及 T3 2000 提交浏览器完整虚拟化和跨平台未对齐。
 e3b0298eeafebfc9	apps/web/src/components/pullRequest/PullRequestTimelineTab.browser.test.tsx	102	partial_verified	ChatControlChecks.NativePrIssueComment	同一已加载 PR 的评论链接滚动并聚焦对应问题评论；未知或重复链接不内部定位。未实现 review、resolved reply 或网页虚拟时间轴。
 8df49631b8785df3	apps/web/src/components/pullRequest/PullRequestTimelineTab.browser.test.tsx	192	gap_confirmed	-	PR 评论只读，没有刷新中保留编辑草稿。
 81c01507673ef2ee	apps/web/src/components/pullRequest/PullRequestTimelineTab.browser.test.tsx	240	verified	T3NativePullRequestReadingPosition	合成活动注释验证同一 PR 与子页重挂时恢复滚动，跨仓库或子页保留独立位置。

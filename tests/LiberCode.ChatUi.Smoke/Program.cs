@@ -892,6 +892,11 @@ if (only == "native-pr-passive-seen-head")
     ChatControlChecks.NativePrPassiveSeenHead();
     return 0;
 }
+if (only == "native-pr-activity-virtual-commits")
+{
+    ChatControlChecks.NativePrActivityVirtualCommits();
+    return 0;
+}
 if (only == "native-pr-activity-timeline")
 {
     ChatControlChecks.NativePrActivityTimeline();
@@ -4612,6 +4617,7 @@ if (only == "native-terminal-hidden-projection")
 if (only == "native-pr-issue-comment")
 {
     ChatControlChecks.NativePrIssueComment();
+    Console.WriteLine("Native PR virtual regression: ordinary loaded issue comment reveal accepted.");
     return 0;
 }
 if (only == "native-pr-summary-leading-comment")
@@ -4637,6 +4643,7 @@ if (only == "native-pr-activity-comment-group-boundaries")
 if (only == "native-pr-reading-position")
 {
     ChatControlChecks.T3NativePullRequestReadingPosition();
+    Console.WriteLine("Native PR virtual regression: ordinary independent reading position accepted.");
     return 0;
 }
 if (only == "native-terminal-thread-navigation")
