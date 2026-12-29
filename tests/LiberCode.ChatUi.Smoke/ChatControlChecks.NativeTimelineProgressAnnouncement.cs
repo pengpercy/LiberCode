@@ -17,7 +17,7 @@ internal static partial class ChatControlChecks
     // Frozen turnDetailAnnouncement.test.ts:82–110,174–182. A disposable
     // Codex JSON-RPC peer drives the real native sender and accessibility
     // channel. This test does not open a network, speak or run a real agent.
-    internal static void NativeTimelineProgressAnnouncement()
+    internal static void NativeTimelineProgressAnnouncement(bool revisitActive = false)
     {
         if (!OperatingSystem.IsLinux() || !File.Exists("/usr/bin/python3"))
             throw new PlatformNotSupportedException("Requires the offline native Codex JSON-RPC fixture.");
@@ -193,6 +193,67 @@ internal static partial class ChatControlChecks
                 "the start status comes from a dedicated polite nonfocusable native live region");
             Advance(2);
             Require(names.Count == 0, "an owned native completed item does not speak absent a later boundary");
+            if (revisitActive)
+            {
+                // Frozen :174, specifically an already active visit with the
+                // persisted preference on. Let the old middle block finish
+                // while the peer conversation owns the real timeline; don't
+                // simulate an announcement callback or inspect private flags.
+                var background = vm.ActiveTurns.Last();
+                Require(background.IsLive && WasRendered(first) &&
+                    !background.PresentedWorkRows.OfType<TurnProgressViewModel>().Any(row => row.Message.Markdown == first),
+                    "capture the actual native live owner before its completed message becomes a middle block");
+                vm.SelectThreadCommand.Execute(observer.GetThread(other.ThreadId));
+                WaitFor(() => vm.ActiveThread?.ThreadId == other.ThreadId && WasRendered(peerFinal),
+                    "real peer selection mounts its completed conversation with announcements enabled");
+                vm.ActiveTurns.Single().IsWorkExpanded = true;
+                WaitFor(() => WasRendered(peerProgress), "peer historical work is genuinely visible");
+                Require(names.Count == 0 && activityNames.Count == 1 && string.IsNullOrEmpty(activityPeer!.GetName()),
+                    "enabled preference does not announce the peer history or replay foreground status");
+                Advance(3, () => background.IsLive &&
+                    background.VisibleActivities.Any(row => row.Item.Title == "tool-after-completed-one") &&
+                    background.PresentedWorkRows.OfType<TurnProgressViewModel>().Any(row => row.Message.Markdown == first));
+                Require(names.Count == 0 && vm.ActiveThread?.ThreadId == other.ThreadId &&
+                    !vm.ActiveTurns.Contains(background),
+                    "the exact completed background middle block and tool have settled while peer viewport still owns presentation");
+                Console.WriteLine("Native active progress revisit background receipt: original live model received middle block and tool while absent from the peer timeline.");
+
+                vm.SelectThreadCommand.Execute(observer.GetThread(thread.ThreadId));
+                WaitFor(() => vm.ActiveThread?.ThreadId == thread.ThreadId && vm.IsActiveThreadRunning &&
+                    ReferenceEquals(vm.ActiveTurns.LastOrDefault(), background) &&
+                    WorkSeen("tool-after-completed-one") && WasRendered(first),
+                    "return to active thread mounts the already completed middle block and tool");
+                Pump(145);
+                Require(setting?.GetValue(vm.Settings) is true &&
+                    observer.ReadSetting("accessibility.announce-assistant-progress") == "true" &&
+                    names.Count == 0 && activityNames.Count == 1 && string.IsNullOrEmpty(activityPeer!.GetName()),
+                    "opening an already active thread while opted in stays silent about its mounted old message and working state");
+                Console.WriteLine("Native active progress revisit preflight: opted-in peer and returned active visit mounted historical middle message and existing tool without replay.");
+
+                Advance(4, () => WasRendered(second));
+                Require(names.Count == 0, "fresh visible second block is still last and remains silent until a boundary");
+                Advance(5);
+                Require(names.Count == 0, "leading whitespace is not an announcement boundary");
+                Advance(6, () => WasRendered(third));
+                Require(names.Count == 1 && ExactSpeech(0, second),
+                    "a fresh completed block after the active visit speaks exactly once; mounted first is never replayed");
+                Advance(7, () => WorkSeen("tool-after-wrong-turn-receipt"));
+                Advance(8, () => WorkSeen("tool-after-no-receipt"));
+                Require(names.Count == 1 && !region!.IsFocused,
+                    "wrong-turn or incomplete receipts do not replay the history or move focus");
+                Console.WriteLine("Native active progress revisit vector: fresh block announces once after boundary, historical middle block not replayed, false receipts silent.");
+
+                SetInPreferences(false);
+                Advance(9, () => WorkSeen("tool-after-muted-block"));
+                Advance(10, () => WorkSeen("tool-after-resumed-block"));
+                Advance(11, () => !vm.IsActiveThreadRunning && !vm.IsActiveThreadSettling &&
+                    observer.GetThread(thread.ThreadId)?.Turns.Count == 2);
+                Require(names.Count == 1 && WasRendered(final) &&
+                    observer.GetThread(thread.ThreadId)!.Turns.Last().Execution?.Status == ThreadStatus.Completed,
+                    "real fixture settles successfully while muted and no final or old text is replayed");
+                Console.WriteLine("Native active progress revisit accepted: opted-in history silence, one new owned announcement, real durable settlement.");
+                return;
+            }
             Advance(3, () => WorkSeen("tool-after-completed-one") && WasRendered(first));
             Require(names.Count == 1 && ExactSpeech(0, first), "the next real same-run tool seals and announces the owned completed block");
 

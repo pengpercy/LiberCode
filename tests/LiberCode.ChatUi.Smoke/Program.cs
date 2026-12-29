@@ -236,6 +236,11 @@ if (only == "native-assistant-quote")
     ChatControlChecks.NativeAssistantQuote();
     return 0;
 }
+if (only == "native-timeline-progress-active-revisit")
+{
+    ChatControlChecks.NativeTimelineProgressAnnouncement(revisitActive: true);
+    return 0;
+}
 if (only == "native-timeline-progress-announcement")
 {
     ChatControlChecks.NativeTimelineProgressAnnouncement();
