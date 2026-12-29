@@ -1630,6 +1630,12 @@ public partial class MainWindow : Window
                     args.Handled = !fileInput.GetVisualDescendants().OfType<TextPresenter>()
                         .Any(presenter => presenter.PreeditText is { Length: > 0 });
                     return;
+                case Key.Enter when args.Source is Button prDraftButton &&
+                    prDraftButton.FindAncestorOfType<PullRequestSummaryCommentView>() is { } prComment &&
+                    prComment.OwnsFocusedDraftAction(this, prDraftButton):
+                    // This explicit draft-only action must never route to the unrelated main send.
+                    args.Handled = true;
+                    return;
                 case Key.Enter when !workspace.IsOverlayOpen && !workspace.IsModelPickerOpen && !Sidebar.IsSearchFocused && !Timeline.IsFindFocused: workspace.SendPromptCommand.Execute(null); break;
                 default:
                     TryProjectActionShortcut();

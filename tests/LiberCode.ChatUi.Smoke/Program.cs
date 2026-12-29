@@ -4124,9 +4124,15 @@ if (only == "native-pr-checks-filter")
     ChatControlChecks.NativePrChecksFilter();
     return 0;
 }
+if (only == "native-pr-issue-comment-draft")
+{
+    ChatControlChecks.NativePrIssueCommentDraft();
+    return 0;
+}
 if (only == "native-pr-review-body-draft")
 {
     ChatControlChecks.NativePrReviewBodyDraft();
+    Console.WriteLine("Native PR review body draft existing regression accepted.");
     return 0;
 }
 if (only == "native-pr-live-draft-badge")

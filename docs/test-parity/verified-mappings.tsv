@@ -1022,7 +1022,7 @@ c8fafd40f5c96b32	apps/web/src/components/pullRequest/pullRequestDetail.logic.tes
 f8dcce359ded4ba0	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	443	partial_verified	native-pr-review-body-draft	原生 PR 将仅正文的已提交修改请求连同实际 URL 以不可信引用追加给当前未发送草稿，重复不再附加；未实现独立的结构化 reviewComments 附件。
 7bbd861b24ce23c7	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	483	gap_confirmed		无该 web PR 文案信任状态投影。
 14d38ab8b0ec11e3	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	510	gap_confirmed		无阅读者请求/所选行组合到编辑器。
-f66d503ffbaa0677	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	554	gap_confirmed		无按 remark 作者组的 web 交接投影。
+f66d503ffbaa0677	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	554	partial_verified	native-pr-issue-comment-draft; native-pr-review-body-draft	Linux 原生当前完全限定本地 PR Summary 普通已观察评论：实际展开评论按钮显式加入同一空闲本地普通会话草稿，保留作者与可见字面正文和独立数字 PR/评论身份，引用标为非指令不含链接，SQLite 精确原草稿所有权 CAS、不发送。无效/重复身份、隐藏 HTML/链接、其他 PR/过期、跨窗草稿变更拒绝。未覆盖 T3 浏览器 reviewCommentContext 富芯片与 provider 投影、活动评论或其他平台。
 4d9fea0029522ddc	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	564	gap_confirmed		无 GitHub review 摘要关联行评论生成。
 f364e3846eb15bc2	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	660	gap_confirmed		无网页过滤 bots bookkeeping 的对应输入。
 529b0bb00c1b8939	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	696	gap_confirmed		无持续追加保留早先 finding/芯片。
