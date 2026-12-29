@@ -1898,6 +1898,11 @@ if (only == "native-files-leaf-rename-refresh")
     ChatControlChecks.NativeFilesLeafRenameRefresh();
     return 0;
 }
+if (only == "native-files-refresh-multi-removal")
+{
+    ChatControlChecks.NativeFilesRefreshMultiRemoval();
+    return 0;
+}
 if (only == "native-files-refresh-prunes-subtree")
 {
     ChatControlChecks.NativeFilesRefreshPrunesSubtree();
