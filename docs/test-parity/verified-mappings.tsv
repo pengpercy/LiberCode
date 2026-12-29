@@ -825,7 +825,7 @@ f0b751d2fc8cc75b	apps/web/src/components/chat/turnDetailAnnouncement.test.ts	163
 6c6a92cc468e4d41	apps/web/src/components/chat/turnDetailAnnouncement.test.ts	174	partial_verified	native-timeline-progress-active-revisit; native-timeline-progress-announcement	Linux 原生已明确打开无障碍播报设置：真实本机惰性 Codex JSON-RPC 中间消息在另一会话显示期间完成，切回仍运行的会话实际渲染已有消息/工具且不重播，随后新完成块跨实测后续边界仅发一次助手无障碍名称事件；错轮、不完整、静音及最终收尾保持静默，真实持久完成。无 T3 网页 everything 级别逐工具名称或实际屏幕阅读器/其他平台发声声明。
 e411ab2bfa921782	apps/web/src/components/chat/useChatShortcuts.browser.test.tsx	111	partial_verified	native-launcher-letter-case	原生启动面板支持大小写与 Shift 字母分类且不接管其他修饰组合；非网页输入事件路由。
 00fc299fa24d0206	apps/web/src/components/chat/useChatShortcuts.browser.test.tsx	123	verified	native-launcher-typing	从原生主输入框打开添加面板后，普通未认领字母把焦点交还原草稿末尾并追加一次；修饰键、撤销、切换后持久化和无发送均验证。
-8f892cdeb23be72b	apps/web/src/components/chat/useChatShortcuts.browser.test.tsx	208	gap_confirmed	-	侧聊没有独立模型键盘命令的来源判断及 thread.stop 排除行为。
+8f892cdeb23be72b	apps/web/src/components/chat/useChatShortcuts.browser.test.tsx	208	partial_verified	native-side-model-picker; native-configured-side-model-picker	Linux 实际独立侧聊输入：默认与持久化自定义模型快捷键均仅打开本身的模型选项，旧默认及侧栏非输入控件不打开，主输入同快捷键只走主选择器；实际焦点、IME、原生弹出及模型保存隔离，主草稿、队列和无调用计数不变。原生没有 T3 配置 thread.stop 快捷键，仅以惰性主停止命令对照证明此路径无停止或发送调用；不声明浏览器全部快捷键或其他平台等价。
 e8a62a97c740c572	apps/web/src/components/chat/useChatShortcuts.browser.test.tsx	222	gap_confirmed	-	原生侧聊没有侧聊专属排队编辑及 steering 快捷键。
 6deec859f5ff607f	apps/web/src/components/chat/useChatShortcuts.browser.test.tsx	289	partial_verified	ChatControlChecks.NativeSideReplyKeys	原生侧聊输入聚焦时 Mod+Enter 不会提交普通主稿，合成双稿验证原有两种发送入口及输入法；未覆盖全部快捷键。
 bff645312cc88a21	apps/web/src/components/chat/useComposerAttachmentIntake.browser.test.tsx	80	gap_confirmed	-	原生过期提问附件停止导入，不实现网页待发请求及截图回迁。

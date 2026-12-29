@@ -1327,6 +1327,11 @@ if (only == "native-side-reply-keys")
     Console.WriteLine("native side reply key regression completed: existing native assertions returned");
     return 0;
 }
+if (only == "native-configured-side-model-picker")
+{
+    ChatControlChecks.NativeConfiguredSideModelPicker();
+    return 0;
+}
 if (only == "native-side-model-picker")
 {
     ChatControlChecks.NativeSideModelPicker();
