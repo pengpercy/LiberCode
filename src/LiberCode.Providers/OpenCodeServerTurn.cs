@@ -146,6 +146,14 @@ internal static class OpenCodeServerTurn
             !OrdinaryDisplay(text, true))
             return null;
 
+        // An exact small unnumbered TSV result is literal cell data, not a
+        // numbered excerpt. Keep its numeric first column, tab and final LF.
+        // This remains the same completed read's passive text: no file read,
+        // file reference or inferred source line number.
+        if (path.EndsWith(".tsv", StringComparison.Ordinal) &&
+            path.Length - path.LastIndexOf('/') - 1 > 4 && IsLiteralTwoRowTsv(text))
+            return text;
+
         // Never reinterpret a path or guess a range. A native headerless
         // read requires a canonical one-based run. A validated explicit
         // range starting at one (filePath-only input above) can use the
@@ -178,6 +186,35 @@ internal static class OpenCodeServerTurn
         // empty or later-starting excerpts; do not infer EOF or file access.
         return first == 1 && lines.Length >= 3 && ReadHeaderlessExcerpt(lines[1..]) is { } whole
             ? whole : normalized;
+    }
+
+    // Limit this addition to two LF-terminated rows, each with one tab,
+    // a bounded decimal-text first cell and nonblank printable ASCII second
+    // cell. No general TSV parsing, quoting, CR conversion or opaque output.
+    private static bool IsLiteralTwoRowTsv(string text)
+    {
+        const int maxFirstCell = 10, maxSecondCell = 256;
+        if (text.Length > 2 * (maxFirstCell + 1 + maxSecondCell + 1) || !text.EndsWith('\n'))
+            return false;
+        var firstEnd = text.IndexOf('\n');
+        if (firstEnd <= 0 || firstEnd >= text.Length - 2 ||
+            text.IndexOf('\n', firstEnd + 1) != text.Length - 1)
+            return false;
+        return Row(text.AsSpan(0, firstEnd)) && Row(text.AsSpan(firstEnd + 1, text.Length - firstEnd - 2));
+
+        static bool Row(ReadOnlySpan<char> line)
+        {
+            var tab = line.IndexOf('\t');
+            if (tab is < 1 or > maxFirstCell || line.Length - tab - 1 is < 1 or > maxSecondCell)
+                return false;
+            foreach (var ch in line[..tab])
+                if (!char.IsAsciiDigit(ch)) return false;
+            var value = line[(tab + 1)..];
+            if (value.Trim(' ').IsEmpty) return false;
+            foreach (var ch in value)
+                if (ch is < ' ' or > '~') return false;
+            return true;
+        }
     }
 
     // Only called by the exact native completed read projection above.

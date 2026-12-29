@@ -3777,6 +3777,11 @@ if (only == "native-opencode-whole-read-excerpt")
     ChatControlChecks.NativeOpenCodeWholeReadExcerpt();
     return 0;
 }
+if (only == "native-opencode-literal-tsv-read")
+{
+    ChatControlChecks.NativeOpenCodeLiteralTsvRead();
+    return 0;
+}
 if (only == "native-opencode-headerless-read-excerpt")
 {
     ChatControlChecks.NativeOpenCodeHeaderlessReadExcerpt();
