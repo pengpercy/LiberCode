@@ -4300,6 +4300,11 @@ if (only == "native-sidebar-adjacent-heading-join")
     ChatControlChecks.NativeSidebarAdjacentHeadingJoin();
     return 0;
 }
+if (only == "native-sidebar-expanded-group-rank-preview")
+{
+    ChatControlChecks.NativeSidebarExpandedGroupRankPreview();
+    return 0;
+}
 if (only == "native-sidebar-top-group-rank-drag")
 {
     ChatControlChecks.NativeSidebarTopGroupRankDrag();

@@ -9,6 +9,7 @@
         </Style>
         <Style Selector="Border.sidebarGroupRankTop.dragAvailable">
             <Setter Property="Background" Value="{DynamicResource HoverBrush}" />
+            <Setter Property="ToolTip.ServiceEnabled" Value="False" />
         </Style>
         <Style Selector="Border.sidebarGroupRankTop.dragTarget">
             <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
@@ -18,6 +19,9 @@
             <Setter Property="BorderBrush" Value="Transparent" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="3" />
+        </Style>
+        <Style Selector="Border.sidebarGroupRankGrip.rankHeld">
+            <Setter Property="ToolTip.ServiceEnabled" Value="False" />
         </Style>
         <Style Selector="Border.sidebarGroupRankGrip.dragSource">
             <Setter Property="Opacity" Value="0.45" />
@@ -71,7 +75,8 @@
             <Setter Property="Opacity" Value="0" />
             <Setter Property="IsHitTestVisible" Value="False" />
         </Style>
-        <Style Selector="Button.pinDropShift /template/ ContentPresenter">
+        <Style Selector="Button.pinDropShift /template/ ContentPresenter,
+                         Button.groupRankShift /template/ ContentPresenter">
             <Setter Property="IsHitTestVisible" Value="False" />
         </Style>
         <Style Selector="Button.threadRow.selected:not(.searchResult):not(.batch):not(.dragging)">
