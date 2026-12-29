@@ -3086,6 +3086,11 @@ if (only == "native-historical-agent-completion")
     ChatControlChecks.NativeHistoricalAgentCompletion();
     return 0;
 }
+if (only == "native-agent-active-first-order")
+{
+    ChatControlChecks.NativeAgentActiveFirstOrder();
+    return 0;
+}
 if (only == "native-subagent-history")
 {
     ChatControlChecks.T3SubagentHistoryPresentation();
