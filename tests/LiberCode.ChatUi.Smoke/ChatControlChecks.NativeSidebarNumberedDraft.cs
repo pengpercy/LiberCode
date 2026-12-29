@@ -53,7 +53,7 @@ internal static partial class ChatControlChecks
                 Require(!HasBadge(draft!, label + "1") && !HasBadge(PersistedRow(), label + "2"),
                     "shortcut badges are hidden before holding the primary modifier");
                 window.KeyPress(modKey, mod, PhysicalKey.None, null);
-                Pump(80);
+                RunTimerLoop();
                 Require(HasBadge(draft!, label + "1") && HasBadge(PersistedRow(), label + "2"),
                     "holding the primary key visibly numbers the correct real buttons");
                 window.KeyRelease(modKey, RawInputModifiers.None, PhysicalKey.None, null);

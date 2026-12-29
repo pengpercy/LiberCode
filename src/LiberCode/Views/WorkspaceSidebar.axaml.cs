@@ -155,6 +155,7 @@ public partial class WorkspaceSidebar : UserControl
 
     internal void SetSidebarShortcutBadges(bool show)
     {
+        if (_showSidebarShortcutBadges == show) return;
         _showSidebarShortcutBadges = show;
         ApplySidebarShortcutBadges();
     }
