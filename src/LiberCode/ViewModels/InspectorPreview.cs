@@ -84,21 +84,41 @@ public sealed partial class MainWindowViewModel
     [ObservableProperty]
     private string _inspectorGitHubStatus = "";
 
-    private void RefreshLiveInspector()
+    private void RefreshLiveInspector() => _ = RefreshLiveInspectorCore();
+
+    private Task RefreshLiveInspectorCore(PrSeenHeadReload? reload = null)
     {
+        if (reload is null)
+        {
+            if (_prSeenHeadReload is { } old)
+            {
+                HidePrSeenHeadNotice();
+                if (ReferenceEquals(_prSeenHeadReload, old)) SetPrSeenHeadReload(null);
+            }
+        }
+        else if (!CanStartPrSeenHeadReload(reload))
+        {
+            CompletePrSeenHeadReload(reload, _workspaceRequest, successful: false);
+            return Task.CompletedTask;
+        }
         RevalidateRecordedEdit();
         RefreshWorkspaceTextCreationScope();
         RefreshGitLabScope();
-        if (IsStaticPreview) return;
+        if (IsStaticPreview) return Abandon();
         RetireHiddenDiffHunkNotesOutsideOwner();
         ResetDiffHunkPanel();
+        if (reload is not null && !CanStartPrSeenHeadReload(reload)) return Abandon();
         var request = ++_workspaceRequest;
+        RetireCapturedPatchCounts();
+        if (request != _workspaceRequest ||
+            reload is not null && !OwnsPrSeenHeadReloadSource(reload, request)) return Abandon();
         // A same-project/thread refresh leaves the ordinary PR list mounted
         // while its read is pending. Its old transient review receipt is
         // already invalid, so retire the visible projection synchronously.
         if (SelectedPullRequest?.ActivityReviewScope is not null)
             RefreshPrActivityCommentGroup();
-        HidePrSeenHeadNotice();
+        if (reload is null) HidePrSeenHeadNotice();
+        if (reload is not null && !OwnsPrSeenHeadReloadSource(reload, request)) return Abandon();
         QueueDetailsLinkedPullRequestRefresh();
         var root = InspectorWorkingDirectory;
         if (_diffProjectionScope is { } diffScope &&
@@ -109,7 +129,8 @@ public sealed partial class MainWindowViewModel
         if (_closedPullRequestView is { } closed && !OwnsClosedPullRequest(closed))
             SetClosedPullRequestView(null);
         RefreshConversationIssueScope();
-        if (IsGitLabTab || ((IsDiffTab || IsPullRequestTab) && !IsRightPanelOpen)) return;
+        if (reload is not null && !OwnsPrSeenHeadReloadSource(reload, request)) return Abandon();
+        if (IsGitLabTab || ((IsDiffTab || IsPullRequestTab) && !IsRightPanelOpen)) return Abandon();
         if (CurrentProject?.IsRemote == true)
         {
             StopStructuredDiff();
@@ -132,7 +153,7 @@ public sealed partial class MainWindowViewModel
             OnPropertyChanged(nameof(InspectorDiffLines));
             InspectorWorkspaceStatus = UiText.T("此项目位于 SSH 设备。可用 @ 浏览远程项目文件。");
             InspectorGitHubStatus = InspectorWorkspaceStatus;
-            return;
+            return Abandon();
         }
         var surface = ActiveRightPanelTab;
         if (surface == "Files")
@@ -154,7 +175,16 @@ public sealed partial class MainWindowViewModel
                 numberOwner = CurrentPullRequestNumberLookupOwner();
             }
             var reopening = surface == "PR" ? CaptureReopeningPullRequest(request) : null;
-            _ = Task.Run(() => LoadRichGitHubInspectorForOwnerAsync(root, surface, request, numberOwner, reopening));
+            if (reload is not null && (surface != "PR" || reopening is not null ||
+                !OwnsPrSeenHeadReloadSource(reload, request))) return Abandon();
+            return Task.Run(() => LoadRichGitHubInspectorForOwnerAsync(root, surface, request, numberOwner, reopening, reload));
+        }
+        return Abandon();
+
+        Task Abandon()
+        {
+            CompletePrSeenHeadReload(reload, _workspaceRequest, successful: false);
+            return Task.CompletedTask;
         }
     }
 

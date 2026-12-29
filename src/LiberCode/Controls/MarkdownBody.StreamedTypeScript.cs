@@ -19,10 +19,13 @@ public partial class MarkdownBody
         _plainPreAttached = true;
         QueueSettledPlainPreRefresh();
         QueueSettledFootnoteOwnerRefresh();
+        RefreshSettledFindMark();
+        QueueSettledFindMarkRefresh();
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
+        ClearSettledFindMark();
         RetireExplicitBlankDrag();
         RetireSettledPlainPreProjection();
         RetireSettledFootnoteOwner();

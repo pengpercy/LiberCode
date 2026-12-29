@@ -577,9 +577,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             if (_unavailablePickerModel is not null)
             {
                 _unavailablePickerModel = null;
-                if (SessionProviders.FirstOrDefault(HasUsablePickerModels) is { } available)
-                    SetModel(available, OrderedPickerModels(available)[0], OrderedPickerModels(available)[0].DefaultEffort);
-                else RefreshPicker();
+                if (!TryApplyAutomaticPickerModel()) ClearAutomaticPickerModel();
             }
             return;
         }
@@ -594,16 +592,8 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             if (provider is not null && ApplyVisibleThreadModel(provider, selection)) { }
             else if (selection.InstanceId.Length > 0 && selection.ModelId.Length > 0)
                 PreserveUnavailablePickerSelection(selection, provider, model);
-            else if (SessionProviders.FirstOrDefault(HasUsablePickerModels) is { } first)
-                SetModel(first, OrderedPickerModels(first)[0], OrderedPickerModels(first)[0].DefaultEffort);
-            else
-            {
-                _unavailablePickerModel = null;
-                SelectedProvider = null;
-                SelectedModel = null;
-                SelectedEffort = "";
-                RefreshPicker();
-            }
+            else if (!TryApplyAutomaticPickerModel())
+                ClearAutomaticPickerModel();
             ActiveRuntimeMode = thread.RuntimeMode;
         }
         finally

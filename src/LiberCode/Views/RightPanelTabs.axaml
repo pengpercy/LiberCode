@@ -209,12 +209,15 @@
                                 <ItemsControl ItemsSource="{Binding Lines}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate x:DataType="vm:DiffLine">
-                                            <Grid Name="RecordedEditLine" ColumnDefinitions="24,*" MinHeight="21">
+                                            <Grid Name="RecordedEditLine" ColumnDefinitions="24,*" RowDefinitions="*,Auto" MinHeight="21">
                                                 <Border Grid.ColumnSpan="2" IsVisible="{Binding IsAddition}" Background="{DynamicResource DiffAddRowBrush}" />
                                                 <Border Grid.ColumnSpan="2" IsVisible="{Binding IsRemoval}" Background="{DynamicResource DiffRemoveRowBrush}" />
                                                 <TextBlock Classes="muted mono" Text="{Binding Marker}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                                 <SelectableTextBlock Grid.Column="1" Classes="mono" Text="{Binding Source}" Margin="2,2,10,2"
                                                                      FontSize="11.5" TextWrapping="NoWrap" />
+                                                <TextBlock Grid.Row="1" Grid.Column="1" Name="RecordedEditMissingNewline"
+                                                           Classes="muted" FontSize="10.5" Margin="2,0,10,2" IsHitTestVisible="False" TextWrapping="Wrap"
+                                                           IsVisible="{Binding HasMissingNewline}" Text="{Binding MissingNewlineLabel}" />
                                             </Grid>
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
@@ -370,6 +373,9 @@
                     <StackPanel Spacing="0" Margin="0,4,0,16">
                         <TextBlock Text="{Binding InspectorWorkspaceStatus}" Classes="muted" FontSize="12.5" TextWrapping="Wrap"
                                    Margin="14,12" IsVisible="{Binding !!InspectorWorkspaceStatus}" />
+                        <TextBlock x:Name="CapturedPatchCountsNotice" Text="{Binding CapturedPatchCountsNotice}"
+                                   Classes="muted" FontSize="12.5" TextWrapping="Wrap"
+                                   Margin="14,0,14,12" IsVisible="{Binding !!CapturedPatchCountsNotice}" />
                         <Button x:Name="OpenCommittedBranchChangesButton" Classes="ghost" HorizontalAlignment="Left" Margin="12,4"
                                 IsVisible="{Binding CanOpenCommittedBranchChanges}" Command="{Binding ToggleCommittedBranchChangesCommand}"
                                 AutomationProperties.Name="{local:UiString '已提交的文件改动'}"
@@ -584,11 +590,15 @@
                                                 <TextBlock Classes="muted" Text="{local:UiString '基准版本'}" />
                                                 <TextBox x:Name="DiffOldVersionText" Classes="mono" Text="{Binding FullVersions.OldContents, Mode=OneWay}"
                                                          IsReadOnly="True" AcceptsReturn="True" MaxHeight="220" TextWrapping="Wrap" />
+                                                <TextBlock Name="DiffOldVersionMissingNewline" Classes="muted" FontSize="10.5" TextWrapping="Wrap"
+                                                           IsVisible="{Binding OldFullVersionMissingNewline}" Text="{local:UiString '原版文件末尾无换行'}" />
                                             </StackPanel>
                                             <StackPanel Grid.Column="1" Spacing="4">
                                                 <TextBlock Classes="muted" Text="{local:UiString '当前版本'}" />
                                                 <TextBox x:Name="DiffNewVersionText" Classes="mono" Text="{Binding FullVersions.NewContents, Mode=OneWay}"
                                                          IsReadOnly="True" AcceptsReturn="True" MaxHeight="220" TextWrapping="Wrap" />
+                                                <TextBlock Name="DiffNewVersionMissingNewline" Classes="muted" FontSize="10.5" TextWrapping="Wrap"
+                                                           IsVisible="{Binding NewFullVersionMissingNewline}" Text="{local:UiString '当前文件末尾无换行'}" />
                                             </StackPanel>
                                         </Grid>
                                     </StackPanel>
@@ -610,15 +620,19 @@
                                             </DataTemplate>
                                             <DataTemplate x:DataType="vm:DiffLine" DataType="vm:DiffLine">
                                                 <Grid Name="DiffChangeLineRow" ColumnDefinitions="3,38,*" MinHeight="21" Loaded="InitializeDiffLine">
-                                                    <Border Grid.RowSpan="2" Grid.ColumnSpan="3" IsVisible="{Binding IsAddition}" Background="{DynamicResource DiffAddRowBrush}" />
-                                                    <Border Grid.RowSpan="2" Grid.ColumnSpan="3" IsVisible="{Binding IsRemoval}" Background="{DynamicResource DiffRemoveRowBrush}" />
-                                                    <Border Grid.RowSpan="2" Grid.Column="0" IsVisible="{Binding IsAddition}" Background="#16A34A" />
-                                                    <Border Grid.RowSpan="2" Grid.Column="0" IsVisible="{Binding IsRemoval}" Background="#DC2626" />
+                                                    <Border Grid.RowSpan="3" Grid.ColumnSpan="3" IsVisible="{Binding IsAddition}" Background="{DynamicResource DiffAddRowBrush}" />
+                                                    <Border Grid.RowSpan="3" Grid.ColumnSpan="3" IsVisible="{Binding IsRemoval}" Background="{DynamicResource DiffRemoveRowBrush}" />
+                                                    <Border Grid.RowSpan="3" Grid.Column="0" IsVisible="{Binding IsAddition}" Background="#16A34A" />
+                                                    <Border Grid.RowSpan="3" Grid.Column="0" IsVisible="{Binding IsRemoval}" Background="#DC2626" />
                                                     <TextBlock Grid.Column="1" Classes="muted mono" Text="{Binding Number}" FontSize="11"
                                                                AutomationProperties.Name="{Binding ReviewNumber}"
                                                                HorizontalAlignment="Right" Margin="0,0,8,0" VerticalAlignment="Center" />
                                                     <local:DiffSyntaxTextBlock Grid.Column="2" Classes="mono" Text="{Binding DisplaySource}" FontSize="11.5"
                                                                          TextWrapping="Wrap" Margin="4,2,10,2" />
+                                                    <TextBlock Grid.Row="1" Grid.Column="2" Name="DiffMissingNewline"
+                                                               Classes="muted" FontSize="10.5" Margin="4,0,10,2" IsHitTestVisible="False" TextWrapping="Wrap"
+                                                               IsVisible="{Binding HasMissingNewline}" Text="{Binding MissingNewlineLabel}"
+                                                               AutomationProperties.Name="{Binding MissingNewlineLabel}" />
                                                 </Grid>
                                             </DataTemplate>
                                         </ItemsControl.DataTemplates>
@@ -1530,10 +1544,16 @@
                 <ScrollViewer x:Name="InspectorPullRequestScroll" IsVisible="{Binding IsPullRequestDetailVisible}" VerticalScrollBarVisibility="Auto"
                               LayoutUpdated="RestorePullRequestReadingOffset" ScrollChanged="RememberPullRequestReadingOffset">
                     <StackPanel Spacing="0" Margin="0,0,0,24">
-                        <Border x:Name="PrSeenHeadNotice" Margin="16,12,16,0" Padding="8" CornerRadius="5"
-                                IsVisible="{Binding HasPrSeenHeadNotice}" Background="{DynamicResource WarningSurfaceBrush}">
-                            <TextBlock Text="{Binding PrSeenHeadNotice}" TextWrapping="Wrap" Foreground="{DynamicResource WarningBrush}" />
-                        </Border>
+                        <StackPanel Margin="16,12,16,0" Spacing="4" IsVisible="{Binding HasPrSeenHeadNotice}">
+                            <Border x:Name="PrSeenHeadNotice" Padding="8" CornerRadius="5"
+                                    IsVisible="{Binding HasPrSeenHeadNotice}" Background="{DynamicResource WarningSurfaceBrush}">
+                                <TextBlock Text="{Binding PrSeenHeadNotice}" TextWrapping="Wrap" Foreground="{DynamicResource WarningBrush}" />
+                            </Border>
+                            <Button x:Name="LoadPrSeenHeadCommits" Classes="ghost" HorizontalAlignment="Right"
+                                    Content="{local:UiString '加载新提交'}" AutomationProperties.Name="{local:UiString '加载新提交'}"
+                                    Command="{Binding LoadPrSeenHeadCommitsCommand}" CommandParameter="{Binding SelectedPullRequest}"
+                                    IsEnabled="{Binding !IsPrSeenHeadReloadPending}" />
+                        </StackPanel>
                         <!-- Header block -->
                         <StackPanel Margin="16,12,16,12" Spacing="10" DataContext="{Binding SelectedPullRequest}">
                             <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8">

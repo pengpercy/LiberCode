@@ -163,15 +163,37 @@ public sealed partial class SettingsViewModel
         catch (Exception error) when (IsImportedThemeStoreError(error)) { }
     }
 
-    internal bool TryAddImportedEditorTheme(ImportedEditorTheme theme)
+    internal bool TryAddImportedEditorTheme(ImportedEditorTheme theme) =>
+        TryAddImportedEditorThemeCore(theme, null);
+
+    internal bool TryAddImportedEditorThemeFromFile(ImportedEditorTheme theme, string sourceName) =>
+        TryAddImportedEditorThemeCore(theme, ImportedEditorTheme.FileVariantName(theme, sourceName));
+
+    private bool TryAddImportedEditorThemeCore(ImportedEditorTheme theme, string? variantName)
     {
         if (!IsValidImportedTheme(theme)) return false;
+        var added = theme;
         if (!ChangeImportedEditorThemes(current =>
-            current.Themes.Length < MaximumImportedThemes && !current.Themes.Any(t =>
-                string.Equals(t.Name, theme.Name, StringComparison.OrdinalIgnoreCase))
-                ? current with { Themes = [.. current.Themes, theme] } : null))
+            {
+                if (current.Themes.Length >= MaximumImportedThemes) return null;
+                var collision = current.Themes.SingleOrDefault(item =>
+                    string.Equals(item.Name, theme.Name, StringComparison.OrdinalIgnoreCase));
+                added = theme;
+                if (collision is not null)
+                {
+                    // The unchanged file variant may add a distinct canvas,
+                    // never replace an existing label or duplicate its color.
+                    if (variantName is null || collision.CanvasRgb == theme.CanvasRgb ||
+                        current.Themes.Any(item => string.Equals(item.Name, variantName, StringComparison.OrdinalIgnoreCase)))
+                        return null;
+                    added = theme with { Name = variantName };
+                    if (!IsValidImportedTheme(added)) return null;
+                }
+                return current with { Themes = [.. current.Themes, added] };
+            }, requireCanonical: current => variantName is not null && current.Themes.Any(item =>
+                string.Equals(item.Name, theme.Name, StringComparison.OrdinalIgnoreCase))))
             return false;
-        ChosenImportedEditorTheme = ImportedEditorThemes.FirstOrDefault(item => item.Name == theme.Name);
+        ChosenImportedEditorTheme = ImportedEditorThemes.FirstOrDefault(item => item.Name == added.Name);
         return true;
     }
 
@@ -187,7 +209,8 @@ public sealed partial class SettingsViewModel
     private void ResetImportedEditorTheme() =>
         ChangeImportedEditorThemes(current => current.SelectedName is null ? null : current with { SelectedName = null });
 
-    private bool ChangeImportedEditorThemes(Func<ImportedEditorThemeRegistry, ImportedEditorThemeRegistry?> transform, string? expectedRaw = null)
+    private bool ChangeImportedEditorThemes(Func<ImportedEditorThemeRegistry, ImportedEditorThemeRegistry?> transform,
+        string? expectedRaw = null, Func<ImportedEditorThemeRegistry, bool>? requireCanonical = null)
     {
         if (_importedEditorThemeStore is not { } store) return false;
         ImportedEditorThemeRegistry? committed = null;
@@ -197,6 +220,11 @@ public sealed partial class SettingsViewModel
                 {
                     if ((expectedRaw is not null && !string.Equals(value, expectedRaw, StringComparison.Ordinal)) ||
                         ReadImportedEditorThemes(value) is not { } current ||
+                        // The new file-collision branch must not drop fields
+                        // from a newer writer when reserializing the registry.
+                        (requireCanonical?.Invoke(current) == true && !string.Equals(value,
+                            JsonSerializer.Serialize(current, ImportedEditorThemeJsonContext.Default.ImportedEditorThemeRegistry),
+                            StringComparison.Ordinal)) ||
                         transform(current) is not { } next) return null;
                     // Every actual mutation retires older confirmations, even
                     // when later operations recreate identical visible values.

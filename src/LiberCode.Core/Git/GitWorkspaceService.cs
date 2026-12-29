@@ -24,7 +24,10 @@ public sealed record GitDiffSummary(int AddedLines, int RemovedLines, IReadOnlyL
 
 public sealed record GitChangedFile(string Status, string RelativePath, int AddedLines, int RemovedLines);
 
-public sealed record GitFileDiffLine(string LineNumber, string Marker, string Content);
+public sealed record GitFileDiffLine(string LineNumber, string Marker, string Content)
+{
+    public GitDiffMissingNewline MissingNewline { get; init; }
+}
 
 /// <summary>Immutable Gitlink object IDs from two pinned trees, never from a working tree probe.</summary>
 public sealed record GitDiffGitLinkRevisions(string? OldObject, string? NewObject);
@@ -55,6 +58,8 @@ public sealed record GitWorkspaceFileDiffSnapshot(IReadOnlyList<GitFileDiffEntry
     public bool OmitsUntrackedFilesAtLimit { get; init; }
     public bool IsIncomplete { get; init; }
     public bool PatchesDeferred { get; init; }
+    // Only a successful lossless local ordinary tracked patch may carry this receipt.
+    public bool CapturedPatchCountsCoverPreview { get; init; }
     public bool UsesEmptyTree { get; init; }
     public string? BaselineObject { get; init; }
     public bool IsAvailable { get; init; } = true;
@@ -689,7 +694,10 @@ public sealed partial class GitWorkspaceService(ProjectMachine? machine = null)
         string workingDirectory, string? relativePath, bool repositoryRelative, CancellationToken ct, string? diffBaseReference = null)
     {
         // Blank context must still carry its diff marker so native line numbers do not drift.
+        // A read-only patch must not refresh the index stat cache: GIT_OPTIONAL_LOCKS=0
+        // alone does not prevent git diff from doing so after a same-byte restore.
         string[] baseArgs = ["--literal-pathspecs", "-c", "core.quotepath=false", "-c", "diff.suppressBlankEmpty=false",
+            "-c", "diff.autoRefreshIndex=false",
             "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--find-renames",
             "--src-prefix=a/", "--dst-prefix=b/", .. (repositoryRelative ? new[] { "--no-relative" } : Array.Empty<string>())];
         if (diffBaseReference is not null)
@@ -816,7 +824,12 @@ public sealed partial class GitWorkspaceService(ProjectMachine? machine = null)
             if (!available) return new(new([], false) { IsAvailable = false }, null);
             var rows = new List<GitFileDiffEntry>();
             ParseMultiFileUnifiedDiff(raw, rows);
-            tracked = new(rows.AsReadOnly(), false) { UsesEmptyTree = empty, BaselineObject = baseline, IsIncomplete = true };
+            tracked = new(rows.AsReadOnly(), false)
+            {
+                UsesEmptyTree = empty, BaselineObject = baseline, IsIncomplete = true,
+                CapturedPatchCountsCoverPreview = _machine.SupportsLosslessLocalOutput &&
+                    !empty && baseline is not null && GitCapturedPatchCounts.CoversClippedPreview(raw, rows)
+            };
         }
         ct.ThrowIfCancellationRequested();
         if (!tracked.IsAvailable) return new(tracked, null);
@@ -931,6 +944,9 @@ public sealed partial class GitWorkspaceService(ProjectMachine? machine = null)
             UsesEmptyTree = tracked.UsesEmptyTree,
             BaselineObject = tracked.BaselineObject,
             PatchesDeferred = tracked.PatchesDeferred,
+            CapturedPatchCountsCoverPreview = tracked.CapturedPatchCountsCoverPreview &&
+                untrackedCode == 0 && untrackedOut.Length == 0 && !wroteRename &&
+                !omitsOversizedUntracked && !omitsUntrackedFilesAtLimit,
             OmitsUntrackedFilesAtLimit = omitsUntrackedFilesAtLimit,
             IsIncomplete = untrackedCode != 0,
             CompletionMode = mode
@@ -956,6 +972,7 @@ public sealed partial class GitWorkspaceService(ProjectMachine? machine = null)
         var reviewHunkStart = 0;
         var reviewOldRemaining = 0;
         var reviewNewRemaining = 0;
+        var eofEvidence = new GitDiffEofMarkerEvidence();
 
         void FinishReviewHunk()
         {
@@ -976,6 +993,7 @@ public sealed partial class GitWorkspaceService(ProjectMachine? machine = null)
                     reviewHunksValid = false;
             }
             const int trackedPreviewLineLimit = 250;
+            eofEvidence.ObserveSource(marker[0], currentLines.Count < trackedPreviewLineLimit ? currentLines.Count : -1);
             if (currentLines.Count < trackedPreviewLineLimit)
                 currentLines.Add(new(number.ToString(), marker, rawLine[1..]));
             else
@@ -986,6 +1004,8 @@ public sealed partial class GitWorkspaceService(ProjectMachine? machine = null)
         {
             if (currentPath is null) return;
             FinishReviewHunk();
+            eofEvidence.FinishFile((index, side) => currentLines[index] = currentLines[index] with
+            { MissingNewline = currentLines[index].MissingNewline | side }, complete: !isBinary);
             entries.Add(new GitFileDiffEntry(currentStatus, currentPath, added, removed, currentLines.ToArray())
                 {
                     OmitsDisplayedLines = omitsLines,
@@ -1006,14 +1026,16 @@ public sealed partial class GitWorkspaceService(ProjectMachine? machine = null)
             currentPath = previousPath = oldMode = newMode = null;
             currentStatus = "M";
             currentLines.Clear();
+            eofEvidence = new();
             reviewHunks.Clear();
             reviewHunksValid = true;
             added = 0;
             removed = 0;
         }
 
-        foreach (var line in rawLines)
+        for (var rawIndex = 0; rawIndex < rawLines.Length; rawIndex++)
         {
+            var line = rawLines[rawIndex];
             if (line.StartsWith("diff --git ", StringComparison.Ordinal))
             {
                 Flush();
@@ -1026,6 +1048,7 @@ public sealed partial class GitWorkspaceService(ProjectMachine? machine = null)
             if (currentPath is null) continue;
             if (!inHunk && !line.StartsWith("@@ ", StringComparison.Ordinal))
             {
+                eofEvidence.ObserveFileHeader(line);
                 if (line.StartsWith("new file mode ", StringComparison.Ordinal)) currentStatus = "A";
                 else if (line.StartsWith("deleted file mode ", StringComparison.Ordinal)) currentStatus = "D";
                 else if (line.StartsWith("old mode ", StringComparison.Ordinal)) oldMode = line["old mode ".Length..];
@@ -1046,6 +1069,7 @@ public sealed partial class GitWorkspaceService(ProjectMachine? machine = null)
             if (line.StartsWith("@@ ", StringComparison.Ordinal))
             {
                 FinishReviewHunk();
+                eofEvidence.StartHunk(line);
                 reviewHunkStart = currentLines.Count;
                 if (!GitDiffReviewHunk.TryReadHeader(line, out reviewOldRemaining, out reviewNewRemaining))
                     reviewHunksValid = false;
@@ -1077,8 +1101,13 @@ public sealed partial class GitWorkspaceService(ProjectMachine? machine = null)
                 oldLine++;
                 newLine++;
             }
-            else if (line.Length != 0 && line != "\\ No newline at end of file")
-                reviewHunksValid = false;
+            else if (line == GitDiffEofMarkerEvidence.Marker)
+                eofEvidence.ObserveMarker();
+            else
+            {
+                eofEvidence.ObserveOther(line.Length == 0 && rawIndex == rawLines.Length - 1);
+                if (line.Length != 0) reviewHunksValid = false;
+            }
         }
         Flush();
     }

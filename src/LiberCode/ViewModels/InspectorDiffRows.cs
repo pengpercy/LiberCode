@@ -100,6 +100,66 @@ public sealed partial class MainWindowViewModel
         return Current() ? new(single.Path, single.Number, min, max, Current, Create) : null;
     }
 
+    internal sealed record DiffReplacementReview(string Path, int OldNumber, int NewNumber,
+        DiffLine Before, DiffLine After, Func<bool> Current, Func<string, FileReviewComment?> Create);
+
+    internal DiffReplacementReview? CaptureDiffReplacementReview(DiffFileGroupViewModel file, DiffLine line)
+    {
+        // A separate passive clipboard receipt for exactly one original
+        // -/+ pair, not authority to review, open or write any old source path.
+        if (line.Marker != "+" || file.IgnoreWhitespaceInPreview || file.ShowsFullVersions ||
+            CaptureDiffLineReview(file, line) is not { } single ||
+            file.ReviewEntry.ReviewHunks.Count == 0 || file.Lines.Count != file.ReviewEntry.Lines.Count)
+            return null;
+        var index = -1;
+        for (var i = 0; i < file.Lines.Count; i++)
+            if (ReferenceEquals(file.Lines[i], line)) { index = i; break; }
+        if (index <= 0) return null;
+        var candidates = file.ReviewEntry.ReviewHunks.Where(hunk => hunk.FirstRow >= 0 &&
+            hunk.RowCount >= 2 && hunk.FirstRow < index &&
+            hunk.RowCount <= file.Lines.Count - hunk.FirstRow &&
+            index - hunk.FirstRow < hunk.RowCount).ToArray();
+        if (candidates.Length != 1) return null;
+        var hunk = candidates[0];
+        var end = hunk.FirstRow + hunk.RowCount;
+        // An adjacent deletion/addition is ambiguous in a longer change run.
+        // Require original context on both sides. In particular, an end-of-
+        // hunk pair cannot infer absent EOF-newline metadata from this view.
+        if (index - 1 <= hunk.FirstRow || index + 1 >= end ||
+            !Original(index - 2, " ", out _) || !Original(index + 1, " ", out _) ||
+            !Original(index - 1, "-", out var oldNumber) ||
+            !Original(index, "+", out var newNumber) || newNumber != single.Number)
+            return null;
+        var before = file.Lines[index - 1];
+        var entry = file.ReviewEntry;
+        var display = file.DisplayRows;
+        var revision = file.RangeReviewRevision;
+        bool Current() => single.Current() && !file.IgnoreWhitespaceInPreview && !file.ShowsFullVersions &&
+            file.RangeReviewRevision == revision && ReferenceEquals(file.DisplayRows, display) &&
+            ReferenceEquals(file.ReviewEntry, entry) && file.Lines.Count == entry.Lines.Count &&
+            index < file.Lines.Count && ReferenceEquals(file.Lines[index - 1], before) &&
+            ReferenceEquals(file.Lines[index], line) &&
+            Original(index - 2, " ", out _) && Original(index + 1, " ", out _) &&
+            Original(index - 1, "-", out var currentOld) && currentOld == oldNumber &&
+            Original(index, "+", out var currentNew) && currentNew == newNumber;
+        FileReviewComment? Create(string note) => Current()
+            ? FileReviewComment.CreateReviewedReplacementPair(single.Path, oldNumber, newNumber, before.Source, line.Source, note)
+            : null;
+        return Current() ? new(single.Path, oldNumber, newNumber, before, line, Current, Create) : null;
+
+        bool Original(int row, string marker, out int number)
+        {
+            number = 0;
+            var visible = file.Lines[row];
+            var raw = file.ReviewEntry.Lines[row];
+            return visible.Marker == marker && visible.CutNote is null &&
+                visible.Number == raw.LineNumber && visible.Marker == raw.Marker && visible.Source == raw.Content &&
+                int.TryParse(visible.Number, NumberStyles.None, CultureInfo.InvariantCulture, out number) && number > 0 &&
+                visible.Source.IndexOfAny(['\r', '\n', '\0']) < 0 &&
+                file.DisplayRows.Any(candidate => ReferenceEquals(candidate, visible));
+        }
+    }
+
     private bool OwnsDiffContent(DiffFileGroupViewModel file) =>
         DiffEntryStillCurrent() && !IsDiffLoading && !IsImportedPreview && !IsOrchestrationClosing &&
         _diffProjectionScope is { } scope && ComposerContextId == scope.Conversation &&
@@ -476,7 +536,8 @@ public sealed partial class MainWindowViewModel
         {
             var oldLine = row.Lines[i];
             var newLine = entry.Lines[i];
-            if (oldLine.Number != newLine.LineNumber || oldLine.Marker != newLine.Marker || oldLine.Source != newLine.Content)
+            if (oldLine.Number != newLine.LineNumber || oldLine.Marker != newLine.Marker || oldLine.Source != newLine.Content ||
+                oldLine.MissingNewline != newLine.MissingNewline)
                 return false;
         }
         return true;

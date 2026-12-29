@@ -84,7 +84,9 @@ public sealed partial class MainWindowViewModel
 
     private void QueueStructuredDiff(string directory, int request)
     {
+        if (request != _workspaceRequest || !IsRightPanelOpen || !IsDiffTab) return;
         StopStructuredDiff();
+        if (request != _workspaceRequest || !IsRightPanelOpen || !IsDiffTab) return;
         var selected = _diffBases.GetValueOrDefault(new(ComposerContextId, directory));
         var registeredPath = ActiveThread is { } thread
             ? _threadUiStates.GetValueOrDefault(thread.ThreadId)?.WorktreePath : null;
@@ -146,5 +148,6 @@ public sealed partial class MainWindowViewModel
         var old = _structuredDiffLoad;
         _structuredDiffLoad = null;
         old?.Cancel();
+        RetireCapturedPatchCounts();
     }
 }

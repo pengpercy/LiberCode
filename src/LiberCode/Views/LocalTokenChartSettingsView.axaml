@@ -1,0 +1,67 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:LiberCode.ViewModels" xmlns:local="using:LiberCode.Controls"
+             x:Class="LiberCode.Views.LocalTokenChartSettingsView" x:DataType="vm:SettingsViewModel">
+    <StackPanel>
+    <Border Classes="setCard" Padding="13,11" Margin="0,0,0,15" IsVisible="{Binding HasLocalTokenModels}">
+        <StackPanel Spacing="8">
+            <TextBlock Text="{local:UiString '本机模型 Token 筛选'}" FontWeight="SemiBold" />
+            <TextBlock Classes="muted" TextWrapping="Wrap"
+                       Text="{local:UiString '只筛选模型 Token、时段图和参考费率行；执行和无效观测计数仍覆盖整个时段。'}" />
+            <ComboBox Name="LocalTokenModelFilter" ItemsSource="{Binding LocalTokenModelChoices}"
+                      SelectedItem="{Binding LocalTokenModelChoiceSelection, Mode=TwoWay}"
+                      AutomationProperties.Name="{local:UiString '本机模型 Token 筛选'}" HorizontalAlignment="Stretch">
+                <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:LocalTokenModelChoice"><TextBlock Text="{Binding Label}" /></DataTemplate>
+                </ComboBox.ItemTemplate>
+            </ComboBox>
+        </StackPanel>
+    </Border>
+    <Border Classes="setCard" Padding="13,11" Margin="0,0,0,15" IsVisible="{Binding HasLocalTokenChart}">
+        <StackPanel Spacing="8">
+            <TextBlock Text="{local:UiString '本机 Token 时段图'}" FontWeight="SemiBold" />
+            <TextBlock Classes="muted" TextWrapping="Wrap"
+                       Text="{local:UiString '仅完整本机根轮次已观测的输入与输出 Token（非费用或账户用量）。UTC 时段首尾可能不完整；空白不表示未观测用量为零。'}" />
+            <StackPanel Orientation="Horizontal" Spacing="12">
+                <StackPanel Orientation="Horizontal" Spacing="5">
+                    <Border Height="10" Width="10" Background="{DynamicResource AccentBrush}" />
+                    <TextBlock Text="Codex" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="5">
+                    <Border Height="10" Width="10" Background="{DynamicResource SuccessBrush}" />
+                    <TextBlock Text="Claude" />
+                </StackPanel>
+            </StackPanel>
+            <ListBox Name="LocalTokenChartPeriods" ItemsSource="{Binding LocalTokenChartBars}"
+                     SelectedItem="{Binding LocalTokenChartSelection, Mode=TwoWay}"
+                     ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                     AutomationProperties.Name="{local:UiString '本机 Token 时段图'}">
+                <ListBox.ItemContainerTheme>
+                    <ControlTheme TargetType="ListBoxItem" x:DataType="vm:LocalTokenChartBar"
+                                  BasedOn="{StaticResource {x:Type ListBoxItem}}">
+                        <Setter Property="AutomationProperties.Name" Value="{Binding Detail}" />
+                    </ControlTheme>
+                </ListBox.ItemContainerTheme>
+                <ListBox.ItemsPanel>
+                    <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="4" /></ItemsPanelTemplate>
+                </ListBox.ItemsPanel>
+                <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:LocalTokenChartBar">
+                        <StackPanel Spacing="4" MinWidth="48" AutomationProperties.Name="{Binding Detail}">
+                            <Panel Height="80">
+                                <StackPanel Width="20" VerticalAlignment="Bottom" HorizontalAlignment="Center">
+                                    <Border Name="LocalClaudeTokenSegment" Height="{Binding ClaudeHeight}" Background="{DynamicResource SuccessBrush}" />
+                                    <Border Name="LocalCodexTokenSegment" Height="{Binding CodexHeight}" Background="{DynamicResource AccentBrush}" />
+                                </StackPanel>
+                            </Panel>
+                            <TextBlock Text="{Binding Label}" HorizontalAlignment="Center" FontSize="11" />
+                        </StackPanel>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+            <SelectableTextBlock Name="LocalTokenChartDetail" Text="{Binding LocalTokenChartSelection.Detail}"
+                                 TextWrapping="Wrap" AutomationProperties.Name="{Binding LocalTokenChartSelection.Detail}" />
+        </StackPanel>
+    </Border>
+    </StackPanel>
+</UserControl>

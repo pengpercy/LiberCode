@@ -36,13 +36,90 @@ internal static class OpenCodeServerTurn
         var shell = tool is "shell" or "bash" or "powershell";
         var exit = shell && kind == ProviderStreamEventKind.ToolCallCompleted ? state.Field("metadata").Field("exit") : default;
         int? exitCode = exit.ValueKind == JsonValueKind.Number && exit.TryGetInt32(out var code) ? code : null;
-        return new(kind, state.Text("title") ?? tool ?? "OpenCode tool", tool, Detail: searchOutput ?? ReadCompletedExcerpt(part),
+        return new(kind, state.Text("title") ?? tool ?? "OpenCode tool", tool, Detail: searchOutput ?? ReadCompletedExcerpt(part) ?? CompletedAddPatchExcerpt(part),
             ActivityId: activityId, Activity: shell ? ActivityKind.Command : null,
             ToolFailed: status == "error" || exitCode is not null and not 0)
         {
             CommandExitCode = exitCode,
             SearchDisplay = searchDisplay,
         };
+    }
+
+    // A completed native simple add can carry its already-reported full
+    // Index: patch in metadata. Expose that exact bounded literal only;
+    // never infer a file reference, recorded edit, file contents or authority.
+    private static string? CompletedAddPatchExcerpt(JsonElement part)
+    {
+        if (SafeWireString(part.Field("type")) != "tool" || part.Text("tool") != "apply_patch" ||
+            !UniqueKnownFields(part, "id", "type", "tool", "state", "sessionID", "messageID", "callID", "metadata") ||
+            part.Text("id") is not { Length: > 0 and <= 512 } id ||
+            string.IsNullOrWhiteSpace(id) || !OrdinaryDisplay(id, false))
+            return null;
+        var state = part.Field("state");
+        if (!UniqueKnownFields(state, "status", "title", "input", "output", "metadata", "time") ||
+            state.Text("status") != "completed")
+            return null;
+        var input = state.Field("input");
+        var metadata = state.Field("metadata");
+        if (!UniqueKnownFields(input, "patchText") || !UniqueKnownFields(metadata, "diff", "files") ||
+            input.Field("patchText") is not { ValueKind: JsonValueKind.String } payload ||
+            metadata.Field("diff") is not { ValueKind: JsonValueKind.String } diff ||
+            payload.GetRawText().Length > 6 * TimelineToolOutput.MaximumCharacters + 2 ||
+            diff.GetRawText().Length > 6 * TimelineToolOutput.MaximumCharacters + 2 ||
+            SafeWireString(payload) is not { Length: > 0 and <= TimelineToolOutput.MaximumCharacters } patchText ||
+            SafeWireString(diff) is not { Length: > 0 and <= TimelineToolOutput.MaximumCharacters } displayed ||
+            !OrdinaryDisplay(patchText, true) || !OrdinaryDisplay(displayed, true) ||
+            patchText.Contains('\r') || displayed.Contains('\r') || !displayed.EndsWith('\n') ||
+            metadata.Field("files") is not { ValueKind: JsonValueKind.Array } files ||
+            files.GetArrayLength() is < 1 or > 16)
+            return null;
+
+        var inputLines = patchText.Split('\n');
+        var lines = displayed.Split('\n');
+        if (inputLines.Length > TimelineToolOutput.MaximumLines || lines.Length > TimelineToolOutput.MaximumLines ||
+            TimelineToolOutput.RetainTail(displayed) != displayed)
+            return null;
+        var source = inputLines[0] == "*** Begin Patch" ? 1 : 0;
+        var wrapped = source == 1;
+        var position = 0;
+        var paths = new HashSet<string>(StringComparer.Ordinal);
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        const string hunkStart = "@@ -0,0 +1,";
+        foreach (var file in files.EnumerateArray())
+        {
+            if (!UniqueKnownFields(file, "type", "filePath") || SafeWireString(file.Field("type")) != "add" ||
+                SafeWireString(file.Field("filePath")) is not { Length: > 1 and <= TimelineToolOutput.MaximumPathCharacters } path ||
+                !path.StartsWith('/') || path.EndsWith('/') || !OrdinaryDisplay(path, false) ||
+                path.Contains('\\') || path.Split('/').Skip(1).Any(segment => segment.Length == 0 || segment is "." or "..") ||
+                !paths.Add(path))
+                return null;
+            // The captured simple-add input identifies a single literal basename.
+            // Do not infer a checkout root or map nested/absolute input paths.
+            var name = path[(path.LastIndexOf('/') + 1)..];
+            if (!names.Add(name) || source >= inputLines.Length || inputLines[source++] != "*** Add File: " + name ||
+                position + 4 >= lines.Length || lines[position++] != "Index: " + path ||
+                lines[position++] != new string('=', 67) ||
+                lines[position++] != "--- " + path || lines[position++] != "+++ " + path)
+                return null;
+            var hunk = lines[position++].AsSpan();
+            if (!hunk.StartsWith(hunkStart, StringComparison.Ordinal) || !hunk.EndsWith(" @@", StringComparison.Ordinal) ||
+                !CanonicalPositive(hunk[hunkStart.Length..^3], out var count) ||
+                count > lines.Length - position || count > inputLines.Length - source)
+                return null;
+            for (var i = 0; i < count; i++)
+            {
+                // Require the observed metadata's entire literal body to match
+                // the given simple add, but return only provider output.
+                var body = lines[position++];
+                if (!body.StartsWith('+') || inputLines[source++] != body) return null;
+            }
+            // The provider separates Index sections with literal empty lines.
+            // Only trailing/separating empty lines may occur here.
+            while (position < lines.Length && lines[position].Length == 0) position++;
+        }
+        if (wrapped && (source >= inputLines.Length || inputLines[source++] != "*** End Patch")) return null;
+        if (source == inputLines.Length - 1 && inputLines[source].Length == 0) source++;
+        return source == inputLines.Length && position == lines.Length ? displayed : null;
     }
 
     // Already-received native read text only. This is a passive, literal

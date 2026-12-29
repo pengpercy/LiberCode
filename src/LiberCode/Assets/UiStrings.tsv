@@ -840,6 +840,7 @@ ChatGPT 登录未完成，请重试。	ChatGPT sign-in did not complete. Try aga
 已达到未跟踪文件的显示上限，部分文件未显示。	The Diff preview reached its untracked file limit. Files shown are incomplete.
 Diff 未显示超过 256 MiB 的未跟踪文件。	Diff omits untracked files larger than 256 MiB.
 差异预览已达到行数上限，显示的改动不完整。	This preview has reached its line limit. Changes shown are incomplete.
+统计包含超出预览的已捕获差异行。	Counts include captured patch lines beyond this preview.
 无法读取智能体能力	Could not read agent capabilities
 切换会话模型	Switch model for this conversation
 运行技能	Run skill
@@ -2776,6 +2777,7 @@ SQLite 只读快照。每表最多显示 32 行，计数最多 200，单元格�
 手动截图快捷键	Manual screenshot shortcut
 已停用	Disabled
 有新提交。首次查看的提交：{0}。	New commits were pushed. First commit shown: {0}.
+加载新提交	Load new commits
 更改：{0}	Changes: {0}
 搜索词过长（最多 200 字符）。	Search is too long (200 characters maximum).
 本机记录的模型 Token	Model tokens recorded here
@@ -2821,3 +2823,15 @@ GitHub 动态观察超出安全读取范围或编码无效。	GitHub activity ob
 终端会话	Terminal sessions
 当前终端	Current terminal
 暂无项目脚本	No project scripts
+本机 Token 时段图	Local token chart
+仅完整本机根轮次已观测的输入与输出 Token（非费用或账户用量）。UTC 时段首尾可能不完整；空白不表示未观测用量为零。	Observed input and output tokens from complete local root turns only (not cost or account usage). UTC edge periods may be partial; blank periods do not imply unobserved usage is zero.
+无完整本机 Token 观测	No complete local token observations
+已观测 Token 合计 {0:N0}；Codex {1:N0}（{2:N0} 条）；Claude {3:N0}（{4:N0} 条）	Observed token total {0:N0}; Codex {1:N0} ({2:N0} records); Claude {3:N0} ({4:N0} records)
+在已检查的完整原生 Token 候选中，有 {0:N0} 条因缺少必需字段、无效或不一致而跳过；统计可能不完整。{1}没有完整的本机 Token 观测；不把缺失或部分观测当作零。	Skipped {0:N0} inspected complete native token candidates with missing required fields, invalid or inconsistent values; totals may be incomplete.{1}No complete local token observations. Missing or partial observations are not treated as zero.
+在已检查的完整原生 Token 候选中，有 {0:N0} 条因缺少必需字段、无效或不一致而跳过；统计可能不完整。{1}完整原生根轮次观测 {2:N0} 条 / 已开始记录 {3:N0} 条。观测不含部分数据、子代理或唤醒。仅供参考，不是账单或剩余额度。{1}模型：输入 / 输出 · 缓存读取 / 写入（已知条数/总条数；已包含在输入中）{1}{4}	Skipped {0:N0} inspected complete native token candidates with missing required fields, invalid or inconsistent values; totals may be incomplete.{1}{2:N0} complete native root observations / {3:N0} started records. Observations exclude partial data, subagents and wakes. Informational only, not a bill or remaining allowance.{1}Model: input / output · cache read / write (known/total records; included in input){1}{4}
+原版文件末尾无换行	No newline at end of original file
+当前文件末尾无换行	No newline at end of current file
+两侧文件末尾无换行	No newline at end of either file
+所有本机模型	All local models
+本机模型 Token 筛选	Local model token filter
+只筛选模型 Token、时段图和参考费率行；执行和无效观测计数仍覆盖整个时段。	Filters model tokens, chart and reference rate rows only; runs and invalid observation counts still cover the entire interval.

@@ -153,6 +153,13 @@ public partial class MessagesTimeline : UserControl
     private void TryAnchorLiveTail(ChatTurnViewModel tail, string key)
     {
         if (_jumpIndex is not null || tail.VisibleActivities.Count > 0) return;
+        // A direct local follow-up with a proven prior started root keeps
+        // normal end-following, without framing its prompt at the top.
+        // Queued starts and uncertain/first/forked routes retain their
+        // existing anchor policy, as does explicit free-scroll navigation.
+        if (_workspace is { IsThreadFindOpen: false } workspace && OwnsViewport(_follow.Visit) &&
+            ReferenceEquals(workspace.ActiveTurns.LastOrDefault(), tail) &&
+            workspace.OwnsLocalDirectFollowUpTimeline(tail)) return;
         var index = FindRowKey(key);
         if (index < 0 || !_follow.TryAnchor(key)) return;
 

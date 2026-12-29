@@ -4,7 +4,10 @@ public enum ParsedDiffLineKind { Source, Rename, Binary, EmptyAddition, EmptyRem
 
 public sealed record ParsedDiffLine(string LineNumber, string Prefix, string Content,
     ParsedDiffLineKind Kind = ParsedDiffLineKind.Source, string? PreviousPath = null,
-    string? PreviousMode = null, string? CurrentMode = null);
+    string? PreviousMode = null, string? CurrentMode = null)
+{
+    public GitDiffMissingNewline MissingNewline { get; init; }
+}
 
 public static class UnifiedDiffParser
 {
@@ -29,16 +32,32 @@ public static class UnifiedDiffParser
         string? previousMode = null;
         string? currentMode = null;
 
+        var evidence = new GitDiffEofMarkerEvidence();
         var rawIndex = -1;
-        foreach (var raw in unifiedDiff.Split('\n'))
+        var rawLines = unifiedDiff.Split('\n');
+        var complete = true;
+        foreach (var raw in rawLines)
         {
-            if (result.Count >= maxLines)
-                break;
-
             rawIndex++;
             var line = raw.TrimEnd('\r');
+            if (result.Count >= maxLines)
+            {
+                // A marker immediately after the final admitted row does not
+                // consume a row. Do not scan any additional source beyond budget.
+                if (line == GitDiffEofMarkerEvidence.Marker && (rawIndex == 0 ||
+                    rawLines[rawIndex - 1].TrimEnd('\r') != GitDiffEofMarkerEvidence.Marker))
+                {
+                    evidence.ObserveMarker();
+                    continue;
+                }
+                complete = line.StartsWith("diff --git ", StringComparison.Ordinal) ||
+                    line.Length == 0 && rawIndex == rawLines.Length - 1;
+                break;
+            }
             if (line.StartsWith("diff --git ", StringComparison.Ordinal))
             {
+                evidence.FinishFile(PublishMissingNewline, complete: true);
+                evidence = new();
                 AppendMetadataOnlyChange();
                 inHunk = false;
                 renameFrom = renameTo = null;
@@ -52,6 +71,7 @@ public static class UnifiedDiffParser
             if (line.StartsWith("@@ ", StringComparison.Ordinal))
             {
                 AppendRename();
+                if (filePaths is not null) evidence.StartHunk(line);
                 ParseHunkHeader(line, out oldLine, out newLine);
                 inHunk = true;
                 continue;
@@ -59,6 +79,7 @@ public static class UnifiedDiffParser
 
             if (!inHunk)
             {
+                evidence.ObserveFileHeader(line);
                 if (ReadMode(line, "new file mode ") is not null)
                     filePresenceChange = ParsedDiffLineKind.EmptyAddition;
                 else if (ReadMode(line, "deleted file mode ") is not null)
@@ -88,26 +109,36 @@ public static class UnifiedDiffParser
             if (line.StartsWith('+'))
             {
                 mapReviewSourceRow?.Invoke(result.Count, rawIndex);
+                evidence.ObserveSource('+', result.Count);
                 result.Add(new ParsedDiffLine(newLine.ToString(), "+", line[1..]));
                 newLine++;
             }
             else if (line.StartsWith('-'))
             {
                 mapReviewSourceRow?.Invoke(result.Count, rawIndex);
+                evidence.ObserveSource('-', result.Count);
                 result.Add(new ParsedDiffLine(oldLine.ToString(), "-", line[1..]));
                 oldLine++;
             }
             else if (line.StartsWith(' '))
             {
                 mapReviewSourceRow?.Invoke(result.Count, rawIndex);
+                evidence.ObserveSource(' ', result.Count);
                 result.Add(new ParsedDiffLine(newLine.ToString(), " ", line[1..]));
                 oldLine++;
                 newLine++;
             }
+            else if (line == GitDiffEofMarkerEvidence.Marker)
+                evidence.ObserveMarker();
+            else evidence.ObserveOther(line.Length == 0 && rawIndex == rawLines.Length - 1);
         }
 
+        evidence.FinishFile(PublishMissingNewline, complete);
         AppendMetadataOnlyChange();
         return result;
+
+        void PublishMissingNewline(int row, GitDiffMissingNewline side) =>
+            result[row] = result[row] with { MissingNewline = result[row].MissingNewline | side };
 
         void AppendBinaryChange(string context)
         {

@@ -1,3 +1,4 @@
+using CommunityToolkit.Mvvm.Input;
 using LiberCode.Core.Integrations;
 using LiberCode.Core.Orchestration;
 using LiberCode.Core.Projects;
@@ -13,6 +14,71 @@ public sealed partial class MainWindowViewModel
     private PrSeenHeadScope? _prSeenHeadScope;
     private string? _prFirstSeenHead;
     private string? _prSeenHeadNotice;
+
+    // A one-shot, presentation-only acknowledgement of the exact head which
+    // the reader was shown. It grants no merge/review/checkout authority.
+    private sealed record PrSeenHeadReload(PrSeenHeadScope Scope, PullRequestItemViewModel Source,
+        string Baseline, string Target, int Request, string? Thread, long Visit);
+    private PrSeenHeadReload? _prSeenHeadReload;
+    public bool IsPrSeenHeadReloadPending => _prSeenHeadReload is not null;
+
+    private void SetPrSeenHeadReload(PrSeenHeadReload? value)
+    {
+        if (ReferenceEquals(_prSeenHeadReload, value)) return;
+        _prSeenHeadReload = value;
+        OnPropertyChanged(nameof(IsPrSeenHeadReloadPending));
+    }
+
+    private static bool SamePrSeenHeadScope(PrSeenHeadScope left, PrSeenHeadScope right) =>
+        left.Project == right.Project && left.Identity == right.Identity && left.Url == right.Url &&
+        ProjectWorkspace.PathComparer.Equals(left.Checkout, right.Checkout);
+
+    private bool OwnsPrSeenHeadReload(PrSeenHeadReload reload, int request) =>
+        ReferenceEquals(_prSeenHeadReload, reload) && request == _workspaceRequest &&
+        !IsStaticPreview && IsRightPanelOpen && IsPullRequestTab &&
+        CurrentProject is { IsRemote: false, IsArchived: false } project &&
+        project.Id == reload.Scope.Project && ActiveThread?.ThreadId == reload.Thread &&
+        ComposerDraftVisit == reload.Visit &&
+        ProjectWorkspace.PathComparer.Equals(reload.Scope.Checkout, InspectorWorkingDirectory) &&
+        _prSeenHeadScope is { } scope && SamePrSeenHeadScope(scope, reload.Scope) &&
+        _prFirstSeenHead == reload.Baseline;
+
+    [RelayCommand]
+    private void LoadPrSeenHeadCommits(PullRequestItemViewModel? row)
+    {
+        if (_prSeenHeadReload is not null || !HasPrSeenHeadNotice ||
+            !TryPrSeenHeadScope(row, out var scope) || PrSeenHeadObject(row!) is not { } target ||
+            _prSeenHeadScope is not { } previous || !SamePrSeenHeadScope(scope, previous) ||
+            _prFirstSeenHead is not { } baseline || baseline == target) return;
+        var reload = new PrSeenHeadReload(scope, row!, baseline, target, _workspaceRequest + 1,
+            ActiveThread?.ThreadId, ComposerDraftVisit);
+        SetPrSeenHeadReload(reload);
+        _ = RefreshLiveInspectorCore(reload);
+    }
+
+    private bool OwnsPrSeenHeadReloadSource(PrSeenHeadReload reload, int request) =>
+        OwnsPrSeenHeadReload(reload, request) && ReferenceEquals(SelectedPullRequest, reload.Source);
+
+    private bool CanStartPrSeenHeadReload(PrSeenHeadReload reload) =>
+        OwnsPrSeenHeadReloadSource(reload, reload.Request - 1) &&
+        TryPrSeenHeadScope(reload.Source, out var source) && SamePrSeenHeadScope(source, reload.Scope) &&
+        PrSeenHeadObject(reload.Source) == reload.Target && HasPrSeenHeadNotice;
+
+    private void CompletePrSeenHeadReload(PrSeenHeadReload? reload, int request, bool successful)
+    {
+        if (reload is null || !ReferenceEquals(_prSeenHeadReload, reload)) return;
+        if (successful && request == reload.Request && OwnsPrSeenHeadReload(reload, request) &&
+            SelectedPullRequest is { } row && !ReferenceEquals(row, reload.Source) &&
+            TryPrSeenHeadScope(row, out var current) && SamePrSeenHeadScope(current, reload.Scope) &&
+            PrSeenHeadObject(row) == reload.Target)
+        {
+            // Only a new, successful exact observation of the advertised
+            // target can advance the baseline. Different newer heads do not.
+            _prFirstSeenHead = reload.Target;
+            HidePrSeenHeadNotice();
+        }
+        if (ReferenceEquals(_prSeenHeadReload, reload)) SetPrSeenHeadReload(null);
+    }
 
     public string? PrSeenHeadNotice
     {
@@ -33,10 +99,12 @@ public sealed partial class MainWindowViewModel
         _prSeenHeadScope = null;
         _prFirstSeenHead = null;
         HidePrSeenHeadNotice();
+        SetPrSeenHeadReload(null);
     }
 
     private void RetirePrSeenHeadForExplicitSelection(PullRequestItemViewModel row)
     {
+        SetPrSeenHeadReload(null);
         // Explicitly visiting another displayed detail ends the old visit even
         // when the new detail has no eligible head observation. In contrast, a
         // failed/missing async read does not represent a new user visit.
@@ -60,13 +128,13 @@ public sealed partial class MainWindowViewModel
                 owner.Key.Repository, item)?.Key == owner.Key) == 1;
     }
 
-    private void ObservePrSeenHead(PullRequestItemViewModel? row)
+    private bool TryPrSeenHeadScope(PullRequestItemViewModel? row, out PrSeenHeadScope scope)
     {
-        HidePrSeenHeadNotice();
+        scope = null!;
         // Only the live, exact selected PR in the currently open local
         // inspector can capture a head. Offline, missing, stale and ambiguous
         // observations cannot change a visit's retained first settled head.
-        if (!IsRightPanelOpen || !IsPullRequestTab || _showingOfflinePullRequestList ||
+        if (IsStaticPreview || !IsRightPanelOpen || !IsPullRequestTab || _showingOfflinePullRequestList ||
             row is null || !ReferenceEquals(row, SelectedPullRequest) ||
             CurrentProject is not { IsRemote: false, IsArchived: false } project ||
             !row.HasUnambiguousPrSeenHeadObservation || row.PaletteObservation is not { } observation ||
@@ -79,19 +147,26 @@ public sealed partial class MainWindowViewModel
                 other.PaletteObservation is { } otherOwner && otherOwner.Request == observation.Request &&
                 otherOwner.ProjectId == observation.ProjectId && otherOwner.Key == observation.Key &&
                 ProjectWorkspace.PathComparer.Equals(otherOwner.Directory, observation.Directory)))
-            return;
-        var scope = new PrSeenHeadScope(project.Id, observation.Directory, observation.Key, row.Url);
-        if (_prSeenHeadScope is not { } previous || previous.Project != scope.Project ||
-            previous.Identity != scope.Identity || previous.Url != scope.Url ||
-            !ProjectWorkspace.PathComparer.Equals(previous.Checkout, scope.Checkout))
+            return false;
+        scope = new PrSeenHeadScope(project.Id, observation.Directory, observation.Key, row.Url);
+        return true;
+    }
+
+    private static string? PrSeenHeadObject(PullRequestItemViewModel row) =>
+        row.Model.IsObservedOpenForDisplay && row.Model.HeadObject is { Length: 40 or 64 } objectId &&
+        objectId.All(char.IsAsciiHexDigit) && !objectId.All(ch => ch == '0')
+            ? objectId.ToLowerInvariant() : null;
+
+    private void ObservePrSeenHead(PullRequestItemViewModel? row)
+    {
+        HidePrSeenHeadNotice();
+        if (!TryPrSeenHeadScope(row, out var scope)) return;
+        if (_prSeenHeadScope is not { } previous || !SamePrSeenHeadScope(previous, scope))
         {
             _prSeenHeadScope = scope;
             _prFirstSeenHead = null;
         }
-        if (!row.Model.IsObservedOpenForDisplay || row.Model.HeadObject is not { Length: 40 or 64 } objectId ||
-            !objectId.All(char.IsAsciiHexDigit) || objectId.All(ch => ch == '0'))
-            return;
-        var head = objectId.ToLowerInvariant();
+        if (PrSeenHeadObject(row!) is not { } head) return;
         _prFirstSeenHead ??= head;
         if (_prFirstSeenHead != head)
             PrSeenHeadNotice = string.Format(System.Globalization.CultureInfo.CurrentCulture,

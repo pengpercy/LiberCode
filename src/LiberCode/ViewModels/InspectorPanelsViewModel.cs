@@ -32,9 +32,11 @@ public sealed partial class DiffFileGroupViewModel : ObservableObject
             Status == "R" && CanVerifyFullVersionSource);
     public bool ShowsFullVersionsControl => OffersFullVersions && IsExpanded;
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowsFullVersions))]
+    [NotifyPropertyChangedFor(nameof(ShowsFullVersions), nameof(OldFullVersionMissingNewline), nameof(NewFullVersionMissingNewline))]
     private GitDiffFileVersions? _fullVersions;
     public bool ShowsFullVersions => FullVersions is not null;
+    public bool OldFullVersionMissingNewline => FullVersions?.OldContents is { Length: > 0 } old && !old.EndsWith('\n');
+    public bool NewFullVersionMissingNewline => FullVersions?.NewContents is { Length: > 0 } current && !current.EndsWith('\n');
     [ObservableProperty] private bool _isReadingFullVersions;
     [ObservableProperty] private bool _isFullVersionSourceStale;
     internal GitFileDiffEntry ReviewEntry { get; }
@@ -104,7 +106,8 @@ public sealed partial class DiffFileGroupViewModel : ObservableObject
         AddedLines = entry.AddedLines;
         LineCountsUnavailable = entry.LineCountsUnavailable;
         RemovedLines = entry.RemovedLines;
-        Lines = entry.Lines.Select(l => new DiffLine(l.LineNumber, l.Marker, l.Content)).ToArray();
+        Lines = entry.Lines.Select(l => new DiffLine(l.LineNumber, l.Marker, l.Content)
+            { MissingNewline = l.MissingNewline }).ToArray();
         ReviewEntry = entry;
         CanVerifyFullVersionSource = !entry.IsBinary &&
             (entry.Status == "M" && (entry.AddedLines > 0 || entry.RemovedLines > 0) ||
@@ -620,6 +623,8 @@ public sealed partial class MainWindowViewModel
         RetireHiddenDiffHunkReveal(discardNotes: true);
         ResetDiffHunkPanel();
         var request = ++_workspaceRequest;
+        RetireCapturedPatchCounts();
+        if (request != _workspaceRequest) return;
         QueueDetailsLinkedPullRequestRefresh();
         var root = InspectorWorkingDirectory;
         QueueStructuredDiff(root, request);
@@ -771,6 +776,8 @@ public sealed partial class MainWindowViewModel
                     PublishUnavailable();
                     return;
                 }
+                RetireCapturedPatchCounts();
+                if (cancelled.IsCancellationRequested || request != _workspaceRequest) return;
                 IsDiffLoading = scanPending;
                 DiffCompareRef = frame.UsesEmptyTree ? UiText.T("空树") : basis?.Label ?? "HEAD";
                 // Non-empty totals are projected from the reconciled rows, including
@@ -810,6 +817,15 @@ public sealed partial class MainWindowViewModel
                 if (status.Count == 0 && frame.Entries.Count == 0)
                     status.Add(UiText.T("工作区暂无改动。"));
                 InspectorWorkspaceStatus = string.Join(" ", status);
+                if (cancelled.IsCancellationRequested || request != _workspaceRequest) return;
+                if (!scanPending && !frame.IsIncomplete && frame.CapturedPatchCountsCoverPreview &&
+                    frame.OmitsDisplayedLines && !frame.OmitsOversizedUntracked && !frame.OmitsUntrackedFilesAtLimit &&
+                    !frame.PatchesDeferred && frame.Entries.All(entry => !entry.LineCountsUnavailable))
+                {
+                    _capturedPatchCountsRequest = request;
+                    RefreshCapturedPatchCountsNotice();
+                }
+                if (cancelled.IsCancellationRequested || request != _workspaceRequest) return;
                 // Partial frames share the request but cannot authorize a reopened note.
                 if (!scanPending && !frame.IsIncomplete) RestoreNotesFromCompletedDiffFrame(request);
             }
@@ -822,6 +838,8 @@ public sealed partial class MainWindowViewModel
 
         void PublishUnavailable()
         {
+            if (cancelled.IsCancellationRequested || request != _workspaceRequest) return;
+            RetireCapturedPatchCounts();
             if (cancelled.IsCancellationRequested || request != _workspaceRequest) return;
             IsDiffLoading = false;
             DiffCompareRef = basis?.Label ?? "";
@@ -840,15 +858,34 @@ public sealed partial class MainWindowViewModel
         LoadRichGitHubInspectorForOwnerAsync(root, surface, request, null);
 
     private async Task LoadRichGitHubInspectorForOwnerAsync(string root, string surface, int request,
-        PullRequestNumberLookupOwner? numberOwner, ReopeningPullRequest? reopening = null)
+        PullRequestNumberLookupOwner? numberOwner, ReopeningPullRequest? reopening = null,
+        PrSeenHeadReload? seenHeadReload = null)
     {
+        // Only the optional one-shot acknowledgement needs these extra
+        // publication barriers. List/status/property notifications can run
+        // user navigation or request a newer read synchronously on this thread.
+        bool ContinueSeenHeadReload(bool beforeSelection = true, PullRequestItemViewModel? installed = null)
+        {
+            if (seenHeadReload is null || (beforeSelection
+                ? OwnsPrSeenHeadReloadSource(seenHeadReload, request)
+                : OwnsPrSeenHeadReload(seenHeadReload, request) && ReferenceEquals(SelectedPullRequest, installed)))
+                return true;
+            CompletePrSeenHeadReload(seenHeadReload, request, successful: false);
+            return false;
+        }
+
         try
         {
             var (prs, error, verifiedRepository) = await _inspectorGitHub.GetRecentPullRequestSnapshotAsync(root, includeLocalCheckoutEvidence: true, includeReviewVerdicts: true, includeActivityTimeline: surface == "PR");
             Dispatcher.UIThread.Post(() =>
             {
                 if (request != _workspaceRequest || reopening is not null &&
-                    (!OwnsReopeningPullRequestScope(reopening) || !IsRightPanelOpen || !IsPullRequestTab)) return;
+                    (!OwnsReopeningPullRequestScope(reopening) || !IsRightPanelOpen || !IsPullRequestTab) ||
+                    seenHeadReload is not null && !OwnsPrSeenHeadReloadSource(seenHeadReload, request))
+                {
+                    CompletePrSeenHeadReload(seenHeadReload, request, successful: false);
+                    return;
+                }
                 // Capture the original accepted request's display owner before
                 // list/selection notifications can synchronously enter another visit.
                 var activityProject = CurrentProject?.Id;
@@ -858,6 +895,7 @@ public sealed partial class MainWindowViewModel
                     reopening.Request == request;
                 if (restoreExact) RetireReopeningPullRequest();
                 RememberComposerPullRequests(root, verifiedRepository, error is null ? prs : []);
+                if (!ContinueSeenHeadReload()) return;
                 var offline = false;
                 if (PersistentEngine is { } sqlite && CurrentProject is { IsRemote: false, IsArchived: false } project &&
                     ProjectWorkspace.PathComparer.Equals(root, InspectorWorkingDirectory) && verifiedRepository is { } route)
@@ -876,16 +914,21 @@ public sealed partial class MainWindowViewModel
                         // Offline cache availability does not change the live result.
                     }
                 }
+                if (!ContinueSeenHeadReload()) return;
                 _showingOfflinePullRequestList = offline;
                 var previousSelection = SelectedPullRequest;
                 InspectorRecentPullRequests.Clear();
+                if (!ContinueSeenHeadReload()) return;
                 foreach (var pr in PullRequestListProjection.Rank(prs))
                 {
+                    if (!ContinueSeenHeadReload()) return;
                     var row = new PullRequestItemViewModel(pr);
                     if (error is null && !offline && verifiedRepository is { } reviewRepository)
                     {
                         BindPalettePullRequestSnapshot(row, reviewRepository, root);
-                        BindPrSeenHeadObservation(row, prs);
+                        if (request == _workspaceRequest && activityVisit == ComposerDraftVisit &&
+                            activityThread == ActiveThread?.ThreadId && activityProject == CurrentProject?.Id)
+                            BindPrSeenHeadObservation(row, prs);
                         if (surface == "PR")
                         {
                             BindInspectorReviewDraftSource(row, reviewRepository, root);
@@ -893,26 +936,34 @@ public sealed partial class MainWindowViewModel
                                 request, activityProject, activityThread, activityVisit);
                         }
                     }
+                    if (!ContinueSeenHeadReload()) return;
                     InspectorRecentPullRequests.Add(row);
+                    if (!ContinueSeenHeadReload()) return;
                 }
                 InspectorGitHubStatus = offline
                     ? UiText.T("离线显示上次保存的拉取请求列表。")
                     : error is not null ? UiText.T(error)
                     : prs.Count == 0 ? UiText.T("此仓库暂无拉取请求。") : "";
+                if (!ContinueSeenHeadReload()) return;
                 // Keep a detail only when the latest successful list contains
                 // its exact repository/URL. An error or changed route must
                 // not retain the old project's live details.
-                SelectedPullRequest = error is null && previousSelection is { } previous
+                var selected = error is null && previousSelection is { } previous
                     ? InspectorRecentPullRequests.FirstOrDefault(item => item.Number == previous.Number &&
                         item.Repository == previous.Repository && item.Url == previous.Url)
                     : null;
+                if (!ContinueSeenHeadReload()) return;
+                SelectedPullRequest = selected;
+                if (!ContinueSeenHeadReload(beforeSelection: false, installed: selected)) return;
                 if (restoreExact && reopening is { } exact)
                     SelectedPullRequest = error is null && !offline && verifiedRepository == exact.Repository
                         ? UniqueReopenedPullRequest(exact, request)
                         : null;
                 // Sorting the list is only presentation; preserve the existing
                 // initial-detail target from the source snapshot when present.
-                if (reopening is null && error is null && surface == "PR" && !HasPullRequestFilter && !KeyboardPullRequestListOwnsCurrentView &&
+                // An explicit acknowledgement cannot silently visit another
+                // PR when its own target disappears from the returned list.
+                if (seenHeadReload is null && reopening is null && error is null && surface == "PR" && !HasPullRequestFilter && !KeyboardPullRequestListOwnsCurrentView &&
                     SelectedPullRequest is null && prs.Count > 0)
                     SelectedPullRequest = InspectorRecentPullRequests.FirstOrDefault(item =>
                         ReferenceEquals(item.Model, prs[0]) || prs[0].Url.Length > 0 &&
@@ -920,6 +971,7 @@ public sealed partial class MainWindowViewModel
                         InspectorRecentPullRequests.FirstOrDefault();
                 if (surface == "PR")
                     BindPullRequestNumberRepository(numberOwner, error is null && !offline ? verifiedRepository : null);
+                CompletePrSeenHeadReload(seenHeadReload, request, successful: error is null && !offline);
             });
         }
         catch (Exception error)
@@ -927,13 +979,22 @@ public sealed partial class MainWindowViewModel
             Dispatcher.UIThread.Post(() =>
             {
                 if (request != _workspaceRequest || reopening is not null &&
-                    (!OwnsReopeningPullRequestScope(reopening) || !IsRightPanelOpen || !IsPullRequestTab)) return;
+                    (!OwnsReopeningPullRequestScope(reopening) || !IsRightPanelOpen || !IsPullRequestTab) ||
+                    seenHeadReload is not null && !OwnsPrSeenHeadReloadSource(seenHeadReload, request))
+                {
+                    CompletePrSeenHeadReload(seenHeadReload, request, successful: false);
+                    return;
+                }
                 if (ReferenceEquals(reopening, _reopeningPullRequest)) RetireReopeningPullRequest();
                 _showingOfflinePullRequestList = false;
                 SelectedPullRequest = null;
+                if (!ContinueSeenHeadReload(beforeSelection: false)) return;
                 InspectorRecentPullRequests.Clear();
+                if (!ContinueSeenHeadReload(beforeSelection: false)) return;
                 InspectorGitHubStatus = error.Message;
+                if (!ContinueSeenHeadReload(beforeSelection: false)) return;
                 if (surface == "PR") InvalidatePullRequestNumberLookup();
+                CompletePrSeenHeadReload(seenHeadReload, request, successful: false);
             });
         }
     }

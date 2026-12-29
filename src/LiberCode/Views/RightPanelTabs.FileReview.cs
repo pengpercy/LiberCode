@@ -50,7 +50,7 @@ public partial class RightPanelTabs
     private sealed record ReviewCopyDialogSource(
         MainWindowViewModel Workspace, string RelativePath, int Rows, int? FixedLine, Func<bool> Current,
         Func<CancellationToken, Task<bool>> Revalidate, Func<int, int, string, FileReviewComment?> Create,
-        int? RangeFirst = null, int? RangeLast = null, int InitialLine = 1);
+        int? RangeFirst = null, int? RangeLast = null, int InitialLine = 1, string? FixedLabel = null, bool GuardedHandoff = false);
 
     private Task ShowFileReviewAsync(Window owner, MainWindowViewModel.ReviewCopySource source, long visit) =>
         ShowReviewCopyDialogAsync(owner, new(source.Workspace, source.RelativePath, source.Rows, null,
@@ -94,7 +94,7 @@ public partial class RightPanelTabs
                     {
                         Name = "DiffReviewLineLabel",
                         IsVisible = source.FixedLine is not null,
-                        Text = source.FixedLine is { } number ? FormattableString.Invariant($"L{number}") : "",
+                        Text = source.FixedLabel ?? (source.FixedLine is { } number ? FormattableString.Invariant($"L{number}") : ""),
                     },
                     new StackPanel
                     {
@@ -206,11 +206,11 @@ public partial class RightPanelTabs
                 var markdown = comment.ToMarkdown();
                 if (!MaySubmit()) return;
                 bool completed;
-                if (source.RangeFirst is not null)
+                if (source.RangeFirst is not null || source.GuardedHandoff)
                 {
                     // A synchronous Starting observer can retire this exact
-                    // displayed hunk, modal or clipboard route. Only the new
-                    // range path checks again inside the guarded handoff.
+                    // displayed hunk, modal or clipboard route. Range and
+                    // replacement receipts check again inside guarded handoff.
                     var writer = InspectorClipboardWriter;
                     var clipboard = owner.Clipboard;
                     completed = (writer is not null || clipboard is not null) &&

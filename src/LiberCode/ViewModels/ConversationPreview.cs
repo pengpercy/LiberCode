@@ -395,7 +395,8 @@ public sealed partial class MainWindowViewModel
                 delegatedTask.InteractionCeiling ?? _engine.GetThread(delegatedTask.ParentThreadId)?.InteractionMode);
         var prompt = submission.IsAgentWake ? "收到子智能体结果" : submission.Text;
         // Preparation failures can still describe the last known provider.
-        var previous = (_engine.GetThread(id)?.Turns ?? thread.Turns)
+        var durableBeforeTurn = _engine.GetThread(id);
+        var previous = (durableBeforeTurn?.Turns ?? thread.Turns)
             .LastOrDefault(item => item.Execution?.Started == true)?.Execution?.Selection;
         var workStartedAt = DateTimeOffset.Now;
         var providerClock = new ProviderTurnClock();
@@ -405,11 +406,8 @@ public sealed partial class MainWindowViewModel
                 SenderThreadId: inbound?.SenderThreadId, SenderTitle: inbound?.SenderTitle, UserMessageAt: workStartedAt,
                 UsageLimitRecoveryOf: submission.UsageLimitRecovery?.SourceTurnId, ComposerQueueId: submission.ComposerQueueId)
             { ScheduledPrompt = submission.ScheduledPrompt }, ReplyTo: submission.ReplyTo);
-        var model = new ChatTurnViewModel(turn, ComposerAttachmentRoot)
-        {
-            IsLive = true, HideSuccessfulTools = Settings.HideSuccessfulTools,
-            ExpectsAttachments = submission.Attachments.Count > 0, ConversationProviders = Providers
-        };
+        var model = CreateProviderTimelinePresentation(turn, thread, durableBeforeTurn, submission,
+            delegated: delegatedTask is not null);
         model.BeginActivityClock();
         var startupProvider = Providers.FirstOrDefault(candidate =>
             candidate.InstanceId == selection.InstanceId && candidate.Driver == selection.Driver);

@@ -24,9 +24,14 @@ public sealed record ImportedEditorTheme(string Name, uint CanvasRgb)
         }
     }
 
-    internal static bool TryRead(ReadOnlyMemory<byte> data, [NotNullWhen(true)] out ImportedEditorTheme? theme)
+    internal static bool TryRead(ReadOnlyMemory<byte> data, [NotNullWhen(true)] out ImportedEditorTheme? theme) =>
+        TryReadWithKind(data, out theme, out _);
+
+    internal static bool TryReadWithKind(ReadOnlyMemory<byte> data,
+        [NotNullWhen(true)] out ImportedEditorTheme? theme, out bool vsCode)
     {
         theme = null;
+        vsCode = false;
         if (data.Length is 0 or > MaximumBytes) return false;
         if (data.Span.StartsWith(new byte[] { 0xef, 0xbb, 0xbf })) data = data[3..];
         try
@@ -52,12 +57,32 @@ public sealed record ImportedEditorTheme(string Name, uint CanvasRgb)
                 (root.TryGetValue("tokenColors", out var tokens) && !CanIgnoreTokens(tokens)))
                 return false;
             theme = new(name, rgb);
+            vsCode = true;
             return true;
         }
         catch (Exception error) when (error is JsonException or ArgumentException or InvalidOperationException)
         {
             return false;
         }
+    }
+
+    // A source filename is a display hint only. Never store it or interpret
+    // it as a path. Require an exact ASCII family slug before deriving a
+    // distinct variant label, preserving the canonical declared family name.
+    internal static string? FileVariantName(ImportedEditorTheme theme, string sourceName)
+    {
+        if (sourceName.Length is 0 or > 86) return null;
+        var extension = sourceName.EndsWith(".jsonc", StringComparison.OrdinalIgnoreCase) ? 6
+            : sourceName.EndsWith(".json", StringComparison.OrdinalIgnoreCase) ? 5 : 0;
+        if (extension == 0) return null;
+        var stem = sourceName[..^extension];
+        var words = stem.Split('-');
+        if (words.Length < 2 || words.Any(word => word.Length == 0 || !word.All(char.IsAsciiLetterOrDigit)))
+            return null;
+        var label = string.Join(" ", words.Select(word => char.ToUpperInvariant(word[0]) + word[1..].ToLowerInvariant()));
+        if (!label.StartsWith(theme.Name + " ", StringComparison.OrdinalIgnoreCase)) return null;
+        var variant = theme.Name + label[theme.Name.Length..];
+        return TryNormalizeName(variant, out var normalized) ? normalized : null;
     }
 
     private static bool TryReadNativeCanvas(ReadOnlyMemory<byte> data, [NotNullWhen(true)] out ImportedEditorTheme? theme)

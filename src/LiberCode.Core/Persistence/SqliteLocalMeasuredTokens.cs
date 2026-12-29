@@ -13,8 +13,9 @@ public sealed partial class SqliteOrchestrationEngine
     private const int LocalMeasuredModelLimit = 64;
 
     private static LocalMeasuredTokenSummary? ReadLocalMeasuredTokens(SqliteConnection connection,
-        SqliteTransaction snapshot, DateTimeOffset start, DateTimeOffset end, bool includeThrough)
+        SqliteTransaction snapshot, DateTimeOffset start, DateTimeOffset end, bool includeThrough, out int rejected)
     {
+        rejected = 0;
         using var command = connection.CreateCommand();
         command.Transaction = snapshot;
         // Only constant internal paths enter this SQL builder. Null means an
@@ -39,10 +40,10 @@ public sealed partial class SqliteOrchestrationEngine
                   AND substr(id, 6) NOT GLOB '*[^0-9a-f]*'
                 GROUP BY thread_id, id HAVING COUNT(*) = 1
             ), local_events AS (
-                SELECT CASE WHEN json_valid(payload_json) THEN payload_json END AS body
+                SELECT CASE WHEN json_valid(payload_json) THEN payload_json END AS body, occurred_at
                 FROM single_ids JOIN events USING (sequence)
             ), eligible AS (
-                SELECT body, json_extract(body, '$.execution.selection.driver') AS driver
+                SELECT body, occurred_at, json_extract(body, '$.execution.selection.driver') AS driver
                 FROM local_events
                 WHERE json_type(body, '$') = 'object'
                   AND json_type(body, '$.execution') = 'object'
@@ -85,7 +86,7 @@ public sealed partial class SqliteOrchestrationEngine
                      OR json_type(body, '$.execution.nativeFollowUps') = 'null'
                      OR (json_type(body, '$.execution.nativeFollowUps') = 'array'
                          AND json_array_length(body, '$.execution.nativeFollowUps') = 0))
-                    THEN 1 ELSE 0 END
+                    THEN 1 ELSE 0 END, CASE WHEN typeof(occurred_at) = 'text' THEN occurred_at END
             FROM eligible
             WHERE (driver = $codex AND json_type(body, '$.execution.codexUsage') = 'object'
                    AND json_type(body, '$.execution.codexUsage.observedTurn') = 'object'
@@ -108,28 +109,52 @@ public sealed partial class SqliteOrchestrationEngine
         command.Parameters.AddWithValue("$claude", (int)ProviderDriverKind.Claude);
         command.Parameters.AddWithValue("$complete", (int)ClaudeUsageStatus.Complete);
         var groups = new Dictionary<(ProviderDriverKind Driver, string Model), LocalModelTokenSummary>();
+        var chart = new LocalTokenChartBuilder(start, end, includeThrough);
+        var modelCharts = new Dictionary<(ProviderDriverKind Driver, string Model), LocalTokenChartBuilder>();
         using var reader = command.ExecuteReader();
         var inspected = 0;
         while (reader.Read())
         {
-            if (++inspected > LocalMeasuredRecordLimit) return new([], LimitExceeded: true);
+            if (++inspected > LocalMeasuredRecordLimit)
+            {
+                // A stopped scan cannot claim a complete rejected-row count.
+                rejected = 0;
+                return new([], LimitExceeded: true);
+            }
             var driver = (ProviderDriverKind)reader.GetInt64(0);
             var model = reader.GetString(1);
             if (model.Length is 0 or > 200 || string.IsNullOrWhiteSpace(model) ||
                 model.Any(ch => char.IsControl(ch) || char.GetUnicodeCategory(ch) is UnicodeCategory.Format or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator) ||
-                !ProviderSessionCheckpoint.IsNativeSessionId(reader.GetString(2))) continue;
+                !ProviderSessionCheckpoint.IsNativeSessionId(reader.GetString(2)))
+            {
+                rejected++;
+                continue;
+            }
 
             long? input = ReadCount(3), output = ReadCount(4), read = ReadCount(5), write = ReadCount(6);
             if (input is not { } knownInput || knownInput < 0 || output is not { } knownOutput || knownOutput < 0 ||
                 read < 0 || write < 0 || read > knownInput || write > knownInput ||
-                driver == ProviderDriverKind.Claude && (decimal)(read ?? 0) + (write ?? 0) > knownInput) continue;
+                driver == ProviderDriverKind.Claude && (decimal)(read ?? 0) + (write ?? 0) > knownInput)
+            {
+                rejected++;
+                continue;
+            }
 
             var key = (driver, model);
             if (!groups.TryGetValue(key, out var group))
             {
-                if (groups.Count == LocalMeasuredModelLimit) return new([], LimitExceeded: true);
+                if (groups.Count == LocalMeasuredModelLimit)
+                {
+                    rejected = 0;
+                    return new([], LimitExceeded: true);
+                }
                 group = new(driver, model, 0, 0, 0, 0, 0, 0, 0);
+                modelCharts.Add(key, new LocalTokenChartBuilder(start, end, includeThrough));
             }
+            var timestamp = reader.IsDBNull(8) ? null : reader.GetString(8);
+            var total = (decimal)knownInput + knownOutput;
+            chart.Add(timestamp, driver, total);
+            modelCharts[key].Add(timestamp, driver, total);
             // Both providers report total input with cache subsets already
             // included. Never substitute last-response/thread totals or add
             // cache subsets again. Decimal totals cannot overflow this bound.
@@ -149,8 +174,14 @@ public sealed partial class SqliteOrchestrationEngine
                 CacheRead = group.CacheRead + (read ?? 0), CacheReadRecords = group.CacheReadRecords + (read.HasValue ? 1 : 0),
                 CacheWrite = group.CacheWrite + (write ?? 0), CacheWriteRecords = group.CacheWriteRecords + (write.HasValue ? 1 : 0) };
         }
-        return groups.Count == 0 ? null : new(groups.Values.OrderBy(row => row.Driver)
-            .ThenBy(row => row.ModelId, StringComparer.Ordinal).ToArray());
+        if (groups.Count == 0) return null;
+        var rows = groups.Values.OrderBy(row => row.Driver).ThenBy(row => row.ModelId, StringComparer.Ordinal).ToArray();
+        var completeChart = chart.Build();
+        // A globally unproven timestamp suppresses all charts, even when an
+        // individual model's timestamps happen to be valid.
+        return new(rows) { Chart = completeChart, ModelCharts = completeChart is null ? [] :
+            rows.Select(row => new LocalModelTokenChart(row.Driver, row.ModelId,
+                modelCharts[(row.Driver, row.ModelId)].Build()!)).ToArray() };
 
         long? ReadCount(int index) => reader.IsDBNull(index) ? null : reader.GetInt64(index);
     }

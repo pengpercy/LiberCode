@@ -80,6 +80,7 @@ internal static partial class ChatControlChecks
                 File.ReadAllText(Path.Combine(fixture.FullName, "tail.txt")) == tail &&
                 !File.Exists(Path.Combine(fixture.FullName, ".git", "FETCH_HEAD")),
                 "stale rejection and refresh neither write the working files/index nor switch or fetch");
+            Console.WriteLine("Native stale diff full source regression accepted: valid source, stale hunk and appended tail refused, refreshed exact source and Git unchanged.");
 
             DiffFileGroupViewModel Row(string name) => vm.InspectorDiffFiles.Single(row => row.RelativePath == name);
 

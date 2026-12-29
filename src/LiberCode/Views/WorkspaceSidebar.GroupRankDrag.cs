@@ -113,6 +113,13 @@ public partial class WorkspaceSidebar
         grip.DetachedFromVisualTree += OnRankGripDetached;
         args.Pointer.Capture(grip);
         if (!ReferenceEquals(args.Pointer.Captured, grip)) { CancelSidebarGroupRankGrip(); return; }
+        // The actual captured grip must not open a popup across the fixed
+        // drag hit plane. The scoped class restores the prior service/style
+        // automatically; preserve the original tooltip binding and text.
+        grip.Classes.Set("rankHeld", true);
+        if (!ReferenceEquals(_groupRankPress, press)) return;
+        ToolTip.SetIsOpen(grip, false);
+        if (!ReferenceEquals(_groupRankPress, press)) return;
         args.Handled = true;
     }
 
@@ -145,7 +152,15 @@ public partial class WorkspaceSidebar
                 .Where(top => top is not null && !ReferenceEquals(top.Section, press.Source.Section))
                 .Take(2).ToArray();
             press.TopMarker = markers.Length == 1 ? markers[0]!.Paint : null;
-            press.TopMarker?.Classes.Set("dragAvailable", true);
+            if (press.TopMarker is { } available)
+            {
+                available.Classes.Set("dragAvailable", true);
+                if (!ReferenceEquals(_groupRankPress, press)) return;
+                // Its passive tooltip can cover the neighboring ordinary
+                // card's real hit surface during a held rank gesture.
+                ToolTip.SetIsOpen(available, false);
+                if (!ReferenceEquals(_groupRankPress, press)) return;
+            }
         }
         if (press.Receipt is not null)
         {
@@ -153,6 +168,7 @@ public partial class WorkspaceSidebar
             if (press.Target is not null) press.Target.Paint.Classes.Set("dragTarget", false);
             press.Target = target;
             if (target is not null) target.Paint.Classes.Set("dragTarget", true);
+            RefreshGroupRankPaint(press, target);
         }
         args.Handled = true;
     }
@@ -207,6 +223,7 @@ public partial class WorkspaceSidebar
     {
         if (_groupRankPress is not { } press) return;
         _groupRankPress = null;
+        ClearGroupRankPaint();
         press.Owner.PropertyChanged -= OnRankOwnerChanged;
         press.Owner.Threads.CollectionChanged -= OnRankCollectionChanged;
         press.Owner.RecentThreads.CollectionChanged -= OnRankCollectionChanged;
@@ -216,6 +233,7 @@ public partial class WorkspaceSidebar
         press.Host.RemoveHandler(KeyDownEvent, CancelRankOnEscape);
         press.Source.Grip.DetachedFromVisualTree -= OnRankGripDetached;
         press.Source.Grip.Classes.Set("dragSource", false);
+        press.Source.Grip.Classes.Set("rankHeld", false);
         press.Target?.Paint.Classes.Set("dragTarget", false);
         press.TopMarker?.Classes.Set("dragAvailable", false);
         if (ReferenceEquals(press.Pointer.Captured, press.Source.Grip)) press.Pointer.Capture(null);

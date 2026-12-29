@@ -58,6 +58,11 @@ public sealed class PickerModel : ObservableObject
     public string FavoriteIcon => IsFavorite ? "FavoriteIcon" : "StarIcon";
     public bool IsUnavailable => !IsSelectable;
     public string DisplayName { get; init; }
+    // Literal source metadata is shown only for otherwise indistinguishable
+    // flattened OpenCode search rows. It never participates in model routing.
+    public string SearchSourceLabel { get; init; } = "";
+    public bool HasSearchSourceLabel => SearchSourceLabel.Length > 0;
+    public string AccessibleName => HasSearchSourceLabel ? $"{DisplayName} — {SearchSourceLabel}" : DisplayName;
     public string Tooltip => $"{DisplayName}\n{Provider.DisplayName} · {Model.Id}";
     public bool ShowProviderBadge { get; init; }
     public bool ShowNewBadge => IsSelectable && Provider.NewModelIds?.Contains(Model.Id, StringComparer.Ordinal) == true;
@@ -371,18 +376,59 @@ public sealed partial class MainWindowViewModel
         else if (CurrentSelection() is { } selection && SessionProviders.FirstOrDefault(provider => provider.InstanceId == selection.InstanceId && HasUsablePickerModels(provider)) is { } provider &&
                  FindPickerModel(provider, selection.ModelId) is { } updated && !IsProviderModelHidden(provider.InstanceId, updated.Id))
             SetModel(provider, updated, selection.Effort, selection.ServiceTier, selection.Thinking, selection.Ultracode, contextWindow: selection.ContextWindow);
-        else if (SessionProviders.FirstOrDefault(HasUsablePickerModels) is { } first)
-            SetModel(first, OrderedPickerModels(first)[0], OrderedPickerModels(first)[0].DefaultEffort);
-        else
-        {
-            SelectedProvider = null;
-            SelectedModel = null;
-            RefreshPicker();
-        }
+        else if (!TryApplyAutomaticPickerModel())
+            ClearAutomaticPickerModel();
+    }
+
+    // Catalogue-generated defaults are not an explicit choice. Keep retired
+    // models in the picker and respect an already selected/saved identity,
+    // but never generate a new choice from a legacy-only visible roster.
+    private ModelDescriptor? AutomaticPickerModel(ProviderInstanceInfo provider)
+    {
+        var models = OrderedPickerModels(provider);
+        // The frozen defaultability rule exempts Antigravity; leave remote
+        // and unknown project routes on their established selection policy.
+        return CurrentProject is { IsRemote: false } &&
+            string.IsNullOrEmpty(provider.Configuration?.RemoteHost) && provider.Driver != ProviderDriverKind.Antigravity
+            ? models.FirstOrDefault(model => !model.IsLegacy)
+            : models.FirstOrDefault();
+    }
+
+    private bool TryApplyAutomaticPickerModel()
+    {
+        // Preserve the historical implicit provider route. A local
+        // legacy-only roster is not authority to switch to another provider
+        // (especially a remote or exempt Antigravity instance).
+        var provider = SessionProviders.FirstOrDefault(HasUsablePickerModels);
+        if (provider is null || AutomaticPickerModel(provider) is not { } model) return false;
+        SetModel(provider, model, model.DefaultEffort);
+        return true;
+    }
+
+    private void ClearAutomaticPickerModel()
+    {
+        _unavailablePickerModel = null;
+        // Retire the old model authority before notifying option changes:
+        // synchronous observers cannot dispatch the old choice with reset options.
+        SelectedProvider = null;
+        SelectedModel = null;
+        _modelOptionsRequest?.Cancel();
+        IsLoadingPickerModelOptions = false;
+        _selectedServiceTier = null;
+        _selectedThinking = null;
+        _selectedContextWindow = null;
+        SelectedUltracode = null;
+        SelectedEffort = "";
+        RefreshPicker();
     }
 
     private void SetModel(ProviderInstanceInfo provider, ModelDescriptor model, string effort, string? serviceTier = null,
-        bool? thinking = null, bool? ultracode = null, bool restoreTier = false, string? contextWindow = null)
+        bool? thinking = null, bool? ultracode = null, bool restoreTier = false, string? contextWindow = null) =>
+        SetModelCore(provider, model, effort, serviceTier, thinking, ultracode, restoreTier, contextWindow,
+            preserveSavedEmptyClaudeEffort: false);
+
+    private void SetModelCore(ProviderInstanceInfo provider, ModelDescriptor model, string effort, string? serviceTier,
+        bool? thinking, bool? ultracode, bool restoreTier, string? contextWindow, bool preserveSavedEmptyClaudeEffort)
     {
         if (_unavailablePickerModel is not null && AttachmentFeedback == UiText.T(UnavailablePickerDraftFeedback))
             AttachmentFeedback = "";
@@ -396,6 +442,10 @@ public sealed partial class MainWindowViewModel
         var validated = ComposerModelOptionPolicy.ValidateCatalogSelection(
             new(provider.InstanceId, provider.Driver, model.Id, effort, candidateTier, thinking, ultracode, contextWindow), model)
             ?? new ModelSelection(provider.InstanceId, provider.Driver, model.Id, "", null);
+        // Only an exact saved blank from the ordinary local existing-thread
+        // restoration path is distinct from a missing/invalid draft default.
+        if (preserveSavedEmptyClaudeEffort && effort == "" && model.Driver == ProviderDriverKind.Claude)
+            validated = validated with { Effort = "" };
         _selectedServiceTier = validated.ServiceTier;
         ResponseSpeed = model.ServiceTiers?.FirstOrDefault(tier => tier.Id == (_selectedServiceTier ?? model.DefaultServiceTier))?.Label ?? "Standard";
         _selectedThinking = validated.Thinking;
@@ -535,6 +585,13 @@ public sealed partial class MainWindowViewModel
         var modelRows = new List<PickerModel>();
         var pickerRows = new List<PickerListEntry>();
         var choices = candidates.ToArray();
+        // A search flattens the ordinary backend section headings. Retain a
+        // literal source label for same-instance, same-display-name OpenCode
+        // choices only; provider/model IDs and rank/order stay unchanged.
+        var ambiguousOpenCodeNames = term.Length == 0 ? new HashSet<(string, string)>()
+            : choices.Where(item => item.Selectable && item.Provider.Driver == ProviderDriverKind.OpenCode)
+                .GroupBy(item => (item.Provider.InstanceId, PickerDisplayName(item.Provider, item.Model)))
+                .Where(group => group.Count() > 1).Select(group => group.Key).ToHashSet();
         if (term.Length > 0 || browsing is null)
         {
             foreach (var (provider, model, selectable) in choices) AddModel(provider, model, selectable);
@@ -570,11 +627,16 @@ public sealed partial class MainWindowViewModel
             var favorite = IsFavorite(provider, model);
             var showBadge = availableProviders.Count(instance => instance.Driver == provider.Driver) > 1;
             var displayName = PickerDisplayName(provider, model);
+            var sourceLabel = provider.Driver == ProviderDriverKind.OpenCode &&
+                ambiguousOpenCodeNames.Contains((provider.InstanceId, displayName)) &&
+                model.SubProvider is { Length: > 0 } source && PlainModelName(source) ? source.Trim() : "";
             var previous = modelRows.Count < PickerModels.Count ? PickerModels[modelRows.Count] : null;
             var row = previous is { IsSelectable: true } && previous.Provider == provider && previous.Model == model &&
-                previous.DisplayName == displayName && previous.Shortcut == shortcut && previous.IsFavorite == favorite && previous.ShowProviderBadge == showBadge
+                previous.DisplayName == displayName && previous.SearchSourceLabel == sourceLabel &&
+                previous.Shortcut == shortcut && previous.IsFavorite == favorite && previous.ShowProviderBadge == showBadge
                 ? previous
-                : new PickerModel(provider, model, shortcut, selected, favorite) { ShowProviderBadge = showBadge, DisplayName = displayName };
+                : new PickerModel(provider, model, shortcut, selected, favorite)
+                    { ShowProviderBadge = showBadge, DisplayName = displayName, SearchSourceLabel = sourceLabel };
             // Update the checkmark and selected style without replacing a clickable row.
             row.IsSelected = selected;
             modelRows.Add(row);
@@ -1114,10 +1176,13 @@ public sealed partial class MainWindowViewModel
             return;
         }
         if (SnapshotComposer(prompt, selection) is not { } baseSubmission) return;
-        var submission = baseSubmission with
-        {
-            FreshContextRequested = HasFreshComposerContext, CodexGoal = goal, SuppressAutomaticContinuation = goal is not null
-        };
+        // Citation modal, alternate action, first project draft and
+        // originating live/Stop route keep their existing layout semantics.
+        // Only this exact existing ordinary direct send may capture the
+        // transient follow-up viewport origin (not dispatch authority).
+        var submission = PrepareDirectComposerViewportSubmission(baseSubmission, goal,
+            ordinaryDirect: action is null && citation is null && originatingThread is not null &&
+                originatingRun is null && !originatedDuringRun && stoppedOwner is null);
         if (!ValidateExpandedTerminalDraftSubmission(prompt, submission)) return;
         var selections = IsActiveThreadRunning || stoppedOwner is not null ? [selection] : ComposerSelections(selection);
         if (citation is not null && (selections.Count != 1 || submission.Actions.Count != 0)) return;
