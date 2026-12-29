@@ -78,6 +78,7 @@ public sealed partial class SettingsViewModel
     {
         ++_visibleProviderListRevision;
         PublishVisibleProviders();
+        NotifyLocalProviderLastChecked();
     }
 
     private void PublishVisibleProviders()
@@ -120,6 +121,7 @@ public sealed partial class SettingsViewModel
                 {
                     _visibleProviderListRefreshScheduled = false;
                     PublishVisibleProviders();
+                    NotifyLocalProviderLastChecked();
                 }, DispatcherPriority.Background);
             }
         }

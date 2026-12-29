@@ -552,6 +552,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
             SelectedPage?.RefreshLanguage();
             RefreshPickerShortcutFileProperties();
             RefreshPages(SelectedPage?.Name, refreshDetail: true);
+            NotifyLocalProviderLastChecked();
             LanguageChanged?.Invoke();
         };
 

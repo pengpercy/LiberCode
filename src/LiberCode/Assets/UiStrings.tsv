@@ -2838,3 +2838,4 @@ GitHub 动态观察超出安全读取范围或编码无效。	GitHub activity ob
 所有本机模型	All local models
 本机模型 Token 筛选	Local model token filter
 只筛选模型 Token、时段图和参考费率行；执行和无效观测计数仍覆盖整个时段。	Filters model tokens, chart and reference rate rows only; runs and invalid observation counts still cover the entire interval.
+本机最近检测：{0:G}	Local last checked: {0:G}

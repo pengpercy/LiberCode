@@ -4491,6 +4491,11 @@ if (only == "native-provider-local-scope-navigation")
     ChatControlChecks.NativeProviderLocalScopeNavigation();
     return 0;
 }
+if (only == "native-local-provider-last-checked")
+{
+    ChatControlChecks.NativeLocalProviderLastChecked();
+    return 0;
+}
 if (only == "native-provider-model-rows")
 {
     ChatControlChecks.NativeProviderModelRows();
