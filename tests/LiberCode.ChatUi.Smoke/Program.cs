@@ -3542,6 +3542,11 @@ if (only == "native-codex-restart-resume-frozen-275")
     ChatControlChecks.NativeCodexRestartResumeFrozen275();
     return 0;
 }
+if (only == "native-archived-composer-queue-claim")
+{
+    ChatControlChecks.NativeArchivedComposerQueueClaim();
+    return 0;
+}
 if (only == "native-codex-durable-starting")
 {
     ChatControlChecks.NativeCodexDurableStarting();

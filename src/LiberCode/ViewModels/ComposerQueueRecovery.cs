@@ -153,7 +153,9 @@ public sealed partial class MainWindowViewModel
             var claim = store.ClaimComposerPromptAndApplyStagedModel(expected, out modelChanged);
             claimedByAnotherWindow = claim == ComposerQueueClaim.StartedElsewhere;
             deferred = claim is ComposerQueueClaim.BlockedByPriorClaim or ComposerQueueClaim.BlockedByPriorPrompt or
-                ComposerQueueClaim.ChangedSinceSnapshot;
+                ComposerQueueClaim.ChangedSinceSnapshot or ComposerQueueClaim.OwnerArchived;
+            if (claim == ComposerQueueClaim.OwnerArchived && ActiveThread?.ThreadId == threadId)
+                AttachmentFeedback = UiText.T("会话已归档");
             if (claim == ComposerQueueClaim.ChangedSinceSnapshot && ActiveThread?.ThreadId == threadId)
                 AttachmentFeedback = UiText.T("排队消息已在另一窗口更改，未发送此条消息。");
             if (claim == ComposerQueueClaim.BlockedByPriorPrompt && ActiveThread?.ThreadId == threadId)
