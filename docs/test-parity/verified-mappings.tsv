@@ -4453,7 +4453,7 @@ d54cd1ddef173d50	apps/web/src/components/preview/openPreviewSession.test.ts	158	
 cde762e8855859c8	apps/web/src/components/preview/openPreviewSession.test.ts	200	gap_confirmed	-	Native validates local resource address only, no remote saved-settings reuse or tab session ordering.
 31e17225e1d8dc19	apps/web/src/components/preview/previewMiniPlayerGesture.test.ts	22	partial_verified	-	Native discards resize on capture loss, not miniplayer pointer/hover state.
 0d841d10661fc828	apps/web/src/components/preview/usePreviewBridge.test.ts	33	gap_confirmed	-	No same-URL title report and dedup.
-1f766e20b9463c0d	apps/web/src/components/pullRequest/PullRequestLinkPreview.browser.test.tsx	71	gap_confirmed	-	No refreshed per-link state overlay.
+1f766e20b9463c0d	apps/web/src/components/pullRequest/PullRequestLinkPreview.browser.test.tsx	71	partial_verified	native-pr-hover-observation	Linux 原生当前已加载的本地 GitHub PR：普通已完成助理消息中显式规范 #N 链接的真实悬停，仅显示同一完整已观察仓库快照的唯一字面标题与状态；显式刷新期间退旧，重新悬停采用新标题/关闭状态；他仓、带查询参数、原始重复记录、关闭面板与旧会话退回原 URL。无新读取、链接激活、远端操作或新增持久化，不等价网页每链接刷新 overlay 或其他平台。
 bf1accbca19b10db	apps/server/src/orchestration-v2/ContextHandoffService.test.ts	75	partial_verified	-	Native scoped flat payload/budget; no T3 imported first-turn/side-chat ancestry or configured tokens.
 1c077886499d31fe	apps/server/src/orchestration-v2/ContextHandoffService.test.ts	102	partial_verified	-	Native scoped flat payload/budget; no T3 imported first-turn/side-chat ancestry or configured tokens.
 e10339bc789b2dc6	apps/server/src/orchestration-v2/ContextHandoffService.test.ts	129	partial_verified	-	Native scoped flat payload/budget; no T3 imported first-turn/side-chat ancestry or configured tokens.

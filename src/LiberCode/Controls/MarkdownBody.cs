@@ -1442,7 +1442,7 @@ public sealed partial class MarkdownBody : ContentControl
                     // Shortened references get the owner-bound, inspector-only citation route, not external actions.
                     inline = file is not null ? new InlineUIContainer(new InlineFileChip { CitationOnly = shortened, File = file })
                         : ChatWebUrls.TryCreate(href, out var uri)
-                            ? new InlineUIContainer(ChatBrowserLink.Build(block, label, uri, OpenChatLinksExternally ? null : OpenInPreview, RoutePlainChatLinkAsync))
+                            ? new InlineUIContainer(BuildOrdinaryInlineWebLink(block, label, uri))
                             : TryBuildLocalImageLink(block, label, href) is { } imageLink
                                 ? new InlineUIContainer(imageLink)
                                 : new Run(label);

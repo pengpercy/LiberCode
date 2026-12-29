@@ -902,6 +902,11 @@ if (only == "native-pr-activity-virtual-commits")
     ChatControlChecks.NativePrActivityVirtualCommits();
     return 0;
 }
+if (only == "native-pr-hover-observation")
+{
+    ChatControlChecks.NativePrHoverObservation();
+    return 0;
+}
 if (only == "native-pr-activity-timeline")
 {
     ChatControlChecks.NativePrActivityTimeline();
