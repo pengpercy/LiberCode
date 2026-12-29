@@ -110,6 +110,7 @@ public sealed partial class SqliteOrchestrationEngine
         command.Parameters.AddWithValue("$complete", (int)ClaudeUsageStatus.Complete);
         var groups = new Dictionary<(ProviderDriverKind Driver, string Model), LocalModelTokenSummary>();
         var chart = new LocalTokenChartBuilder(start, end, includeThrough);
+        var modelCharts = new Dictionary<(ProviderDriverKind Driver, string Model), LocalTokenChartBuilder>();
         using var reader = command.ExecuteReader();
         var inspected = 0;
         while (reader.Read())
@@ -139,7 +140,6 @@ public sealed partial class SqliteOrchestrationEngine
                 continue;
             }
 
-            chart.Add(reader.IsDBNull(8) ? null : reader.GetString(8), driver, (decimal)knownInput + knownOutput);
             var key = (driver, model);
             if (!groups.TryGetValue(key, out var group))
             {
@@ -149,7 +149,12 @@ public sealed partial class SqliteOrchestrationEngine
                     return new([], LimitExceeded: true);
                 }
                 group = new(driver, model, 0, 0, 0, 0, 0, 0, 0);
+                modelCharts.Add(key, new LocalTokenChartBuilder(start, end, includeThrough));
             }
+            var timestamp = reader.IsDBNull(8) ? null : reader.GetString(8);
+            var total = (decimal)knownInput + knownOutput;
+            chart.Add(timestamp, driver, total);
+            modelCharts[key].Add(timestamp, driver, total);
             // Both providers report total input with cache subsets already
             // included. Never substitute last-response/thread totals or add
             // cache subsets again. Decimal totals cannot overflow this bound.
@@ -169,8 +174,14 @@ public sealed partial class SqliteOrchestrationEngine
                 CacheRead = group.CacheRead + (read ?? 0), CacheReadRecords = group.CacheReadRecords + (read.HasValue ? 1 : 0),
                 CacheWrite = group.CacheWrite + (write ?? 0), CacheWriteRecords = group.CacheWriteRecords + (write.HasValue ? 1 : 0) };
         }
-        return groups.Count == 0 ? null : new(groups.Values.OrderBy(row => row.Driver)
-            .ThenBy(row => row.ModelId, StringComparer.Ordinal).ToArray()) { Chart = chart.Build() };
+        if (groups.Count == 0) return null;
+        var rows = groups.Values.OrderBy(row => row.Driver).ThenBy(row => row.ModelId, StringComparer.Ordinal).ToArray();
+        var completeChart = chart.Build();
+        // A globally unproven timestamp suppresses all charts, even when an
+        // individual model's timestamps happen to be valid.
+        return new(rows) { Chart = completeChart, ModelCharts = completeChart is null ? [] :
+            rows.Select(row => new LocalModelTokenChart(row.Driver, row.ModelId,
+                modelCharts[(row.Driver, row.ModelId)].Build()!)).ToArray() };
 
         long? ReadCount(int index) => reader.IsDBNull(index) ? null : reader.GetInt64(index);
     }

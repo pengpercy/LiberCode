@@ -99,7 +99,7 @@ public sealed partial class SettingsViewModel
         var cancellation = _localUsageReadCancellation;
         _localUsageReadCancellation = null;
         cancellation?.Cancel();
-        SetLocalTokenChart(null);
+        RetireModelFilter();
     }
 
     private static SettingsPage BuildUsagePage() => new(UsagePage, "用量",
@@ -193,8 +193,10 @@ public sealed partial class SettingsViewModel
         var tokens = FindDeviceRow(UsagePage, RecordedTokens);
         var reference = FindDeviceRow(UsagePage, ReferenceCosts);
         var status = FindDeviceRow(UsagePage, UsageStatus);
+        var wantedVersion = _localUsageVersion + 1;
         CancelLocalUsageRead();
-        var version = _localUsageVersion;
+        if (wantedVersion != _localUsageVersion || _localUsageViewClosed || SelectedPage?.Name != UsagePage) return;
+        var version = wantedVersion;
         var interval = FindDeviceRow(UsagePage, UsageInterval).Value;
         var read = interval switch
         {
@@ -203,27 +205,43 @@ public sealed partial class SettingsViewModel
             _ => null
         };
         if (_lastLocalUsage?.Interval != interval) _lastLocalUsage = null;
+        bool OwnsRead() => version == _localUsageVersion && !_localUsageViewClosed && SelectedPage?.Name == UsagePage;
         if (read is null)
         {
             var unavailable = _localUsageReader is null ? NoWorkspaceUsage : UsageUnavailable;
             status.SetInformationalHelp(unavailable);
+            if (!OwnsRead()) return;
             runs.SetInformationalHelp(unavailable);
+            if (!OwnsRead()) return;
             time.SetInformationalHelp(unavailable);
+            if (!OwnsRead()) return;
             tokens.SetInformationalHelp(unavailable);
+            if (!OwnsRead()) return;
             reference.SetInformationalHelp(unavailable);
             return;
         }
         if (_lastLocalUsage is { } previous)
+        {
             status.SetInformationalHelp(UsageRefreshing, previous.ReadAt.ToLocalTime());
+            if (!OwnsRead()) return;
+            // The filter is retired during refresh; restore the previous
+            // interval's all-model text instead of leaving a hidden subset.
+            SetMeasuredTokenHelp(tokens, previous.Summary);
+        }
         else
         {
             status.SetInformationalHelp(UsageLoading);
+            if (!OwnsRead()) return;
             runs.SetInformationalHelp(UsageLoading);
+            if (!OwnsRead()) return;
             time.SetInformationalHelp(UsageLoading);
+            if (!OwnsRead()) return;
             tokens.SetInformationalHelp(UsageLoading);
         }
         // Never display an older price projection as the current estimate.
+        if (!OwnsRead()) return;
         reference.SetInformationalHelp(UsageLoading);
+        if (!OwnsRead()) return;
         var cancellation = new CancellationTokenSource();
         _localUsageReadCancellation = cancellation;
         try
@@ -232,34 +250,45 @@ public sealed partial class SettingsViewModel
             if (version != _localUsageVersion || cancellation.IsCancellationRequested || _localUsageViewClosed || SelectedPage?.Name != UsagePage) return;
             var snapshot = new UsageSnapshot(summary, DateTimeOffset.UtcNow, interval);
             _lastLocalUsage = snapshot;
+            bool Owns() => version == _localUsageVersion && !cancellation.IsCancellationRequested &&
+                !_localUsageViewClosed && SelectedPage?.Name == UsagePage && ReferenceEquals(snapshot, _lastLocalUsage);
             if (summary.MalformedEvents > 0)
                 status.SetInformationalHelp(UsagePartial, snapshot.ReadAt.ToLocalTime(), summary.MalformedEvents);
             else
                 status.SetInformationalHelp(UsageCurrent, snapshot.ReadAt.ToLocalTime());
+            if (!Owns()) return;
             runs.SetInformationalHelp("本机现存会话中有 {0:N0} 次已开始并落盘的提供方执行，不含导入记录或复制的历史。",
                 summary.StartedRuns);
+            if (!Owns()) return;
             if (summary.TimedRuns == 0)
                 time.SetInformationalHelp("没有可用的耗时测量；不把缺失值当作零。");
             else
                 time.SetInformationalHelp("{0:N0}/{1:N0} 次有测量，总计 {2:N3} 秒。不含准备、排队和本地保存耗时。",
                     summary.TimedRuns, summary.StartedRuns, summary.ProviderMilliseconds / 1000m);
+            if (!Owns()) return;
             SetMeasuredTokenHelp(tokens, summary);
+            if (!Owns()) return;
             SetReferenceCostHelp(reference, summary);
-            SetLocalTokenChart(summary.MeasuredTokens?.Chart);
+            if (!Owns()) return;
+            PublishModelFilter(snapshot, version);
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
         catch (Exception exception) when (exception is DbException or IOException or UnauthorizedAccessException)
         {
             if (version != _localUsageVersion || cancellation.IsCancellationRequested || _localUsageViewClosed || SelectedPage?.Name != UsagePage) return;
             reference.SetInformationalHelp("本机参考估算不可用。");
+            if (!OwnsRead()) return;
             if (_lastLocalUsage is { } stale)
             {
                 status.SetInformationalHelp(UsageStale, stale.ReadAt.ToLocalTime());
                 return;
             }
             status.SetInformationalHelp(UsageUnavailable);
+            if (!OwnsRead()) return;
             runs.SetInformationalHelp(UsageUnavailable);
+            if (!OwnsRead()) return;
             time.SetInformationalHelp(UsageUnavailable);
+            if (!OwnsRead()) return;
             tokens.SetInformationalHelp(UsageUnavailable);
         }
         finally

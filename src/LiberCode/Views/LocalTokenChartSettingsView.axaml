@@ -2,6 +2,21 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:LiberCode.ViewModels" xmlns:local="using:LiberCode.Controls"
              x:Class="LiberCode.Views.LocalTokenChartSettingsView" x:DataType="vm:SettingsViewModel">
+    <StackPanel>
+    <Border Classes="setCard" Padding="13,11" Margin="0,0,0,15" IsVisible="{Binding HasLocalTokenModels}">
+        <StackPanel Spacing="8">
+            <TextBlock Text="{local:UiString '本机模型 Token 筛选'}" FontWeight="SemiBold" />
+            <TextBlock Classes="muted" TextWrapping="Wrap"
+                       Text="{local:UiString '只筛选模型 Token、时段图和参考费率行；执行和无效观测计数仍覆盖整个时段。'}" />
+            <ComboBox Name="LocalTokenModelFilter" ItemsSource="{Binding LocalTokenModelChoices}"
+                      SelectedItem="{Binding LocalTokenModelChoiceSelection, Mode=TwoWay}"
+                      AutomationProperties.Name="{local:UiString '本机模型 Token 筛选'}" HorizontalAlignment="Stretch">
+                <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:LocalTokenModelChoice"><TextBlock Text="{Binding Label}" /></DataTemplate>
+                </ComboBox.ItemTemplate>
+            </ComboBox>
+        </StackPanel>
+    </Border>
     <Border Classes="setCard" Padding="13,11" Margin="0,0,0,15" IsVisible="{Binding HasLocalTokenChart}">
         <StackPanel Spacing="8">
             <TextBlock Text="{local:UiString '本机 Token 时段图'}" FontWeight="SemiBold" />
@@ -48,4 +63,5 @@
                                  TextWrapping="Wrap" AutomationProperties.Name="{Binding LocalTokenChartSelection.Detail}" />
         </StackPanel>
     </Border>
+    </StackPanel>
 </UserControl>
