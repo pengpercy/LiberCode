@@ -291,7 +291,7 @@ public sealed partial class MainWindowViewModel
     {
         var wake = record.Execution?.IsAgentWake == true;
         var live = model?.IsLive == true;
-        var assistant = live ? model!.StreamingText : model?.AssistantMessage ??
+        var assistant = live ? model!.PresentedStreamingText : model?.AssistantMessage ??
             DemoConversation.TranslateMarkdown(record.WorkLog?.FinalMarkdown ?? record.AssistantMarkdown);
         var literalPre = SupportsLiteralPreTranscript && !live && model?.IsReadOnlyConversation != true &&
             PlainPreTranscript.HasExactRecordSource(record, assistant) &&
@@ -336,7 +336,7 @@ public sealed partial class MainWindowViewModel
 
     private void OnFindLiveChanged(object? sender, PropertyChangedEventArgs args)
     {
-        if (args.PropertyName is not (nameof(ChatTurnViewModel.StreamingText) or nameof(ChatTurnViewModel.PresentedWorkRows) or
+        if (args.PropertyName is not (nameof(ChatTurnViewModel.PresentedStreamingText) or nameof(ChatTurnViewModel.PresentedWorkRows) or
             nameof(ChatTurnViewModel.HasNativeSteerInputs) or nameof(ChatTurnViewModel.IsLive))) return;
         ScheduleFindLiveRefresh();
     }

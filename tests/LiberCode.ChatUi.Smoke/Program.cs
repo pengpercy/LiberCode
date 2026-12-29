@@ -266,6 +266,11 @@ if (only == "native-streamed-typescript-highlight")
     ChatControlChecks.NativeStreamedTypeScriptHighlight();
     return 0;
 }
+if (only == "native-paragraph-response-streaming")
+{
+    ChatControlChecks.NativeParagraphResponseStreaming();
+    return 0;
+}
 if (only == "native-streaming-selection")
 {
     ChatControlChecks.NativeStreamingSelection();

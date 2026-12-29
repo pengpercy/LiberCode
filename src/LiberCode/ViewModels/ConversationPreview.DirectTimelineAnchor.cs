@@ -85,6 +85,9 @@ public sealed partial class MainWindowViewModel
         ThreadRecord? durable, ComposerSubmission submission, bool delegated) =>
         new(turn, ComposerAttachmentRoot)
         {
+            ParagraphResponseStreaming = Settings.ParagraphResponseStreaming && !delegated &&
+                PersistentEngine is not null && !IsScheduledWorker && !IsViewingNativeAgent &&
+                OwnsLocalQueuedTimeline && ActiveThread?.ThreadId == thread.ThreadId && ExactLocalDirectTimelineProvider(turn),
             IsLive = true, HideSuccessfulTools = Settings.HideSuccessfulTools,
             ExpectsAttachments = submission.Attachments.Count > 0, ConversationProviders = Providers,
             DirectFollowUpAnchor = !delegated && PersistentEngine is not null && !IsScheduledWorker &&

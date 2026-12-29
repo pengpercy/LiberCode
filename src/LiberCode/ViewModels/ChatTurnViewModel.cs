@@ -494,6 +494,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
 
     partial void OnStreamingTextChanged(string? oldValue, string newValue)
     {
+        UpdatePresentedStreamingText(oldValue ?? "", newValue);
         if (_liveActivityKey == "正在思考…" &&
             string.IsNullOrWhiteSpace(oldValue) != string.IsNullOrWhiteSpace(newValue))
             RefreshLiveActivityLabels();
@@ -535,6 +536,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
     }
     partial void OnIsLiveChanged(bool value)
     {
+        if (!value) FinishPresentedStreamingText();
         if (value)
         {
             _hasPresentedWork = true;

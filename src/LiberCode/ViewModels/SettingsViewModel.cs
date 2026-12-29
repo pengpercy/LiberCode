@@ -340,6 +340,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
     private const string SendSetting = "发送消息";
     private const string FollowUpSetting = "跟进消息";
     private const string ContinueMarkdownListsSetting = "自动续写 Markdown 列表";
+    private const string ParagraphResponseStreamingSetting = "按段展示流式回复";
     private const string SlashSkillsSetting = "在斜杠菜单中显示技能";
     private const string EffortSetting = "显示推理强度";
     private const string HideToolsSetting = "隐藏成功的工具调用";
@@ -413,7 +414,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
         ExpandToolDetails,
         FindDeviceRow(ChatPage, VoiceLanguageSetting).Value, ShowSkillsInSlashMenu, HideSuccessfulTools,
         OperatingSystem.IsLinux() ? HoldLocalDictation : _retainedHoldLocalDictation,
-        ContinueMarkdownLists);
+        ContinueMarkdownLists, ParagraphResponseStreaming);
 
     internal void BindComposerPreferences(ComposerPreferences saved, Action<ComposerPreferences> save)
     {
@@ -422,6 +423,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
         var effort = FindDeviceRow(ChatPage, EffortSetting);
         var skills = FindDeviceRow(ChatPage, SlashSkillsSetting);
         var lists = FindDeviceRow(ChatPage, ContinueMarkdownListsSetting);
+        var paragraphs = FindDeviceRow(ChatPage, ParagraphResponseStreamingSetting);
         var details = FindDeviceRow(ChatPage, DetailsSetting);
         var hideTools = FindDeviceRow(ChatPage, HideToolsSetting);
         var voiceLanguage = FindDeviceRow(ChatPage, VoiceLanguageSetting);
@@ -435,6 +437,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
         effort.IsEnabled = saved.ShowEffort;
         skills.IsEnabled = saved.ShowSkillsInSlashMenu;
         lists.IsEnabled = saved.ContinueMarkdownLists;
+        paragraphs.IsEnabled = saved.ParagraphResponseStreaming;
         hideTools.IsEnabled = saved.HideSuccessfulTools;
         details.Value = saved.ExpandToolDetails ? "展开" : "折叠";
         voiceLanguage.Value = LiberCode.Core.Composer.LocalDictationLanguage.Normalize(saved.VoiceLanguage);
@@ -455,7 +458,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
 
         // Initialize every row before subscribing so restoring a saved value
         // cannot replace the remaining settings with their defaults on startup.
-        foreach (var row in new[] { send, followUp, effort, skills, details, hideTools, voiceLanguage, lists })
+        foreach (var row in new[] { send, followUp, effort, skills, details, hideTools, voiceLanguage, lists, paragraphs })
             row.PropertyChanged += (_, args) =>
             {
                 if (args.PropertyName == (row.IsToggle ? nameof(SettingRowViewModel.IsEnabled) : nameof(SettingRowViewModel.Value)))
@@ -464,6 +467,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
     }
 
     internal bool RequiresComposerSendModifier(string? prompt) => ReadComposerPreferences().RequiresSendModifier(prompt);
+    internal bool ParagraphResponseStreaming => FindDeviceRow(ChatPage, ParagraphResponseStreamingSetting).IsEnabled;
     internal bool ContinueMarkdownLists => FindDeviceRow(ChatPage, ContinueMarkdownListsSetting).IsEnabled;
     internal bool ShowSkillsInSlashMenu => FindDeviceRow(ChatPage, SlashSkillsSetting).IsEnabled;
     public bool ShowEffort => FindDeviceRow(ChatPage, EffortSetting).IsEnabled;
@@ -896,6 +900,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
                     new(FollowUpSetting, "选择运行期间新消息的处理方式。", "中途引导", "中途引导", "排队"),
                     new(SlashSkillsSetting, "关闭后仍可用 $ 搜索技能。", true),
                     new(ContinueMarkdownListsSetting, "关闭后，换行不会自动添加列表标记。", true),
+                    new(ParagraphResponseStreamingSetting, "后续本机会话回复按完整段落展示；短暂停顿后显示余下文字。", false),
                     new(EffortSetting, "在模型按钮上显示推理强度。", true),
                     new(DetailsSetting, "选择工作记录的显示方式。", "折叠", "折叠", "展开"),
                     new(HideToolsSetting, "仅隐藏工作记录中已成功完成的工具调用，不删除历史。", false),

@@ -23,7 +23,8 @@ public sealed record ComposerPreferences(
     bool ShowSkillsInSlashMenu = true,
     bool HideSuccessfulTools = false,
     bool HoldLocalDictation = false,
-    bool ContinueMarkdownLists = true)
+    bool ContinueMarkdownLists = true,
+    bool ParagraphResponseStreaming = false)
 {
     private const string SendKey = "client.composer.sendShortcut";
     private const string FollowUpKey = "client.composer.followUp";
@@ -33,6 +34,7 @@ public sealed record ComposerPreferences(
     private const string HideSuccessfulToolsKey = "client.composer.hideSuccessfulTools";
     private const string HoldLocalDictationKey = "client.composer.holdLocalDictation";
     private const string ContinueMarkdownListsKey = "client.composer.continueMarkdownLists";
+    private const string ParagraphResponseStreamingKey = "client.composer.paragraphResponseStreaming";
     private const string VoiceLanguageKey = "client.composer.voiceLanguage";
 
     public bool RequiresSendModifier(string? prompt) =>
@@ -59,7 +61,8 @@ public sealed record ComposerPreferences(
         !bool.TryParse(read(SlashSkillsKey), out var skills) || skills,
         bool.TryParse(read(HideSuccessfulToolsKey), out var hide) && hide,
         bool.TryParse(read(HoldLocalDictationKey), out var hold) && hold,
-        !bool.TryParse(read(ContinueMarkdownListsKey), out var lists) || lists);
+        !bool.TryParse(read(ContinueMarkdownListsKey), out var lists) || lists,
+        bool.TryParse(read(ParagraphResponseStreamingKey), out var paragraphs) && paragraphs);
 
     public IReadOnlyList<(string Key, string Value)> StorageEntries() =>
     [
@@ -76,6 +79,7 @@ public sealed record ComposerPreferences(
         (HideSuccessfulToolsKey, HideSuccessfulTools ? "true" : "false"),
         (VoiceLanguageKey, Composer.LocalDictationLanguage.Normalize(VoiceLanguage)),
         (HoldLocalDictationKey, HoldLocalDictation ? "true" : "false"),
-        (ContinueMarkdownListsKey, ContinueMarkdownLists ? "true" : "false")
+        (ContinueMarkdownListsKey, ContinueMarkdownLists ? "true" : "false"),
+        (ParagraphResponseStreamingKey, ParagraphResponseStreaming ? "true" : "false")
     ];
 }
