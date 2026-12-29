@@ -133,7 +133,11 @@ public sealed class InMemoryOrchestrationEngine : IOrchestrationEngine
     {
         lock (_sync)
         {
-            var fork = ThreadFork.Create(source, turnId, title);
+            // As in the durable engine, the supplied record may be stale.
+            // Resolve the current source under the same lock as deletion.
+            if (!_threads.TryGetValue(source.ThreadId, out var current))
+                throw new KeyNotFoundException($"Thread not found: {source.ThreadId}");
+            var fork = ThreadFork.Create(current, turnId, title);
             _threads[fork.ThreadId] = fork;
             RecordEvent(fork.ThreadId, "thread.created", JsonSerializer.Serialize(fork, LiberCodeJsonContext.Default.ThreadRecord));
             return fork;

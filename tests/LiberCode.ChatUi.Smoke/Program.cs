@@ -150,6 +150,11 @@ if (only == "native-local-token-chart")
     ChatControlChecks.NativeLocalTokenChart();
     return 0;
 }
+if (only == "native-deleted-fork-source")
+{
+    ChatControlChecks.NativeDeletedForkSource();
+    return 0;
+}
 if (only == "native-local-model-token-usage")
 {
     ChatControlChecks.NativeLocalModelTokenUsage();
