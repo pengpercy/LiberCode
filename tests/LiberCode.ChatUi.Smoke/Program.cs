@@ -1073,6 +1073,11 @@ if (only == "native-diff-whitespace-full-source")
     ChatControlChecks.NativeDiffWhitespaceFullSource();
     return 0;
 }
+if (only == "native-diff-full-source-frozen59")
+{
+    ChatControlChecks.NativeDiffFullSourceFrozen59();
+    return 0;
+}
 if (only == "native-stale-diff-full-source")
 {
     ChatControlChecks.NativeStaleDiffFullSource();
