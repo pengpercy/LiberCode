@@ -867,6 +867,11 @@ if (only == "native-diff-cancel-on-hide")
     ChatControlChecks.DiffCancelOnHide();
     return 0;
 }
+if (only == "native-pr-seen-head-reload")
+{
+    ChatControlChecks.NativePrSeenHeadReload();
+    return 0;
+}
 if (only == "native-pr-passive-seen-head")
 {
     ChatControlChecks.NativePrPassiveSeenHead();
