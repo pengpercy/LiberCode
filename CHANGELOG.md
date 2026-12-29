@@ -1,5 +1,61 @@
 # Changelog
 
+## 0.1.69
+
+### 中文
+
+#### 本地用量图表、筛选与异常告警
+
+- 新增有界本地 token 用量周期图表（按小时/按天精确 `decimal` 分桶，避免重复计入缓存子集）。
+- 支持按精确原始模型 ID 筛选有界本地 token 用量。
+- 当检查到无效或被拒绝的本地用量观测条目时给出明确警告提示。
+
+#### 模型目录与 OpenCode 展示
+
+- 在已知本地模型目录路由上拒绝隐式旧版模型默认值；首轮对话前保留显式保存的空白 Claude 选项。
+- OpenCode 搜索中同名模型按来源明确区分。
+- 工作日志支持严格校验并展示有界字面 OpenCode `apply_patch` simple-add 补丁输出。
+
+#### Changes 差异审查、PR 与主题导入
+
+- 原生 Changes 视图保留各侧文件末尾换行标记（EOF newline markers），清晰说明捕获的 diff 计数并保护只读补丁索引。
+- 支持复制受保护的独立替换前/后行审查备注与原始删除行审查备注。
+- 支持通过显式只读重载确认精确 PR head。
+- 支持导入同系列的不同主题文件，避免覆盖已有注册表条目。
+
+#### 会话 Find、时间线锚点与侧栏
+
+- 在已结算的回复消息中绘制受保护的当前 Find 匹配高亮。
+- 普通本地追问保持锚定在时间线末尾。
+- 展开的侧栏分组排序拖拽预览避开 tooltip 重叠。
+
+### English
+
+#### Local usage chart, filtering, and warnings
+
+- Display a bounded local token usage period chart (hourly/daily buckets with exact `decimal` totals without double-counting cache subsets).
+- Filter bounded local token usage by exact original model ID.
+- Warn about rejected inspected local usage observations.
+
+#### Model catalogs and OpenCode presentation
+
+- Reject implicit legacy model defaults on known local catalog routes, and preserve explicitly saved blank Claude options before the first turn.
+- Distinguish same-name OpenCode search models by source.
+- Display strictly validated literal OpenCode simple-add patch output in work logs.
+
+#### Changes review, pull requests, and theme import
+
+- Preserve side-specific EOF newline markers in native Changes, explain captured diff counts, and preserve the read-only patch index.
+- Copy guarded isolated replacement before/after review notes and guarded original deleted-line review notes.
+- Acknowledge exact PR heads with an explicit read-only reload.
+- Import distinct same-family theme files without overwriting existing registry entries.
+
+#### Transcript Find, timeline anchoring, and sidebar
+
+- Draw guarded active Find match highlights in settled transcripts.
+- Keep ordinary local follow-ups anchored at the timeline end.
+- Preview expanded sidebar group rank reordering without tooltip overlap.
+
 ## 0.1.68
 
 ### 中文
