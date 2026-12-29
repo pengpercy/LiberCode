@@ -165,6 +165,11 @@ if (only == "native-raw-citation-drag-triple-click")
     ChatControlChecks.NativeRawCitationDragTripleClick();
     return 0;
 }
+if (only == "native-frozen-editor-file-pair")
+{
+    ChatControlChecks.NativeFrozenEditorSameFilePair();
+    return 0;
+}
 if (only == "native-editor-citations")
 {
     ChatControlChecks.NativeEditorCitations();
