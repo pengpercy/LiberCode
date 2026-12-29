@@ -1,7 +1,23 @@
+using LiberCode.Core.Orchestration;
+
 namespace LiberCode.ViewModels;
+
+// A presentation-only, ephemeral receipt owned by one exact settled turn.
+public sealed record SettledAssistantFindMark(ChatTurnViewModel Owner, string ThreadId, long Visit,
+    string Source, string Query, ThreadFindHit Hit);
 
 public sealed partial class ChatTurnViewModel
 {
+    private SettledAssistantFindMark? _settledAssistantFindMark;
+    public SettledAssistantFindMark? SettledAssistantFindMark => _settledAssistantFindMark;
+
+    internal void SetSettledAssistantFindMark(SettledAssistantFindMark? mark)
+    {
+        if (ReferenceEquals(_settledAssistantFindMark, mark)) return;
+        _settledAssistantFindMark = mark;
+        OnPropertyChanged(nameof(SettledAssistantFindMark));
+    }
+
     private bool _findWorkRevealed;
     private bool _findUserMessageRevealed;
 

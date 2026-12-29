@@ -364,6 +364,11 @@ public sealed partial class MarkdownBody : ContentControl
         if (change.Property == TurnProperty || change.Property == SourceTextProperty ||
             change.Property == DataContextProperty || change.Property == IsVisibleProperty)
             RetireExplicitBlankDrag();
+        if (change.Property == TurnProperty || change.Property == SourceTextProperty ||
+            change.Property == DataContextProperty || change.Property == IsVisibleProperty ||
+            change.Property == FindQueryProperty || change.Property == SettledFindMarkProperty ||
+            change.Property == IsStreamingReplyProperty)
+            ClearSettledFindMark();
         base.OnPropertyChanged(change);
         if (change.Property == TurnProperty || change.Property == SourceTextProperty ||
             change.Property == IsStreamingReplyProperty || change.Property == EnableSettledChatDataPngProperty)
@@ -423,11 +428,18 @@ public sealed partial class MarkdownBody : ContentControl
             if (!_renderDirty)
                 foreach (var block in _findBlocks) block.FindQuery = FindQuery;
         }
+        if (change.Property == SettledFindMarkProperty || change.Property == FindQueryProperty ||
+            change.Property == DataContextProperty || change.Property == IsVisibleProperty)
+        {
+            RefreshSettledFindMark();
+            QueueSettledFindMarkRefresh();
+        }
     }
 
     private void EnsureRendered()
     {
         if (!_renderDirty) return;
+        ClearSettledFindMark();
         _renderDirty = false;
         var source = SourceText ?? "";
         var files = Turn?.Record.ReferencedFiles ?? [];
@@ -470,6 +482,7 @@ public sealed partial class MarkdownBody : ContentControl
         {
             _canReusePrefix = true;
             ScheduleSettledDisclosureTransfer(source);
+            RefreshSettledFindMark();
             return;
         }
         if (source.Length == 0 && _renderedBody is null)
@@ -480,6 +493,7 @@ public sealed partial class MarkdownBody : ContentControl
             _renderedOpenExternally = openExternally;
             _renderedTurn = turn;
             ScheduleSettledDisclosureTransfer(source);
+            RefreshSettledFindMark();
             return;
         }
         var held = CaptureLiveSelection();
@@ -519,6 +533,8 @@ public sealed partial class MarkdownBody : ContentControl
         finally { _previousTypeScriptFence = null; }
         if (held is not null) RestoreLiveSelection(held);
         ScheduleSettledDisclosureTransfer(source);
+        RefreshSettledFindMark();
+        QueueSettledFindMarkRefresh();
     }
 
     private int _pendingQuotedFenceLine = -1;

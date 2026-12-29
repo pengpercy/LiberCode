@@ -793,7 +793,7 @@ b9254ad73dba2dc6	apps/web/src/components/chat/threadFind.test.ts	23	partial_veri
 65832b318b2fe2a0	apps/web/src/components/chat/threadFind.test.ts	64	gap_confirmed	-	无 T3 老服务端技能上传回退。
 1aa4d55c66f1ad00	apps/web/src/components/chat/threadFindHighlights.browser.test.tsx	14	verified	native-find-visible-ranges	原生跨格式片段生成冻结输入的三处有序高亮。
 4c8006d6c2077569	apps/web/src/components/chat/threadFindHighlights.browser.test.tsx	26	verified	native-find-crlf-highlights	Linux dual-theme native Find highlights suffix and complete original CRLF phrase inside one prose block; literal text and separate blocks remain isolated.
-c0a94f9703009335	apps/web/src/components/chat/threadFindHighlights.browser.test.tsx	56	gap_confirmed	-	原生虚拟行不具备网页视口 Highlight Registry 和离屏 Range 重新登记契约。
+c0a94f9703009335	apps/web/src/components/chat/threadFindHighlights.browser.test.tsx	56	partial_verified	native-thread-find-active-viewport	Linux 双主题真实 MainWindow 普通已完成回复：精确单段原始文字与布局同一处命中独立描边，活动远端命中保留，实际滚动离开时原控件撤标，返回后重新挂载精确第二处；近端三处及文本增量第四处原生布局重算，清理查询和已捕获源身份保护、同步退役不遗留描边。不声明 CSS Highlight Registry、富 Markdown/活动轮次或远端浏览器等价。
 279780d802eff6dd	apps/web/src/components/chat/threadFindStore.test.ts	29	verified	native-find-reopen-visible-occurrence	原生会话查找保持原始查询空格；滚到同一普通回复第二处命中后，再按快捷键精确选中该处并聚焦，不触发重滚动。
 35535e9b4785ce3d	apps/web/src/components/chat/threadFindStore.test.ts	52	partial_verified	RightPanelTabs.axaml; MessagesTimeline.axaml.cs	原生侧聊与主视口回调分离；不是同一双注册时间线的共享 store。
 6aec50614c0ec305	apps/web/src/components/chat/threadFindStore.test.ts	72	verified	native-thread-find-modal-routes	Linux 原生深浅主题：实际 Mod+F 输入 x，同一会话侧栏重选及真实 Settings、Usage（独立入口、实际用量页）保留原查询、命中和可见高亮；切换另一会话及重开后进入无会话项目草稿均关闭并清空查找。两会话历史、三个独立草稿及队列不变。仅对应冻结四个原生导航语义，不声明网页路由内部实现或其他平台实机。

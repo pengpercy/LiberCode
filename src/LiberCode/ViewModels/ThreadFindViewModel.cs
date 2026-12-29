@@ -11,6 +11,8 @@ namespace LiberCode.ViewModels;
 public sealed partial class MainWindowViewModel
 {
     private const int MaxThreadFindHits = 50_000;
+    internal const string SettledFindProjectPropertyName = nameof(CurrentProject);
+    internal bool HasLocalSettledFindProject => CurrentProject is { IsRemote: false };
     private CancellationTokenSource? _threadFindSearch;
     private IDisposable? _threadFindLiveRefresh;
     private ChatTurnViewModel? _observedFindLiveTurn;
@@ -21,6 +23,33 @@ public sealed partial class MainWindowViewModel
     private long _threadFindNavigation;
     private ThreadFindAnnouncement? _threadFindAnnouncement;
     private ChatTurnViewModel? _markedFindTurn;
+    private long _settledFindMarkGeneration;
+    private SettledFindProjection? _settledFindProjection;
+
+    private sealed record SettledFindProjection(ThreadFindHit[] Hits, string ThreadId, long Visit, string Query,
+        IReadOnlyDictionary<string, string?> Sources);
+
+    private static bool IsSettledAssistantMarkHit(ThreadFindHit hit) =>
+        hit is { IsUser: false, ProgressIndex: null, AttachmentIndex: null, PlanActivityIndex: null,
+            NativeSteerIndex: null, PlanItemId: null, IsPlanTitle: false };
+
+    private static IReadOnlyDictionary<string, string?> CaptureSettledFindSources(
+        IReadOnlyList<FindTurnSnapshot> turns, IEnumerable<ThreadFindHit> hits, CancellationToken cancellation)
+    {
+        // At most the existing capped search hits; retain references to exact
+        // captured immutable source strings, not additional transcript copies.
+        var candidates = hits.Where(IsSettledAssistantMarkHit).Select(hit => hit.TurnId)
+            .ToHashSet(StringComparer.Ordinal);
+        var result = new Dictionary<string, string?>(StringComparer.Ordinal);
+        foreach (var turn in turns)
+        {
+            cancellation.ThrowIfCancellationRequested();
+            if (!candidates.Contains(turn.TurnId)) continue;
+            if (!result.TryAdd(turn.TurnId, turn.SettledFindMarkEligible ? turn.Assistant : null))
+                result[turn.TurnId] = null; // duplicate identity is never an exact source receipt
+        }
+        return result;
+    }
 
     internal event Action? ThreadFindFocusRequested;
     internal string? FindRevealedWorkTurn { get; private set; }
@@ -135,7 +164,12 @@ public sealed partial class MainWindowViewModel
         int? startAttachmentIndex = null, ThreadMessageHit.ExactOccurrence? preferredOccurrence = null)
     {
         if (!IsThreadFindOpen) return;
+        var markGeneration = ++_settledFindMarkGeneration;
+        _settledFindProjection = null;
+        _markedFindTurn?.SetSettledAssistantFindMark(null);
+        if (markGeneration != _settledFindMarkGeneration || !IsThreadFindOpen) return;
         var owner = ActiveThread?.ThreadId;
+        var markVisit = ComposerDraftVisit;
         _threadFindSearch?.Cancel();
         _threadFindSearch = null;
         var query = ThreadFindQuery.Trim();
@@ -179,11 +213,16 @@ public sealed partial class MainWindowViewModel
                 try
                 {
                     await Task.Delay(100, token);
-                    var hits = await Task.Run(() => turns.SelectMany(turn =>
-                        ThreadFind.TranscriptHits(turn.TurnId, turn.User, turn.Assistant, turn.Progress,
-                            turn.Activities, turn.Files, turn.Attachments, turn.NativeSteerInputs,
-                            DemoConversation.TranslateMarkdown, query, token, webReferenceLinks: turn.WebReferenceLinks, plainEqualsHeadings: turn.PlainSettledReplyBlocks, plainThematicDividers: turn.PlainSettledReplyBlocks, literalPre: turn.LiteralPre))
-                        .Take(MaxThreadFindHits + 1).ToArray(), token);
+                    var (hits, exactSources) = await Task.Run(() =>
+                    {
+                        var matches = turns.SelectMany(turn => ThreadFind.TranscriptHits(turn.TurnId, turn.User,
+                            turn.Assistant, turn.Progress, turn.Activities, turn.Files, turn.Attachments,
+                            turn.NativeSteerInputs, DemoConversation.TranslateMarkdown, query, token,
+                            webReferenceLinks: turn.WebReferenceLinks, plainEqualsHeadings: turn.PlainSettledReplyBlocks,
+                            plainThematicDividers: turn.PlainSettledReplyBlocks, literalPre: turn.LiteralPre))
+                            .Take(MaxThreadFindHits + 1).ToArray();
+                        return (matches, CaptureSettledFindSources(turns, matches.Take(MaxThreadFindHits), token));
+                    }, token);
                     if (_threadFindSearch != source || !IsThreadFindOpen || ActiveThread?.ThreadId != owner) return;
                     if (hits.Length == 0)
                     {
@@ -193,6 +232,8 @@ public sealed partial class MainWindowViewModel
                     _threadFindHasMore = hits.Length > MaxThreadFindHits;
                     if (_threadFindHasMore) hits = hits[..MaxThreadFindHits];
                     _threadFindHits = hits;
+                    _settledFindProjection = owner is not null && ComposerDraftVisit == markVisit && ThreadFindQuery.Trim() == query
+                        ? new(hits, owner, markVisit, query, exactSources) : null;
                     var index = previous is null ? -1 : Array.FindIndex(hits, hit => hit.MatchesSameVisibleOccurrence(previous));
                     if (index < 0 && preferredOccurrence is { } preferred && ActiveThread?.ImportedConversation is null &&
                         EnumerateTimelineHistory().Any(item => item.Record.TurnId == startTurn && !item.Record.IsInherited &&
@@ -243,7 +284,8 @@ public sealed partial class MainWindowViewModel
     private sealed record FindTurnSnapshot(string TurnId, string User, string Assistant,
         IReadOnlyList<TurnProgressMessage> Progress, IReadOnlyList<TurnActivityItem> Activities,
         IReadOnlyList<InlineFileReference> Files, IReadOnlyList<MessageAttachment> Attachments,
-        IReadOnlyList<string> NativeSteerInputs, bool WebReferenceLinks, bool PlainSettledReplyBlocks, bool LiteralPre);
+        IReadOnlyList<string> NativeSteerInputs, bool WebReferenceLinks, bool PlainSettledReplyBlocks, bool LiteralPre,
+        bool SettledFindMarkEligible);
 
     private FindTurnSnapshot Snapshot(ChatTurnRecord record, ChatTurnViewModel? model)
     {
@@ -254,6 +296,11 @@ public sealed partial class MainWindowViewModel
         var literalPre = SupportsLiteralPreTranscript && !live && model?.IsReadOnlyConversation != true &&
             PlainPreTranscript.HasExactRecordSource(record, assistant) &&
             (model is null || model.HasFinalReply && model.AssistantDisplayMarkdown == assistant);
+        var settledFindMarkEligible = SupportsLiteralPreTranscript && CurrentProject is { IsRemote: false } &&
+            !live && !record.IsInherited && model?.IsReadOnlyConversation != true &&
+            record.Execution is not { Status: not ThreadStatus.Completed } &&
+            assistant.Length is > 0 and <= 4096 && !assistant.Contains('\n') && !assistant.Contains('\r') &&
+            (model is null || model.HasFinalReply && model.AssistantDisplayMarkdown == assistant);
         return new(record.TurnId,
             wake ? "" : model?.UserMessage ?? UiText.T(record.UserMessage),
             assistant,
@@ -262,7 +309,8 @@ public sealed partial class MainWindowViewModel
             record.ReferencedFiles,
             wake ? [] : model?.SentAttachmentRecords ?? SentAttachmentPresentation.DisplayedRecords(record.Attachments),
             model?.NativeSteerInputs ?? record.Execution?.SteerTexts() ?? [],
-            !live && ChatTurnViewModel.HasReferenceLinkSource(record), !live && ChatTurnViewModel.HasReferenceLinkSource(record), literalPre);
+            !live && ChatTurnViewModel.HasReferenceLinkSource(record), !live && ChatTurnViewModel.HasReferenceLinkSource(record), literalPre,
+            settledFindMarkEligible);
     }
 
     private void ObserveFindLiveTurn()
@@ -315,8 +363,13 @@ public sealed partial class MainWindowViewModel
 
     private void SetThreadFindIndex(int index, bool scroll = true)
     {
+        var markGeneration = ++_settledFindMarkGeneration;
+        var markProjection = _settledFindProjection;
+        var selectedHits = _threadFindHits;
+        _markedFindTurn?.SetSettledAssistantFindMark(null);
+        if (markGeneration != _settledFindMarkGeneration || !ReferenceEquals(selectedHits, _threadFindHits)) return;
         _threadFindIndex = index;
-        var active = _threadFindHits[index];
+        var active = selectedHits[index];
         var keepsWorkOpen = _markedFindTurn?.Record.TurnId == active.TurnId &&
             (active.ProgressIndex is not null || active.PlanActivityIndex is not null);
         var keepsUserMessageOpen = _markedFindTurn?.Record.TurnId == active.TurnId &&
@@ -354,6 +407,25 @@ public sealed partial class MainWindowViewModel
         else if (scroll)
             OnPropertyChanged(nameof(ActiveThreadFindHit));
         NotifyFindCount();
+
+        // Synchronous bindings/observers may close Find, move its selection,
+        // leave and revisit the route, or replace the source before publishing.
+        // A marker is derived only from this precise accepted search result.
+        if (markGeneration != _settledFindMarkGeneration || !ReferenceEquals(markProjection, _settledFindProjection) ||
+            markProjection is null || !ReferenceEquals(markProjection.Hits, _threadFindHits) ||
+            _threadFindIndex != index || !IsThreadFindOpen || ActiveThreadFindHit != active ||
+            ActiveThread?.ThreadId != markProjection.ThreadId || ComposerDraftVisit != markProjection.Visit ||
+            ThreadFindQuery.Trim() != markProjection.Query || markProjection.Query.Length == 0 ||
+            !SupportsLiteralPreTranscript || CurrentProject is not { IsRemote: false } ||
+            !IsSettledAssistantMarkHit(active) ||
+            _markedFindTurn is not { IsLive: false, IsReadOnlyConversation: false } owner ||
+            owner.Record.TurnId != active.TurnId || owner.Record.IsInherited ||
+            owner.Record.Execution is { Status: not ThreadStatus.Completed } ||
+            !ActiveTurns.Any(turn => ReferenceEquals(turn, owner)) ||
+            !markProjection.Sources.TryGetValue(active.TurnId, out var literal) || literal is null ||
+            owner.AssistantMessage != literal || owner.AssistantDisplayMarkdown != literal) return;
+        owner.SetSettledAssistantFindMark(new(owner, markProjection.ThreadId, markProjection.Visit,
+            literal, markProjection.Query, active));
     }
 
     private void NotifyFindCount()
@@ -377,6 +449,10 @@ public sealed partial class MainWindowViewModel
 
     private void ClearThreadFindHits(bool failed = false)
     {
+        var markGeneration = ++_settledFindMarkGeneration;
+        _settledFindProjection = null;
+        _markedFindTurn?.SetSettledAssistantFindMark(null);
+        if (markGeneration != _settledFindMarkGeneration) return;
         UnmarkFindTurn();
         _threadFindHits = [];
         _threadFindHasMore = false;
