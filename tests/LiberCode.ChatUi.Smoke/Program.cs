@@ -150,6 +150,11 @@ if (only == "native-local-token-model-filter")
     ChatControlChecks.NativeLocalTokenModelFilter();
     return 0;
 }
+if (only == "native-local-reference-cost-chart")
+{
+    ChatControlChecks.NativeLocalReferenceCostChart();
+    return 0;
+}
 if (only == "native-local-token-chart")
 {
     ChatControlChecks.NativeLocalTokenChart();

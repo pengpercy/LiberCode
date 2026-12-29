@@ -2841,3 +2841,11 @@ GitHub 动态观察超出安全读取范围或编码无效。	GitHub activity ob
 本机最近检测：{0:G}	Local last checked: {0:G}
 按段展示流式回复	Show streaming replies by paragraph
 后续本机会话回复按完整段落展示；短暂停顿后显示余下文字。	Show subsequent local replies by complete paragraph, then reveal remaining text after a short pause.
+无完整本机观测	No complete local observation
+无可估算金额；未定价 {0:N0} 条	No estimable amount; {0:N0} unpriced observations
+已知手动费率参考金额 USD {0}（{1:N0} 条）；未定价 {2:N0} 条	Known manual-rate reference amount USD {0} ({1:N0} observations); {2:N0} unpriced
+本机手动费率参考时段图	Local manual-rate reference chart
+仅已定价的本机完整观测应用当前手动费率；未定价和空白不是零费用，不是账单或账户用量。	Current manual rates apply only to priced complete local observations; unpriced and empty do not mean zero cost, and this is not billing or account usage.
+无观测	No observation
+未定价	Unpriced
+部分已定价	Partially priced

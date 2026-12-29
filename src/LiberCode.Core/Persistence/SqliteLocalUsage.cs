@@ -93,8 +93,8 @@ public sealed partial class SqliteOrchestrationEngine
             activity = new(reader.GetInt64(0), reader.GetInt64(1), reader.GetInt64(2), reader.GetInt64(3));
         }
         // Read measured counts from the very same read snapshot and time range.
-        var tokens = ReadLocalMeasuredTokens(conn, snapshot, start, end, includeThrough, out var rejected);
-        var reference = ReadLocalReferenceCosts(conn, snapshot, tokens);
+        var tokens = ReadLocalMeasuredTokens(conn, snapshot, start, end, includeThrough, out var rejected, out var periods);
+        var reference = ReadLocalReferenceCosts(conn, snapshot, tokens, periods);
         snapshot.Commit();
         return activity with { MeasuredTokens = tokens, ReferenceCosts = reference, RejectedMeasuredTokenRows = rejected };
     }

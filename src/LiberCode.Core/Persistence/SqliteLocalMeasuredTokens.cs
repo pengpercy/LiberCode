@@ -13,9 +13,11 @@ public sealed partial class SqliteOrchestrationEngine
     private const int LocalMeasuredModelLimit = 64;
 
     private static LocalMeasuredTokenSummary? ReadLocalMeasuredTokens(SqliteConnection connection,
-        SqliteTransaction snapshot, DateTimeOffset start, DateTimeOffset end, bool includeThrough, out int rejected)
+        SqliteTransaction snapshot, DateTimeOffset start, DateTimeOffset end, bool includeThrough, out int rejected,
+        out IReadOnlyDictionary<(ProviderDriverKind Driver, string Model), LocalModelTokenSummary?[]> periodObservations)
     {
         rejected = 0;
+        periodObservations = new Dictionary<(ProviderDriverKind, string), LocalModelTokenSummary?[]>();
         using var command = connection.CreateCommand();
         command.Transaction = snapshot;
         // Only constant internal paths enter this SQL builder. Null means an
@@ -111,6 +113,9 @@ public sealed partial class SqliteOrchestrationEngine
         var groups = new Dictionary<(ProviderDriverKind Driver, string Model), LocalModelTokenSummary>();
         var chart = new LocalTokenChartBuilder(start, end, includeThrough);
         var modelCharts = new Dictionary<(ProviderDriverKind Driver, string Model), LocalTokenChartBuilder>();
+        // Only bounded aggregate counters per already-admitted model/bucket;
+        // never retain event bodies or perform another event scan for pricing.
+        var periods = new Dictionary<(ProviderDriverKind Driver, string Model), LocalModelTokenSummary?[]>();
         using var reader = command.ExecuteReader();
         var inspected = 0;
         while (reader.Read())
@@ -150,11 +155,12 @@ public sealed partial class SqliteOrchestrationEngine
                 }
                 group = new(driver, model, 0, 0, 0, 0, 0, 0, 0);
                 modelCharts.Add(key, new LocalTokenChartBuilder(start, end, includeThrough));
+                periods.Add(key, new LocalModelTokenSummary?[chart.PeriodCount]);
             }
             var timestamp = reader.IsDBNull(8) ? null : reader.GetString(8);
             var total = (decimal)knownInput + knownOutput;
             chart.Add(timestamp, driver, total);
-            modelCharts[key].Add(timestamp, driver, total);
+            var periodIndex = modelCharts[key].Add(timestamp, driver, total);
             // Both providers report total input with cache subsets already
             // included. Never substitute last-response/thread totals or add
             // cache subsets again. Decimal totals cannot overflow this bound.
@@ -168,15 +174,27 @@ public sealed partial class SqliteOrchestrationEngine
             // complete enough for pricing, even when aggregate fields exist.
             var priceEligible = driver == ProviderDriverKind.Claude && read.HasValue && write.HasValue &&
                 knownInput <= claudeCounterMaximum && knownOutput <= claudeCounterMaximum && reader.GetInt64(7) == 1;
-            groups[key] = group with { Records = group.Records + 1,
-                ReferenceEligibleRecords = group.ReferenceEligibleRecords + (priceEligible ? 1 : 0),
-                Input = group.Input + knownInput, Output = group.Output + knownOutput,
-                CacheRead = group.CacheRead + (read ?? 0), CacheReadRecords = group.CacheReadRecords + (read.HasValue ? 1 : 0),
-                CacheWrite = group.CacheWrite + (write ?? 0), CacheWriteRecords = group.CacheWriteRecords + (write.HasValue ? 1 : 0) };
+            groups[key] = AddObservation(group);
+            if (periodIndex >= 0)
+            {
+                var buckets = periods[key];
+                buckets[periodIndex] = AddObservation(buckets[periodIndex] ??
+                    new LocalModelTokenSummary(driver, model, 0, 0, 0, 0, 0, 0, 0));
+            }
+
+            LocalModelTokenSummary AddObservation(LocalModelTokenSummary current) => current with
+            {
+                Records = current.Records + 1,
+                ReferenceEligibleRecords = current.ReferenceEligibleRecords + (priceEligible ? 1 : 0),
+                Input = current.Input + knownInput, Output = current.Output + knownOutput,
+                CacheRead = current.CacheRead + (read ?? 0), CacheReadRecords = current.CacheReadRecords + (read.HasValue ? 1 : 0),
+                CacheWrite = current.CacheWrite + (write ?? 0), CacheWriteRecords = current.CacheWriteRecords + (write.HasValue ? 1 : 0)
+            };
         }
         if (groups.Count == 0) return null;
         var rows = groups.Values.OrderBy(row => row.Driver).ThenBy(row => row.ModelId, StringComparer.Ordinal).ToArray();
         var completeChart = chart.Build();
+        if (completeChart is not null) periodObservations = periods;
         // A globally unproven timestamp suppresses all charts, even when an
         // individual model's timestamps happen to be valid.
         return new(rows) { Chart = completeChart, ModelCharts = completeChart is null ? [] :
