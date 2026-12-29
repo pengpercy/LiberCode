@@ -1434,21 +1434,16 @@ public sealed partial class TerminalCanvas : Control
         // Only the proven X11 route cancels its derived TextInput when the raw key is handled.
         // Leave layout-consumed modifiers, compose results and independent IME commits to text input.
         if (OperatingSystem.IsLinux() && !e.Handled && IsFocused && IsEffectivelyVisible &&
-            ReferenceEquals(e.Source, this) && TopLevel.GetTopLevel(this) is not null &&
-            ReferenceEquals(_boundSession, Session) && _boundSession is { RemoteHost: null, LifecycleRoute: null, InteractiveRoute: null or { Host: null } } &&
+            ReferenceEquals(e.Source, this) && TopLevel.GetTopLevel(this) is Window { IsActive: true } metaWindow &&
+            ReferenceEquals(_boundSession, Session) && _boundSession is { RemoteHost: null, LifecycleRoute: null, InteractiveRoute: null or { Host: null } } metaTab &&
             mods == KeyModifiers.Alt && e.KeyDeviceType == KeyDeviceType.Keyboard &&
             e.PlatformKeyInfo is { Format: KnownPlatformKeyInfoFormats.X11 } &&
             e.ConsumedModifiers is { } consumed && (consumed & KeyModifiers.Alt) == 0 &&
             e.Key is >= Key.A and <= Key.Z &&
             e.KeySymbol is { Length: 1 } metaLetter && char.IsAsciiLetter(metaLetter[0]) &&
-            e.KeyText == metaLetter && e.AlternateKeyText == metaLetter)
-        {
-            ResetScrollbackPosition();
-            ClearTerminalSelection();
-            QueueTerminalInput("\u001b" + metaLetter, static (target, value) => target.SendText(value));
-            e.Handled = true;
+            e.KeyText == metaLetter && e.AlternateKeyText == metaLetter &&
+            TryDispatchOwnedLinuxRawKey(e, metaTab, metaWindow, () => "\u001b" + metaLetter, requireCycleOwner: false))
             return;
-        }
 
         if (TryHandleLinuxApplicationKeypad(e)) return;
         var appCursor = _boundSession.ScreenBuffer.ApplicationCursorKeys;

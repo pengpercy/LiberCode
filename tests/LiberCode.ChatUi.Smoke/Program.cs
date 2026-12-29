@@ -1188,6 +1188,11 @@ if (only == "native-terminal-meta-letter")
     ChatControlChecks.NativeTerminalMetaLetter();
     return 0;
 }
+if (only == "native-terminal-meta-letter-retirement")
+{
+    ChatControlChecks.NativeTerminalMetaLetter(verifyRetirement: true);
+    return 0;
+}
 if (only == "native-terminal-function-keys")
 {
     ChatControlChecks.NativeTerminalFunctionKeys();

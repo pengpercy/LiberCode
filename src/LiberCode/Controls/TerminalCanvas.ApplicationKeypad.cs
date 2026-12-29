@@ -25,6 +25,37 @@ public sealed partial class TerminalCanvas
                 InteractiveRoute: null or { Host: null } } tab ||
             TopLevel.GetTopLevel(this) is not Window { IsActive: true } window) return false;
 
+        return TryDispatchOwnedLinuxRawKey(args, tab, window, Encode);
+
+        string? Encode()
+        {
+            const uint keypadBegin = 0xff9d;
+            const uint keypadZero = 0xffb0;
+            // KP_Begin has no direct X11 logical mapping in Avalonia 12.2;
+            // its physical-key fallback is NumPad5. The frozen DOM calls it Clear.
+            // No ordinary Clear/NumPad5 or nonkeypad text acquires this route.
+            if (keySym == keypadBegin && args.PhysicalKey == PhysicalKey.NumPad5 &&
+                args.Key is Key.NumPad5 or Key.Clear && string.IsNullOrEmpty(args.KeyText) &&
+                string.IsNullOrEmpty(args.AlternateKeyText) && string.IsNullOrEmpty(args.KeySymbol))
+                return tab.ScreenBuffer.EncodePlainKeypadCenter();
+
+            if (keySym < keypadZero || keySym > keypadZero + 9) return null;
+            var digit = (int)(keySym - keypadZero);
+            if (args.Key != (Key)((int)Key.NumPad0 + digit) ||
+                args.PhysicalKey != (PhysicalKey)((int)PhysicalKey.NumPad0 + digit)) return null;
+            var text = ((char)('0' + digit)).ToString();
+            if (args.KeySymbol != text || args.KeyText != text || args.AlternateKeyText != text) return null;
+            // Numeric keysym plus these exact metadata prove the numeric
+            // representation, without guessing which modifier is NumLock.
+            return tab.ScreenBuffer.EncodeApplicationKeypadDigit(digit);
+        }
+    }
+
+    // Reuse the keypad admission boundary for the existing X11 Meta-letter
+    // route. This does not add key recognition or any new terminal route.
+    private bool TryDispatchOwnedLinuxRawKey(KeyEventArgs args, TerminalTab tab, Window window, Func<string?> encode,
+        bool requireCycleOwner = true)
+    {
         // ResetScrollbackPosition can synchronously publish a viewport change.
         // Capture the exact input attachment and workspace/route before that
         // publication, never read a replacement bound session afterward.
@@ -33,7 +64,11 @@ public sealed partial class TerminalCanvas
         var context = DataContext;
         var route = tab.InteractiveRoute;
         var workspaceVisit = (context as MainWindowViewModel)?.ComposerDraftVisit;
-        if (!Current() || Encode() is not { } sequence) return false;
+        // Meta already supported an ordinary local project draft (no
+        // thread ID), scratch, and the existing legacy displayed route.
+        // The keypad admission remains its original stricter cycle owner.
+        var metaRoute = requireCycleOwner ? null : (context as MainWindowViewModel)?.CaptureInspectorTerminalFocusOwner();
+        if (!Current() || encode() is not { } sequence) return false;
         args.Handled = true;
         // The viewport event is synchronous and may temporarily lose or
         // restore this same attachment/focus. The final ordinary predicates
@@ -75,7 +110,7 @@ public sealed partial class TerminalCanvas
         // A stale raw key stays consumed: derived plain text must not leak
         // into a replacement even when one is focused in the same canvas.
         // Recheck mode as well if the synchronous callback changed VT state.
-        if (Volatile.Read(ref retired) != 0 || !Current() || Encode() != sequence) return true;
+        if (Volatile.Read(ref retired) != 0 || !Current() || encode() != sequence) return true;
         ClearTerminalSelection();
         _inputAttachment.Send(tab, sequence, static (target, value) => target.SendText(value),
             static error => AppDiagnostics.Event("terminal.input_dispatch_failed", error));
@@ -88,9 +123,17 @@ public sealed partial class TerminalCanvas
             ReferenceEquals(_boundSession, tab) && ReferenceEquals(Session, tab) && ReferenceEquals(DataContext, context) &&
             ReferenceEquals(tab.InteractiveRoute, route) && tab.RemoteHost is null && tab.LifecycleRoute is null &&
             (context is not MainWindowViewModel owner || owner.ComposerDraftVisit == workspaceVisit &&
-                owner.OwnsInspectorCycleTerminal(tab) && !owner.IsOverlayOpen && !owner.IsSettingsOpen &&
+                (requireCycleOwner ? owner.OwnsInspectorCycleTerminal(tab) : OwnsMetaWorkspace(owner)) &&
+                !owner.IsOverlayOpen && !owner.IsSettingsOpen &&
                 !owner.IsModelPickerOpen && !owner.IsComposerMenuOpen && !owner.HasProviderQuestion &&
                 !owner.HasPendingPreviewAction);
+
+        bool OwnsMetaWorkspace(MainWindowViewModel owner) =>
+            owner.IsAssistantProgressHostOpen && metaRoute is { } captured &&
+            captured == owner.CaptureInspectorTerminalFocusOwner() &&
+            owner.Terminals.Contains(tab) &&
+            (ReferenceEquals(owner.ActiveTerminal, tab) || ReferenceEquals(owner.SecondaryTerminal, tab)) &&
+            owner.CanFocusInspectorTerminal(tab);
 
         void Retire() => Interlocked.Exchange(ref retired, 1);
         void VisibilityChanged(object? sender, AvaloniaPropertyChangedEventArgs change)
@@ -121,27 +164,5 @@ public sealed partial class TerminalCanvas
                 Retire();
         }
 
-        string? Encode()
-        {
-            const uint keypadBegin = 0xff9d;
-            const uint keypadZero = 0xffb0;
-            // KP_Begin has no direct X11 logical mapping in Avalonia 12.2;
-            // its physical-key fallback is NumPad5. The frozen DOM calls it Clear.
-            // No ordinary Clear/NumPad5 or nonkeypad text acquires this route.
-            if (keySym == keypadBegin && args.PhysicalKey == PhysicalKey.NumPad5 &&
-                args.Key is Key.NumPad5 or Key.Clear && string.IsNullOrEmpty(args.KeyText) &&
-                string.IsNullOrEmpty(args.AlternateKeyText) && string.IsNullOrEmpty(args.KeySymbol))
-                return tab.ScreenBuffer.EncodePlainKeypadCenter();
-
-            if (keySym < keypadZero || keySym > keypadZero + 9) return null;
-            var digit = (int)(keySym - keypadZero);
-            if (args.Key != (Key)((int)Key.NumPad0 + digit) ||
-                args.PhysicalKey != (PhysicalKey)((int)PhysicalKey.NumPad0 + digit)) return null;
-            var text = ((char)('0' + digit)).ToString();
-            if (args.KeySymbol != text || args.KeyText != text || args.AlternateKeyText != text) return null;
-            // Numeric keysym plus these exact metadata prove the numeric
-            // representation, without guessing which modifier is NumLock.
-            return tab.ScreenBuffer.EncodeApplicationKeypadDigit(digit);
-        }
     }
 }
