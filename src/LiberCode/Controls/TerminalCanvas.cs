@@ -1446,6 +1446,25 @@ public sealed partial class TerminalCanvas : Control
             return;
 
         if (TryHandleLinuxApplicationKeypad(e)) return;
+
+        // This exact Ctrl+vertical cursor sequence already existed below.
+        // Capture only its admitted local Linux owner before the synchronous
+        // scrollback publication, never send the old key to a replacement.
+        // Other modifiers, cursor keys, platforms and remote transports keep
+        // their existing routes and recognition.
+        if (OperatingSystem.IsLinux() && mods == KeyModifiers.Control && e.Key is Key.Up or Key.Down &&
+            !e.Handled && IsFocused && IsEffectivelyVisible && ReferenceEquals(e.Source, this) &&
+            TopLevel.GetTopLevel(this) is Window { IsActive: true } controlWindow &&
+            ReferenceEquals(_boundSession, Session) && _boundSession is { RemoteHost: null, LifecycleRoute: null,
+                InteractiveRoute: null or { Host: null } } controlTab)
+        {
+            var direction = e.Key == Key.Up ? 'A' : 'B';
+            if (!TryDispatchOwnedLinuxRawKey(e, controlTab, controlWindow, () =>
+                TerminalCursorKeyEncoding.Encode(direction, controlTab.ScreenBuffer.ApplicationCursorKeys, true),
+                requireCycleOwner: false))
+                e.Handled = true; // Never fall through to the old unowned local queue route.
+            return;
+        }
         var appCursor = _boundSession.ScreenBuffer.ApplicationCursorKeys;
         string? seq = e.Key switch
         {

@@ -268,7 +268,7 @@ internal static partial class ChatControlChecks
         }
     }
 
-    private static void CheckNativeDraftMetaLetter()
+    private static void CheckNativeDraftMetaLetter(bool controlVertical = false)
     {
         const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
         const BindingFlags members = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
@@ -331,6 +331,27 @@ internal static partial class ChatControlChecks
                 throw new InvalidOperationException("Missing actual mounted draft receipt.");
             Require(beforeDraft.Body == draft && beforeDraft.Revision.Length > 0 && beforeDraft.Attachments.Count == 0,
                 "exact durable draft body, revision and attachment roster before the physical terminal key");
+            if (controlVertical)
+            {
+                // Same actual mounted draft owner and inert transport, but use
+                // the existing physical Ctrl+Up cursor gesture, not X11 text.
+                window.KeyPress(Key.Up, RawInputModifiers.Control, PhysicalKey.ArrowUp, null);
+                window.KeyRelease(Key.Up, RawInputModifiers.Control, PhysicalKey.ArrowUp, null);
+                Pump(100);
+                WaitFor(() => sink.Text.Length != 0, "actual mounted draft terminal receives its existing Ctrl+Up frame");
+                Require(sink.FrameCount == 1 && sink.Text == "\u001b[1;5A" && canvas.IsFocused &&
+                    ReferenceEquals(window.FocusManager?.GetFocusedElement(), canvas) &&
+                    ((ProjectActionRoute Route, long Visit))typeof(MainWindowViewModel)
+                        .GetMethod("CaptureInspectorTerminalFocusOwner", hidden)!.Invoke(vm, null)! == actual &&
+                    vm.ActiveThread is null && vm.DraftProject?.Id == project && vm.ComposerText == draft &&
+                    reader.ReadProjectComposerDraft(project) is { } currentDraft &&
+                    currentDraft.Body == beforeDraft.Body && currentDraft.Revision == beforeDraft.Revision &&
+                    currentDraft.Attachments.SequenceEqual(beforeDraft.Attachments) &&
+                    reader.ListThreads().Count == 0 && reader.ReadComposerQueue().Count == 0,
+                    "existing local pre-thread draft Ctrl+Up remains exactly one CSI frame without draft or queue change");
+                Console.WriteLine("Native Ctrl vertical draft vector: actual mounted local pre-thread owner receives exact CSI 1;5A, durable draft unchanged.");
+                return;
+            }
 
             var top = (TopLevel)window;
             object? Read(object instance, string name) =>

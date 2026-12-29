@@ -1213,6 +1213,11 @@ if (only == "native-terminal-alt-vertical")
     ChatControlChecks.NativeTerminalAltVertical();
     return 0;
 }
+if (only == "native-terminal-control-vertical-retirement")
+{
+    ChatControlChecks.NativeTerminalControlVerticalRetirement();
+    return 0;
+}
 if (only == "native-terminal-shift-tab")
 {
     ChatControlChecks.NativeTerminalShiftTab();
