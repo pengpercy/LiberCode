@@ -29,6 +29,12 @@ public sealed partial class SettingsViewModel
     private object? _localUsageViewOwner;
     private int _localUsageVersion;
     private UsageSnapshot? _lastLocalUsage;
+    private LocalModelFilterRefresh? _retainedLocalModelFilter;
+
+    // A local rate-panel refresh can carry an explicit filter identity, not a
+    // choice object or previous snapshot. All other invalidations retire it.
+    private sealed record LocalModelFilterRefresh(object Owner, string Interval,
+        Func<LocalUsageSummary> Reader, LiberCode.Contracts.ProviderDriverKind Driver, string ModelId);
 
     private sealed record UsageSnapshot(LocalUsageSummary Summary, DateTimeOffset ReadAt, string Interval);
 
@@ -93,9 +99,10 @@ public sealed partial class SettingsViewModel
         CancelLocalUsageRead();
     }
 
-    private void CancelLocalUsageRead()
+    private void CancelLocalUsageRead(LocalModelFilterRefresh? retain = null)
     {
         _localUsageVersion++;
+        _retainedLocalModelFilter = retain;
         var cancellation = _localUsageReadCancellation;
         _localUsageReadCancellation = null;
         cancellation?.Cancel();
@@ -185,18 +192,15 @@ public sealed partial class SettingsViewModel
             Environment.NewLine, lines);
     }
 
-    private async Task RefreshLocalUsageAsync()
+    private async Task RefreshLocalUsageAsync(object? localRateOwner = null)
     {
-        if (_localUsageViewClosed) return;
+        if (_localUsageViewClosed || localRateOwner is not null && !OwnsLocalModelRateView(localRateOwner)) return;
         var runs = FindDeviceRow(UsagePage, RecordedRuns);
         var time = FindDeviceRow(UsagePage, RecordedTime);
         var tokens = FindDeviceRow(UsagePage, RecordedTokens);
         var reference = FindDeviceRow(UsagePage, ReferenceCosts);
         var status = FindDeviceRow(UsagePage, UsageStatus);
         var wantedVersion = _localUsageVersion + 1;
-        CancelLocalUsageRead();
-        if (wantedVersion != _localUsageVersion || _localUsageViewClosed || SelectedPage?.Name != UsagePage) return;
-        var version = wantedVersion;
         var interval = FindDeviceRow(UsagePage, UsageInterval).Value;
         var read = interval switch
         {
@@ -204,6 +208,11 @@ public sealed partial class SettingsViewModel
             UsageTwentyFourHours => _localUsageReader is null ? null : _localHourlyUsageReader,
             _ => null
         };
+        var retained = localRateOwner is not null && read is not null
+            ? CaptureLocalModelFilterRefresh(localRateOwner, interval, read) : null;
+        CancelLocalUsageRead(retained);
+        if (wantedVersion != _localUsageVersion || _localUsageViewClosed || SelectedPage?.Name != UsagePage) return;
+        var version = wantedVersion;
         if (_lastLocalUsage?.Interval != interval) _lastLocalUsage = null;
         bool OwnsRead() => version == _localUsageVersion && !_localUsageViewClosed && SelectedPage?.Name == UsagePage;
         if (read is null)
@@ -270,12 +279,13 @@ public sealed partial class SettingsViewModel
             if (!Owns()) return;
             SetReferenceCostHelp(reference, summary);
             if (!Owns()) return;
-            PublishModelFilter(snapshot, version);
+            PublishModelFilter(snapshot, version, retained);
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
         catch (Exception exception) when (exception is DbException or IOException or UnauthorizedAccessException)
         {
             if (version != _localUsageVersion || cancellation.IsCancellationRequested || _localUsageViewClosed || SelectedPage?.Name != UsagePage) return;
+            _retainedLocalModelFilter = null;
             reference.SetInformationalHelp("本机参考估算不可用。");
             if (!OwnsRead()) return;
             if (_lastLocalUsage is { } stale)
@@ -294,7 +304,10 @@ public sealed partial class SettingsViewModel
         finally
         {
             if (ReferenceEquals(_localUsageReadCancellation, cancellation))
+            {
                 _localUsageReadCancellation = null;
+                _retainedLocalModelFilter = null;
+            }
             cancellation.Dispose();
         }
     }

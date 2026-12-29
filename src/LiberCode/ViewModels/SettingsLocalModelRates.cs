@@ -82,7 +82,7 @@ public sealed partial class SettingsViewModel
     {
         if (!OwnsLocalModelRateView(owner)) return;
         LoadLocalModelRates();
-        _ = RefreshLocalUsageAsync();
+        _ = RefreshLocalUsageAsync(owner);
     }
 
     internal void AddLocalModelRate(object owner)
@@ -127,17 +127,17 @@ public sealed partial class SettingsViewModel
             if (!LocalModelRateTable.TrySave(store, _localModelRateRaw, rows, out _))
             {
                 LocalModelRateFeedback = UiText.T("费率记录已变更；未保存，请重新读取后重试。");
-                _ = RefreshLocalUsageAsync();
+                _ = RefreshLocalUsageAsync(owner);
                 return;
             }
             LoadLocalModelRates();
             if (LocalModelRatesEditable) LocalModelRateFeedback = UiText.T("已保存本机自定义模型费率。");
-            _ = RefreshLocalUsageAsync();
+            _ = RefreshLocalUsageAsync(owner);
         }
         catch (Exception error) when (error is DbException or IOException or UnauthorizedAccessException)
         {
             LocalModelRateFeedback = UiText.T("无法保存本机模型费率；未覆盖原记录。");
-            _ = RefreshLocalUsageAsync();
+            _ = RefreshLocalUsageAsync(owner);
         }
     }
 }

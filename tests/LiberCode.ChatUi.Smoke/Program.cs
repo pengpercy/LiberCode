@@ -140,6 +140,11 @@ if (only == "native-local-token-invalid-warning")
     ChatControlChecks.NativeLocalTokenInvalidWarning();
     return 0;
 }
+if (only == "native-local-token-model-filter-reload")
+{
+    ChatControlChecks.NativeLocalTokenModelFilterReload();
+    return 0;
+}
 if (only == "native-local-token-model-filter")
 {
     ChatControlChecks.NativeLocalTokenModelFilter();
