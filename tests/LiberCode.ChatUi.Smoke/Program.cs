@@ -4039,6 +4039,11 @@ if (only == "native-changes-automatic-base")
     ChatControlChecks.NativeChangesAutomaticBase();
     return 0;
 }
+if (only == "native-provider-setup-list-cta")
+{
+    ChatControlChecks.NativeProviderSetupListCta();
+    return 0;
+}
 if (only == "native-provider-status-dismissal")
 {
     ChatControlChecks.NativeProviderStatusDismissal();

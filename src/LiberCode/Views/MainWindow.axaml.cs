@@ -1469,6 +1469,20 @@ public partial class MainWindow : Window
         if (_workspace is not { } workspace)
             return;
 
+        // The setup list action is navigation, never composer send. Its
+        // focused primary-Enter must not fall through this tunneling router
+        // to the global SendPrompt command before the button sees the key.
+        if (args.Key == Key.Enter && args.KeyModifiers == (OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control) &&
+            args.Source is ProviderSetupListButton { Name: "MainProviderSetupAction" } setup &&
+            ReferenceEquals(FocusManager?.GetFocusedElement(), setup) &&
+            ReferenceEquals(ChatComposer.FindControl<ProviderSetupListButton>("MainProviderSetupAction"), setup) &&
+            ChatComposer.IsAttachedToVisualTree() && ChatComposer.IsVisualAncestorOf(setup) &&
+            ReferenceEquals(TopLevel.GetTopLevel(setup), this))
+        {
+            args.Handled = true;
+            return;
+        }
+
         if (_newConversationShortcutHeld && workspace.Settings.MatchesAlternateNewConversationShortcut(args))
         {
             args.Handled = true;

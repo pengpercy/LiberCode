@@ -68,6 +68,9 @@
 完全访问	Full access
 快捷键	Shortcuts
 提供方设置	Provider settings
+未检测到 Claude CLI，请检查提供方设置。	Claude CLI was not found. Check provider settings.
+Claude CLI 尚未登录，请检查提供方设置。	Claude CLI is signed out. Check provider settings.
+仅打开提供方列表，不执行检测或登录。	Open the provider list only, without checking or signing in.
 搜索模型	Search models
 搜索模型…	Search models…
 智能自动	Auto
