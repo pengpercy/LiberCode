@@ -4291,6 +4291,16 @@ if (only == "native-pr-checks-filter")
     ChatControlChecks.NativePrChecksFilter();
     return 0;
 }
+if (only == "native-pr-private-draft-guards")
+{
+    ChatControlChecks.NativePrPrivateDraftGuards();
+    return 0;
+}
+if (only == "native-pr-private-draft-frozen-39")
+{
+    ChatControlChecks.NativePrPrivateDraftFrozen39();
+    return 0;
+}
 if (only == "native-pr-issue-comment-draft")
 {
     ChatControlChecks.NativePrIssueCommentDraft();

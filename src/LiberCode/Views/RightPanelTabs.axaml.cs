@@ -58,6 +58,7 @@ public partial class RightPanelTabs : UserControl
     public RightPanelTabs()
     {
         InitializeComponent();
+        WirePrivatePrDraft();
         PrSummaryFootnoteBody.AttachedToVisualTree += (_, _) => QueuePrSummaryFootnoteScope();
         PrSummaryFootnoteBody.DetachedFromVisualTree += (_, _) => RetirePrSummaryFootnoteScope();
         WireDiffBasePicker();
@@ -88,6 +89,7 @@ public partial class RightPanelTabs : UserControl
             RefreshMarkdownHeadingNavigation();
             QueuePrSummaryFootnoteScope();
             StartInspectorRasterVisibilityWatch();
+            RefreshPrivatePrDraftSurface();
         };
         DetachedFromVisualTree += (_, _) =>
         {
@@ -95,6 +97,7 @@ public partial class RightPanelTabs : UserControl
             RetireInspectorRasterZoom();
             InspectorRasterZoomToolbar.IsVisible = false;
             RetirePrSummaryFootnoteScope();
+            RetirePrivatePrDraft();
             RetireMarkdownHeadingNavigation();
             RetireFileTreeCopyPath();
             RetireInspectorFileTabCopyPath();
@@ -112,6 +115,7 @@ public partial class RightPanelTabs : UserControl
             StopInspectorRasterVisibilityWatch();
             RetireInspectorRasterZoom();
             RetirePrSummaryFootnoteScope();
+            RetirePrivatePrDraft();
             ClearProjectContentKeyboardSelection();
             RetireFileTreeCopyPath();
             RetireInspectorFileTabCopyPath();
@@ -141,6 +145,7 @@ public partial class RightPanelTabs : UserControl
             }
             QueuePrSummaryFootnoteScope();
             StartInspectorRasterVisibilityWatch();
+            RefreshPrivatePrDraftSurface();
         };
         WirePrActivityDisclosureInput();
         WirePullRequestSavedViews();
@@ -410,6 +415,7 @@ public partial class RightPanelTabs : UserControl
     {
         if (sender is MainWindowViewModel workspace && ReferenceEquals(workspace, _workspace))
         {
+            RefreshPrivatePrDraftSurface();
             RetireInvalidFileTabMiddlePress();
             ObserveInspectorRasterZoom(args.PropertyName);
             ObserveInspectorStyledReadingSize(args.PropertyName);

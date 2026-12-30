@@ -1715,6 +1715,28 @@
 
                         <!-- Summary sub-tab -->
                         <StackPanel IsVisible="{Binding IsPrSummarySubTab}" Spacing="0">
+                            <StackPanel x:Name="PrPrivateReviewDraftHost" Margin="16,12" Spacing="6" IsVisible="False">
+                                <Button x:Name="PrPrivateReviewDraftButton" Classes="soft" HorizontalAlignment="Left"
+                                        Content="{local:UiString '私人 PR 草稿'}" AutomationProperties.Name="{local:UiString '私人 PR 草稿'}"
+                                        IsVisible="False" Click="OpenPrivatePrDraftClick" />
+                                <TextBlock x:Name="PrPrivateReviewDraftNotice" Classes="muted" TextWrapping="Wrap" IsVisible="False" />
+                                <StackPanel x:Name="PrPrivateReviewDraftPanel" IsVisible="False" Spacing="6">
+                                    <TextBlock Text="{local:UiString '私人 PR 草稿（不提交）'}" FontWeight="Medium" />
+                                    <TextBlock Text="{local:UiString '审阅摘要'}" Classes="muted" />
+                                    <TextBox x:Name="PrPrivateReviewSummary" AcceptsReturn="True" IsUndoEnabled="False" TextWrapping="Wrap" MinHeight="64"
+                                             MaxLength="4096" AutomationProperties.Name="{local:UiString '审阅摘要'}" />
+                                    <TextBlock Text="{local:UiString '普通评论草稿'}" Classes="muted" />
+                                    <TextBox x:Name="PrPrivateCommentBody" AcceptsReturn="True" IsUndoEnabled="False" TextWrapping="Wrap" MinHeight="64"
+                                             MaxLength="4096" AutomationProperties.Name="{local:UiString '普通评论草稿'}" />
+                                    <TextBlock x:Name="PrPrivateReviewDraftStatus" Classes="muted" TextWrapping="Wrap" />
+                                    <WrapPanel>
+                                        <Button x:Name="PrPrivateReviewDraftSave" Classes="soft"
+                                                Content="{local:UiString '保存私人草稿'}" IsEnabled="False" Click="SavePrivatePrDraftClick" />
+                                        <Button x:Name="PrPrivateReviewDraftClose" Classes="ghost"
+                                                Content="{local:UiString '关闭，不保存修改'}" Click="ClosePrivatePrDraftClick" />
+                                    </WrapPanel>
+                                </StackPanel>
+                            </StackPanel>
                             <!-- Reviewers & Labels (T3 96px label column, 24px rows) -->
                             <StackPanel Margin="16,12" Spacing="8" DataContext="{Binding SelectedPullRequest}">
                                 <Grid ColumnDefinitions="96,*" MinHeight="24" ColumnSpacing="8">

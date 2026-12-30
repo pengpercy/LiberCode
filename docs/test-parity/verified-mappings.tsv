@@ -4966,7 +4966,7 @@ baece96552b37379	packages/client-runtime/src/pullRequestReviewDrafts.test.ts	22	
 8ca53cbd772fd26a	packages/client-runtime/src/pullRequestReviewDrafts.test.ts	39	gap_confirmed	-	No same T3 submitted/new draft reconciliation or stale head behavior.
 87cf3c238702a451	apps/web/src/components/pullRequest/pullRequestReviewStore.test.ts	15	gap_confirmed	-	No T3 review draft cross-tab persistence/subset removal.
 8cd22f288a831995	apps/web/src/components/pullRequest/pullRequestReviewStore.test.ts	29	gap_confirmed	-	No T3 review draft cross-tab persistence/subset removal.
-dd075ed50a75f659	apps/web/src/components/pullRequest/pullRequestReviewStore.test.ts	39	gap_confirmed	-	No T3 review draft cross-tab persistence/subset removal.
+dd075ed50a75f659	apps/web/src/components/pullRequest/pullRequestReviewStore.test.ts	39	partial_verified	native-pr-private-draft-frozen-39; native-pr-private-draft-guards	Linux Headless 双主题：实际已观测普通本地开启 PR 摘要页的独立私人审阅摘要与普通评论草稿，物理输入及明确本机保存，独立 SQLite 原始 CAS 后新窗口恢复冻结 Drafted summary / Drafted comment；实际同 PR 新 head、同行、会话所有者切换、旧窗竞争、空版本 ABA、错误/超大记录和配置拒绝，未提交、不触发 AI Send 或新的 PR 读取。仅此两字段本机私人草稿，不实现已锚定行评论（无原生 PR 差异模型）、网页跨标签同步、审阅提交或远程权限。
 d2339ddca8122eb4	apps/web/src/components/pullRequest/pullRequestReviewStore.test.ts	70	gap_confirmed	-	No T3 review draft cross-tab persistence/subset removal.
 650350ec65eb0c3a	apps/mobile/src/features/pull-requests/usePullRequestList.test.tsx	119	gap_confirmed	-	No per-source pagination continuation on failure.
 1d8e891febde55f2	apps/mobile/src/features/pull-requests/usePullRequestList.test.tsx	134	gap_confirmed	-	No per-source pagination continuation on failure.

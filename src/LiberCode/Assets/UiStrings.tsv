@@ -2851,3 +2851,14 @@ GitHub 动态观察超出安全读取范围或编码无效。	GitHub activity ob
 未定价	Unpriced
 部分已定价	Partially priced
 批注后的草稿超出 {0} 个字符（上限 {1}）。请缩短批注或草稿。	The annotated draft is {0} characters over the {1}-character limit. Shorten the comment or draft.
+私人 PR 草稿	Private PR draft
+私人 PR 草稿（不提交）	Private PR draft (not submitted)
+审阅摘要	Review summary
+普通评论草稿	Ordinary comment draft
+保存私人草稿	Save private draft
+关闭，不保存修改	Close without saving changes
+无法读取本机私人 PR 草稿。	Could not read the local private PR draft.
+仅保存在本机，不会提交。	Saved only locally, never submitted.
+私人 PR 草稿已变更或不可用。关闭后重新打开，不会覆盖已保存草稿。	The private PR draft changed or is unavailable. Close and reopen; saved text will not be overwritten.
+已保存在本机，未提交。	Saved locally, not submitted.
+有未保存的私人草稿。	Private draft has unsaved changes.

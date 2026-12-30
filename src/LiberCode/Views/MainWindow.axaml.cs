@@ -1488,6 +1488,14 @@ public partial class MainWindow : Window
         if (_workspace is not { } workspace)
             return;
 
+        // Private PR text never submits a review or the AI composer.
+        if (args.Key == Key.Enter && args.KeyModifiers == (OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control) &&
+            Inspector.OwnsPrivatePrDraftKeyFocus(args.Source, FocusManager?.GetFocusedElement(), out var privatePrPreedit))
+        {
+            if (!privatePrPreedit) args.Handled = true;
+            return;
+        }
+
         // The setup list action is navigation, never composer send. Its
         // focused primary-Enter must not fall through this tunneling router
         // to the global SendPrompt command before the button sees the key.
