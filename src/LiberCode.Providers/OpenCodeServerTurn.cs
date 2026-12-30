@@ -36,13 +36,64 @@ internal static class OpenCodeServerTurn
         var shell = tool is "shell" or "bash" or "powershell";
         var exit = shell && kind == ProviderStreamEventKind.ToolCallCompleted ? state.Field("metadata").Field("exit") : default;
         int? exitCode = exit.ValueKind == JsonValueKind.Number && exit.TryGetInt32(out var code) ? code : null;
-        return new(kind, state.Text("title") ?? tool ?? "OpenCode tool", tool, Detail: searchOutput ?? ReadCompletedExcerpt(part) ?? CompletedAddPatchExcerpt(part),
+        return new(kind, state.Text("title") ?? tool ?? "OpenCode tool", tool, Detail: searchOutput ?? ReadCompletedExcerpt(part) ?? CompletedAddPatchExcerpt(part) ?? CompletedEditDeletionExcerpt(part),
             ActivityId: activityId, Activity: shell ? ActivityKind.Command : null,
             ToolFailed: status == "error" || exitCode is not null and not 0)
         {
             CommandExitCode = exitCode,
             SearchDisplay = searchDisplay,
         };
+    }
+
+    // Exact completed OpenCode edit deletion: disclose only the two
+    // already-received bounded literal input strings in the existing inert
+    // work-log output. An explicit empty newString is authoritative; neither
+    // the optional fallback nor the path is displayed, retained or resolved.
+    // This is a JSON view of those two supplied values, not a generated diff,
+    // recorded edit, file reference, read, tool invocation or authority.
+    private static string? CompletedEditDeletionExcerpt(JsonElement part)
+    {
+        if (SafeWireString(part.Field("type")) != "tool" || part.Text("tool") != "edit" ||
+            !UniqueKnownFields(part, "id", "type", "tool", "state", "sessionID", "messageID", "callID", "metadata") ||
+            part.Text("id") is not { Length: > 0 and <= 512 } id ||
+            string.IsNullOrWhiteSpace(id) || !OrdinaryDisplay(id, false) ||
+            part.Field("metadata").ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Null))
+            return null;
+        var state = part.Field("state");
+        if (!UniqueKnownFields(state, "status", "title", "input", "output", "metadata", "time") ||
+            state.Text("status") != "completed" ||
+            state.Field("output").ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Null) ||
+            state.Field("metadata").ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Null))
+            return null;
+
+        var input = state.Field("input");
+        var pathField = input.Field("filePath");
+        var oldField = input.Field("oldString");
+        var emptyField = input.Field("newString");
+        var fallback = input.Field("newText");
+        if (!UniqueKnownFields(input, "filePath", "oldString", "newString", "newText") ||
+            pathField.ValueKind != JsonValueKind.String || pathField.GetRawText().Length > 6 * 256 + 2 ||
+            SafeWireString(pathField) is not { Length: > 0 and <= 256 } path ||
+            path.Split('/').Any(segment => segment.Length == 0 || segment is "." or ".." ||
+                !segment.All(ch => char.IsAsciiLetterOrDigit(ch) || ch is '_' or '-' or '.')) ||
+            oldField.ValueKind != JsonValueKind.String || oldField.GetRawText().Length > 6 * 4096 + 2 ||
+            SafeWireString(oldField) is not { Length: >= 2 and <= 4096 } oldText ||
+            oldText[^1] != '\n' || string.IsNullOrWhiteSpace(oldText[..^1]) ||
+            !OrdinaryDisplay(oldText[..^1], false) ||
+            emptyField.ValueKind != JsonValueKind.String || emptyField.GetRawText().Length != 2 ||
+            SafeWireString(emptyField) != "")
+            return null;
+
+        // A legacy fallback may be present in this exact wire shape. Check
+        // that it is ordinary bounded string data, but never use its content.
+        if (fallback.ValueKind != JsonValueKind.Undefined &&
+            (fallback.ValueKind != JsonValueKind.String || fallback.GetRawText().Length > 6 * 256 + 2 ||
+             SafeWireString(fallback) is not { Length: <= 256 } ignored || !OrdinaryDisplay(ignored, false)))
+            return null;
+
+        var literal = string.Concat("{\"oldString\":", oldField.GetRawText(),
+            ",\"newString\":", emptyField.GetRawText(), "}");
+        return TimelineToolOutput.RetainTail(literal) == literal ? literal : null;
     }
 
     // A completed native simple add can carry its already-reported full

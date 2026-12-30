@@ -3817,6 +3817,11 @@ if (only == "native-raw-github-release-notes")
     ChatControlChecks.NativeRawGitHubReleaseNotes();
     return 0;
 }
+if (only == "native-opencode-edit-deletion-frozen-48")
+{
+    ChatControlChecks.NativeOpenCodeEditDeletionFrozen48();
+    return 0;
+}
 if (only == "native-opencode-empty-companion-frozen-167")
 {
     ChatControlChecks.NativeOpenCodeSimpleAddPatch(emptyCompanion: true);
