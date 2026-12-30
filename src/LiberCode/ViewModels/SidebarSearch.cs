@@ -263,6 +263,51 @@ public sealed partial class MainWindowViewModel
             execution.NativeFollowUps is { Count: > 0 } || execution.NativeSteerMessages is { Count: > 0 } ||
             turn.Attachments is { Count: > 0 }) return hit.Snippet;
         var source = turn.WorkLog?.FinalMarkdown ?? turn.AssistantMarkdown;
+        // A complete inert numeric comparison may reuse the same admitted
+        // transcript projection, but not change the immutable ranked hit.
+        if (turn.Activities.Count == 0 &&
+            (turn.WorkLog is null || turn.WorkLog is { ProgressMessages.Count: 0, IsContinuation: false } log &&
+                log.FinalMarkdown == turn.AssistantMarkdown) &&
+            query.LiteralQuery.All(char.IsAsciiLetter) &&
+            TranscriptMarkdown.LiteralNumericExponentOffset(source) is { } exponent)
+        {
+            var expectedLegacy = source.Replace("**", "", StringComparison.Ordinal)
+                .Replace("`", "", StringComparison.Ordinal).Replace("  ", " ", StringComparison.Ordinal);
+            if (!string.Equals(expectedLegacy, hit.Snippet, StringComparison.Ordinal)) return hit.Snippet;
+            // The lexical receipt has proved exactly two code ticks, a
+            // spaced operator and one ordinary real bold word after it.
+            var codeStart = source.IndexOf('`');
+            var codeEnd = source.LastIndexOf('`');
+            var boldStart = source.IndexOf("**", exponent + 2, StringComparison.Ordinal);
+            var boldEnd = source.LastIndexOf("**", StringComparison.Ordinal);
+            if (codeStart < 0 || codeEnd <= codeStart || codeEnd >= exponent ||
+                boldStart <= exponent + 2 || boldEnd <= boldStart) return hit.Snippet;
+            var numericExpected = source.Remove(boldEnd, 2).Remove(boldStart, 2)
+                .Remove(codeEnd, 1).Remove(codeStart, 1);
+            var visible = ThreadFind.VisibleMarkdown(source);
+            if (!string.Equals(visible, numericExpected, StringComparison.Ordinal)) return hit.Snippet;
+
+            var oldSpans = query.HighlightSpans(hit.Snippet);
+            var newSpans = query.HighlightSpans(visible);
+            if (oldSpans.Count != 1 || newSpans.Count != 1) return hit.Snippet;
+            var oldSpan = oldSpans[0];
+            var newSpan = newSpans[0];
+            // Only admit a unique ordinary term between the literal operator
+            // and real emphasis. The caption recomputes its own visible
+            // span; physical selection still opens the original ranked Find.
+            if (newSpan.Start <= exponent || newSpan.Start + newSpan.Length > boldStart - 2 ||
+                newSpan.Start != oldSpan.Start + 5 ||
+                newSpan.Length != oldSpan.Length || newSpan.Length != query.LiteralQuery.Length)
+                return hit.Snippet;
+            var literal = visible.Substring(newSpan.Start, newSpan.Length);
+            if (!string.Equals(literal, hit.Snippet.Substring(oldSpan.Start, oldSpan.Length), StringComparison.Ordinal) ||
+                !string.Equals(literal, query.LiteralQuery, StringComparison.Ordinal) ||
+                ThreadSearchQuery.FindQueryForMessageMatch(hit.Snippet, query.LiteralQuery) != literal ||
+                ThreadSearchQuery.FindQueryForMessageMatch(visible, query.LiteralQuery) != literal ||
+                !ThreadFind.Occurrences(hit.Snippet, literal).SequenceEqual([oldSpan.Start]) ||
+                !ThreadFind.Occurrences(visible, literal).SequenceEqual([newSpan.Start])) return hit.Snippet;
+            return visible;
+        }
         if (source.Length is < 8 or > 238 || source[0] == ' ' || source[^1] == ' ' ||
             source.Contains("  ", StringComparison.Ordinal) ||
             !source.All(c => char.IsAsciiLetterOrDigit(c) || c is ' ' or '`' or '*' or '/' or '.' or '_' or '-'))

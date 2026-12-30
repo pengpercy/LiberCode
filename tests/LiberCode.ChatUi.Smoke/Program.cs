@@ -4528,6 +4528,11 @@ if (only == "native-sidebar-search-order")
     ChatControlChecks.NativeSidebarSearchOrder();
     return 0;
 }
+if (only == "native-sidebar-numeric-snippet-frozen-816")
+{
+    ChatControlChecks.NativeSidebarNumericSnippetFrozen816();
+    return 0;
+}
 if (only == "native-sidebar-glob-snippet-frozen-816")
 {
     ChatControlChecks.NativeSidebarGlobSnippetFrozen816();
