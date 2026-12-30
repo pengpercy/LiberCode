@@ -3049,7 +3049,7 @@ e1fbbfc9454aae69	packages/shared/src/paletteSearch.test.ts	234	partial_verified	
 b839cb7d8a01bcb6	packages/shared/src/paletteSearch.test.ts	373	verified	T3WorkspacePaletteSearchTests; ChatControlChecks.SettingsAndPaletteAcceptance	原生精确通过上游中文和日文检索样例。
 c6d4ba8a8194d163	packages/shared/src/paletteSearch.test.ts	378	partial_verified	T3WorkspacePaletteSearchTests; ChatControlChecks.SettingsAndPaletteAcceptance	NFC 与 NFD 会命中实际标题并映射源索引；不声称评分完全相同。
 18817731534ad2ec	packages/shared/src/paletteSearch.test.ts	407	verified	T3WorkspacePaletteSearchTests.JoinedQueryMatchesAdjacentWordsAndHighlightsBothRunsRatherThanInitials	精确复跑上游生成样例：fixsid 命中开头或中段 Fix sidebar、fsl 不作缩写搜索、无关标题不命中，且分开高亮 Fix 与 sid；直接匹配仍然优先。
-e063222234127acd	packages/shared/src/paletteSearch.test.ts	422	partial_verified	T3WorkspacePaletteSearchTests; ChatControlChecks.SettingsAndPaletteAcceptance	原生无关查询不显示结果；不重放跨源字段矩阵。
+e063222234127acd	packages/shared/src/paletteSearch.test.ts	422	verified	native-palette-unrelated-frozen-422; native-palette-title-typo	Linux Headless 精确冻结八个会话标题及全部七个无关物理查询（posthog/cron/stripe/gpu/fxsb/lint/deno）均无会话结果；实测旧版 lint 错匹配 Link，四字符同长替换拒绝，普通 link 与真实 lnik 换位、少字符及原有六个拼写回归保留。实际挂载结果、输入焦点、已完成查找及本地会话/草稿/队列/选择历史不变；仅本冻结无关标题搜索断言的原生 Linux 等价，不宣称一般多字段模糊排序或其他平台。
 8b6be6f0aa278d16	packages/shared/src/paletteSearch.test.ts	438	gap_confirmed		不索引外部环境标识和带编号引用。
 eccf912b466c6954	packages/shared/src/paletteSearch.test.ts	467	gap_confirmed		没有跨环境正文或使用信息合并。
 fa36214becb642ea	packages/shared/src/paletteSearch.test.ts	506	verified	ChatControlChecks.NativePaletteMessages	在原生命令面板搜可见本机会话的消息，等质量时用户提问优先于重复的智能体提及；Enter 定位原轮。

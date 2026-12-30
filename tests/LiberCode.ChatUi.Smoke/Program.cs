@@ -2886,6 +2886,11 @@ if (only == "native-palette-rank-groups-vectors")
     ChatControlChecks.NativePaletteRankGroupsVectors();
     return 0;
 }
+if (only == "native-palette-unrelated-frozen-422")
+{
+    ChatControlChecks.NativePaletteUnrelatedFrozen422();
+    return 0;
+}
 if (only == "native-palette-title-typo")
 {
     ChatControlChecks.NativePaletteTitleTypo();
