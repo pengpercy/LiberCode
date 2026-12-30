@@ -1344,6 +1344,11 @@ if (only == "native-sidebar-delete-reentry")
     ChatControlChecks.NativeSidebarDeleteReentry();
     return 0;
 }
+if (only == "native-sidebar-bulk-fallback-frozen-278")
+{
+    ChatControlChecks.NativeSidebarBulkFallbackFrozen278();
+    return 0;
+}
 if (only == "native-sidebar-delete-fallback")
 {
     ChatControlChecks.NativeSidebarDeleteFallback();

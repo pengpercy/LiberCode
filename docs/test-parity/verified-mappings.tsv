@@ -512,7 +512,7 @@ a5f77a02a1dabe48	apps/web/src/components/Sidebar.logic.test.ts	150	partial_verif
 2d5f31efaf6c2188	apps/web/src/components/Sidebar.logic.test.ts	171	verified	native-sidebar-plan-ready	真实 SQLite 和原生侧栏验证当前计划模式、已完成且持有最新有效提案的会话稳态显示 Plan Ready；普通模式及已替代提案不显示，点入后只准备草稿。
 f1ba614d8000594a	apps/web/src/components/Sidebar.logic.test.ts	188	verified	sidebar-tag-goal	真实侧栏未读成功按原生显示已完成，活跃阻塞仍优先。
 cfb8ce69e6cc6536	apps/web/src/components/Sidebar.logic.test.ts	206	partial_verified	sidebar-tag-goal; WorkspaceViewModel	原生已失败不会显示已完成，无 PR 观察和失败状态矩阵。
-2ba45a2bb9eaaca5	apps/web/src/components/Sidebar.logic.test.ts	278	partial_verified	sidebar-tag-goal; WorkspaceViewModel	本地批量用去重 ID 后回退，非 scoped nearest。
+2ba45a2bb9eaaca5	apps/web/src/components/Sidebar.logic.test.ts	278	partial_verified	sidebar-tag-goal; WorkspaceViewModel; native-sidebar-bulk-fallback-frozen-278	本地批量用去重 ID 后回退，非 scoped nearest。 Linux Headless 双主题：独立合成 SQLite 中按冻结相对时间填入原生 LastActivityAt/updated_at，实际侧栏多选最旧当前会话和最新会话并确认删除，仅剩中间会话被激活，未瞬时激活待删除最新项；独立库核对精确删除两条、保留中间原文及草稿、队列和空检出不变。仅普通同项目合成夹具，实际删除集合按原生顺序，不声明上游 created_at 排序、delegate/scoped-nearest 算法或其他平台。
 544b6f0e59eb7ef4	apps/web/src/components/Sidebar.logic.test.ts	310	verified	native-sidebar-delete-fallback	实际确认删除当前会话后只选同项目其它可见会话；完成区和仅在父会话下显示的子会话不会成为回退目标。无候选保持未选中，归档和撤销不变。
 27b08f5ecc88e44b	apps/web/src/components/Sidebar.logic.test.ts	358	partial_verified	sidebar-tag-goal; WorkspaceViewModel	原生数值槽保持顺序，非分数 pin key。
 ee8a735824ac9ce6	apps/web/src/components/Sidebar.logic.test.ts	371	partial_verified	sidebar-tag-goal; WorkspaceViewModel	按数值槽做中间排序，不用 web 分数键。
