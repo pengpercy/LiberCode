@@ -1603,7 +1603,7 @@ a4b63999acbcbb1d	apps/web/src/markdown/wordsHast.test.ts	124	partial_verified	Au
 f662f0a8af6165b7	apps/web/src/markdown/wordsHast.test.ts	182	partial_verified	native-chat-plain-pre	Linux native Light/Dark exact whole plain <pre> in owned settled main reply: first LF/CRLF dropped, remaining blank line/indent/trailing LF kept, native monospace selection and raw/body copies, aligned Find and same-source history revision; attributes, nested markup, entities, mixed/unsettled/side/over-budget input fallback; no DOM, general HTML or browser/cross-platform claim.
 8fbd4be82a506beb	apps/web/src/markdown/wordsHast.test.ts	195	partial_verified	T3MarkdownWordsProjectionTests; streaming-copy	原生无假造 markup 操作，字面文本仍可被找；非 DOM autolink 策略。
 4660995fa1e51775	apps/web/src/markdown/wordsHast.test.ts	201	partial_verified	T3MarkdownWordsProjectionTests; streaming-copy	本机字面星号正确，一般 Math 路径不同。
-6425003bfe7bf84b	apps/web/src/markdown/wordsHast.test.ts	217	gap_confirmed		无保存文件 HAST 转换。
+6425003bfe7bf84b	apps/web/src/markdown/wordsHast.test.ts	217	partial_verified	native-markdown-attachment-inert-frozen-217	Linux Headless 实际已发送的本机合成 Markdown 附件通过原生卡片打开只读预览：冻结链接/图片标签及行内代码显示，Mermaid 围栏保留为普通字面代码，HTML 原样惰性文字（非上游剥离）；禁止主动链接、图片或图形执行，物理源码切换保留精确原文，独立本机附件及线程、草稿不变。无浏览器 HAST/远程 URL 或其他平台等价。
 be586015795620c6	apps/web/src/markdown/wordsHast.test.ts	228	gap_confirmed		无链接与媒体的 HTML 重写。
 b4dc4a05b3be0b3f	apps/web/src/markdown/wordsHast.test.ts	247	partial_verified	T3MarkdownWordsProjectionTests; streaming-copy	已有原生 TeX、货币、shell 表示，不生成 Math SVG。
 78aa2a6b64dd7bd6	apps/web/src/markdown/wordsHast.test.ts	272	partial_verified	T3MarkdownWordsProjectionTests; streaming-copy	本机保留完整或未闭合代码围栏文字，非 HAST 渲染。

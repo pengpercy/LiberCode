@@ -2644,6 +2644,11 @@ if (only == "native-workspace-diff-completion-rename")
     ChatControlChecks.NativeTrackedChangesBeforeUntracked(exerciseRename: true);
     return 0;
 }
+if (only == "native-markdown-attachment-inert-frozen-217")
+{
+    ChatControlChecks.NativeMarkdownAttachmentInertFrozen217();
+    return 0;
+}
 if (only == "native-markdown-attachment-find")
 {
     ChatControlChecks.NativeMarkdownAttachmentFind();
