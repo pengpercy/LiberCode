@@ -1904,6 +1904,16 @@ if (only == "native-project-content-git-ignore")
     Console.WriteLine("Native project content Git ignore regression completed: existing native assertions returned");
     return 0;
 }
+if (only == "native-files-content-denial-118")
+{
+    ChatControlChecks.NativeFilesContentDenial118();
+    return 0;
+}
+if (only == "native-files-content-denial-118-guards")
+{
+    ChatControlChecks.NativeFilesContentDenial118Guards();
+    return 0;
+}
 if (only == "native-project-content-search")
 {
     ChatControlChecks.NativeProjectContentSearch();

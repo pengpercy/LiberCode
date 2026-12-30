@@ -13,6 +13,11 @@ public sealed partial class MainWindowViewModel
     private sealed record ProjectSearchScope(WorkspaceTextCreationOwner Checkout, long Visit, long Surface);
     private sealed record StaleProjectSearchRetry(ProjectSearchScope Scope, string Query,
         bool MatchCase, bool WholeWord, bool Regex);
+    // Passive presentation receipt only; it never admits a search or a file read.
+    private sealed record ArchivedContentsDenial(WorkspaceTextCreationOwner Checkout, ThreadRecord Thread,
+        ProjectOption Project, long Visit, long Surface, string Text);
+    private ArchivedContentsDenial? _archivedContentsDenial;
+    private bool _contentsDenialSupportObserved;
     private StaleProjectSearchRetry? _staleProjectSearchRetry;
     private ProjectSearchScope? _projectSearchScope;
     private CancellationTokenSource? _projectSearchWork;
@@ -111,6 +116,52 @@ public sealed partial class MainWindowViewModel
             FileContentSearchQuery = "";
         }
         OnPropertyChanged(nameof(CanSearchProjectContent));
+        RefreshArchivedContentsDenial();
+    }
+
+    // Only an already archived, exact ordinary local conversation can own
+    // this explanation. All other missing scopes keep their original behavior.
+    private ArchivedContentsDenial? CaptureArchivedContentsDenial()
+    {
+        if (!IsFileContentSearchMode || !_contentsDenialSupportObserved || _hostLifetime.IsCancellationRequested ||
+            IsViewingNativeAgent || IsScheduledWorker || IsOrchestrationClosing ||
+            CurrentWorkspaceTextCreationOwner() is not { } checkout ||
+            ActiveThread is not { LocalSideChatParentId: null, ImportedConversation: null, IsBorrowedWorktree: false,
+                ForkedFrom: null, ImportedOmittedMessageCount: 0 } thread ||
+            checkout.ThreadId != thread.ThreadId || checkout.ProjectId != thread.ProjectId ||
+            !_archivedThreads.Contains(thread.ThreadId) ||
+            _threadUiStates.GetValueOrDefault(thread.ThreadId) is not { IsArchived: true, WorktreePath: null } ||
+            _delegations.FindByChild(thread.ThreadId) is not null ||
+            Threads.Count(row => row.ThreadId == thread.ThreadId) != 1 || !Threads.Any(row => ReferenceEquals(row, thread)) ||
+            CurrentProject is not { IsRemote: false, IsArchived: false } project || project.Id != thread.ProjectId ||
+            !ProjectWorkspace.PathComparer.Equals(project.Location, checkout.Root) ||
+            Projects.Count(row => row.Id == project.Id) != 1 || !Projects.Any(row => ReferenceEquals(row, project)) ||
+            CaptureProjectSearchScope() is not null || _projectSearchWork is not null || _projectSearchScope is not null ||
+            _staleProjectSearchRetry is not null || _projectSearchTargets.Count != 0 || FileContentSearchResults.Count != 0 ||
+            FileContentSearchSummary.Length != 0) return null;
+        return new(checkout, thread, project, ComposerDraftVisit, _fileTreeRevealViewEpoch,
+            UiText.T("此会话无法搜索工作区文件内容。"));
+    }
+
+    private static bool SameArchivedContentsDenial(ArchivedContentsDenial a, ArchivedContentsDenial b) =>
+        a.Checkout == b.Checkout && ReferenceEquals(a.Thread, b.Thread) && ReferenceEquals(a.Project, b.Project) &&
+        a.Visit == b.Visit && a.Surface == b.Surface && a.Text == b.Text;
+
+    private void RefreshArchivedContentsDenial()
+    {
+        var previous = _archivedContentsDenial;
+        var current = CaptureArchivedContentsDenial();
+        if (current is not null && (FileContentSearchStatus.Length == 0 ||
+            previous is not null && FileContentSearchStatus == previous.Text))
+        {
+            // Install the fresh exact owner before synchronous feedback observers.
+            // Do not publish again or restore a retired receipt after the callback.
+            _archivedContentsDenial = previous is not null && SameArchivedContentsDenial(previous, current) ? previous : current;
+            if (FileContentSearchStatus != current.Text) FileContentSearchStatus = current.Text;
+            return;
+        }
+        _archivedContentsDenial = null;
+        if (previous is not null && FileContentSearchStatus == previous.Text) FileContentSearchStatus = "";
     }
 
     partial void OnIsFileContentSearchModeChanged(bool value)
@@ -134,20 +185,40 @@ public sealed partial class MainWindowViewModel
         SetStaleProjectSearchRetry(null);
         _projectSearchTargets.Clear();
         PublishProjectContentResults([]);
-        FileContentSearchStatus = "";
+        // Only our own passive text is reconciled at the end of scheduling or
+        // scope refresh. Clearing it here would introduce a new synchronous
+        // feedback callback before the old scheduling decision. All unrelated
+        // statuses retain the original clear behavior.
+        if (_archivedContentsDenial is not { } prior || FileContentSearchStatus != prior.Text)
+        {
+            _archivedContentsDenial = null;
+            FileContentSearchStatus = "";
+        }
     }
 
     private void ScheduleProjectContentSearch()
     {
         ClearProjectContentSearch();
-        if (IsFileContentSearchMode && !ProjectContentSearch.IsSupported)
+        // Reuse the existing mode support observation, never probe the helper
+        // from the new passive owner/status refresh.
+        _contentsDenialSupportObserved = IsFileContentSearchMode && ProjectContentSearch.IsSupported;
+        if (IsFileContentSearchMode && !_contentsDenialSupportObserved)
         {
+            _archivedContentsDenial = null;
             FileContentSearchStatus = UiText.T("此平台暂不支持项目内容搜索。");
             return;
         }
         if (!IsFileContentSearchMode || CaptureProjectSearchScope() is not { } scope ||
             string.IsNullOrWhiteSpace(FileContentSearchQuery) || FileContentSearchQuery.Any(char.IsControl) ||
-            FileContentSearchQuery.Length > VisibleFileContents.MaximumWordLength) return;
+            FileContentSearchQuery.Length > VisibleFileContents.MaximumWordLength)
+        {
+            RefreshArchivedContentsDenial();
+            return;
+        }
+        // This is the existing explicit eligible search; its own searching
+        // status replaces any retained passive text. No intermediate extra
+        // denial-clear notification can admit a second scan.
+        _archivedContentsDenial = null;
         _projectSearchScope = scope;
         _ = RunProjectContentSearchAsync(scope, FileContentSearchQuery, FileContentSearchMatchCase, FileContentSearchWholeWord, FileContentSearchUseRegex);
     }

@@ -83,6 +83,10 @@ public sealed partial class MainWindowViewModel
             IsArchived = false, SettledAt = claim.ArchivedState.IsSettled ? claim.ArchivedState.SettledAt : null
         };
         UpdateThreadRows();
+        // The existing successful restore may leave this exact active owner
+        // selected. Retire only its passive Contents denial; never reschedule.
+        if (_archivedContentsDenial is { } denial && denial.Thread.ThreadId == claim.ThreadId)
+            RefreshArchivedContentsDenial();
         // Wait for the archive restore to persist and for the restored row to rejoin
         // the current projection before switching. Later destinations always win.
         if (!claim.ReturnToThread || claim.SelectionRequest != _threadSelectionRequest || !CanReturn()) return;
