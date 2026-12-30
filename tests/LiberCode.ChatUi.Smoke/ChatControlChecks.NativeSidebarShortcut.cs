@@ -86,6 +86,7 @@ internal static partial class ChatControlChecks
             CheckTerminalSidebarShortcut(mac: true);
             CheckTerminalSidebarShortcut(mac: false);
             Console.WriteLine("Terminal sidebar chord: injected Mac and Linux, F6 local, redirected bytes 2 and 1.");
+            Console.WriteLine("Native sidebar F6 regression: both injected policies retain exact Linux ESC[17~ bytes before physical Ctrl+B and Ctrl+A, without an extra byte.");
         }
         CheckSidebarShortcutAssignment();
     }
@@ -285,13 +286,49 @@ internal static partial class ChatControlChecks
             Pump(320);
             Require(vm.IsSidebarOpen && sidebar.IsEffectivelyVisible && canvas.IsFocused, "a fresh press restores the sidebar");
             Near(pane.ColumnDefinitions[0].Width.Value, width, "terminal shortcut restores the same sidebar width");
+            // The actual Linux canvas intentionally forwards plain F6 even
+            // under an injected Mac shell shortcut policy. Assert the exact
+            // existing five-byte frame before the next original physical key.
+            Require(Enumerable.Range(0, 5).Select(row =>
+                    tab.ScreenBuffer.ExtractText(row, 0, row, 35, 0).Trim())
+                .SequenceEqual(["BYTE=27", "BYTE=91", "BYTE=49", "BYTE=55", "BYTE=126"]) &&
+                tab.ScreenBuffer.ExtractText(5, 0, 5, 35, 0).Trim().Length == 0,
+                "the exact intentional Linux F6 frame precedes Ctrl+B without another byte");
             Press(RawInputModifiers.Control);
-            Require(ReadControlByte(tab, 0, 2), "Ctrl+B reaches the terminal as the tmux prefix on both policies");
+            Require(ReadControlByte(tab, 5, 2), "Ctrl+B reaches the terminal as the tmux prefix on both policies");
+            if (!mac)
+            {
+                // Exact frozen Linux sequence: the focused terminal owns Ctrl+B;
+                // then the same physical key on the mounted outside toolbar
+                // collapses the sidebar. Focus the button without invoking it.
+                Require(vm.IsSidebarOpen && sidebar.IsEffectivelyVisible && canvas.IsFocused &&
+                    ReferenceEquals(canvas.Session, tab) && pane.ColumnDefinitions[0].Width.Value == width,
+                    "frozen Mod+B leaves the focused Linux terminal sidebar expanded and unchanged");
+                Require(toolbar.IsEffectivelyVisible && toolbar.Focus() && toolbar.IsFocused && !canvas.IsFocused,
+                    "the actual mounted outside toolbar button now owns keyboard focus");
+                Press(RawInputModifiers.Control);
+                Pump(320);
+                Require(!vm.IsSidebarOpen && !sidebar.IsEffectivelyVisible && toolbar.IsFocused &&
+                    pane.ColumnDefinitions[0].Width.Value == 0 &&
+                    tab.ScreenBuffer.ExtractText(6, 0, 6, 35, 0).Trim().Length == 0,
+                    "same physical outside Mod+B collapses the sidebar without adding a terminal byte");
+                Press(RawInputModifiers.Control);
+                Pump(320);
+                Require(vm.IsSidebarOpen && sidebar.IsEffectivelyVisible && toolbar.IsFocused &&
+                    canvas.Focus() && canvas.IsFocused && ReferenceEquals(canvas.Session, tab),
+                    "a fresh outside chord restores the sidebar and original terminal owner");
+                Near(pane.ColumnDefinitions[0].Width.Value, width, "the exact outside cycle restores the same original sidebar width");
+            }
             window.KeyPress(Key.A, RawInputModifiers.Control, PhysicalKey.A, "a");
             window.KeyRelease(Key.A, RawInputModifiers.Control, PhysicalKey.A, "a");
-            Require(ReadControlByte(tab, 1, 1) && vm.IsSidebarOpen && canvas.IsFocused && vm.ComposerText == "unsent" &&
+            Require(ReadControlByte(tab, 6, 1) && vm.IsSidebarOpen && canvas.IsFocused && vm.ComposerText == "unsent" &&
                 vm.ActiveThread?.ThreadId == thread.ThreadId && engine.GetThread(thread.ThreadId)!.Turns.Count == 0,
                 "no duplicate byte, draft mutation or conversation change");
+            if (!mac) Pump(160);
+            Require(tab.ScreenBuffer.ExtractText(7, 0, 7, 35, 0).Trim().Length == 0,
+                "outside key sent no extra terminal byte after the exact F6, Ctrl+B and Ctrl+A sequence");
+            if (!mac)
+                Console.WriteLine("Native frozen sidebar :25: focused Linux terminal Ctrl+B retained the expanded sidebar and byte 0x02; same key outside collapsed without an additional byte.");
         }
         finally
         {
