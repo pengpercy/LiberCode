@@ -2225,7 +2225,7 @@ a3f0f8c7034ae87e	packages/client-runtime/src/work-log/itemDetail.test.ts	193	par
 130a32df188d0ae4	packages/client-runtime/src/work-log/itemDetail.test.ts	235	partial_verified	T3GrepOutputTests	现有本机有界纯文本显示，不代表通用 Read 分派。
 9d011315554ebc10	packages/client-runtime/src/work-log/itemDetail.test.ts	355	partial_verified	T3GrepOutputTests	本机已有搜索结果按精确文件分组，保留原顺序、缩进和空行；无 T3 列号 DTO。
 b294f7a1d3aa88d1	packages/client-runtime/src/work-log/itemDetail.test.ts	367	partial_verified	T3GrepOutputTests	本机文件列表保持原样；不是上游结构化 file_search。
-30bac2734e7ef1c8	packages/client-runtime/src/work-log/presentation.test.ts	18	partial_verified	TimelineWorkText	原生已有展示标签格式清理，非网页全部 Markdown 强调分词。
+30bac2734e7ef1c8	packages/client-runtime/src/work-log/presentation.test.ts	18	partial_verified	TimelineWorkText; native-live-thought-frozen-18	原生已有展示标签格式清理，非网页全部 Markdown 强调分词。 Linux Headless 深浅主题补充冻结全部 17 个公开合成 liveThoughtLine 字面输入/期望：实际同一个原生实时思考组/行重用，实际可见 WorkCaption 与无障碍标签逐项完全一致；三次真实指针展开/收起保留原始 Markdown 源，普通文字替换和空源清除旧标题。仅本机已经接纳的被动思考摘要展示，不宣称 T3 Web/React 聚合器、一般 Markdown、其他平台或实际提供方。
 a563c0ead7004571	packages/client-runtime/src/work-log/presentation.test.ts	93	partial_verified	ToolActivityProjection	本机真实失败保持独立显示，非 T3 抽取命令和从详情隐去输出合约。
 0050b8d9c49841b3	packages/client-runtime/src/work-log/presentation.test.ts	112	partial_verified	T3NativeWireProjectionTests	本机结构化已知退出优先于纯文本，未证明 T3 各参数所有工具。
 677aee9d27a50684	packages/client-runtime/src/work-log/presentation.test.ts	130	partial_verified	T3NativeWireProjectionTests	本机展示已知结构化失败，非实时网页 MCP 标签投影。

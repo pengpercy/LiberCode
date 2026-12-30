@@ -4985,6 +4985,11 @@ if (only == "native-feed-failure-group")
     ChatControlChecks.T3NativeFeedFailureGroup();
     return 0;
 }
+if (only == "native-live-thought-frozen-18")
+{
+    ChatControlChecks.NativeLiveThoughtFrozen18();
+    return 0;
+}
 if (only == "native-compact-reasoning-math")
 {
     ChatControlChecks.NativeCompactReasoningMath();
