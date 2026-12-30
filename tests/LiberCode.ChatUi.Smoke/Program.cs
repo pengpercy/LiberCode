@@ -4528,6 +4528,11 @@ if (only == "native-sidebar-refresh-focus")
     ChatControlChecks.T3NativeSidebarRefreshFocus();
     return 0;
 }
+if (only == "native-sidebar-multilingual-frozen-524")
+{
+    ChatControlChecks.NativeSidebarMultilingualFrozen524();
+    return 0;
+}
 if (only == "native-sidebar-search-ranked")
 {
     ChatControlChecks.T3SidebarSearch();
