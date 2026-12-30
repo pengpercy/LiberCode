@@ -2487,6 +2487,16 @@ if (only == "native-inspector-terminal-split-cycle")
     ChatControlChecks.NativeInspectorTerminalSplitCycle();
     return 0;
 }
+if (only == "native-terminal-frozen-faint-inverse-189")
+{
+    ChatControlChecks.NativeTerminalFrozenFaintInverse189();
+    return 0;
+}
+if (only == "native-terminal-frozen-faint-inverse-189-guards")
+{
+    ChatControlChecks.NativeTerminalFrozenFaintInverse189Guards();
+    return 0;
+}
 if (only == "native-terminal-frozen-batching-307")
 {
     ChatControlChecks.NativeTerminalFrozenBatching307();

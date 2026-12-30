@@ -974,8 +974,22 @@ public sealed partial class TerminalCanvas : Control
         else
             color = ResolveColor(cell.Fg, defaultFg, palette, isDark, (cell.Flags & TerminalCellFlags.Bold) != 0);
 
+        // For explicit RGB on both sides, the inverse/faint foreground is
+        // the opaque post-inverse color blend, not translucent glyph ink
+        // whose color would vary with the selection backdrop.
+        if ((cell.Flags & (TerminalCellFlags.Dim | TerminalCellFlags.Inverse)) ==
+                (TerminalCellFlags.Dim | TerminalCellFlags.Inverse) &&
+            (cell.Fg >> 24) == 2 && (cell.Bg >> 24) == 2)
+        {
+            var background = ResolveColor(cell.Fg, defaultFg, palette, isDark, false);
+            return Color.FromRgb(Blend(color.R, background.R), Blend(color.G, background.G),
+                Blend(color.B, background.B));
+        }
+
         if ((cell.Flags & TerminalCellFlags.Dim) != 0)
             color = Color.FromArgb((byte)(color.A * 0.55), color.R, color.G, color.B);
+
+        static byte Blend(byte front, byte back) => (byte)((front * 155 + back * 100) / 255);
         return color;
     }
 
