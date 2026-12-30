@@ -84,7 +84,9 @@ public sealed partial class MainWindowViewModel
         var entries = Threads.Where(IsInSidebarSearchScope).Select(thread =>
         {
             var row = ToThreadRow(thread);
-            if (mounted.TryGetValue(thread.ThreadId, out var old) && !SameSearchPresentation(old.Row, row))
+            if (mounted.TryGetValue(thread.ThreadId, out var old) &&
+                (!SameSearchPresentation(old.Row, row) || old.Message is { } message &&
+                    old.HintText != SidebarMessageHint(thread, old.Query, message)))
                 samePresentation = false;
             return new ThreadSearchEntry(thread, row.Title, row.Project.Name, row.Branch, row.PullRequestLabel);
         }).ToArray();
@@ -139,8 +141,9 @@ public sealed partial class MainWindowViewModel
                 // transcript object. Do not leave a stale hover card mounted.
                 var prior = result.Row;
                 var current = ToThreadRow(prior.Thread);
-                rows.Add(SameSearchPresentation(prior, current) ? result :
-                    new(current, result.Hint, result.HintText, query, result.Message));
+                var hintText = SidebarMessageHint(current.Thread, query, result.Message!);
+                rows.Add(SameSearchPresentation(prior, current) && result.HintText == hintText ? result :
+                    new(current, result.Hint, hintText, query, result.Message));
             }
         }
         SyncVisibleRows(SearchResults, rows);
@@ -220,9 +223,12 @@ public sealed partial class MainWindowViewModel
                 foreach (var key in order.Keys.Take(order.Shown))
                 {
                     var hit = byId[key].Hit!;
-                    rows.Add(previous.TryGetValue(key, out var old) && old.Message == hit ? old :
-                        new(ToThreadRow(byId[key].Entry.Thread), UiText.T(hit.AttachmentIndex is not null ? "文件" :
-                            hit.IsUser ? "你" : "智能体"), hit.Snippet, query, hit));
+                    var current = ToThreadRow(byId[key].Entry.Thread);
+                    var hintText = SidebarMessageHint(current.Thread, query, hit);
+                    rows.Add(previous.TryGetValue(key, out var old) && old.Message == hit &&
+                        old.HintText == hintText ? old :
+                        new(current, UiText.T(hit.AttachmentIndex is not null ? "文件" :
+                            hit.IsUser ? "你" : "智能体"), hintText, query, hit));
                 }
                 SyncVisibleRows(SearchResults, rows);
                 KeepSearchHighlight();
@@ -237,6 +243,67 @@ public sealed partial class MainWindowViewModel
                     OnPropertyChanged(nameof(ShowSearchStatus));
                 }
             }
+        }
+    }
+
+    // A short, fully shown ordinary assistant code/glob caption can reuse
+    // the exact native transcript projection. Leave the ranked hit, its
+    // snippet receipt, index, and Find/navigation untouched.
+    private string SidebarMessageHint(ThreadRecord thread, ThreadSearchQuery query, ThreadMessageHit hit)
+    {
+        if (hit.IsUser || hit.AttachmentIndex is not null || thread.Status != ThreadStatus.Completed ||
+            thread.InteractionMode != InteractionMode.Default || !ReferenceEquals(UniqueThreadVisitOwner(thread.ThreadId), thread) ||
+            LocalThreadVisit(thread) is null || SearchQuery != query.LiteralQuery || query.LiteralQuery.Length is < 3 or > 32 ||
+            !query.LiteralQuery.All(char.IsAsciiLetterOrDigit)) return hit.Snippet;
+        var turns = thread.Turns.Where(turn => turn.TurnId == hit.TurnId).Take(2).ToArray();
+        if (turns.Length != 1 || turns[0] is not { IsInherited: false, ReferencedFiles.Count: 0,
+                Execution: { Started: true, Status: ThreadStatus.Completed, IsAgentWake: false,
+                    DeliveryRunId: null, SenderThreadId: null, ScheduledPrompt: null, ComposerQueueId: null,
+                    SharedContinuation: false } execution } turn || execution.DeliveredTaskIds is { Count: > 0 } ||
+            execution.NativeFollowUps is { Count: > 0 } || execution.NativeSteerMessages is { Count: > 0 } ||
+            turn.Attachments is { Count: > 0 }) return hit.Snippet;
+        var source = turn.WorkLog?.FinalMarkdown ?? turn.AssistantMarkdown;
+        if (source.Length is < 8 or > 238 || source[0] == ' ' || source[^1] == ' ' ||
+            source.Contains("  ", StringComparison.Ordinal) ||
+            !source.All(c => char.IsAsciiLetterOrDigit(c) || c is ' ' or '`' or '*' or '/' or '.' or '_' or '-'))
+            return hit.Snippet;
+
+        var start = source.IndexOf('`');
+        if (start <= 1 || source[start - 1] != ' ' ||
+            !TranscriptMarkdown.TryReadInlineCode(source, start, out var code, out var end) ||
+            end != start + code.Length + 2 || source[end - 1] != '`' ||
+            (end < source.Length && source[end] != ' ') || !IsGlob(code, relative: true)) return hit.Snippet;
+        // One ordinary leading prose segment; no other code, emphasis,
+        // path, link, tag, citation, or Markdown syntax is admitted here.
+        if (!source[..(start - 1)].Split(' ').All(IsWord)) return hit.Snippet;
+        var outside = 0;
+        if (end < source.Length)
+            foreach (var token in source[(end + 1)..].Split(' '))
+                if (!IsWord(token) && (!IsGlob(token, relative: false) || ++outside > 1)) return hit.Snippet;
+        var legacy = source.Replace("**", "", StringComparison.Ordinal).Replace("`", "", StringComparison.Ordinal);
+        if (!string.Equals(legacy, hit.Snippet, StringComparison.Ordinal)) return hit.Snippet;
+        var projected = ThreadFind.VisibleMarkdown(source);
+        var expected = source.Remove(end - 1, 1).Remove(start, 1);
+        if (!string.Equals(projected, expected, StringComparison.Ordinal)) return hit.Snippet;
+        // HighlightedSearchText independently measures the actual caption.
+        // Require the already-ranked ordinary term to keep the exact same
+        // visible occurrence before the code; do not carry any old offset.
+        var before = query.HighlightSpans(hit.Snippet);
+        var after = query.HighlightSpans(projected);
+        return before.Count == 1 && before[0].Start + before[0].Length < start &&
+            before.SequenceEqual(after) ? projected : hit.Snippet;
+
+        static bool IsWord(string value) => value.Length > 0 && char.IsAsciiLetterOrDigit(value[0]) &&
+            value.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '-');
+
+        static bool IsGlob(string value, bool relative)
+        {
+            var marker = value.IndexOf("**/*.", StringComparison.Ordinal);
+            if (marker < 0 || marker + 5 >= value.Length ||
+                !value[(marker + 5)..].All(char.IsAsciiLetterOrDigit)) return false;
+            if (!relative) return marker == 0;
+            return marker > 1 && value[marker - 1] == '/' &&
+                value[..(marker - 1)].Split('/').All(IsWord);
         }
     }
 
