@@ -5279,6 +5279,11 @@ if (only == "native-notebook-html-png-output")
     ChatControlChecks.NativeNotebookHtmlPngOutput();
     return 0;
 }
+if (only == "native-notebook-frozen-156")
+{
+    ChatControlChecks.NativeNotebookFrozen156();
+    return 0;
+}
 if (only == "native-notebook-png-output")
 {
     ChatControlChecks.NativeNotebookPngOutput();
