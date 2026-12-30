@@ -66,6 +66,58 @@ internal static partial class ChatControlChecks
                 "one-cell boundary copies only plain data without modifying the assistant table");
             CheckCompleteTable();
             CheckWrappedRows();
+            CheckHeaderBoundary();
+
+            void CheckHeaderBoundary()
+            {
+                const string frozen = "| Name | Role | Score |\n| :--- | :---: | ---: |\n| Alice | Engineer | 10 |\n| Bob | Designer | 20 |";
+                const string expectedHeader = "| Name | Role | Score |\n| --- | :---: | ---: |";
+                string[] labels = ["Name", "Role", "Score", "Alice", "Engineer", "10", "Bob", "Designer", "20"];
+                var previous = Cells();
+                Pump(520);
+                surface.SourceText = frozen;
+                WaitFor(() => Cells() is { Length: 9 } current &&
+                    current.All(cell => !previous.Contains(cell)) &&
+                    labels.All(label => current.Count(cell => (cell.Text ?? cell.Inlines?.Text) == label) == 1),
+                    "the exact frozen first-column alignment remounts all nine owned table cells");
+                var visible = Cells();
+                var ordered = labels.Select(label => visible.Single(cell => (cell.Text ?? cell.Inlines?.Text) == label)).ToArray();
+                var borders = ordered.Select(cell => cell.GetVisualParent() as Border).ToArray();
+                Require(borders.All(border => border is not null) &&
+                    borders[0]?.GetVisualParent() is Grid grid &&
+                    borders.Select((border, index) => border is not null &&
+                        ReferenceEquals(border.Child, ordered[index]) && ReferenceEquals(border.GetVisualParent(), grid) &&
+                        Grid.GetRow(border) == index / 3 && Grid.GetColumn(border) == index % 3).All(owned => owned),
+                    "the exact source labels belong to their real header and data row grid positions");
+                var start = Position(ordered[0], 0);
+                var end = Position(ordered[3], 0);
+                clipboard.SetTextAsync(sentinel).GetAwaiter().GetResult();
+                Drag(start, end);
+                Require(ordered[0].IsFocused &&
+                    ordered.Take(3).Select(cell => cell.SelectedText).SequenceEqual(labels.Take(3)) &&
+                    ordered.Skip(3).All(cell => string.IsNullOrEmpty(cell.SelectedText)) &&
+                    ordered[3].SelectionStart == 0 && ordered[3].SelectionEnd == 0 &&
+                    clipboard.TryGetTextAsync().GetAwaiter().GetResult() == sentinel && surface.SourceText == frozen,
+                    "physical Name caret zero to Alice caret zero selects exactly three header cells, no data content or early copy");
+                Copy();
+                var copied = clipboard.TryGetTextAsync().GetAwaiter().GetResult();
+                var payload = ReadHtml();
+                Console.WriteLine($"Native table header boundary: copiedExact={copied == expectedHeader}, htmlPresent={payload is not null}, sourceExact={surface.SourceText == frozen}.");
+                Require(copied == expectedHeader && payload is not null,
+                    "the physical next-row zero boundary copies only the aligned frozen header Markdown and HTML");
+                var fragment = XElement.Parse("<fragment>" + payload + "</fragment>", LoadOptions.PreserveWhitespace);
+                var table = fragment.Elements().Single(element => element.Name.LocalName == "table");
+                var row = table.Descendants("tr").Single();
+                var exact = row.Elements().ToArray();
+                Require(row.Parent?.Name.LocalName == "thead" && exact.Length == 3 &&
+                    exact.All(cell => cell.Name.LocalName == "th") &&
+                    exact.Select(cell => cell.Value).SequenceEqual(labels.Take(3)) &&
+                    exact.Select(cell => (string?)cell.Attribute("align")).SequenceEqual(new[] { "left", "center", "right" }) &&
+                    table.Descendants().Count(cell => cell.Name.LocalName is "th" or "td") == 3 &&
+                    surface.SourceText == frozen,
+                    "actual HTML contains exactly one header row and three aligned selected cells, no Alice or other selected source mutation");
+                Console.WriteLine("Native table header boundary accepted: physical Name→Alice zero caret exact Markdown and three HTML header cells; raw source unchanged.");
+            }
 
             void CheckWrappedRows()
             {
