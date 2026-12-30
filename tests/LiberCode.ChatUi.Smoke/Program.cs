@@ -2207,6 +2207,16 @@ if (only == "native-xlsx-sheet-grid-boundaries")
     await ChatControlChecks.NativeXlsxSheetGridBoundaries();
     return 0;
 }
+if (only == "native-xlsx-merged-edge-ctrl-right-128")
+{
+    ChatControlChecks.NativeXlsxMergedEdgeCtrlRight128();
+    return 0;
+}
+if (only == "native-xlsx-merged-edge-ctrl-right-128-guards")
+{
+    ChatControlChecks.NativeXlsxMergedEdgeCtrlRight128Guards();
+    return 0;
+}
 if (only == "native-xlsx-grid-jump")
 {
     await ChatControlChecks.NativeXlsxGridJump();

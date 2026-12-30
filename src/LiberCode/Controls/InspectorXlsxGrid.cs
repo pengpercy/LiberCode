@@ -399,6 +399,89 @@ public sealed class InspectorXlsxGrid : UserControl
             cell.Classes.Set("selected", covered is { } region && navigation.Contains(region, address));
     }
 
+    // A single cached-edge contraction, not general primary-arrow navigation.
+    // The focus and viewport already belong to this exact mounted row.
+    private void TryCollapseCachedMergedRightEdge(KeyEventArgs args, Visual source,
+        XlsxSheetNavigation navigation, XlsxGridSelection current)
+    {
+        if (!OperatingSystem.IsLinux() || args.Key != Key.Right || args.PhysicalKey != PhysicalKey.ArrowRight ||
+            !ReferenceEquals(source, this) || !IsFocused || FirstRowAsHeader || !AllowCachedRangeCopy ||
+            AllowCachedWholeSheetCopy || _wholeSheetCopy is not null || _rangeCopy is not null ||
+            _canCopyWholeSheet || _canCopyRange || _canCopyCell ||
+            _selectedAddress != current.Address || _selectedValue.Length != 0 ||
+            Sheet is not { Truncated: false, OdsCellTypes: null } sheet ||
+            DataContext is not MainWindowViewModel workspace ||
+            workspace.ActiveInspectorFile is not { } file || workspace.ActiveThread is not { } thread ||
+            workspace.CaptureInspectorXlsxRangeOwner(sheet) is not { } owner ||
+            TopLevel.GetTopLevel(this) is not Window { IsActive: true, IsVisible: true } window ||
+            !current.IsRange || current.Anchor.Row != current.Focus.Row ||
+            current.Anchor.Column + 1 != current.Focus.Column ||
+            navigation.Anchor(current.Anchor) != current.Anchor ||
+            navigation.Anchor(current.Focus) != current.Focus ||
+            navigation.Cover(new(current.Anchor, current.Anchor)) !=
+                new XlsxGridRectangle(current.Anchor.Row, current.Anchor.Column, current.Anchor.Row, current.Anchor.Column) ||
+            current.Focus.Column >= navigation.ColumnCount ||
+            navigation.Cover(new(current.Focus, current.Focus)) !=
+                new XlsxGridRectangle(current.Focus.Row, current.Focus.Column, current.Focus.Row, navigation.ColumnCount) ||
+            navigation.Cover(current) !=
+                new XlsxGridRectangle(current.Anchor.Row, current.Anchor.Column, current.Anchor.Row, navigation.ColumnCount) ||
+            navigation.CollapseMove(current, 0, 1) != current.Focus ||
+            !navigation.IsVisibleRow(current.Anchor.Row)) return;
+
+        var mounted = new List<(XlsxGridCell Address, Button Cell)>();
+        for (var column = current.Anchor.Column; column <= navigation.ColumnCount; column++)
+        {
+            var address = new XlsxGridCell(current.Anchor.Row, column);
+            if (!navigation.IsVisibleColumn(column) ||
+                column > current.Anchor.Column && navigation.Anchor(address) != current.Focus ||
+                !_cells.TryGetValue(address, out var cell) || !cell.Classes.Contains("selected") ||
+                !cell.IsAttachedToVisualTree() || !cell.IsEffectivelyVisible || !cell.IsEffectivelyEnabled) return;
+            mounted.Add((address, cell));
+        }
+        if (_cells.Values.Count(cell => cell.Classes.Contains("selected")) != mounted.Count) return;
+        var visit = workspace.ComposerDraftVisit;
+        var checkout = workspace.InspectorViewportCheckout;
+        var epoch = _wholeSheetEpoch;
+        var collapsed = new XlsxGridSelection(current.Focus, current.Focus);
+        bool Owns(long expectedEpoch, XlsxGridSelection selection) =>
+            _wholeSheetEpoch == expectedEpoch && _selected == selection &&
+            ReferenceEquals(DataContext, workspace) && ReferenceEquals(Sheet, sheet) &&
+            ReferenceEquals(workspace.ActiveThread, thread) &&
+            workspace.Threads.Count(item => item.ThreadId == thread.ThreadId) == 1 &&
+            workspace.Threads.Any(item => ReferenceEquals(item, thread)) &&
+            ReferenceEquals(workspace.ActiveInspectorFile, file) && workspace.ComposerDraftVisit == visit &&
+            string.Equals(workspace.InspectorViewportCheckout, checkout, StringComparison.Ordinal) &&
+            !workspace.IsViewingNativeAgent && ReferenceEquals(workspace.CaptureInspectorXlsxRangeOwner(sheet), owner) &&
+            !FirstRowAsHeader && AllowCachedRangeCopy && !AllowCachedWholeSheetCopy &&
+            this.IsAttachedToVisualTree() && IsEffectivelyVisible && IsEffectivelyEnabled &&
+            window.IsVisible && ReferenceEquals(TopLevel.GetTopLevel(this), window) &&
+            mounted.All(item => _cells.GetValueOrDefault(item.Address) == item.Cell &&
+                item.Cell.IsAttachedToVisualTree() && item.Cell.IsEffectivelyVisible && item.Cell.IsEffectivelyEnabled &&
+                ReferenceEquals(TopLevel.GetTopLevel(item.Cell), window));
+        bool InputOwned() => window.IsActive && !workspace.IsOverlayOpen && !workspace.IsSettingsOpen &&
+            !workspace.IsModelPickerOpen && IsFocused && ReferenceEquals(window.FocusManager?.GetFocusedElement(), this);
+
+        if (!Owns(epoch, current) || !InputOwned()) return;
+        args.Handled = true;
+        RetireRangeCopy();
+        if (!Owns(epoch + 1, current) || !InputOwned()) return;
+
+        // No remount or scroll is necessary: the merged focus coverage is
+        // identical, with just the adjacent ordinary anchor removed.
+        _selected = collapsed;
+        mounted[0].Cell.Classes.Set("selected", false);
+        if (!Owns(epoch + 1, collapsed)) return;
+        SetAndRaise(SelectedAddressProperty, ref _selectedAddress, collapsed.Address);
+        if (!Owns(epoch + 1, collapsed)) return;
+        SetAndRaise(SelectedValueProperty, ref _selectedValue, sheet.ValueAt(collapsed.Focus));
+        if (!Owns(epoch + 1, collapsed)) return;
+        // Only passive publication follows the commit. A focus-only drift
+        // does not leave mixed display values; a new owner/epoch stops it.
+        SetAndRaise(CanCopyCellProperty, ref _canCopyCell, HasCopyableCachedCell(sheet, collapsed.Focus));
+        // The prior range copy was retired; this is not a new range or whole
+        // sheet receipt, and no actual copy, focus or viewport action follows.
+    }
+
     private void OnGridKey(object? sender, KeyEventArgs args)
     {
         if (args.Handled || !IsEffectivelyVisible || Sheet?.Navigation is not { } navigation ||
@@ -419,6 +502,11 @@ public sealed class InspectorXlsxGrid : UserControl
                 args.Handled = true;
                 SelectRange(whole, takeFocus: true, wholeSheet: new(sheet, whole, text));
             }
+            return;
+        }
+        if (args.KeyModifiers == KeyModifiers.Control)
+        {
+            TryCollapseCachedMergedRightEdge(args, source, navigation, current);
             return;
         }
         if (args.KeyModifiers != KeyModifiers.None && args.KeyModifiers != KeyModifiers.Shift &&
