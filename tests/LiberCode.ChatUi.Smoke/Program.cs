@@ -3882,6 +3882,11 @@ if (only == "native-side-pane-destination")
     ChatControlChecks.T3NativeSidePaneDestination();
     return 0;
 }
+if (only == "native-peer-completion-unread")
+{
+    ChatControlChecks.NativePeerCompletionUnread();
+    return 0;
+}
 if (only == "native-background-visit")
 {
     ChatControlChecks.NativeBackgroundVisit();
