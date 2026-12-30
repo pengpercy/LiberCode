@@ -19,6 +19,15 @@ public sealed partial class MainWindowViewModel
         !IsSnoozed(thread) && ReferenceEquals(UniqueThreadVisitOwner(thread.ThreadId), thread) &&
         LocalThreadVisit(thread) is not null && !_delegations.ListByParent(thread.ThreadId).Any(task => task.IsActive);
 
+    // Only an exact current ordinary local owner can participate in the
+    // initial displayed title-order adjustment; null is a hard barrier.
+    internal bool? PaletteUntouchedAutomationDisplayOwner(ThreadRecord thread) =>
+        thread.ProjectId != ScratchProjectId && thread is { InteractionMode: InteractionMode.Default,
+            Status: ThreadStatus.Idle or ThreadStatus.Completed, ForkedFrom: null } &&
+        !IsSnoozed(thread) && ReferenceEquals(UniqueThreadVisitOwner(thread.ThreadId), thread) &&
+        LocalThreadVisit(thread) is not null && !_delegations.ListByParent(thread.ThreadId).Any(task => task.IsActive)
+            ? ThreadSearchQuery.IsUntouchedAutomation(thread) : null;
+
     internal string PaletteBranchTerm(ThreadRecord thread)
     {
         var name = _threadUiStates.GetValueOrDefault(thread.ThreadId)?.Branch ?? "";

@@ -2906,6 +2906,16 @@ if (only == "native-palette-oversized-query")
     ChatControlChecks.NativePaletteOversizedQuery();
     return 0;
 }
+if (only == "native-palette-triage-guards")
+{
+    ChatControlChecks.NativePaletteTriageGuards();
+    return 0;
+}
+if (only == "native-palette-triage-frozen-524")
+{
+    ChatControlChecks.NativePaletteTriageFrozen524();
+    return 0;
+}
 if (only == "native-palette-title-over-metadata-frozen-202")
 {
     ChatControlChecks.NativePaletteTitleOverMetadataFrozen202();

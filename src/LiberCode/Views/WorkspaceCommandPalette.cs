@@ -34,6 +34,7 @@ internal sealed record WorkspacePaletteItem(string Label, string Category, strin
     internal string? LocalThreadContext { get; init; }
     // Passive current owner for the narrowly scoped joined-title display preference.
     internal Func<bool>? JoinedTitleDisplayOrderOwner { get; init; }
+    internal Func<bool?>? UntouchedAutomationDisplayOwner { get; init; }
     internal string? ThreadId { get; init; }
     internal bool MatchesLinkedPullRequest { get; init; }
     internal PalettePicker? OpensPicker { get; init; }
@@ -677,6 +678,11 @@ internal sealed partial class WorkspaceCommandPalette : Window
         // exactly the same, including title-open score eligibility.
         if (preferred.Count == 0)
             PreferCompleteJoinedTitle(rankedItems, query);
+        // The initial root query may demote an untouched automation only
+        // inside already-admitted ordinary equal-score title rows. Keep
+        // explicit picks, affinity and the same-query opening order intact.
+        if (openingOrder is null && preferred.Count == 0 && opens.Count == 0)
+            DemoteUntouchedAutomation(rankedItems, query);
         return rankedItems;
 
         PaletteThreadPick? PickOf((WorkspacePaletteItem item, int score) value) =>
@@ -705,6 +711,32 @@ internal sealed partial class WorkspaceCommandPalette : Window
         static bool Ordinary(WorkspacePaletteItem item) => item is { Kind: 1, ThreadId: not null,
             MatchesLinkedPullRequest: false, MessageRank: null, IsPinned: false, IsSettled: false } &&
             item.JoinedTitleDisplayOrderOwner?.Invoke() == true;
+    }
+
+    private static void DemoteUntouchedAutomation(WorkspacePaletteItem[] rows, ThreadSearchQuery query)
+    {
+        if (query.LiteralQuery.Length is < 3 or > 32 || !query.LiteralQuery.All(char.IsAsciiLetter))
+            return;
+        // Right-to-left adjacent swaps keep the order among ordinary peers
+        // and among untouched automations. Every different or unavailable
+        // row is a barrier; the original group, score and cap are untouched.
+        for (var index = rows.Length - 2; index >= 0; index--)
+        {
+            var item = rows[index];
+            if (item.IsSettled || Eligible(item) != true) continue;
+            var at = index;
+            while (at + 1 < rows.Length && Eligible(rows[at + 1]) == false)
+            {
+                rows[at] = rows[at + 1];
+                rows[++at] = item;
+            }
+        }
+
+        bool? Eligible(WorkspacePaletteItem item) =>
+            item is { Kind: 1, ThreadId: not null, IsPinned: false,
+                MatchesLinkedPullRequest: false, MessageRank: null } &&
+            query.ScorePaletteTerm(item.Label) == 14 && Score(item, query) == 29 &&
+            item.CanRun ? item.UntouchedAutomationDisplayOwner?.Invoke() : null;
     }
 
     private static bool StrongTitleTier(int score) => score >= 17 && score % 2 == 1;
@@ -764,7 +796,9 @@ internal sealed partial class WorkspaceCommandPalette : Window
                     BranchTerm = branch, ThreadId = id, MatchesLinkedPullRequest = linked, StableId = $"thread:{id}",
                     LocalThreadContext = LocalThreadContext(recentOwner),
                     JoinedTitleDisplayOrderOwner = recentThreads is null && recentOwner is not null
-                        ? () => _workspace.AllowsPaletteJoinedTitleDisplayOrder(thread) : null
+                        ? () => _workspace.AllowsPaletteJoinedTitleDisplayOrder(thread) : null,
+                    UntouchedAutomationDisplayOwner = recentThreads is null && recentOwner is not null
+                        ? () => _workspace.PaletteUntouchedAutomationDisplayOwner(thread) : null
                 };
             yield return row;
         }
