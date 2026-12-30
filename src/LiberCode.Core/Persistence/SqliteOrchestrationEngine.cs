@@ -1004,8 +1004,19 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
 
     public ThreadRecord ForkThread(ThreadRecord source, string turnId, string title) => ForkThread(source.ThreadId, title, turnId);
 
-    public ThreadRecord ForkThread(string sourceThreadId, string newTitle, string? throughTurnId = null)
+    public ThreadRecord ForkThread(string sourceThreadId, string newTitle, string? throughTurnId = null) =>
+        ForkThreadCore(sourceThreadId, newTitle, throughTurnId, null, null, null, out _);
+
+    // Only the explicit selected ordinary local response surface opts into
+    // the presentation membership. All other callers keep generic forking.
+    public ThreadRecord ForkLocalResponseWithSidebarGroup(ThreadRecord source, string turnId, string title,
+        string location, string expectedGroupDocument, out bool grouped) =>
+        ForkThreadCore(source.ThreadId, title, turnId, source, location, expectedGroupDocument, out grouped);
+
+    private ThreadRecord ForkThreadCore(string sourceThreadId, string newTitle, string? throughTurnId,
+        ThreadRecord? groupSource, string? groupLocation, string? expectedGroupDocument, out bool grouped)
     {
+        grouped = false;
         lock (_sync)
         {
             using var conn = OpenConnection();
@@ -1014,11 +1025,19 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
                 ?? throw new KeyNotFoundException($"Thread not found: {sourceThreadId}");
 
             var forked = ThreadFork.Create(source, throughTurnId, newTitle);
+            var groups = groupSource is not null && groupLocation is not null &&
+                expectedGroupDocument is not null && throughTurnId is not null
+                ? TryPrepareSidebarResponseForkGroup(conn, tx, source, groupSource, forked,
+                    throughTurnId, groupLocation, expectedGroupDocument)
+                : null;
             var json = JsonSerializer.Serialize(forked, LiberCodeJsonContext.Default.ThreadRecord);
             UpsertThreadInternal(conn, tx, forked, json);
             AppendEventInternal(conn, tx, forked.ThreadId, "thread.forked", json);
             RebuildFtsInternal(conn, tx, forked);
+            if (groups is not null)
+                WriteSidebarGroupDraftSetting(conn, tx, SidebarActiveGroupDocument.Key, groups);
             tx.Commit();
+            grouped = groups is not null;
             return forked;
         }
     }

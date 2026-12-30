@@ -255,14 +255,54 @@ public sealed partial class MainWindowViewModel
         AssistantMessageRequested?.Invoke(reply.TurnId);
     }
 
+    private (string Location, string Raw)? CaptureSidebarResponseForkGroup(ThreadRecord source, ChatTurnViewModel turn)
+    {
+        if (!IsConversationWindowForeground || IsStaticPreview || IsScheduledWorker || IsOrchestrationClosing ||
+            IsImportedPreview || IsViewingNativeAgent || IsOverlayOpen || IsSettingsOpen || IsRightPanelMaximized ||
+            (IsRightPanelOpen && IsSideThreadTab) ||
+            PersistentEngine is not { } store || source is not { Status: ThreadStatus.Completed,
+                ForkedFrom: null, InteractionMode: InteractionMode.Default } ||
+            !ReferenceEquals(ActiveThread, source) || !ReferenceEquals(UniqueThreadVisitOwner(source.ThreadId), source) ||
+            LocalThreadVisit(source) is not { } visit ||
+            !ReferenceEquals(CurrentProject, UniqueThreadVisitProject(visit.ProjectId)) ||
+            turn.IsLive || turn.Record.IsInherited || !turn.CanForkResponse ||
+            source.Turns.Where(item => item.TurnId == turn.Record.TurnId).Take(2).ToArray() is not [var shown] ||
+            shown.AssistantMarkdown != turn.Record.AssistantMarkdown ||
+            shown.WorkLog?.FinalMarkdown != turn.Record.WorkLog?.FinalMarkdown ||
+            shown.Execution?.Status != turn.Record.Execution?.Status || shown.IsInherited ||
+            VisibleRecentThreads.Where(row => ReferenceEquals(row.Thread, source)).Take(2).ToArray() is not [var owner] ||
+            !CanGroupSidebarActiveRow(owner) || _delegations.ListByParent(source.ThreadId).Any(task => task.IsActive) ||
+            _sidebarActiveGroups is not { Enabled: true } cached)
+            return null;
+        try
+        {
+            var raw = store.ReadSetting(SidebarActiveGroupDocument.Key);
+            if (raw is null || !SidebarActiveGroupDocument.TryRead(raw, out var current) || !current.Enabled ||
+                current.Revision != cached.Revision || current.Version != cached.Version ||
+                current.Projects.Length != cached.Projects.Length ||
+                !current.Projects.Zip(cached.Projects).All(pair => pair.First.ProjectId == pair.Second.ProjectId &&
+                    pair.First.Groups.SequenceEqual(pair.Second.Groups) && pair.First.Members.SequenceEqual(pair.Second.Members)))
+                return null;
+            return (visit.Location, raw);
+        }
+        catch (Exception error) when (error is DbException or IOException or UnauthorizedAccessException) { return null; }
+    }
+
     internal void ForkFromResponse(ChatTurnViewModel turn)
     {
         if (!CanWriteMainConversation || HasProviderQuestion || ActiveThread is not { } source || !ActiveTurns.Contains(turn) || !turn.CanForkResponse) return;
 
         try
         {
-            var fork = _engine.ForkThread(source, turn.Record.TurnId,
-                string.Format(UiText.T("{0} 的分叉"), source.Title));
+            var title = string.Format(UiText.T("{0} 的分叉"), source.Title);
+            ThreadRecord fork;
+            if (PersistentEngine is { } store && CaptureSidebarResponseForkGroup(source, turn) is { } group)
+            {
+                fork = store.ForkLocalResponseWithSidebarGroup(source, turn.Record.TurnId, title,
+                    group.Location, group.Raw, out var grouped);
+                if (grouped) _sidebarActiveGroupsLoaded = false;
+            }
+            else fork = _engine.ForkThread(source, turn.Record.TurnId, title);
             if (_threadUiStates.TryGetValue(source.ThreadId, out var state))
                 _threadUiStates[fork.ThreadId] = new ThreadUiState(false, false, false, null, true, null, state.Branch, state.WorktreePath);
             Threads.Insert(0, fork);
