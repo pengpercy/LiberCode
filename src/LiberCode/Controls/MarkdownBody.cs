@@ -314,6 +314,7 @@ public sealed partial class MarkdownBody : ContentControl
     // file chips, commands or images, even when ordinary chat would.
     internal bool InertAttachment { get; init; }
     internal bool JoinGitLabProse { get; init; }
+    internal bool RenderSavedAttachmentHardBreaks { get; init; }
 
     // Local Files previews opt in independently of assistant transcript layout.
     internal bool LocalFilesListDirection { get; init; }
@@ -800,7 +801,10 @@ public sealed partial class MarkdownBody : ContentControl
                        !TryReadStandaloneImage(lines[lineIndex].Trim(), out _, out _))
                     paragraph.Add(lines[lineIndex].Trim());
                 var prose = InertAttachment && JoinGitLabProse && paragraph.Count > 1
-                    ? GitLabParagraph(lines, firstParagraphLine, paragraph) : string.Join('\n', paragraph);
+                    ? GitLabParagraph(lines, firstParagraphLine, paragraph)
+                    : InertAttachment && RenderSavedAttachmentHardBreaks && paragraph.Count > 1
+                        ? SavedAttachmentParagraph(lines, firstParagraphLine, paragraph)
+                        : string.Join('\n', paragraph);
                 var paragraphControl = InlineText(prose, files,
                     threadLiteralLines: threadLiteralLines, threadFirstLine: firstParagraphLine, allowWebReferences: true,
                     localFootnotes: MapLocalFootnoteReferences(lines, firstParagraphLine, lineIndex));
@@ -811,6 +815,30 @@ public sealed partial class MarkdownBody : ContentControl
         }
 
         return body;
+    }
+
+    // This is a display-only, bounded subset for the owned read-only
+    // attachment window. Do not project markup, paths, escaped pairs, or a
+    // final line as an authored hard break, and never change SourceText.
+    private static string SavedAttachmentParagraph(string[] lines, int first, List<string> paragraph)
+    {
+        if (paragraph.Count > 128) return string.Join('\n', paragraph);
+        var hard = new bool[paragraph.Count];
+        for (var i = 0; i < paragraph.Count; i++)
+        {
+            var authored = lines[first + i];
+            if (authored.Length is 0 or > 4096 || !char.IsLetter(authored[0]))
+                return string.Join('\n', paragraph);
+            var prefix = authored.AsSpan().TrimEnd('\\');
+            // Exclude embedded backslashes/paths, indented, structured,
+            // HTML, link, code, emphasis and other ambiguous syntax.
+            foreach (var ch in prefix)
+                if (!char.IsLetterOrDigit(ch) && ch is not (' ' or ',' or '.' or ';' or '!' or '?' or '\'' or '"'))
+                    return string.Join('\n', paragraph);
+            hard[i] = i + 1 < paragraph.Count && (authored.Length - prefix.Length) % 2 == 1;
+        }
+        if (!hard.Contains(true)) return string.Join('\n', paragraph);
+        return string.Join('\n', paragraph.Select((line, i) => hard[i] ? line[..^1] : line));
     }
 
     // Only plain GitLab paragraph continuations fold. Preserve authored Markdown hard breaks

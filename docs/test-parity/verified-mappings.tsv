@@ -1607,7 +1607,7 @@ f662f0a8af6165b7	apps/web/src/markdown/wordsHast.test.ts	182	partial_verified	na
 be586015795620c6	apps/web/src/markdown/wordsHast.test.ts	228	gap_confirmed		无链接与媒体的 HTML 重写。
 b4dc4a05b3be0b3f	apps/web/src/markdown/wordsHast.test.ts	247	partial_verified	T3MarkdownWordsProjectionTests; streaming-copy	已有原生 TeX、货币、shell 表示，不生成 Math SVG。
 78aa2a6b64dd7bd6	apps/web/src/markdown/wordsHast.test.ts	272	partial_verified	T3MarkdownWordsProjectionTests; streaming-copy	本机保留完整或未闭合代码围栏文字，非 HAST 渲染。
-beb80a4485e32e3f	apps/web/src/markdown/wordsHast.test.ts	292	gap_confirmed		无 HTML 图片相邻 hard break 规则。
+beb80a4485e32e3f	apps/web/src/markdown/wordsHast.test.ts	292	partial_verified	native-markdown-attachment-hard-break-frozen-292	Linux Headless 原生已拥有的只读 Markdown 附件预览：冻结普通段落硬换行保留 LF 并只移除非末行未转义的反斜杠标记，实际选择复制及 Find 对显示文本一致；原始源码、附件和独立持久状态不变。配对、行中、末行反斜杠及代码围栏仍原样，HTML 向量保持原生字面惰性。无浏览器 HAST/HTML 换行或其他平台等价。
 e735fa97f5538225	apps/web/src/markdown/wordsHast.test.ts	311	partial_verified	T3MarkdownWordsProjectionTests; streaming-copy	真实原生指令仅显示已定义标签，隐藏说明和本地路径不纳入搜索。
 cc6136cdcac80cc6	apps/web/src/markdown/wordsHast.test.ts	326	gap_confirmed		无浏览器 reference definition 导出。
 878c70bc8251da83	apps/web/src/markdown/wordsHast.test.ts	333	gap_confirmed		没有 SVG DOM sanitizer，原生不渲染顶层 HTML。
