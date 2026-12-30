@@ -1,5 +1,61 @@
 # Changelog
 
+## 0.1.70
+
+### 中文
+
+#### 流式段落展示、用量参考成本与引用评论
+
+- 新增可选的本地段落流式呈现模式（有界 32KB、不影响原始消息与提供方状态），并在流式更新期间保留原生块级数学公式。
+- 按观测周期绘制精确的本地手动参考成本图表，并在费率刷新期间保持精确的 Usage 模型筛选。
+- 引用评论草稿显示精确的长度反馈。
+
+#### SQLite 事务安全、分叉与排队保护
+
+- 在现有分叉 SQLite 事务内对普通本地回复分叉进行分组校验（不满足约束时保持原分叉行为不产生半成品）。
+- 对已归档会话的排队输入框认领新增 `OwnerArchived` 状态并在同一写事务内推迟处理。
+- 拒绝从已删除的过期会话源进行内存分叉。
+
+#### Pull Request、OpenCode 与提供方设置
+
+- 支持将受保护的普通 PR 评论追加到本地草稿；悬停 PR 链接时展示当前已加载的本地 PR 元数据；虚拟化有界纯提交 PR 活动时间线。
+- 设置列表中支持直接打开精确本地提供方状态并展示上次接受的检查时间。
+- OpenCode 已完成工具详情保留字面数值 TSV 单元格、完整添加补丁空伴随项与无编辑权限的字面删除值。
+
+#### Files、终端、侧栏、主题与命令面板
+
+- Files 文件树在不重叠子树移除期间保留已挂载行，并在结果上限前完整排序有界本地文件名刷新叶子。
+- 归属变更或所有者替换时自动退役原始终端 Meta 与 Ctrl 垂直输入。
+- 快速修饰键组合期间延迟显示侧栏快捷提示；命名分组排序拖拽支持普通邻行目标；显示普通本地对等会话的未读完成状态。
+- 仅画布导入接受已知字面 VS Code 主题元数据；已保存 Markdown 附件预览支持渲染普通转义硬换行；命令面板拒绝不相关的短查询标题替换。
+
+### English
+
+#### Paragraph streaming, reference cost chart, and citation comments
+
+- Added opt-in local paragraph streaming presentation (bounded 32KB, leaving raw streaming text and provider state untouched) while preserving native display math.
+- Chart exact local manual reference costs by observed period and preserve the exact local Usage model filter across rate refreshes.
+- Show exact local citation comment draft length feedback.
+
+#### SQLite safety, response forks, and queue protection
+
+- Group ordinary local response forks inside their existing SQLite transaction, refusing half-groups if any invariant fails.
+- Defer queued composer claims for archived thread owners under the same write reservation (`OwnerArchived`).
+- Reject in-memory forks from deleted stale thread sources.
+
+#### Pull requests, OpenCode, and provider settings
+
+- Append guarded ordinary PR comments to local drafts, show loaded local PR metadata on authored link hover, and virtualize bounded commit-only PR activity timelines.
+- Open exact local provider status directly in settings and show the accepted last-checked time.
+- Preserve literal numeric TSV cells, exact empty add-patch companions, and literal deletion values without edit authority in completed OpenCode tool details.
+
+#### Files, terminal, sidebar, themes, and command palette
+
+- Preserve mounted Files rows across disjoint subtree removals and order complete bounded filename refresh leaves before the result cap.
+- Retire raw terminal Meta and Ctrl vertical input on attachment ownership change or owner replacement.
+- Delay sidebar shortcut hints during quick modifier chords, allow adjacent ordinary row targets for named group rank drag, and show unread completion for ordinary local peer conversations.
+- Accept known literal VS Code theme metadata for canvas-only import, render ordinary escaped hard breaks in saved Markdown attachment previews, and reject unrelated short-query palette title substitutions.
+
 ## 0.1.69
 
 ### 中文
