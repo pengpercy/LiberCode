@@ -101,6 +101,21 @@ internal static class OpenCodeServerTurn
                 lines[position++] != new string('=', 67) ||
                 lines[position++] != "--- " + path || lines[position++] != "+++ " + path)
                 return null;
+            // Exact captured two-file add shape: a preceding nonempty add
+            // followed by one canonical header-only final companion. A
+            // complete empty source still has only its Add File header;
+            // the existing final source/wrapper checks below reject any body.
+            // Exactly one separator blank follows the previous hunk; the
+            // provider's literal empty section ends in exactly two LF.
+            // Neither a lone empty patch nor truncated/extra sections qualify.
+            if (files.GetArrayLength() == 2 && paths.Count == 2 &&
+                position >= 6 && lines[position - 5].Length == 0 && lines[position - 6].StartsWith('+') &&
+                position == lines.Length - 2 && lines[position].Length == 0 &&
+                lines[position + 1].Length == 0)
+            {
+                position = lines.Length;
+                continue;
+            }
             var hunk = lines[position++].AsSpan();
             if (!hunk.StartsWith(hunkStart, StringComparison.Ordinal) || !hunk.EndsWith(" @@", StringComparison.Ordinal) ||
                 !CanonicalPositive(hunk[hunkStart.Length..^3], out var count) ||
