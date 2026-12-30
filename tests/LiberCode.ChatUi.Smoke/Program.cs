@@ -180,6 +180,11 @@ if (only == "native-literal-file-citation")
     ChatControlChecks.NativeLiteralFileCitation();
     return 0;
 }
+if (only == "native-chatmarkdown-triple-682")
+{
+    ChatControlChecks.NativeChatMarkdownTriple682();
+    return 0;
+}
 if (only == "native-raw-citation-drag-triple-click")
 {
     ChatControlChecks.NativeRawCitationDragTripleClick();
