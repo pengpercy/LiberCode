@@ -36,13 +36,64 @@ internal static class OpenCodeServerTurn
         var shell = tool is "shell" or "bash" or "powershell";
         var exit = shell && kind == ProviderStreamEventKind.ToolCallCompleted ? state.Field("metadata").Field("exit") : default;
         int? exitCode = exit.ValueKind == JsonValueKind.Number && exit.TryGetInt32(out var code) ? code : null;
-        return new(kind, state.Text("title") ?? tool ?? "OpenCode tool", tool, Detail: searchOutput ?? ReadCompletedExcerpt(part) ?? CompletedAddPatchExcerpt(part),
+        return new(kind, state.Text("title") ?? tool ?? "OpenCode tool", tool, Detail: searchOutput ?? ReadCompletedExcerpt(part) ?? CompletedAddPatchExcerpt(part) ?? CompletedEditDeletionExcerpt(part),
             ActivityId: activityId, Activity: shell ? ActivityKind.Command : null,
             ToolFailed: status == "error" || exitCode is not null and not 0)
         {
             CommandExitCode = exitCode,
             SearchDisplay = searchDisplay,
         };
+    }
+
+    // Exact completed OpenCode edit deletion: disclose only the two
+    // already-received bounded literal input strings in the existing inert
+    // work-log output. An explicit empty newString is authoritative; neither
+    // the optional fallback nor the path is displayed, retained or resolved.
+    // This is a JSON view of those two supplied values, not a generated diff,
+    // recorded edit, file reference, read, tool invocation or authority.
+    private static string? CompletedEditDeletionExcerpt(JsonElement part)
+    {
+        if (SafeWireString(part.Field("type")) != "tool" || part.Text("tool") != "edit" ||
+            !UniqueKnownFields(part, "id", "type", "tool", "state", "sessionID", "messageID", "callID", "metadata") ||
+            part.Text("id") is not { Length: > 0 and <= 512 } id ||
+            string.IsNullOrWhiteSpace(id) || !OrdinaryDisplay(id, false) ||
+            part.Field("metadata").ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Null))
+            return null;
+        var state = part.Field("state");
+        if (!UniqueKnownFields(state, "status", "title", "input", "output", "metadata", "time") ||
+            state.Text("status") != "completed" ||
+            state.Field("output").ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Null) ||
+            state.Field("metadata").ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Null))
+            return null;
+
+        var input = state.Field("input");
+        var pathField = input.Field("filePath");
+        var oldField = input.Field("oldString");
+        var emptyField = input.Field("newString");
+        var fallback = input.Field("newText");
+        if (!UniqueKnownFields(input, "filePath", "oldString", "newString", "newText") ||
+            pathField.ValueKind != JsonValueKind.String || pathField.GetRawText().Length > 6 * 256 + 2 ||
+            SafeWireString(pathField) is not { Length: > 0 and <= 256 } path ||
+            path.Split('/').Any(segment => segment.Length == 0 || segment is "." or ".." ||
+                !segment.All(ch => char.IsAsciiLetterOrDigit(ch) || ch is '_' or '-' or '.')) ||
+            oldField.ValueKind != JsonValueKind.String || oldField.GetRawText().Length > 6 * 4096 + 2 ||
+            SafeWireString(oldField) is not { Length: >= 2 and <= 4096 } oldText ||
+            oldText[^1] != '\n' || string.IsNullOrWhiteSpace(oldText[..^1]) ||
+            !OrdinaryDisplay(oldText[..^1], false) ||
+            emptyField.ValueKind != JsonValueKind.String || emptyField.GetRawText().Length != 2 ||
+            SafeWireString(emptyField) != "")
+            return null;
+
+        // A legacy fallback may be present in this exact wire shape. Check
+        // that it is ordinary bounded string data, but never use its content.
+        if (fallback.ValueKind != JsonValueKind.Undefined &&
+            (fallback.ValueKind != JsonValueKind.String || fallback.GetRawText().Length > 6 * 256 + 2 ||
+             SafeWireString(fallback) is not { Length: <= 256 } ignored || !OrdinaryDisplay(ignored, false)))
+            return null;
+
+        var literal = string.Concat("{\"oldString\":", oldField.GetRawText(),
+            ",\"newString\":", emptyField.GetRawText(), "}");
+        return TimelineToolOutput.RetainTail(literal) == literal ? literal : null;
     }
 
     // A completed native simple add can carry its already-reported full
@@ -101,6 +152,21 @@ internal static class OpenCodeServerTurn
                 lines[position++] != new string('=', 67) ||
                 lines[position++] != "--- " + path || lines[position++] != "+++ " + path)
                 return null;
+            // Exact captured two-file add shape: a preceding nonempty add
+            // followed by one canonical header-only final companion. A
+            // complete empty source still has only its Add File header;
+            // the existing final source/wrapper checks below reject any body.
+            // Exactly one separator blank follows the previous hunk; the
+            // provider's literal empty section ends in exactly two LF.
+            // Neither a lone empty patch nor truncated/extra sections qualify.
+            if (files.GetArrayLength() == 2 && paths.Count == 2 &&
+                position >= 6 && lines[position - 5].Length == 0 && lines[position - 6].StartsWith('+') &&
+                position == lines.Length - 2 && lines[position].Length == 0 &&
+                lines[position + 1].Length == 0)
+            {
+                position = lines.Length;
+                continue;
+            }
             var hunk = lines[position++].AsSpan();
             if (!hunk.StartsWith(hunkStart, StringComparison.Ordinal) || !hunk.EndsWith(" @@", StringComparison.Ordinal) ||
                 !CanonicalPositive(hunk[hunkStart.Length..^3], out var count) ||
@@ -146,6 +212,14 @@ internal static class OpenCodeServerTurn
             !OrdinaryDisplay(text, true))
             return null;
 
+        // An exact small unnumbered TSV result is literal cell data, not a
+        // numbered excerpt. Keep its numeric first column, tab and final LF.
+        // This remains the same completed read's passive text: no file read,
+        // file reference or inferred source line number.
+        if (path.EndsWith(".tsv", StringComparison.Ordinal) &&
+            path.Length - path.LastIndexOf('/') - 1 > 4 && IsLiteralTwoRowTsv(text))
+            return text;
+
         // Never reinterpret a path or guess a range. A native headerless
         // read requires a canonical one-based run. A validated explicit
         // range starting at one (filePath-only input above) can use the
@@ -178,6 +252,35 @@ internal static class OpenCodeServerTurn
         // empty or later-starting excerpts; do not infer EOF or file access.
         return first == 1 && lines.Length >= 3 && ReadHeaderlessExcerpt(lines[1..]) is { } whole
             ? whole : normalized;
+    }
+
+    // Limit this addition to two LF-terminated rows, each with one tab,
+    // a bounded decimal-text first cell and nonblank printable ASCII second
+    // cell. No general TSV parsing, quoting, CR conversion or opaque output.
+    private static bool IsLiteralTwoRowTsv(string text)
+    {
+        const int maxFirstCell = 10, maxSecondCell = 256;
+        if (text.Length > 2 * (maxFirstCell + 1 + maxSecondCell + 1) || !text.EndsWith('\n'))
+            return false;
+        var firstEnd = text.IndexOf('\n');
+        if (firstEnd <= 0 || firstEnd >= text.Length - 2 ||
+            text.IndexOf('\n', firstEnd + 1) != text.Length - 1)
+            return false;
+        return Row(text.AsSpan(0, firstEnd)) && Row(text.AsSpan(firstEnd + 1, text.Length - firstEnd - 2));
+
+        static bool Row(ReadOnlySpan<char> line)
+        {
+            var tab = line.IndexOf('\t');
+            if (tab is < 1 or > maxFirstCell || line.Length - tab - 1 is < 1 or > maxSecondCell)
+                return false;
+            foreach (var ch in line[..tab])
+                if (!char.IsAsciiDigit(ch)) return false;
+            var value = line[(tab + 1)..];
+            if (value.Trim(' ').IsEmpty) return false;
+            foreach (var ch in value)
+                if (ch is < ' ' or > '~') return false;
+            return true;
+        }
     }
 
     // Only called by the exact native completed read projection above.

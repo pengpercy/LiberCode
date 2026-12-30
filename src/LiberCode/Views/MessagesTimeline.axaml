@@ -401,7 +401,7 @@
                                     <ItemsControl ItemsSource="{Binding CollapsedSteers}" IsVisible="{Binding ShowCollapsedSteers}">
                                         <ItemsControl.ItemTemplate><DataTemplate><views:SteeredMessageRow /></DataTemplate></ItemsControl.ItemTemplate>
                                     </ItemsControl>
-                                    <local:MarkdownBody Classes="chatMessageBody" OpenChatLinksExternally="True" RouteConversationIssueLinks="True" x:Name="StreamingAssistantMessage" IsStreamingReply="True" Turn="{Binding}" SourceText="{Binding StreamingText}"
+                                    <local:MarkdownBody Classes="chatMessageBody" OpenChatLinksExternally="True" RouteConversationIssueLinks="True" x:Name="StreamingAssistantMessage" IsStreamingReply="True" Turn="{Binding}" SourceText="{Binding PresentedStreamingText}"
                                                         ModelProviders="{Binding $parent[views:MessagesTimeline].((vm:MainWindowViewModel)DataContext).SessionProviders}"
                                                         IsVisible="{Binding IsLive}" FontSize="{DynamicResource WorkspaceProseFontSize}"
                                                         FindQuery="{Binding $parent[views:MessagesTimeline].((vm:MainWindowViewModel)DataContext).ThreadFindHighlightQuery}" />

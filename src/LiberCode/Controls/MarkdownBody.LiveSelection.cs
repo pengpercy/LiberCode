@@ -21,7 +21,7 @@ public sealed partial class MarkdownBody
             _renderedSource.Length > AssistantTextSelector.BlockLimit ||
             SourceText is not { Length: <= AssistantTextSelector.BlockLimit } ||
             Turn is not { IsLive: true } turn || !ReferenceEquals(turn, _renderedTurn) ||
-            !ReferenceEquals(turn, DataContext) || turn.StreamingText != SourceText ||
+            !ReferenceEquals(turn, DataContext) || turn.PresentedStreamingText != SourceText ||
             this.FindAncestorOfType<MessagesTimeline>() is not { DataContext: MainWindowViewModel workspace } timeline ||
             workspace.ActiveThread is not { } thread || !workspace.ActiveTurns.Contains(turn) ||
             TopLevel.GetTopLevel(this) is not { } root ||
@@ -86,7 +86,7 @@ public sealed partial class MarkdownBody
         // detached. Never queue a later focus request over the user's next action.
         if (held.Original.IsAttachedToVisualTree() || !IsEffectivelyVisible || !IsStreamingReply ||
             !ReferenceEquals(Turn, held.Turn) || !ReferenceEquals(DataContext, held.Turn) ||
-            !held.Turn.IsLive || held.Turn.StreamingText != SourceText || SourceText != _renderedSource ||
+            !held.Turn.IsLive || held.Turn.PresentedStreamingText != SourceText || SourceText != _renderedSource ||
             !ReferenceEquals(held.Timeline, this.FindAncestorOfType<MessagesTimeline>()) ||
             !ReferenceEquals(held.Timeline.DataContext, held.Workspace) ||
             held.Workspace.ActiveThread?.ThreadId != held.ThreadId || !held.Workspace.ActiveTurns.Contains(held.Turn) ||

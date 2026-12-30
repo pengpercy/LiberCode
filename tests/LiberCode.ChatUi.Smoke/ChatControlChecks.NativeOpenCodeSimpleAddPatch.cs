@@ -20,7 +20,7 @@ internal static partial class ChatControlChecks
 {
     // Frozen provider-opencode/toolItems.test.ts:83 simple-add captured
     // metadata. Only passive literal native output, not file-change authority.
-    internal static void NativeOpenCodeSimpleAddPatch()
+    internal static void NativeOpenCodeSimpleAddPatch(bool emptyCompanion = false)
     {
         const string firstPath = "/workspace/first.txt", secondPath = "/workspace/second.txt";
         const string firstInput = "*** Add File: first.txt\n+first", secondInput = "*** Add File: second.txt\n+second";
@@ -54,6 +54,50 @@ internal static partial class ChatControlChecks
         }
         var singleFrame = Frame(firstInput, new { diff = lone, files = loneFiles });
         var multiFrame = Frame(firstInput + "\n" + secondInput, new { diff = multi, files = multiFiles });
+        if (emptyCompanion)
+        {
+            // Frozen toolCallDiff.test.ts:167 first all-add vector, reusing
+            // the existing strictly literal native completed metadata model.
+            const string newPath = "/w/new.txt", emptyPath = "/w/empty.txt";
+            const string newInput = "*** Add File: new.txt\n+new", emptyInput = "*** Add File: empty.txt";
+            var newDiff = Patch(newPath, "new") + "\n";
+            var emptyDiff = $"Index: {emptyPath}\n{separator}\n--- {emptyPath}\n+++ {emptyPath}\n\n";
+            var expected = newDiff + emptyDiff;
+            var input = newInput + "\n" + emptyInput;
+            var exactFiles = new[] { new { filePath = newPath, type = "add" }, new { filePath = emptyPath, type = "add" } };
+            var emptyFiles = new[] { new { filePath = emptyPath, type = "add" } };
+            Show(Frame(input, new { diff = expected, files = exactFiles }), expected, "empty-companion");
+            Require(Project(Frame("*** Begin Patch\n" + input + "\n*** End Patch\n",
+                new { diff = expected, files = exactFiles })).Detail == expected,
+                "canonical wrapped input agrees with the exact zero-body final add");
+            var refused = new[]
+            {
+                Frame(emptyInput, new { diff = emptyDiff, files = emptyFiles }),
+                Frame(emptyInput + "\n" + newInput, new { diff = emptyDiff + newDiff, files = exactFiles.Reverse().ToArray() }),
+                Frame(input + "\n+", new { diff = expected, files = exactFiles }),
+                Frame(input + "\n+nonempty", new { diff = expected, files = exactFiles }),
+                Frame(input + "\n\n", new { diff = expected, files = exactFiles }),
+                Frame(input, new { diff = newDiff[..^1] + emptyDiff, files = exactFiles }),
+                Frame(input, new { diff = newDiff + "\n" + emptyDiff, files = exactFiles }),
+                Frame(input, new { diff = expected[..^1], files = exactFiles }),
+                Frame(input, new { diff = expected + "\n", files = exactFiles }),
+                Frame(input, new { diff = expected.Replace("+++ " + emptyPath, "+++ /w/e", StringComparison.Ordinal), files = exactFiles }),
+                Frame(input, new { diff = expected.Replace("+++ " + emptyPath + "\n", "", StringComparison.Ordinal), files = exactFiles }),
+                Frame(input, new { diff = expected + "@@ -0,0 +1,1 @@\n+new\n", files = exactFiles }),
+                Frame(input, new { diff = newDiff + emptyDiff[..^1] + "@@ -0,0 +1,0 @@\n", files = exactFiles }),
+                Frame(input, new { diff = expected, files = new[] { exactFiles[0], new { filePath = emptyPath, type = "move" } } }),
+                Frame(input, new { diff = expected, files = exactFiles.Reverse().ToArray() }),
+                Frame(input + "\n*** Add File: third.txt", new { diff = expected, files = exactFiles }),
+                Frame(input.Replace("empty.txt", "nested/empty.txt", StringComparison.Ordinal), new { diff = expected, files = exactFiles }),
+                Frame(input, new { diff = expected, files = exactFiles }, status: "running"),
+            };
+            foreach (var raw in refused)
+                Require(Project(raw).Detail is null,
+                    "empty companion must be exact, final, zero-body, completed and fully canonical; contradictory or truncated data is refused");
+            Console.WriteLine("Native OpenCode empty companion refused: lone/first empty, contradictory input body, separator/truncated/extra headers, mismatched metadata, mixed/wrong status.");
+            Console.WriteLine("Native OpenCode frozen empty companion accepted: exact nonempty and final header-only literal Index sections, physical work-log disclosure and copy, no authority.");
+            return;
+        }
         Show(singleFrame, lone, "single");
         Show(multiFrame, multi, "multi");
         Require(Project(Frame("*** Begin Patch\n" + firstInput + "\n*** End Patch\n", new { diff = lone, files = loneFiles })).Detail == lone,
@@ -155,10 +199,21 @@ internal static partial class ChatControlChecks
                     "actual native completed patch row mounted under its exact owner, without file or recorded-edit authority");
                 if (vector == "single")
                     Console.WriteLine("Native OpenCode simple add patch preflight: actual completed same keyed native patch row, known exact metadata and no file authority.");
-                if (Step() is null && evt.Detail is null)
-                    Console.WriteLine("Native OpenCode simple add patch old outcome: actual completed native apply_patch row has no output disclosure despite complete captured metadata.");
-                Require(Step() is not null && evt.Detail == expected,
-                    "native OpenCode simple add patch red: completed captured simple-add patch must appear as exact literal work-log output");
+                if (vector == "empty-companion")
+                {
+                    Console.WriteLine("Native OpenCode empty companion preflight: actual same keyed completed inert patch row and exact frozen metadata retained without file authority.");
+                    if (Step() is null && evt.Detail is null)
+                        Console.WriteLine("Native OpenCode empty companion OLD red: mounted completed patch row lacks output disclosure for exact canonical final empty header.");
+                    Require(Step() is not null && evt.Detail == expected,
+                        "native OpenCode empty companion red: preserve exact literal nonempty and final zero-body Index sections");
+                }
+                else
+                {
+                    if (Step() is null && evt.Detail is null)
+                        Console.WriteLine("Native OpenCode simple add patch old outcome: actual completed native apply_patch row has no output disclosure despite complete captured metadata.");
+                    Require(Step() is not null && evt.Detail == expected,
+                        "native OpenCode simple add patch red: completed captured simple-add patch must appear as exact literal work-log output");
+                }
                 var step = Step()!;
                 var owner = (TurnActivityViewModel)step.DataContext!;
                 Click(window, step, 220);

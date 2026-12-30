@@ -46,7 +46,11 @@ internal sealed class MarkdownAttachmentPreviewWindow : Window
         DockPanel.SetDock(_findRow, Dock.Top);
         root.Children.Add(_findRow);
 
-        _body = new MarkdownBody { Name = "AttachmentMarkdownBody", InertAttachment = true, SourceText = markdown };
+        _body = new MarkdownBody
+        {
+            Name = "AttachmentMarkdownBody", InertAttachment = true, RenderSavedAttachmentHardBreaks = true,
+            SourceText = markdown
+        };
         _source = new TextBox { Name = "AttachmentMarkdownSource", IsReadOnly = true, IsVisible = false,
             Text = markdown, TextWrapping = TextWrapping.Wrap };
         var rendered = new ScrollViewer { Content = _body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,

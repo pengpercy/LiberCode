@@ -230,6 +230,9 @@
                                         </ComboBox>
                                         <Button Classes="ghost" Padding="8,3" Content="{local:UiString '添加 SSH 设备'}"
                                                 Command="{Binding OpenAddEnvironmentCommand}" />
+                                        <TextBlock Name="LocalProviderLastChecked" Classes="muted" FontSize="11"
+                                                   VerticalAlignment="Center" Text="{Binding LocalProviderLastCheckedText}"
+                                                   IsVisible="{Binding HasLocalProviderLastChecked}" />
                                         <Button Classes="ghost" Padding="8,3" IsVisible="{Binding HasVisibleProviders}"
                                                 Content="{local:UiString '重新检测'}" Command="{Binding RefreshProviderStatusesManuallyCommand}" />
                                     </StackPanel>

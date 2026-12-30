@@ -6,7 +6,7 @@
         Width="560" Height="400" MinWidth="400" MinHeight="320"
         WindowStartupLocation="CenterOwner">
     <Grid Margin="18" RowDefinitions="Auto,*,Auto,Auto" RowSpacing="10">
-        <TextBlock Text="{local:UiString '粘贴主题 JSONC，或选择本地文件。'}" TextWrapping="Wrap" />
+        <TextBlock Text="{local:UiString '粘贴主题 JSONC，或选择本地文件。仅应用工作区画布颜色；其他受支持颜色不会保存或应用。'}" TextWrapping="Wrap" />
         <TextBox Grid.Row="1" x:Name="ThemeJsonText" AcceptsReturn="True" TextWrapping="NoWrap" MaxLength="65536"
                  AutomationProperties.Name="Theme JSON" FontFamily="monospace" />
         <TextBlock Grid.Row="2" x:Name="ThemeImportStatus" TextWrapping="Wrap"

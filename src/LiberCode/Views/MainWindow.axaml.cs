@@ -173,6 +173,7 @@ public partial class MainWindow : Window
         AddHandler(KeyDownEvent, (_, args) =>
         {
             ++_terminalThreadNavigationInputRevision;
+            ObserveSidebarShortcutHintKeyDown(args);
             ObserveInspectorReopenKeyDown(args);
             _workspace?.DismissDrawerEntry();
         }, RoutingStrategies.Tunnel, handledEventsToo: true);
@@ -180,6 +181,7 @@ public partial class MainWindow : Window
         {
             ++_terminalThreadNavigationInputRevision;
             _inspectorReopenFlight = null;
+            CancelSidebarShortcutHint();
             _workspace?.DismissDrawerEntry();
         }, RoutingStrategies.Tunnel, handledEventsToo: true);
         AddHandler(KeyDownEvent, HandleWorkspaceKeys, RoutingStrategies.Tunnel);
@@ -204,7 +206,7 @@ public partial class MainWindow : Window
             _heldDrawerKeys.Remove(args.Key);
             if (args.Key == _heldThreadPanel || IsSidebarPrimaryKey(args.Key)) _heldThreadPanel = null;
             if (args.Key == _heldPreviewAddress || IsSidebarPrimaryKey(args.Key)) _heldPreviewAddress = null;
-            if (IsSidebarPrimaryKey(args.Key)) Sidebar.SetSidebarShortcutBadges(false);
+            if (IsSidebarPrimaryKey(args.Key)) ReleaseSidebarShortcutHintKey(args.Key);
             if (args.Key == _heldSidebarToggle || IsSidebarPrimaryKey(args.Key)) _heldSidebarToggle = null;
         }, RoutingStrategies.Tunnel, handledEventsToo: true);
         Deactivated += (_, _) =>
@@ -221,11 +223,16 @@ public partial class MainWindow : Window
             _heldSidebarUndo = null;
             _inspectorReopenKey = null;
             _inspectorReopenFlight = null;
-            Sidebar.SetSidebarShortcutBadges(false);
+            ResetSidebarShortcutHint();
         };
         AddHandler(KeyDownEvent, HandleSidebarBatchEscape, RoutingStrategies.Bubble);
         WireInspectorComposerFocus();
         WireRemovedWorkspaceActionFocus();
+        AddHandler(GotFocusEvent, (_, args) =>
+        {
+            if (args.Source is Visual focus && IsSidebarShortcutOwnedByTerminal(focus) || Sidebar.IsSearchFocused)
+                CancelSidebarShortcutHint();
+        }, RoutingStrategies.Bubble, handledEventsToo: true);
         AddHandler(GotFocusEvent, RememberDrawerFocus, RoutingStrategies.Bubble, handledEventsToo: true);
         AddHandler(GotFocusEvent, DelayBackgroundAnnouncementsForFocus, RoutingStrategies.Bubble, handledEventsToo: true);
         AddHandler(GotFocusEvent, CancelTerminalFocusForComposerFocus, RoutingStrategies.Bubble, handledEventsToo: true);
@@ -247,6 +254,7 @@ public partial class MainWindow : Window
             if (change.Property == WindowStateProperty || change.Property == IsVisibleProperty)
             {
                 ++_titlebarHistorySurfaceRevision;
+                if (!IsVisible || WindowState == WindowState.Minimized) ResetSidebarShortcutHint();
                 if (!IsVisible || WindowState == WindowState.Minimized) CancelPendingBackgroundAnnouncements();
                 RefreshConversationVisit();
             }
@@ -259,6 +267,7 @@ public partial class MainWindow : Window
         Closing += FlushInspectorOnWindowClosing;
         Closed += (_, _) =>
         {
+            ResetSidebarShortcutHint();
             CancelInspectorComposerFocus();
             _pendingInspectorClose = null;
             BindSideReplyFocusOwner(null);
@@ -334,6 +343,7 @@ public partial class MainWindow : Window
 
     private void AttachWorkspace(MainWindowViewModel? workspace)
     {
+        if (!ReferenceEquals(_workspace, workspace)) CancelSidebarShortcutHint();
         var retiredPalette = !ReferenceEquals(_workspace, workspace) ? _commandPalette : null;
         if (_workspace is not null)
         {
@@ -559,6 +569,15 @@ public partial class MainWindow : Window
     {
         if (sender is not MainWindowViewModel workspace)
             return;
+
+        if (ReferenceEquals(_workspace, workspace) &&
+            args.PropertyName is nameof(MainWindowViewModel.ActiveThread) or nameof(MainWindowViewModel.ComposerDraftVisit)
+                or nameof(MainWindowViewModel.IsSidebarOpen) or nameof(MainWindowViewModel.IsSearchingThreads)
+                or nameof(MainWindowViewModel.IsOverlayOpen) or nameof(MainWindowViewModel.IsModelPickerOpen)
+                or nameof(MainWindowViewModel.IsSettingsOpen) or nameof(MainWindowViewModel.IsComposerMenuOpen)
+                or nameof(MainWindowViewModel.IsAddProjectOpen) or nameof(MainWindowViewModel.IsThreadFindOpen)
+                or nameof(MainWindowViewModel.IsTerminalOpen))
+            CancelSidebarShortcutHint();
 
         if (ReferenceEquals(_workspace, workspace) &&
             (args.PropertyName is nameof(MainWindowViewModel.IsOverlayOpen) or nameof(MainWindowViewModel.IsModelPickerOpen)
@@ -1469,6 +1488,20 @@ public partial class MainWindow : Window
         if (_workspace is not { } workspace)
             return;
 
+        // The setup list action is navigation, never composer send. Its
+        // focused primary-Enter must not fall through this tunneling router
+        // to the global SendPrompt command before the button sees the key.
+        if (args.Key == Key.Enter && args.KeyModifiers == (OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control) &&
+            args.Source is ProviderSetupListButton { Name: "MainProviderSetupAction" } setup &&
+            ReferenceEquals(FocusManager?.GetFocusedElement(), setup) &&
+            ReferenceEquals(ChatComposer.FindControl<ProviderSetupListButton>("MainProviderSetupAction"), setup) &&
+            ChatComposer.IsAttachedToVisualTree() && ChatComposer.IsVisualAncestorOf(setup) &&
+            ReferenceEquals(TopLevel.GetTopLevel(setup), this))
+        {
+            args.Handled = true;
+            return;
+        }
+
         if (_newConversationShortcutHeld && workspace.Settings.MatchesAlternateNewConversationShortcut(args))
         {
             args.Handled = true;
@@ -1507,11 +1540,6 @@ public partial class MainWindow : Window
 
         if (workspace.IsAddProjectOpen)
             return;
-
-        if (IsSidebarPrimaryKey(args.Key) && !workspace.IsOverlayOpen && !workspace.IsModelPickerOpen &&
-            !workspace.IsSearchingThreads && !Sidebar.IsSearchFocused &&
-            (args.Source is not Visual shortcutSource || !IsSidebarShortcutOwnedByTerminal(shortcutSource)))
-            Sidebar.SetSidebarShortcutBadges(true);
 
         if (!workspace.IsOverlayOpen && ChatComposer.DeferWorkspaceKeyToEditor(args)) return;
         if (TryDismissTranscriptSelectionOnEscape(args)) return;
@@ -1629,6 +1657,12 @@ public partial class MainWindow : Window
                     // Keep its text unchanged, and leave active preedit to the input method.
                     args.Handled = !fileInput.GetVisualDescendants().OfType<TextPresenter>()
                         .Any(presenter => presenter.PreeditText is { Length: > 0 });
+                    return;
+                case Key.Enter when args.Source is Button prDraftButton &&
+                    prDraftButton.FindAncestorOfType<PullRequestSummaryCommentView>() is { } prComment &&
+                    prComment.OwnsFocusedDraftAction(this, prDraftButton):
+                    // This explicit draft-only action must never route to the unrelated main send.
+                    args.Handled = true;
                     return;
                 case Key.Enter when !workspace.IsOverlayOpen && !workspace.IsModelPickerOpen && !Sidebar.IsSearchFocused && !Timeline.IsFindFocused: workspace.SendPromptCommand.Execute(null); break;
                 default:

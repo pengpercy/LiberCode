@@ -50,16 +50,31 @@ public sealed partial class MainWindowViewModel
             var epoch = ++_mutationEpoch;
             if (Items is List<FileTreeNode> rows) rows.InsertRange(index, nodes);
             else for (var i = 0; i < nodes.Length; i++) Items.Insert(index + i, nodes[i]);
+            return PublishOwnedRange(epoch, NotifyCollectionChangedAction.Add, nodes, index, stillOwnsProjection);
+        }
+
+        public bool RemoveOwnedSubtree(int index, FileTreeNode[] nodes, Func<bool> stillOwnsProjection)
+        {
+            CheckReentrancy();
+            var epoch = ++_mutationEpoch;
+            if (Items is List<FileTreeNode> rows) rows.RemoveRange(index, nodes.Length);
+            else for (var i = index + nodes.Length - 1; i >= index; i--) Items.RemoveAt(i);
+            return PublishOwnedRange(epoch, NotifyCollectionChangedAction.Remove, nodes, index, stillOwnsProjection);
+        }
+
+        private bool PublishOwnedRange(long epoch, NotifyCollectionChangedAction action, FileTreeNode[] nodes,
+            int index, Func<bool> stillOwnsProjection)
+        {
             OnPropertyChanged(new PropertyChangedEventArgs(nameof(Count)));
             if (epoch != _mutationEpoch || !stillOwnsProjection()) return RetireStaleRange();
             OnPropertyChanged(new PropertyChangedEventArgs("Item[]"));
             if (epoch != _mutationEpoch || !stillOwnsProjection()) return RetireStaleRange();
-            OnCollectionChanged(new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Add, nodes, index));
+            OnCollectionChanged(new NotifyCollectionChangedEventArgs(action, nodes, index));
             return epoch == _mutationEpoch;
 
             bool RetireStaleRange()
             {
-                // No stale original-index Add. If a Count/Item[] callback
+                // No stale original-index range event. If a Count/Item[] callback
                 // retired the owner without replacing the collection yet,
                 // remove its old rows before publishing Reset; the deferred
                 // new-owner load will then populate its own fresh projection.
@@ -246,7 +261,10 @@ public sealed partial class MainWindowViewModel
         var batch = removal is null && addition is null && replacement is null &&
             directoryReadsIdle && !hasGitMarker && !IsFileContentSearchMode && !IsImportedPreview
             ? LocalFileTreeAdditionPlan.TryCreateSiblingFileBatch(prior, listings) : null;
-        if (removal is null && addition is null && replacement is null && batch is null) return false;
+        var removalBatch = removal is null && addition is null && replacement is null && batch is null &&
+            directoryReadsIdle && !hasGitMarker && !IsFileContentSearchMode && !IsImportedPreview
+            ? LocalFileTreeRemovalPlan.TryCreateSiblingBatch(prior, listings) : null;
+        if (removal is null && addition is null && replacement is null && batch is null && removalBatch is null) return false;
 
         // Validate the flattened view before a single collection event. No
         // inferred edits to a stale search, expansion or recycled presentation.
@@ -255,6 +273,7 @@ public sealed partial class MainWindowViewModel
         if (!visible.SequenceEqual(VisibleFileTreeNodes)) return false;
         if (addition is not null) return ApplyAddition(addition);
         if (batch is not null) return ApplySiblingBatch(batch);
+        if (removalBatch is not null) return ApplySiblingRemovalBatch(removalBatch);
         if (replacement is not null) return ApplyReplacement(replacement);
         if (removal is not { } plan || !folders.TryGetValue(plan.ParentRelativePath, out var parent) ||
             (uint)plan.ChildIndex >= (uint)parent.Nodes.Count ||
@@ -283,6 +302,96 @@ public sealed partial class MainWindowViewModel
         }
         FinishDelta();
         return true;
+
+        bool ApplySiblingRemovalBatch(IReadOnlyList<LocalFileTreeRemoval> removals)
+        {
+            if (!OwnsFileTreeReload(owner) || owner.Sequence.IsPending) return true;
+            var surface = _fileTreeDirectoryLoadSurface;
+            if (surface is null || !OwnsBatch() || folders.Values.Any(item => item.Nodes.Any(node =>
+                node.IsDirectoryLoading || node.HasDirectoryLoadError ||
+                node.IsDirectory && node.IsExpanded && !node.ChildrenLoaded))) return false;
+            if (!folders.TryGetValue(removals[0].ParentRelativePath, out var folder) ||
+                folder.Folder is { IsExpanded: false } ||
+                folder.Folder is { } parentNode && !visible.Contains(parentNode)) return false;
+
+            var expectedFolders = folders.ToDictionary(item => item.Key,
+                item => item.Value.Nodes.ToList(), StringComparer.Ordinal);
+            var expectedVisible = visible.ToList();
+            var expectedExpanded = folders.Values.Where(item => item.Folder is not null)
+                .ToDictionary(item => item.Folder!, item => item.Folder!.IsExpanded);
+            var planned = new List<(int ChildIndex, int VisibleIndex, FileTreeNode[] Nodes)>();
+            var lastEnd = -1;
+            foreach (var remove in removals.OrderBy(item => item.ChildIndex))
+            {
+                if (remove.ParentRelativePath != removals[0].ParentRelativePath ||
+                    (uint)remove.ChildIndex >= (uint)folder.Nodes.Count) return false;
+                var node = folder.Nodes[remove.ChildIndex];
+                if (node.RelativePath != remove.SubtreeRelativePath || node.IsDirectory != remove.IsDirectory) return false;
+                var first = visible.IndexOf(node);
+                if (first < 0 || first < lastEnd) return false;
+                var length = 1;
+                while (first + length < visible.Count && visible[first + length].Depth > node.Depth)
+                {
+                    if (!node.IsDirectory) return false;
+                    length++;
+                }
+                var rows = visible.GetRange(first, length).ToArray();
+                // Selection retirement belongs to the ordinary full refresh;
+                // never transfer selection to a newly exposed sibling.
+                if (rows.Any(row => row.IsSelected || ReferenceEquals(row, _selectedFileTreeNode))) return false;
+                planned.Add((remove.ChildIndex, first, rows));
+                lastEnd = first + length;
+            }
+            if (!MatchesExpected()) { ResumeAfterInterruption(); return true; }
+            foreach (var item in planned.OrderByDescending(item => item.VisibleIndex))
+            {
+                if (!MatchesExpected()) { ResumeAfterInterruption(); return true; }
+                if (item.Nodes.Any(row => row.IsSelected || ReferenceEquals(row, _selectedFileTreeNode)))
+                { ResumeAfterInterruption(); return true; }
+                folder.Nodes.RemoveAt(item.ChildIndex);
+                expectedFolders[removals[0].ParentRelativePath].RemoveAt(item.ChildIndex);
+                expectedVisible.RemoveRange(item.VisibleIndex, item.Nodes.Length);
+                var deferred = new List<Action>();
+                _fileTreeRangeDeferred = deferred;
+                bool published;
+                try
+                {
+                    published = _visibleFileTreeNodes.RemoveOwnedSubtree(item.VisibleIndex, item.Nodes,
+                        () => OwnsFileTreeReload(owner) && ReferenceEquals(_fileTreeDirectoryLoadSurface, surface));
+                }
+                finally
+                {
+                    _fileTreeRangeDeferred = null;
+                    foreach (var action in deferred) action();
+                }
+                if (!published || deferred.Count != 0 || !MatchesExpected())
+                { ResumeAfterInterruption(); return true; }
+            }
+            if (OwnsBatch()) ResetVisibleContents();
+            return true;
+
+            bool OwnsBatch() => OwnsFileTreeReload(owner) && !owner.Sequence.IsPending &&
+                ReferenceEquals(_fileTreeDirectoryLoadSurface, surface) && _fileTreeRangeDeferred is null &&
+                _fileTreeDirectoryLoads.Count == 0 && IsRightPanelOpen && IsFilesTab && IsFileTreeVisible && !IsImportedPreview &&
+                !IsFileContentSearchMode && !IsFileTreeRefreshOverBudget &&
+                string.IsNullOrWhiteSpace(FileTreeSearchQuery) && _fileMentionDrag is null;
+
+            bool MatchesExpected() => OwnsBatch() &&
+                ReferenceEquals(folders[""].Nodes, _fileTreeRoots) &&
+                expectedFolders.All(pair => folders[pair.Key].Nodes.SequenceEqual(pair.Value, ReferenceEqualityComparer.Instance)) &&
+                expectedVisible.SequenceEqual(VisibleFileTreeNodes, ReferenceEqualityComparer.Instance) &&
+                (_selectedFileTreeNode is { } selected
+                    ? expectedVisible.Contains(selected) && selected.IsSelected &&
+                        expectedVisible.Count(node => node.IsSelected) == 1
+                    : !expectedVisible.Any(node => node.IsSelected)) &&
+                expectedExpanded.All(pair => pair.Key.ChildrenLoaded && pair.Key.IsExpanded == pair.Value &&
+                    !pair.Key.IsDirectoryLoading && !pair.Key.HasDirectoryLoadError);
+
+            void ResumeAfterInterruption()
+            {
+                if (OwnsFileTreeReload(owner) && !owner.Sequence.IsPending) RequestFileTreeReload(owner);
+            }
+        }
 
         bool ApplySiblingBatch(IReadOnlyList<LocalFileTreeAddition> additions)
         {

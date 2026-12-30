@@ -337,11 +337,15 @@
         <Border x:Name="MainProviderStatusBanner" IsVisible="{Binding !!MainProviderStatusNotice}"
                 Padding="10,5" CornerRadius="8" BorderThickness="1"
                 Background="{DynamicResource SurfaceCardBrush}" BorderBrush="{DynamicResource BorderHairlineBrush}">
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
                 <TextBlock Text="{Binding MainProviderStatusNotice.LocalizedMessage}"
                            Foreground="{DynamicResource WarningBrush}" FontSize="12" TextWrapping="Wrap"
                            VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
-                <Button Grid.Column="1" x:Name="DismissMainProviderStatus" Classes="ghost compact"
+                <local:ProviderSetupListButton Grid.Column="1" x:Name="MainProviderSetupAction" Classes="ghost compact"
+                        DataContext="{Binding MainProviderStatusNotice}" x:DataType="vm:ComposerProviderStatusNotice"
+                        IsVisible="{Binding HasSetupAction, FallbackValue=False}" Content="{local:UiString '提供方设置'}"
+                        AutomationProperties.Name="{local:UiString '提供方设置'}" ToolTip.Tip="{local:UiString '仅打开提供方列表，不执行检测或登录。'}" />
+                <Button Grid.Column="2" x:Name="DismissMainProviderStatus" Classes="ghost compact"
                         Content="{local:UiString '关闭提示'}" Command="{Binding DismissComposerProviderStatusCommand}"
                         CommandParameter="{Binding MainProviderStatusNotice}" />
             </Grid>
@@ -481,11 +485,14 @@
                         <TextBox x:Name="CitationCommentInput" Classes="compact" MinHeight="46" MaxHeight="110" MaxLength="2000"
                                  AcceptsReturn="True" TextWrapping="Wrap" Text="{Binding CitationCommentText, Mode=TwoWay}"
                                  PlaceholderText="{local:UiString '批注所选文字'}" AutomationProperties.Name="{local:UiString '批注所选文字'}" />
+                        <TextBlock x:Name="CitationCommentLengthFeedbackText" Classes="muted" TextWrapping="Wrap"
+                                   Text="{Binding CitationCommentLengthFeedback}" IsVisible="{Binding !IsCitationCommentWithinLength}"
+                                   AutomationProperties.Name="{Binding CitationCommentLengthFeedback}" />
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="5">
                             <Button x:Name="CancelCitationCommentButton" Classes="ghost" Command="{Binding CancelCitationCommentCommand}"
                                     Content="{local:UiString '取消'}" />
                             <Button x:Name="SaveCitationCommentButton" Classes="soft" Command="{Binding SaveCitationCommentCommand}"
-                                    Content="{local:UiString '保存'}" />
+                                    IsEnabled="{Binding IsCitationCommentWithinLength}" Content="{local:UiString '保存'}" />
                         </StackPanel>
                     </StackPanel>
                 </Border>

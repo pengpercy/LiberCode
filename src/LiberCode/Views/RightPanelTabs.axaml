@@ -9,6 +9,11 @@
         <local:PullRequestCheckPresentationConverter x:Key="PrCheckStatus" />
     </UserControl.Resources>
     <UserControl.Styles>
+        <Style Selector="ItemsControl.virtualPrActivity">
+            <Setter Property="ItemsPanel">
+                <ItemsPanelTemplate><VirtualizingStackPanel CacheLength="0.25" /></ItemsPanelTemplate>
+            </Setter>
+        </Style>
         <Style Selector="local|SymbolIcon.icon.prCheckStatus"><Setter Property="Stroke" Value="{DynamicResource SecondaryTextBrush}" /></Style>
         <Style Selector="local|SymbolIcon.icon.prCheckStatus.prCheckSuccess"><Setter Property="Stroke" Value="{DynamicResource SuccessBrush}" /></Style>
         <Style Selector="local|SymbolIcon.icon.prCheckStatus.prCheckWarning"><Setter Property="Stroke" Value="{DynamicResource WarningBrush}" /></Style>
@@ -1849,6 +1854,7 @@
                                 </ContentControl.ContentTemplate>
                             </ContentControl>
                             <ItemsControl x:Name="PrActivityTimelineRows" IsVisible="{Binding HasPrActivityTimeline}"
+                                          Classes.virtualPrActivity="{Binding IsVirtualPrActivityTimeline}"
                                           ItemsSource="{Binding VisiblePrActivityTimeline}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate x:DataType="vm:PullRequestActivityTimelineSection">

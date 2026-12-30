@@ -97,10 +97,30 @@ public sealed partial class ThreadSearchQuery
                 if (end == title.Length || char.IsAscii(title[end]))
                     if (end - start >= 4 && Math.Abs(end - start - LiteralQuery.Length) <= 1 &&
                         char.ToUpperInvariant(title[start]) == char.ToUpperInvariant(LiteralQuery[0]) &&
-                        WithinOneEdit(title[start..end], LiteralQuery))
+                        IsPaletteTitleEdit(title[start..end], LiteralQuery))
                         return true;
             start = end;
         }
+        return false;
+    }
+
+    // The existing palette's narrow four-character fallback must not
+    // confuse a different short word with a typo (lint vs Link). Only
+    // an adjacent swap or one omitted character is eligible, matching
+    // the frozen short-token rule without widening native fuzzy admission.
+    // Ordinary palette matching, longer words and sidebar matching stay unchanged.
+    private static bool IsPaletteTitleEdit(string word, string query)
+    {
+        if (query.Length != 4 || word.Length == query.Length + 1)
+            return WithinOneEdit(word, query);
+        if (word.Length != query.Length) return false;
+        var left = word.ToUpperInvariant();
+        var right = query.ToUpperInvariant();
+        for (var i = 0; i + 1 < left.Length; i++)
+            if (left[i] != left[i + 1] && left[i] == right[i + 1] && left[i + 1] == right[i] &&
+                left.AsSpan(0, i).SequenceEqual(right.AsSpan(0, i)) &&
+                left.AsSpan(i + 2).SequenceEqual(right.AsSpan(i + 2)))
+                return true;
         return false;
     }
 

@@ -49,9 +49,11 @@ internal sealed class LocalTokenChartBuilder
         }
     }
 
-    internal void Add(string? timestamp, ProviderDriverKind driver, decimal total)
+    internal int PeriodCount => _periods.Length;
+
+    internal int Add(string? timestamp, ProviderDriverKind driver, decimal total)
     {
-        if (_invalid) return;
+        if (_invalid) return -1;
         // Preserve existing activity/counter output even if a previously
         // admitted lexical timestamp cannot prove its exact UTC chart bucket.
         if (!DateTimeOffset.TryParseExact(timestamp, "O", CultureInfo.InvariantCulture,
@@ -60,13 +62,13 @@ internal sealed class LocalTokenChartBuilder
             at < _start || at > _end || !_includeThrough && at == _end)
         {
             _invalid = true;
-            return;
+            return -1;
         }
         var index = (at.UtcTicks - _first) / _width;
         if (index < 0 || index >= _periods.Length)
         {
             _invalid = true;
-            return;
+            return -1;
         }
         var period = _periods[index];
         _periods[index] = driver switch
@@ -75,6 +77,7 @@ internal sealed class LocalTokenChartBuilder
             ProviderDriverKind.Claude => period with { Claude = period.Claude + total, ClaudeRecords = period.ClaudeRecords + 1 },
             _ => period
         };
+        return (int)index;
     }
 
     internal LocalTokenChart? Build() => _invalid ? null :

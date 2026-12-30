@@ -42,6 +42,47 @@ public static class LocalFileTreeRemovalPlan
         return removal;
     }
 
+
+    // Bounded deletion-only delta within one retained parent. Already loaded
+    // descendants of each removed folder disappear recursively, never by an
+    // unqualified name prefix. All surviving listings must be exact.
+    public static IReadOnlyList<LocalFileTreeRemoval>? TryCreateSiblingBatch(
+        IReadOnlyDictionary<string, IReadOnlyList<LocalFileTreeEntry>> before,
+        IReadOnlyDictionary<string, IReadOnlyList<LocalFileTreeEntry>> after)
+    {
+        const int maxRemovals = 64;
+        if (before.Count > MaxDirectories || after.Count > before.Count ||
+            !before.ContainsKey("") || !after.ContainsKey("") ||
+            !IsCompleteKnownTree(before) || !IsCompleteKnownTree(after)) return null;
+        var removals = new List<LocalFileTreeRemoval>();
+        string? changedParent = null;
+        foreach (var (parent, current) in after)
+        {
+            if (!before.TryGetValue(parent, out var original)) return null;
+            if (original.SequenceEqual(current)) continue;
+            if (changedParent is not null || original.Count <= current.Count) return null;
+            changedParent = parent;
+            var next = 0;
+            for (var index = 0; index < original.Count; index++)
+            {
+                if (next < current.Count && original[index] == current[next]) { next++; continue; }
+                if (removals.Count == maxRemovals) return null;
+                var removed = original[index];
+                removals.Add(new(parent, removed.RelativePath, index, removed.IsDirectory));
+            }
+            if (next != current.Count) return null;
+        }
+        if (removals.Count < 2) return null;
+        foreach (var key in before.Keys)
+        {
+            var removed = removals.Any(item => item.IsDirectory &&
+                (key == item.SubtreeRelativePath || key.StartsWith(
+                    item.SubtreeRelativePath + Path.DirectorySeparatorChar, StringComparison.Ordinal)));
+            if (after.ContainsKey(key) == removed) return null;
+        }
+        return removals;
+    }
+
     private static bool IsCompleteKnownTree(IReadOnlyDictionary<string, IReadOnlyList<LocalFileTreeEntry>> listings)
     {
         var entries = 0;

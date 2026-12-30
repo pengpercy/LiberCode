@@ -6,9 +6,11 @@ using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Input.Raw;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using LiberCode.Controls;
 using LiberCode.Contracts;
+using LiberCode.Core.Orchestration;
 using LiberCode.Core.Persistence;
 using LiberCode.Providers;
 using LiberCode.ViewModels;
@@ -20,11 +22,12 @@ namespace LiberCode.ChatUi.Smoke;
 internal static partial class ChatControlChecks
 {
     internal static void NativeCitationCommentUnmount(bool keyboardSave = false, bool outsidePress = false,
-        bool sendEmpty = false, bool staleDraft = false)
+        bool sendEmpty = false, bool staleDraft = false, bool lengthPreview = false, bool historyPreview = false)
     {
         // Frozen AssistantCitationChip.browser.test.tsx:169 (3b59df39cc2abe38).
         const BindingFlags hidden = BindingFlags.NonPublic | BindingFlags.Instance;
-        var original = sendEmpty ? "See" : "Unsent draft stays.";
+        var original = lengthPreview || historyPreview ? new string('x', ComposerSubmissionValidator.ProviderTurnLimit - 512)
+            : sendEmpty ? "See" : "Unsent draft stays.";
         const string peer = "The other conversation draft.";
         const string reply = "left quote one; other quote two; left quote two";
         const string pending = "if it's a good bug rep";
@@ -55,7 +58,7 @@ internal static partial class ChatControlChecks
         var thread = store.CreateThread(project, "Fixture", "Citation comment", selection);
         var other = store.CreateThread(project, "Fixture", "Other conversation", Selection);
         for (var i = 0; i < 15; i++)
-            store.AppendTurn(thread.ThreadId, $"Earlier prompt {i}",
+            store.AppendTurn(thread.ThreadId, historyPreview && i == 14 ? original : $"Earlier prompt {i}",
                 string.Join("\n\n", Enumerable.Range(0, 10).Select(j => $"Earlier visible paragraph {i}.{j}.")), selection);
         var source = store.AppendTurn(thread.ThreadId, "Question with selected assistant reply", reply, selection);
         store.WriteComposerDraft(thread.ThreadId, original);
@@ -138,7 +141,20 @@ internal static partial class ChatControlChecks
                 window.KeyPress(Key.V, pasteModifiers, PhysicalKey.V, null);
                 window.KeyRelease(Key.V, pasteModifiers, PhysicalKey.V, null);
                 original += " " + marker;
-                WaitFor(() => field.Text == original && vm.ComposerText == original &&
+                WaitFor(() => field.IsFocused && field.Text == original && vm.ComposerText == original,
+                    "actual physical paste completes in the still-focused owned main editor before waiting for its durable draft");
+                // Ordinary paste schedules the same native 400 ms draft timer
+                // as physical text edits. Run the real dispatcher while
+                // waiting, not just the independent render clock.
+                var autosaveWait = System.Diagnostics.Stopwatch.StartNew();
+                while (autosaveWait.Elapsed < TimeSpan.FromSeconds(3) &&
+                    (fresh.ReadComposerDraftState(thread.ThreadId) is not { ReplyTurnId: null } persisted || persisted.Body != original))
+                {
+                    using var slice = new CancellationTokenSource(TimeSpan.FromMilliseconds(35));
+                    Dispatcher.UIThread.MainLoop(slice.Token);
+                    Pump(10);
+                }
+                Require(field.Text == original && vm.ComposerText == original &&
                     fresh.ReadComposerDraftState(thread.ThreadId) is { ReplyTurnId: null } owned && owned.Body == original,
                     "actual physical paste stores the exact authored prefix and owned source citation marker");
                 var a = At(38);
@@ -162,6 +178,152 @@ internal static partial class ChatControlChecks
                 input.Name == "CitationCommentInput" && input.IsEffectivelyVisible);
             WaitFor(() => Editor() is { IsFocused: true }, "the separate stable native comment editor receives focus");
             var editor = Editor()!;
+            if (lengthPreview)
+            {
+                // Frozen mobile assistantCitationDraftWithinLimit :21 native
+                // subset: the actual local annotation panel previews the
+                // same captured draft length that its existing Save guards.
+                // No provider execution or expansion behavior is claimed.
+                var canonical = marker ?? throw new InvalidOperationException("Missing selected quote marker.");
+                var longComment = new string('z', 2000);
+                var candidate = original + "\n\n" + canonical + "\n" + longComment;
+                var shortCandidate = original + "\n\n" + canonical + "\n" + complete;
+                var tooLong = ComposerSubmissionValidator.ValidateProviderTurn(candidate);
+                var shortEnough = ComposerSubmissionValidator.ValidateProviderTurn(shortCandidate);
+                var ownerBefore = fresh.ReadComposerDraftWriteGuard(thread.ThreadId);
+                var peerBefore = fresh.ReadComposerDraftWriteGuard(other.ThreadId);
+                Require(tooLong.Failure == ComposerSubmissionFailure.TextTooLong &&
+                    tooLong.ExcessCharacters == candidate.Length - ComposerSubmissionValidator.ProviderTurnLimit &&
+                    shortEnough.CanDispatch && field.Text == original && vm.ComposerText == original &&
+                    fresh.ReadComposerDraft(thread.ThreadId) == original && fresh.ReadComposerDraft(other.ThreadId) == peer &&
+                    MutationCount(thread.ThreadId) == 0 && MutationCount(other.ThreadId) == 0 &&
+                    editor.IsFocused && ReferenceEquals(Editor(), editor),
+                    "exact actual mounted near-limit captured draft and real literal marker have known invalid and valid combined lengths");
+                Console.WriteLine("Native citation length preflight: real selected quote and near-limit captured draft, exact combined invalid and valid lengths, independent drafts untouched.");
+                window.KeyTextInput(longComment);
+                WaitFor(() => editor.Text == longComment && vm.CitationCommentText == longComment && ReferenceEquals(Editor(), editor),
+                    "actual physical authoring of exact 2000-character citation note");
+                var save = composer.GetVisualDescendants().OfType<Button>().Single(button =>
+                    button.Name == "SaveCitationCommentButton" && button.IsEffectivelyVisible);
+                var feedback = composer.GetVisualDescendants().OfType<TextBlock>()
+                    .SingleOrDefault(text => text.Name == "CitationCommentLengthFeedbackText");
+                Pump(100);
+                if (save.IsEffectivelyEnabled && feedback is null && fresh.ReadComposerDraftWriteGuard(thread.ThreadId) == ownerBefore &&
+                    fresh.ReadComposerDraftWriteGuard(other.ThreadId) == peerBefore &&
+                    MutationCount(thread.ThreadId) == 0 && MutationCount(other.ThreadId) == 0)
+                    Console.WriteLine("Native citation length OLD red: actual over-limit combined local draft leaves Save enabled without length feedback.");
+                var expectedFeedback = tooLong.ExcessCharacters.ToString(System.Globalization.CultureInfo.CurrentCulture);
+                Require(!save.IsEffectivelyEnabled && feedback is { IsEffectivelyVisible: true } &&
+                    feedback.Text?.Contains(expectedFeedback, StringComparison.Ordinal) == true &&
+                    feedback.Text?.Contains(ComposerSubmissionValidator.ProviderTurnLimit.ToString(System.Globalization.CultureInfo.CurrentCulture),
+                        StringComparison.Ordinal) == true &&
+                    editor.IsFocused && ReferenceEquals(Editor(), editor) && vm.ComposerText == original &&
+                    fresh.ReadComposerDraftWriteGuard(thread.ThreadId) == ownerBefore &&
+                    fresh.ReadComposerDraftWriteGuard(other.ThreadId) == peerBefore &&
+                    MutationCount(thread.ThreadId) == 0 && MutationCount(other.ThreadId) == 0,
+                    "actual owned citation editor disables only over-limit Save and displays exact excess without editing either durable draft");
+                Console.WriteLine("Native citation length refusal: actual mounted Save disabled with exact excess, original and peer draft receipts unchanged.");
+                editor.SelectAll();
+                window.KeyTextInput(complete);
+                WaitFor(() => editor.Text == complete && vm.CitationCommentText == complete &&
+                    save.IsEffectivelyEnabled && feedback is { IsEffectivelyVisible: false },
+                    "physical shortening restores actual Save and clears obsolete feedback");
+                Require(fresh.ReadComposerDraftWriteGuard(thread.ThreadId) == ownerBefore &&
+                    fresh.ReadComposerDraftWriteGuard(other.ThreadId) == peerBefore &&
+                    MutationCount(thread.ThreadId) == 0 && MutationCount(other.ThreadId) == 0 && editor.IsFocused,
+                    "valid edit preview does not independently write or refocus either draft");
+                var atSave = Center(save, window);
+                Require(window.InputHitTest(atSave) is Visual hit &&
+                    (ReferenceEquals(hit, save) || save.IsVisualAncestorOf(hit)),
+                    "exact newly enabled actual Save owns physical hit");
+                Click(window, save);
+                WaitFor(() => Editor() is null && field.Text == shortCandidate &&
+                    fresh.ReadComposerDraft(thread.ThreadId) == shortCandidate, "actual explicit valid Save commits exact local annotation");
+                Pump(100);
+                Require(MutationCount(thread.ThreadId) == 1 && MutationCount(other.ThreadId) == 0 &&
+                    fresh.ReadComposerDraftWriteGuard(other.ThreadId) == peerBefore &&
+                    fresh.ReadComposerDraft(other.ThreadId) == peer && fresh.GetThread(thread.ThreadId)!.Turns.Count == 16 &&
+                    fresh.ReadComposerQueue().Count == 0 && fresh.ReadProviderStartup(thread.ThreadId) is null,
+                    "exact one valid local Save, no other conversation write, new run or queue");
+                Console.WriteLine("Native citation length accepted: exact passive over-limit feedback and Save gate, physical shortening restores one local draft save, no dispatch.");
+                return;
+            }
+            if (historyPreview)
+            {
+                var canonical = marker ?? throw new InvalidOperationException("Missing actual selected quote.");
+                var note = new string('z', 2000);
+                var newNote = new string('q', 2000);
+                Require(ComposerSubmissionValidator.ValidateProviderTurn(original + "\n\n" + canonical + "\n" + note).Failure ==
+                    ComposerSubmissionFailure.TextTooLong && field.Text == original && editor.IsFocused,
+                    "actual local near-limit draft and independent quote modal initially own a known over-limit note");
+                window.KeyTextInput(note);
+                var save = composer.GetVisualDescendants().OfType<Button>().Single(button =>
+                    button.Name == "SaveCitationCommentButton" && button.IsEffectivelyVisible);
+                var feedback = composer.GetVisualDescendants().OfType<TextBlock>().Single(text =>
+                    text.Name == "CitationCommentLengthFeedbackText");
+                WaitFor(() => editor.Text == note && !save.IsEffectivelyEnabled && feedback.IsEffectivelyVisible,
+                    "actual original pending draft sees exact length preview before history navigation");
+                Console.WriteLine("Native citation history preflight: actual known over-limit note on current durable captured draft.");
+
+                void PressEditor(TextBox input)
+                {
+                    var at = input.TranslatePoint(new Point(12, 12), window)
+                        ?? throw new InvalidOperationException("Missing exact mounted editor coordinates.");
+                    Require(window.InputHitTest(at) is Visual hit &&
+                        (ReferenceEquals(hit, input) || input.IsVisualAncestorOf(hit)), "actual editor child owns physical pointer");
+                    window.MouseMove(at);
+                    window.MouseDown(at, MouseButton.Left, RawInputModifiers.None);
+                    window.MouseUp(at, MouseButton.Left, RawInputModifiers.None);
+                    Pump(80);
+                    Require(input.IsFocused, "actual physical pointer transfers focus to this editor");
+                }
+                PressEditor(field);
+                Require(ReferenceEquals(Editor(), editor) && editor.Text == note,
+                    "main editor child click leaves independent citation panel intact");
+                field.SelectAll();
+                window.KeyPress(Key.Back, RawInputModifiers.None, PhysicalKey.Backspace, null);
+                window.KeyRelease(Key.Back, RawInputModifiers.None, PhysicalKey.Backspace, null);
+                WaitFor(() => field.Text == "" && vm.ComposerText == "" && (fresh.ReadComposerDraft(thread.ThreadId) ?? "") == "" &&
+                    ReferenceEquals(Editor(), editor) && save.IsEffectivelyEnabled && !feedback.IsEffectivelyVisible,
+                    "actual ordinary local clear retires length hint without closing independently mounted note");
+                var cleared = fresh.ReadComposerDraftWriteGuard(thread.ThreadId);
+                var otherBefore = fresh.ReadComposerDraftWriteGuard(other.ThreadId);
+                var mutations = MutationCount(thread.ThreadId);
+                var otherMutations = MutationCount(other.ThreadId);
+                bool Browsing() => typeof(MainWindowViewModel).GetProperty("IsBrowsingComposerHistory", hidden)!.GetValue(vm) is true;
+                void HistoryUp()
+                {
+                    Require(field.IsFocused && field.SelectionStart == field.SelectionEnd, "actual main editor collapsed caret");
+                    window.KeyPress(Key.Up, RawInputModifiers.None, PhysicalKey.ArrowUp, null);
+                    window.KeyRelease(Key.Up, RawInputModifiers.None, PhysicalKey.ArrowUp, null);
+                    Pump(90);
+                }
+                HistoryUp();
+                WaitFor(() => Browsing() && field.Text == "Question with selected assistant reply",
+                    "first actual history Up recalls the most recent short user prompt");
+                HistoryUp();
+                WaitFor(() => Browsing() && field.Text == original && vm.ComposerText == original &&
+                    ReferenceEquals(Editor(), editor) && (fresh.ReadComposerDraft(thread.ThreadId) ?? "") == "",
+                    "second actual history Up reconstructs same captured near-limit text without adopting it");
+                Require(save.IsEffectivelyEnabled && !feedback.IsEffectivelyVisible &&
+                    fresh.ReadComposerDraftWriteGuard(thread.ThreadId) == cleared,
+                    "history text alone cannot restore former owned length hint or write recalled body");
+                PressEditor(editor);
+                editor.SelectAll();
+                window.KeyTextInput(newNote);
+                WaitFor(() => editor.Text == newNote && vm.CitationCommentText == newNote,
+                    "actual edit in the independently mounted citation note after identical history recall");
+                Require(Browsing() && vm.ComposerText == original && field.Text == original &&
+                    save.IsEffectivelyEnabled && !feedback.IsEffectivelyVisible &&
+                    fresh.ReadComposerDraftWriteGuard(thread.ThreadId) == cleared &&
+                    fresh.ReadComposerDraftWriteGuard(other.ThreadId) == otherBefore &&
+                    MutationCount(thread.ThreadId) == mutations && MutationCount(other.ThreadId) == otherMutations &&
+                    fresh.GetThread(thread.ThreadId)!.Turns.Count == 16 && fresh.ReadComposerQueue().Count == 0 &&
+                    fresh.ReadProviderStartup(thread.ThreadId) is null,
+                    "browsed identical text cannot reacquire passive length hint; old actual Save ownership and durable guards remain untouched");
+                Console.WriteLine("Native citation history length accepted: actual clear, identical history recall and physical note edit never reacquire stale length hint or adopt draft.");
+                return;
+            }
             if (recorded is not null)
             {
                 WaitFor(() => vm.SelectedProvider?.InstanceId == selection.InstanceId &&

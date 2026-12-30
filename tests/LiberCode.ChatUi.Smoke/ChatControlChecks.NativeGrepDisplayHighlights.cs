@@ -119,6 +119,55 @@ internal static partial class ChatControlChecks
                 .Where(run => run.FontWeight == FontWeight.SemiBold && run.Background is not null).Select(run => run.Text);
             Require(marks.SequenceEqual(["export const heading", "export const footer", "export const second"]),
                 "the three expected regex hits use actual themed highlight runs, not path/line labels");
+
+            // Bind each visible line and badge to its exact section, not
+            // merely flattened rows; this is the complete frozen assertion.
+            string?[] Numbers(Control section) => section.GetVisualDescendants().OfType<TextBlock>()
+                .Where(text => text.Name == "WorkSearchLineNumber" && text.IsEffectivelyVisible).Select(text => text.Text).ToArray();
+            string?[] Badges(Control section) => section.GetVisualDescendants().OfType<TextBlock>()
+                .Where(text => text.Name == "WorkSearchMatchCount" && text.IsEffectivelyVisible).Select(text => text.Text).ToArray();
+            Require(Numbers(sections[0]).SequenceEqual(["1", "3"]) &&
+                Numbers(sections[1]).SequenceEqual(["4"]) &&
+                (Badges(sections[0]) is ["2 matches"] or ["2 处文件搜索匹配"]) &&
+                Badges(sections[1]).Length == 0,
+                "the exact first file owns its two rows and count; only the second file owns line four");
+            string[] expectedMarks = ["export const heading", "export const footer", "export const second"];
+            Require(previews.Length == expectedMarks.Length && previews.Zip(expectedMarks).All(pair =>
+                pair.First.Inlines is { } inlines && inlines.OfType<Run>()
+                    .Where(run => run.FontWeight == FontWeight.SemiBold && run.Background is not null)
+                    .Select(run => run.Text).SequenceEqual([pair.Second])),
+                "each exact mounted preview owns only its own expected highlighted expression");
+            // Each visible line number and preview must share the exact
+            // same mounted Grid row and data owner within the right section.
+            (string Number, string Preview, string Mark)[][] expectedSections =
+            [
+                [("1", """export const heading = "intro";""", "export const heading"),
+                 ("3", """    export const footer = "outro";""", "export const footer")],
+                [("4", "export const second = 2;", "export const second")]
+            ];
+            for (var sectionIndex = 0; sectionIndex < sections.Length; sectionIndex++)
+            {
+                var ownedPreviews = sections[sectionIndex].GetVisualDescendants().OfType<SelectableTextBlock>()
+                    .Where(preview => preview.Name == "WorkSearchMarkedPreview" && preview.IsEffectivelyVisible).ToArray();
+                var expectedRows = expectedSections[sectionIndex];
+                Require(ownedPreviews.Length == expectedRows.Length, "each actual section owns precisely its frozen previews");
+                for (var rowIndex = 0; rowIndex < ownedPreviews.Length; rowIndex++)
+                {
+                    var preview = ownedPreviews[rowIndex];
+                    var expectedRow = expectedRows[rowIndex];
+                    Require(preview.GetVisualParent() is Grid row &&
+                        row.Children.OfType<TextBlock>().SingleOrDefault(text => text.Name == "WorkSearchLineNumber") is
+                            { IsEffectivelyVisible: true } number &&
+                        ReferenceEquals(number.DataContext, preview.DataContext) &&
+                        ReferenceEquals(row.DataContext, preview.DataContext) && number.Text == expectedRow.Number &&
+                        preview.Inlines is { } runs &&
+                        string.Concat(runs.OfType<Run>().Select(run => run.Text)) == expectedRow.Preview &&
+                        runs.OfType<Run>().Where(run => run.FontWeight == FontWeight.SemiBold && run.Background is not null)
+                            .Select(run => run.Text).SequenceEqual([expectedRow.Mark]),
+                        "actual same section/row/owner has exact line number, authored preview and highlight");
+                }
+            }
+            Console.WriteLine("Native frozen grep :11 exact section ownership: first file lines 1 and 3 with count 2, second line 4 without badge, each expected highlight in its actual preview.");
             Require(!sections.SelectMany(section => section.GetVisualDescendants())
                 .Any(child => child is Button or InlineFileChip), "the marked output and reported path labels are inert");
 

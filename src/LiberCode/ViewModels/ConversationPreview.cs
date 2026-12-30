@@ -454,6 +454,7 @@ public sealed partial class MainWindowViewModel
         var acpCompactIntent = submission.AcpCompactIntent;
         var explicitlyRequestedAcpCompact = acpCompactIntent is not null;
         var started = false;
+        PeerCompletionUnreadOwner? peerUnreadOwner = null;
         ProviderResumeRefusal? resumeRefusal = null;
         var providerRequestTooLarge = false;
         var providerStreamEndedEarly = false;
@@ -974,6 +975,11 @@ public sealed partial class MainWindowViewModel
                 submission.ScheduledPrompt is null && thread.LocalSideChatParentId is null && thread.ImportedConversation is null &&
                 PersistentEngine is not null && !IsScheduledWorker && !token.IsCancellationRequested && OwnsProviderRun(id, run))
                 ForegroundThreadActivityRequested?.Invoke(this, id, turn.TurnId, null);
+            if (launch.Remote is null && preparedWorkspace.Host is null && command is null &&
+                additionalDirectories.Length == 0 && !request.IsDelegated &&
+                inbound is null && delegatedTask is null && deliveredTasks is not { Count: > 0 } &&
+                !token.IsCancellationRequested && OwnsProviderRun(id, run))
+                peerUnreadOwner = CapturePeerCompletionUnreadOwner(thread, turn, submission, directory);
             providerClock.Start();
             var parkedEdit = launch.Remote is null && inbound is null && delegatedTask is null ? submission.ParkedQueueEdit : null;
             var parkedRunAccepted = false;
@@ -1589,6 +1595,9 @@ public sealed partial class MainWindowViewModel
         _turnModels[finished.TurnId] = model;
         if (finished.Execution is { Status: ThreadStatus.Completed } && providerClock.ProviderCompleted)
             NoteBackgroundCompletion(id);
+        if (peerUnreadOwner is { } peerUnread && didPersistSettlement && !token.IsCancellationRequested &&
+            providerClock.ProviderCompleted && OwnsProviderRun(id, run))
+            NotePeerCompletionUnread(peerUnread, finished);
         if (Threads.FirstOrDefault(item => item.ThreadId == id) is { } latest)
             ReplaceSidebarThread(latest with
             {

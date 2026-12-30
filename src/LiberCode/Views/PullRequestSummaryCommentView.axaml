@@ -5,7 +5,12 @@
              x:DataType="integrations:PullRequestCommentItem">
     <Border Background="{DynamicResource SubtleSurfaceBrush}" CornerRadius="8" Padding="10,8" Margin="0,0,0,8">
         <StackPanel Spacing="6">
-            <TextBlock Text="{Binding Author}" FontSize="12" FontWeight="SemiBold" />
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                <TextBlock Text="{Binding Author}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
+                <Button Grid.Column="1" x:Name="AddPrIssueCommentToDraft" IsVisible="False" Classes="ghost"
+                        Content="{local:UiString '添加到对话草稿'}" ClickMode="Release" AutomationProperties.Name="{local:UiString '加入当前草稿，不发送'}"
+                        ToolTip.Tip="{local:UiString '加入当前草稿，不发送'}" Padding="6,2" Click="AddIssueCommentToDraftClick" />
+            </Grid>
             <Button x:Name="PrSummaryCommentDisclosure" Classes="ghost" HorizontalAlignment="Stretch"
                     HorizontalContentAlignment="Left" Padding="0,3" Click="ToggleComment">
                 <Button.ContentTemplate>

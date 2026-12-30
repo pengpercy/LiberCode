@@ -50,10 +50,9 @@ public sealed record ImportedEditorTheme(string Name, uint CanvasRgb)
                 (root.TryGetValue("type", out var type) && !IsLiteralType(type)) ||
                 !root.TryGetValue("name", out var n) || n.ValueKind != JsonValueKind.String ||
                 !TryNormalizeName(n.GetString(), out var name) ||
-                !root.TryGetValue("colors", out var c) || !Fields(c, 2, out var colors) ||
-                colors.Keys.Any(k => k is not ("editor.background" or "editor.foreground")) ||
+                !root.TryGetValue("colors", out var c) || !Fields(c, 15, out var colors) ||
                 !colors.TryGetValue("editor.background", out var background) || !Rgb(background, out var rgb) ||
-                (colors.TryGetValue("editor.foreground", out var foreground) && !Rgb(foreground, out _)) ||
+                !CanIgnoreKnownVsCodeColors(colors) ||
                 (root.TryGetValue("tokenColors", out var tokens) && !CanIgnoreTokens(tokens)))
                 return false;
             theme = new(name, rgb);
@@ -150,6 +149,37 @@ public sealed record ImportedEditorTheme(string Name, uint CanvasRgb)
             if (digit < 0) return false;
             rgb = (rgb << 4) | (uint)digit;
         }
+        return true;
+    }
+
+    // The frozen common VS Code palette carries these literal roles.
+    // Validate only the finite allowed keys, never apply/persist their
+    // values. The editor canvas remains the sole imported color.
+    private static bool CanIgnoreKnownVsCodeColors(Dictionary<string, JsonElement> colors)
+    {
+        foreach (var (key, value) in colors)
+        {
+            if (key is "list.hoverBackground" or "list.activeSelectionBackground")
+            {
+                // The two list overlays may include an alpha byte. Opaque
+                // colors are also valid here; no other role accepts alpha.
+                if (!Rgb(value, out _) && !IsLiteralAlphaColor(value)) return false;
+                continue;
+            }
+            if (key is not ("editor.background" or "editor.foreground" or "foreground" or
+                "sideBar.background" or "sideBar.foreground" or "sideBar.border" or "focusBorder" or
+                "button.background" or "button.foreground" or "input.border" or "input.placeholderForeground" or
+                "terminal.background" or "terminal.foreground") || !Rgb(value, out _)) return false;
+        }
+        return true;
+    }
+
+    private static bool IsLiteralAlphaColor(JsonElement value)
+    {
+        if (value.ValueKind != JsonValueKind.String || value.GetString() is not { Length: 9 } text || text[0] != '#')
+            return false;
+        foreach (var ch in text.AsSpan(1))
+            if (ch is not (>= '0' and <= '9' or >= 'a' and <= 'f' or >= 'A' and <= 'F')) return false;
         return true;
     }
 

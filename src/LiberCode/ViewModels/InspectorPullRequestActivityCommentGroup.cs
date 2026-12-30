@@ -84,6 +84,7 @@ public sealed partial class MainWindowViewModel
         OnPropertyChanged(nameof(VisiblePrActivityComments));
         OnPropertyChanged(nameof(HasPrActivityEntries));
         OnPropertyChanged(nameof(HasPrActivityTimeline));
+        OnPropertyChanged(nameof(IsVirtualPrActivityTimeline));
         OnPropertyChanged(nameof(VisiblePrActivityTimeline));
     }
 

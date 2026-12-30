@@ -20,6 +20,13 @@ public sealed partial class MainWindowViewModel
 
     public bool HasPrActivityTimeline => SelectedPullRequest is { } row && CurrentPrActivityTimeline(row).Count > 0;
 
+    // Only long, already-admitted commit observations use the virtual panel.
+    // Comments/reviews keep their existing fully mounted groups and link reveal.
+    public bool IsVirtualPrActivityTimeline => SelectedPullRequest is { } row &&
+        CurrentPrActivityTimeline(row) is { Count: >= 65 and <= 258 } events &&
+        events.Count(item => item.IsCommit) >= 64 &&
+        events.All(item => item.Comment is null && (item.IsCommit || item.IsOpened || item.IsMerged || item.IsClosed));
+
     public IReadOnlyList<PullRequestActivityTimelineSection> VisiblePrActivityTimeline
     {
         get

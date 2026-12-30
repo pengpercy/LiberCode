@@ -18,7 +18,10 @@ internal static partial class ChatControlChecks
 {
     // Frozen UsageService.test.ts:1866 native subset: exact driver and
     // original ID, single existing SQLite snapshot, no alias or repricing.
-    internal static void NativeLocalTokenModelFilter()
+    internal static void NativeLocalTokenModelFilter() => CheckNativeLocalTokenModelFilter(reload: false);
+    internal static void NativeLocalTokenModelFilterReload() => CheckNativeLocalTokenModelFilter(reload: true);
+
+    private static void CheckNativeLocalTokenModelFilter(bool reload)
     {
         const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
         const string tokenLabel = "本机记录的模型 Token", estimateLabel = "本机手动费率参考估算";
@@ -74,7 +77,7 @@ internal static partial class ChatControlChecks
             }
             var codexTurn = Append(codex, recent, 100, 20);
             Append(claude, recent, 50, 3);
-            Append(claude with { ModelId = "orbit-2" }, recent, 80, 5);
+            var orbitTwo = Append(claude with { ModelId = "orbit-2" }, recent, 80, 5);
             Append(claude with { ModelId = "drift-9" }, recent, 40, 7);
             Append(claude with { ModelId = "drift-9" }, earlier, 50, 11);
             Append(claude with { ModelId = "invalid" }, earlier, 3, 2, 2, 2);
@@ -98,14 +101,33 @@ internal static partial class ChatControlChecks
             typeof(SettingsViewModel).GetProperty(nameof(SettingsViewModel.ScheduledTasks))!.SetValue(settings, scheduled);
             typeof(SettingsViewModel).GetMethod("StopProviderBackgroundRefresh", hidden)!.Invoke(settings, null);
             var reads = 0;
+            var holdNext = 0;
+            var heldCompleted = 0;
+            using var holdEntered = new ManualResetEventSlim();
+            using var holdRelease = new ManualResetEventSlim();
+            LocalUsageSummary ReadLocal()
+            {
+                Interlocked.Increment(ref reads);
+                var result = observer.ReadLocalUsage();
+                if (Interlocked.Exchange(ref holdNext, 0) != 0)
+                {
+                    holdEntered.Set();
+                    if (!holdRelease.Wait(TimeSpan.FromSeconds(12)))
+                        throw new InvalidOperationException("Exact synthetic usage read hold expired.");
+                    Interlocked.Exchange(ref heldCompleted, 1);
+                }
+                return result;
+            }
             void Bind()
             {
                 typeof(SettingsViewModel).GetMethod("BindLocalUsageReader", hidden)!.Invoke(settings,
-                    [(Func<LocalUsageSummary>)(() => { Interlocked.Increment(ref reads); return observer.ReadLocalUsage(); })]);
+                    [(Func<LocalUsageSummary>)ReadLocal]);
                 typeof(SettingsViewModel).GetMethod("BindLocalHourlyUsageReader", hidden)!.Invoke(settings,
                     [(Func<LocalUsageSummary>)(() => { Interlocked.Increment(ref reads); return observer.ReadLocalUsageLast24Hours(clock); })]);
             }
             Bind();
+            if (reload)
+                typeof(SettingsViewModel).GetMethod("BindLocalModelRateStore", hidden)!.Invoke(settings, [store]);
             settings.OpenPage("Usage");
             window = new SettingsWindow { DataContext = settings, Width = 1050, Height = 980 };
             var mounted = window;
@@ -190,6 +212,128 @@ internal static partial class ChatControlChecks
             WaitFor(() => Has(Tokens(), "Claude · orbit-2:") && !Has(Tokens(), "orbit-1:") && ChartTotal() == 85 &&
                 Has(Reference(), "USD 0.0002"), "same snapshot independent exact precomputed rate row");
             var staleChoice = picker.SelectedItem;
+            if (reload)
+            {
+                // Frozen state/usage.test.ts:122 native local-only slice:
+                // physical refresh of rates must retain this explicit model
+                // identity, not the previous projection/old choice object.
+                Control RateControl<T>(string name, Func<T, bool>? match = null) where T : Control =>
+                    mounted.GetVisualDescendants().OfType<T>().Single(control =>
+                        control.Name == name && control.IsEffectivelyVisible && (match is null || match(control)));
+                void PressRate(Control control)
+                {
+                    var scroll = mounted.FindControl<ScrollViewer>("SettingsScroll")!;
+                    control.BringIntoView(); Pump(100);
+                    if (control.TranslatePoint(new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), scroll) is { } at)
+                        scroll.Offset = new Vector(scroll.Offset.X, Math.Clamp(scroll.Offset.Y + at.Y - scroll.Viewport.Height / 2,
+                            0, Math.Max(0, scroll.Extent.Height - scroll.Viewport.Height)));
+                    Pump(100);
+                    var point = Center(control, mounted);
+                    Require(mounted.InputHitTest(point) is Visual hit &&
+                        (ReferenceEquals(hit, control) || control.IsVisualAncestorOf(hit)),
+                        "exact mounted rate control owns actual pointer hit");
+                    mounted.MouseMove(point); mounted.MouseDown(point, MouseButton.Left); mounted.MouseUp(point, MouseButton.Left);
+                }
+                void ReloadRate() => PressRate(RateControl<Button>("ReloadLocalRates"));
+                bool SelectedOrbitTwo(decimal total, string cost) => picker.SelectedItem is LocalTokenModelChoice selected &&
+                    selected.Driver == ProviderDriverKind.Claude && selected.ModelId == "orbit-2" &&
+                    ReferenceEquals(settings.LocalTokenModelChoiceSelection, selected) && ChartTotal() == total &&
+                    Has(Tokens(), "Claude · orbit-2:") && !Has(Tokens(), "orbit-1:") && !Has(Tokens(), "drift-9:") &&
+                    Has(Reference(), "USD " + cost) && !Has(Reference(), "orbit-1:");
+                bool FreshChoice(object? previous, int previousReads) => Volatile.Read(ref reads) > previousReads &&
+                    picker.IsEffectivelyVisible && picker.SelectedItem is not null && !ReferenceEquals(picker.SelectedItem, previous) &&
+                    settings.LocalTokenChartBars.Count > 0;
+                Require(SelectedOrbitTwo(85, "0.0002") && Events().SequenceEqual(initial) &&
+                    observer.ReadSetting(rateKey) == rates, "exact physically chosen local model and original current rate");
+                Console.WriteLine("Native local Usage filter reload preflight: physically selected Claude orbit-2, exact chart 85 and original reference estimate, untouched SQLite.");
+                var priorReads = Volatile.Read(ref reads);
+                var feedbackSeenOnReload = false;
+                System.ComponentModel.PropertyChangedEventHandler feedbackOnReload = (_, args) =>
+                {
+                    if (feedbackSeenOnReload || args.PropertyName != nameof(SettingsViewModel.LocalTokenModelChoices)) return;
+                    var other = settings.LocalTokenModelChoices.SingleOrDefault(choice =>
+                        choice.Driver == ProviderDriverKind.Codex && choice.ModelId == "orbit-1");
+                    if (other is null) return;
+                    feedbackSeenOnReload = true;
+                    settings.LocalTokenModelChoiceSelection = other;
+                };
+                settings.PropertyChanged += feedbackOnReload;
+                try
+                {
+                    ReloadRate();
+                    WaitFor(() => feedbackSeenOnReload && FreshChoice(staleChoice, priorReads),
+                        "physical rate reload publishes a newly owned complete snapshot without competing synchronous choice feedback");
+                }
+                finally { settings.PropertyChanged -= feedbackOnReload; }
+                if (ReferenceEquals(picker.SelectedItem, Choice(null, null)) && ChartTotal() == 366 &&
+                    Has(Tokens(), "Codex · orbit-1:") && Events().SequenceEqual(initial) && observer.ReadSetting(rateKey) == rates)
+                    Console.WriteLine("Native local Usage filter reload OLD red: physical same-owner rate reload reset explicit model to all.");
+                Require(SelectedOrbitTwo(85, "0.0002") && !ReferenceEquals(picker.SelectedItem, staleChoice) &&
+                    Events().SequenceEqual(initial) && observer.ReadSetting(rateKey) == rates,
+                    "same exact current local rate reload must preserve selected model with a new owned choice and no repricing");
+
+                var prior = picker.SelectedItem;
+                priorReads = Volatile.Read(ref reads);
+                var inputRate = (TextBox)RateControl<TextBox>("LocalRateInput", control =>
+                    control.DataContext is LocalModelRateDraft row && row.ModelId == "orbit-2");
+                PressRate(inputRate);
+                Require(inputRate.IsFocused, "physical rate field owns focus");
+                inputRate.SelectAll(); mounted.KeyTextInput("3");
+                WaitFor(() => inputRate.Text == "3" && inputRate.DataContext is LocalModelRateDraft { Input: "3" },
+                    "actual isolated model rate edit is authored");
+                PressRate(RateControl<Button>("SaveLocalRates"));
+                WaitFor(() => FreshChoice(prior, priorReads) && SelectedOrbitTwo(85, "0.00028"),
+                    "actual rate save refresh retains filter and uses newly computed exact reference row");
+                var savedRates = observer.ReadSetting(rateKey);
+                Require(savedRates != rates && LocalModelRateTable.TryRead(savedRates, out var currentRates) &&
+                    currentRates.Single(rate => rate.ModelId == "orbit-2").Input == 3m &&
+                    currentRates.Single(rate => rate.ModelId == "orbit-1").Input == 2m &&
+                    Events().SequenceEqual(initial), "actual isolated rate edit only changes requested rate, no events");
+                Console.WriteLine("Native local Usage filter reload saved rate: exact selection survives new owned estimate, no external price source or event change.");
+
+                // An older read captures real SQLite bytes before its hold.
+                // The newer rate refresh wins; do not restore the older
+                // choice, aggregate, or reference estimate after release.
+                Interlocked.Exchange(ref holdNext, 1);
+                try
+                {
+                    prior = picker.SelectedItem;
+                    ReloadRate();
+                    WaitFor(() => holdEntered.IsSet && settings.LocalTokenModelChoiceSelection is null &&
+                        settings.LocalTokenChartBars.Count == 0, "actual earlier read captured snapshot and retired stale choice");
+                    var extra = Append(claude with { ModelId = "orbit-2" }, recent, 20, 0);
+                    var expanded = Events();
+                    priorReads = Volatile.Read(ref reads);
+                    ReloadRate();
+                    WaitFor(() => FreshChoice(prior, priorReads) && SelectedOrbitTwo(105, "0.00034"),
+                        "superseding actual rate reload preserves identity across hidden pending choices");
+                    var winning = picker.SelectedItem;
+                    holdRelease.Set();
+                    WaitFor(() => Volatile.Read(ref heldCompleted) == 1, "retired earlier actual read released");
+                    Pump(150);
+                    Require(ReferenceEquals(picker.SelectedItem, winning) && SelectedOrbitTwo(105, "0.00034") &&
+                        Events().SequenceEqual(expanded) && observer.ReadSetting(rateKey) == savedRates,
+                        "late earlier result does not override winning model or current estimate");
+
+                    // Remove eligibility from the selected interval using only
+                    // the synthetic fixture's exact event timestamps.
+                    Stamp(orbitTwo, clock.AddDays(-9).ToString("O", CultureInfo.InvariantCulture));
+                    Stamp(extra, clock.AddDays(-9).ToString("O", CultureInfo.InvariantCulture));
+                    var withoutModel = Events();
+                    priorReads = Volatile.Read(ref reads);
+                    ReloadRate();
+                    WaitFor(() => FreshChoice(winning, priorReads) && ReferenceEquals(picker.SelectedItem, Choice(null, null)) &&
+                        ChartTotal() == 281 && !Has(Tokens(), "orbit-2:"),
+                        "actual same-owner refresh with no exact selected model resets to fresh All");
+                    settings.LocalTokenModelChoiceSelection = (LocalTokenModelChoice?)winning;
+                    Require(ReferenceEquals(picker.SelectedItem, Choice(null, null)) && ChartTotal() == 281 &&
+                        Events().SequenceEqual(withoutModel) && observer.ReadSetting(rateKey) == savedRates,
+                        "retired model choice cannot reappear or change fixture events");
+                }
+                finally { holdRelease.Set(); }
+                Console.WriteLine("Native local Usage filter reload accepted: actual same-owner reload and save retain fresh exact choice, superseded read cannot overwrite, missing model resets to All.");
+                return;
+            }
             Choose(null, null);
             WaitFor(() => ChartTotal() == 366 && Has(Tokens(), "drift-9:") && Has(Tokens(), "orbit-1:"), "all reset restores exact snapshot");
             Require(Volatile.Read(ref reads) == beforeReads && Events().SequenceEqual(initial) && observer.ReadSetting(rateKey) == rates,

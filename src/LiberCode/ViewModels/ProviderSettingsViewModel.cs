@@ -17,6 +17,40 @@ public sealed partial class SettingsViewModel
     private readonly ProviderSecrets _providerSecrets;
     private CancellationTokenSource? _providerCheck;
     private CancellationTokenSource? _providerRefresh;
+    // Presentation receipts belong to the exact installed observation, never
+    // an instance id, a saved configuration, or the lifetime of a window.
+    private readonly Dictionary<SettingsProvider, DateTimeOffset> _localProviderObservations =
+        new(ReferenceEqualityComparer.Instance);
+
+    public DateTimeOffset? LocalProviderLastCheckedAt
+    {
+        get
+        {
+            if (!VisibleProviderListIsCurrent || ProviderDeviceFilter?.Host is { Length: > 0 } ||
+                !VisibleProviders.SequenceEqual(_allProviders.Where(row =>
+                    string.IsNullOrEmpty(row.Instance.Configuration?.RemoteHost)), ReferenceEqualityComparer.Instance))
+                return null;
+            return VisibleProviders.Where(IsLocalCliObservation).Select(row =>
+                _localProviderObservations.TryGetValue(row, out var checkedAt) ? (DateTimeOffset?)checkedAt : null).Max();
+        }
+    }
+    public bool HasLocalProviderLastChecked => LocalProviderLastCheckedAt is not null;
+    public string LocalProviderLastCheckedText => LocalProviderLastCheckedAt is { } checkedAt
+        ? string.Format(System.Globalization.CultureInfo.CurrentCulture,
+            UiText.T("本机最近检测：{0:G}"), checkedAt.ToLocalTime()) : "";
+
+    private static bool IsLocalCliObservation(SettingsProvider row) =>
+        row.Instance.Configuration is { RemoteHost.Length: 0, ServerUrl.Length: 0 } config &&
+        row.Instance.Driver is not (ProviderDriverKind.Antigravity or ProviderDriverKind.AcpRegistry) &&
+        !(row.Instance.Driver == ProviderDriverKind.Cursor && config.LoginMethod == "sdk") &&
+        !(row.Instance.Driver == ProviderDriverKind.Codex && config.LoginMethod == "managed");
+
+    private void NotifyLocalProviderLastChecked()
+    {
+        OnPropertyChanged(nameof(LocalProviderLastCheckedAt));
+        OnPropertyChanged(nameof(HasLocalProviderLastChecked));
+        OnPropertyChanged(nameof(LocalProviderLastCheckedText));
+    }
     private long _providerConfigurationRevision;
     private readonly BackgroundWorkGate _providerRefreshLifetime = new();
 
@@ -570,6 +604,9 @@ public sealed partial class SettingsViewModel
     {
         _allProviders.Clear();
         _allProviders.AddRange(rows);
+        foreach (var retired in _localProviderObservations.Keys.Where(old =>
+            !rows.Any(row => ReferenceEquals(row, old))).ToArray())
+            _localProviderObservations.Remove(retired);
         UpdateVisibleProviders();
         if (SelectedPage?.Name == UsagePage) RefreshAccountUsageProviders();
         ProvidersChanged?.Invoke(rows.Select(item => item.Instance).ToArray());
@@ -673,7 +710,26 @@ public sealed partial class SettingsViewModel
                     return; // Availability cannot supersede explicit observations of authentication.
                 // A concurrent edit or removal owns the newer row.
                 if (!refresh.IsCancellationRequested && _allProviders.Any(row => ReferenceEquals(row, provider)))
-                    ReplaceProvider(new(result.Instance, result.Health, result.Executable, result.Detail, result.Version, result.DetailValues), persist: false);
+                {
+                    var observed = new SettingsProvider(result.Instance, result.Health, result.Executable,
+                        result.Detail, result.Version, result.DetailValues);
+                    // Do not count a cached passive picker result, an invalid
+                    // or inconclusive check, or a different configuration.
+                    if (!interactive && ReferenceEquals(_providerRefresh, refresh) &&
+                        IsLocalCliObservation(provider) && IsLocalCliObservation(observed) &&
+                        result.Health is (ProviderHealth.Missing or ProviderHealth.SignedOut or ProviderHealth.Ready) &&
+                        provider.Instance.InstanceId == result.Instance.InstanceId &&
+                        provider.Instance.Driver == result.Instance.Driver &&
+                        provider.Instance.Configuration == result.Instance.Configuration &&
+                        _allProviders.Count(row => row.Instance.InstanceId == provider.Instance.InstanceId) == 1)
+                    {
+                        var checkedAt = DateTimeOffset.UtcNow;
+                        if (_localProviderObservations.TryGetValue(provider, out var previous) && previous > checkedAt)
+                            checkedAt = previous;
+                        _localProviderObservations.Add(observed, checkedAt);
+                    }
+                    ReplaceProvider(observed, persist: false);
+                }
             }));
     }
 

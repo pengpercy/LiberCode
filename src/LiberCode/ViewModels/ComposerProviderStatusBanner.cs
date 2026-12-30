@@ -1,6 +1,7 @@
 using System.Data.Common;
 using CommunityToolkit.Mvvm.Input;
 using LiberCode.Contracts;
+using LiberCode.Providers;
 
 namespace LiberCode.ViewModels;
 
@@ -9,6 +10,8 @@ public sealed record ComposerProviderStatusNotice(string Message, string Instanc
     string? CompatibilityModelId = null, string? InstalledVersion = null, string? RequiredVersion = null,
     long CompatibilityObservation = 0, ProviderDriverKind? CompatibilityDriver = null)
 {
+    internal SettingsProvider? SetupTarget { get; init; }
+    public bool HasSetupAction => SetupTarget is not null;
     public string LocalizedMessage => InstalledVersion is not null && RequiredVersion is not null
         ? string.Format(UiText.T(Message), InstalledVersion, RequiredVersion) : UiText.T(Message);
 }
@@ -53,6 +56,15 @@ public sealed partial class MainWindowViewModel
         if (selection.Driver == ProviderDriverKind.Claude &&
             Settings.GetLocalClaudePublicDiagnostic(selection.InstanceId) is { } status)
             notice = new(status.Detail, selection.InstanceId, status.Authenticated, project.Id, thread.ThreadId, ComposerDraftVisit, side);
+        else if (!side && selection.Driver == ProviderDriverKind.Claude &&
+            Settings.FindLocalClaudeSetupTarget(selection.InstanceId) is { } setup &&
+            Providers.Where(provider => provider.InstanceId == selection.InstanceId).Take(2).ToArray()
+                is [var registered] && ReferenceEquals(registered, setup.Instance) &&
+            CanShowModelCompatibilityInProject(project.Id, selection.InstanceId))
+            notice = new(setup.Health == ProviderHealth.Missing ? "未检测到 Claude CLI，请检查提供方设置。"
+                : "Claude CLI 尚未登录，请检查提供方设置。", selection.InstanceId, false,
+                project.Id, thread.ThreadId, ComposerDraftVisit, false,
+                CompatibilityObservation: _providerCompatibilityObservation) { SetupTarget = setup };
         else if (Settings.GetLocalModelCompatibility(selection.InstanceId, selection.Driver, selection.ModelId) is { } compatibility &&
             CanShowModelCompatibilityInProject(project.Id, selection.InstanceId))
             notice = new(selection.Driver == ProviderDriverKind.Codex

@@ -1434,23 +1434,37 @@ public sealed partial class TerminalCanvas : Control
         // Only the proven X11 route cancels its derived TextInput when the raw key is handled.
         // Leave layout-consumed modifiers, compose results and independent IME commits to text input.
         if (OperatingSystem.IsLinux() && !e.Handled && IsFocused && IsEffectivelyVisible &&
-            ReferenceEquals(e.Source, this) && TopLevel.GetTopLevel(this) is not null &&
-            ReferenceEquals(_boundSession, Session) && _boundSession is { RemoteHost: null, LifecycleRoute: null, InteractiveRoute: null or { Host: null } } &&
+            ReferenceEquals(e.Source, this) && TopLevel.GetTopLevel(this) is Window { IsActive: true } metaWindow &&
+            ReferenceEquals(_boundSession, Session) && _boundSession is { RemoteHost: null, LifecycleRoute: null, InteractiveRoute: null or { Host: null } } metaTab &&
             mods == KeyModifiers.Alt && e.KeyDeviceType == KeyDeviceType.Keyboard &&
             e.PlatformKeyInfo is { Format: KnownPlatformKeyInfoFormats.X11 } &&
             e.ConsumedModifiers is { } consumed && (consumed & KeyModifiers.Alt) == 0 &&
             e.Key is >= Key.A and <= Key.Z &&
             e.KeySymbol is { Length: 1 } metaLetter && char.IsAsciiLetter(metaLetter[0]) &&
-            e.KeyText == metaLetter && e.AlternateKeyText == metaLetter)
-        {
-            ResetScrollbackPosition();
-            ClearTerminalSelection();
-            QueueTerminalInput("\u001b" + metaLetter, static (target, value) => target.SendText(value));
-            e.Handled = true;
+            e.KeyText == metaLetter && e.AlternateKeyText == metaLetter &&
+            TryDispatchOwnedLinuxRawKey(e, metaTab, metaWindow, () => "\u001b" + metaLetter, requireCycleOwner: false))
             return;
-        }
 
         if (TryHandleLinuxApplicationKeypad(e)) return;
+
+        // This exact Ctrl+vertical cursor sequence already existed below.
+        // Capture only its admitted local Linux owner before the synchronous
+        // scrollback publication, never send the old key to a replacement.
+        // Other modifiers, cursor keys, platforms and remote transports keep
+        // their existing routes and recognition.
+        if (OperatingSystem.IsLinux() && mods == KeyModifiers.Control && e.Key is Key.Up or Key.Down &&
+            !e.Handled && IsFocused && IsEffectivelyVisible && ReferenceEquals(e.Source, this) &&
+            TopLevel.GetTopLevel(this) is Window { IsActive: true } controlWindow &&
+            ReferenceEquals(_boundSession, Session) && _boundSession is { RemoteHost: null, LifecycleRoute: null,
+                InteractiveRoute: null or { Host: null } } controlTab)
+        {
+            var direction = e.Key == Key.Up ? 'A' : 'B';
+            if (!TryDispatchOwnedLinuxRawKey(e, controlTab, controlWindow, () =>
+                TerminalCursorKeyEncoding.Encode(direction, controlTab.ScreenBuffer.ApplicationCursorKeys, true),
+                requireCycleOwner: false))
+                e.Handled = true; // Never fall through to the old unowned local queue route.
+            return;
+        }
         var appCursor = _boundSession.ScreenBuffer.ApplicationCursorKeys;
         string? seq = e.Key switch
         {

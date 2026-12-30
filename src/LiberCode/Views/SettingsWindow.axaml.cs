@@ -57,7 +57,23 @@ public partial class SettingsWindow : Window
             _settings?.AttachLocalUsageView(this);
             if (_settings?.SelectedPage is { } page)
                 ShowSelectedPage(page);
-            Dispatcher.UIThread.Post(() => { if (IsVisible) SettingsSearch.Focus(); }, DispatcherPriority.Input);
+            var setupOwner = _settings;
+            var setupTarget = setupOwner?.TakeLocalProviderSetupList();
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (!IsVisible) return;
+                if (setupTarget is null) { SettingsSearch.Focus(); return; }
+                // A requested focus is one-shot. If another route, page or
+                // row won during window opening, do not focus anything newer.
+                if (setupOwner is null || !ReferenceEquals(_settings, setupOwner) || !setupOwner.OwnsLocalProviderSetupList(setupTarget) ||
+                    SettingsDetail.GetVisualDescendants().OfType<Button>().Where(button => button.Classes.Contains("providerRow") &&
+                        ReferenceEquals(button.DataContext, setupTarget.Row) && button.IsEffectivelyVisible && button.IsEffectivelyEnabled)
+                        .Take(2).ToArray() is not [var row]) return;
+                row.BringIntoView();
+                if (IsVisible && ReferenceEquals(_settings, setupOwner) && setupOwner.OwnsLocalProviderSetupList(setupTarget) &&
+                    row.IsAttachedToVisualTree() && ReferenceEquals(TopLevel.GetTopLevel(row), this) && SettingsDetail.IsVisualAncestorOf(row) &&
+                    row.IsEffectivelyVisible && row.IsEffectivelyEnabled && ReferenceEquals(row.DataContext, setupTarget.Row)) row.Focus();
+            }, DispatcherPriority.Input);
         };
         Closed += (_, _) =>
         {

@@ -24,6 +24,12 @@ public partial class RightPanelTabs
     // from the old selected PR as consent to open the newly selected group.
     private void WirePrActivityDisclosureInput()
     {
+        AddHandler(InputElement.PointerPressedEvent, (_, args) => CancelVirtualPrActivityRestore(args.Source),
+            RoutingStrategies.Tunnel, handledEventsToo: true);
+        AddHandler(InputElement.PointerWheelChangedEvent, (_, args) => CancelVirtualPrActivityRestore(args.Source),
+            RoutingStrategies.Tunnel, handledEventsToo: true);
+        AddHandler(InputElement.KeyDownEvent, (_, args) => CancelVirtualPrActivityRestore(args.Source),
+            RoutingStrategies.Tunnel, handledEventsToo: true);
         AddHandler(InputElement.PointerPressedEvent, (_, args) => CaptureActivityDisclosure(args.Source),
             RoutingStrategies.Tunnel, handledEventsToo: true);
         AddHandler(InputElement.KeyDownEvent, (_, args) =>
@@ -206,15 +212,25 @@ public partial class RightPanelTabs
         var scroll = InspectorPullRequestScroll;
         var scope = _workspace?.CurrentPullRequestReadingScope;
         var row = _workspace?.SelectedPullRequest;
+        var visit = _workspace?.ComposerDraftVisit;
+        var top = TopLevel.GetTopLevel(this);
         if (!ReferenceEquals(_pullRequestReadingOwner, _workspace) || _visiblePullRequestReadingScope != scope ||
             (scope?.ActivityGroupSignature is not null || scope?.ActivityTimelineSignature is not null) &&
-            !ReferenceEquals(_pullRequestReadingRow, row))
+            !ReferenceEquals(_pullRequestReadingRow, row) ||
+            _workspace?.IsVirtualPrActivityTimeline == true &&
+            (_virtualPrActivityVisit != visit || !ReferenceEquals(_virtualPrActivityTop, top)))
         {
             _pullRequestReadingOwner = _workspace;
             _visiblePullRequestReadingScope = scope;
             _pullRequestReadingRow = row;
             _pullRequestReadingRestored = false;
             _closedActivityGroupReset = false;
+            _virtualPrActivityRestore = null;
+            _virtualPrActivityVisit = visit;
+            _virtualPrActivityTop = top;
+            _virtualPrActivityUserInput = ConsumeVirtualPrActivityEarlyInput(_workspace, row, scope, visit, top);
+            if (_virtualPrActivityUserInput) _pullRequestReadingRestored = true;
+            _virtualPrActivityCapture = false;
         }
 
         if (scope is null || !scroll.IsEffectivelyVisible ||
@@ -243,6 +259,12 @@ public partial class RightPanelTabs
                         group.Row.Comments.Any(comment => ReferenceEquals(comment, item))).ToArray();
                 if (mounted.Length != group.Row.Comments.Count) return;
             }
+        }
+
+        if (scope.Value.ActivityTimelineSignature is not null && owner.IsVirtualPrActivityTimeline)
+        {
+            RestoreVirtualPrActivityOffset(owner, scope.Value, row);
+            return;
         }
 
         if (!_pullRequestReadingRestored && scope.Value.ActivityTimelineSignature is not null)
@@ -275,8 +297,14 @@ public partial class RightPanelTabs
                 (owner.PrActivityCommentGroup is not { IsExpanded: true } ||
                  !ReferenceEquals(_pullRequestReadingRow, owner.SelectedPullRequest)) ||
             scope.ActivityTimelineSignature is not null && !ReferenceEquals(_pullRequestReadingRow, owner.SelectedPullRequest) ||
-            args.OffsetDelta.Y == 0 || args.ExtentDelta.Y != 0 || args.ViewportDelta.Y != 0) return;
+            args.OffsetDelta.Y == 0) return;
 
+        if (scope.ActivityTimelineSignature is not null && owner.IsVirtualPrActivityTimeline)
+        {
+            if (_virtualPrActivityUserInput) QueueVirtualPrActivityCapture(owner, scope);
+            return;
+        }
+        if (args.ExtentDelta.Y != 0 || args.ViewportDelta.Y != 0) return;
         owner.SetPullRequestReadingOffset(scope, scroll.Offset.Y);
     }
 }

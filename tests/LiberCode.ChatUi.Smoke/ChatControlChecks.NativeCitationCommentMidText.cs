@@ -5,6 +5,7 @@ using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Input.Raw;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using LiberCode.Controls;
 using LiberCode.Core.Orchestration;
@@ -110,7 +111,22 @@ internal static partial class ChatControlChecks
             window.KeyTextInput("x");
             window.KeyRelease(Key.X, RawInputModifiers.None, PhysicalKey.X, "x");
             var expected = savedPrefix + "x world";
-            for (var n = 0; n < 150 && observer.ReadComposerDraft(thread.ThreadId) != expected; n++) Pump(20);
+            Require(focusedAtInsertion && beforeX == savedPrefix + " world" && input.IsFocused &&
+                input.Text == expected && vm.ComposerText == expected &&
+                input.CaretIndex == savedPrefix.Length + 1 && input.SelectionStart == savedPrefix.Length + 1 &&
+                input.SelectionEnd == savedPrefix.Length + 1 && vm.ActiveThread?.ThreadId == thread.ThreadId,
+                "physical x immediately updates the exact mounted editor and current draft owner at the insertion caret");
+            // The real autosave uses DispatcherTimer (400 ms), not the headless
+            // render clock. Run the actual dispatcher loop while awaiting the
+            // exact durable ordinary edit; do not invoke the private flush.
+            var autosaveWait = System.Diagnostics.Stopwatch.StartNew();
+            while (autosaveWait.Elapsed < TimeSpan.FromSeconds(3) &&
+                observer.ReadComposerDraft(thread.ThreadId) != expected)
+            {
+                using var slice = new CancellationTokenSource(TimeSpan.FromMilliseconds(35));
+                Dispatcher.UIThread.MainLoop(slice.Token);
+                Pump(10);
+            }
             Require(focusedAtInsertion && beforeX == savedPrefix + " world" && input.IsFocused &&
                 input.Text == expected && vm.ComposerText == expected && observer.ReadComposerDraft(thread.ThreadId) == expected,
                 "W1183 red: real Enter and the following x must preserve the original whole suffix at the citation insertion caret");
