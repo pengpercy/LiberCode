@@ -6,6 +6,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
 using LiberCode.Core.Persistence;
+using LiberCode.Controls;
 using LiberCode.ViewModels;
 
 namespace LiberCode.Views;
@@ -13,16 +14,18 @@ namespace LiberCode.Views;
 public partial class WorkspaceSidebar
 {
     private sealed record GroupRankGrip(Grid Header, Border Grip, SidebarActiveGroupSection Section);
-    private sealed record GroupRankTarget(Border Paint, SidebarActiveGroupSection Section, GroupRankGrip? Header, Visual Surface)
+    private sealed record GroupRankTarget(Control Paint, SidebarActiveGroupSection Section, GroupRankGrip? Header, Visual Surface,
+        SessionRowButton? Ordinary = null, Rect? OrdinaryBounds = null)
     {
-        internal bool AtTop => Header is null;
+        internal bool AtTop => Header is null && Ordinary is null;
     }
     private sealed record GroupRankPress(Window Host, MainWindowViewModel Owner,
-        MainWindowViewModel.SidebarGroupRankScope Scope, GroupRankGrip Source, IPointer Pointer, Point Origin)
+        MainWindowViewModel.SidebarGroupRankScope Scope, GroupRankGrip Source, IPointer Pointer, Point Origin, double? HeaderTop)
     {
         internal SqliteOrchestrationEngine.SidebarGroupRankDrag? Receipt { get; set; }
         internal GroupRankTarget? Target { get; set; }
         internal Border? TopMarker { get; set; }
+        internal Visual[] OrdinaryVisibilityOwners { get; set; } = [];
     }
     private GroupRankPress? _groupRankPress;
 
@@ -66,6 +69,34 @@ public partial class WorkspaceSidebar
         return new(marker, section, null, sectionPanel);
     }
 
+    private GroupRankTarget? ReadAdjacentOrdinaryRankTarget(GroupRankPress press, SessionRowButton button)
+    {
+        // The existing full logical shelf witness remains authoritative. Admit
+        // only its immediately preceding ordinary non-first section.
+        var target = MainWindowViewModel.AdjacentOrdinaryRankTarget(press.Scope, press.Source.Section);
+        if (target is null || !OwnsRankPress(press) ||
+            _dragging is not null || _pinDropPreview is not null || _settledDropPreview is not null ||
+            _activeSettledPreview is not null || press.HeaderTop is not { } headerTop ||
+            press.Source.Header.TranslatePoint(default, press.Host) is not { } headerAt ||
+            headerAt.Y != headerTop || !button.IsEffectivelyVisible || !button.IsEffectivelyEnabled ||
+            !button.IsArrangeValid || !button.Classes.Contains("threadRow") || button.PreviewHitPlane ||
+            !ReferenceEquals(button.DataContext, target.Rows[0]) || !RecentThreadScroll.IsVisualAncestorOf(button) ||
+            !ReferenceEquals(TopLevel.GetTopLevel(button), press.Host) ||
+            button.FindAncestorOfType<ItemsControl>() is not { } rows ||
+            rows.GetVisualParent() is not StackPanel panel || !ReferenceEquals(panel.DataContext, target) ||
+            !rows.Items.Cast<object>().SequenceEqual(target.Rows.Cast<object>(), ReferenceEqualityComparer.Instance) ||
+            panel.FindAncestorOfType<ItemsControl>() is not { } outer ||
+            press.Source.Header.GetVisualParent() is not StackPanel groupPanel ||
+            !ReferenceEquals(groupPanel.DataContext, press.Source.Section) ||
+            !ReferenceEquals(groupPanel.FindAncestorOfType<ItemsControl>(), outer) ||
+            !outer.Items.Cast<object>().SequenceEqual(press.Scope.Sections.Cast<object>(), ReferenceEqualityComparer.Instance) ||
+            !ReferenceEquals(FindExactGroupRow(panel, target.Rows[0]), button) ||
+            button.TranslatePoint(default, press.Host) is not { } at ||
+            button.Bounds.Width <= 0 || button.Bounds.Height is <= 0 or > 128 ||
+            !double.IsFinite(at.X) || !double.IsFinite(at.Y)) return null;
+        return new(button, target, null, panel, button, new Rect(at, button.Bounds.Size));
+    }
+
     private GroupRankTarget? HitRankTarget(GroupRankPress press, Point point)
     {
         if (press.Host.InputHitTest(point) is not Visual hit || !this.IsVisualAncestorOf(hit)) return null;
@@ -80,13 +111,23 @@ public partial class WorkspaceSidebar
             .Where(grip => grip.Name == "SidebarActiveGroupRankGrip")
             .Select(ReadRankGrip)
             .FirstOrDefault(handle => handle is not null && MountedRankGrip(press, handle));
-        return header is not null && !ReferenceEquals(header.Section, press.Source.Section)
-            ? new(header.Grip, header.Section, header, header.Header) : null;
+        if (header is not null && !ReferenceEquals(header.Section, press.Source.Section))
+            return new(header.Grip, header.Section, header, header.Header);
+        // Dragging the heading upwards crosses the preceding row with its
+        // leading edge, not with the centre of the expanded group.
+        if (ancestors.OfType<SessionRowButton>().FirstOrDefault() is not { } ordinary ||
+            ReadAdjacentOrdinaryRankTarget(press, ordinary) is not { OrdinaryBounds: { } bounds } adjacent ||
+            press.HeaderTop is not { } topY) return null;
+        var offset = press.Origin.Y - topY;
+        return offset >= 0 && offset <= press.Source.Header.Bounds.Height && bounds.Contains(point) &&
+            point.Y - offset <= bounds.Center.Y ? adjacent : null;
     }
 
     private bool MountedRankTarget(GroupRankPress press, GroupRankTarget target) =>
         target.Header is { } header ? MountedRankGrip(press, header)
-            : ReferenceEquals(target.Paint, press.TopMarker) && ReadTopRankTarget(press, target.Paint) is { } top &&
+            : target.Ordinary is { } ordinary ? ReadAdjacentOrdinaryRankTarget(press, ordinary) is { } current &&
+                SameRankTarget(current, target)
+            : target.Paint is Border marker && ReferenceEquals(marker, press.TopMarker) && ReadTopRankTarget(press, marker) is { } top &&
                 ReferenceEquals(top.Section, target.Section) && ReferenceEquals(top.Surface, target.Surface) &&
                 !ReferenceEquals(top.Section, press.Source.Section);
 
@@ -100,7 +141,8 @@ public partial class WorkspaceSidebar
             ReadRankGrip(grip) is not { } source || owner.ReadSidebarGroupRankScope() is not { } scope ||
             host.InputHitTest(args.GetPosition(host)) is not Visual hit ||
             !(ReferenceEquals(hit, grip) || grip.IsVisualAncestorOf(hit))) return;
-        var press = new GroupRankPress(host, owner, scope, source, args.Pointer, args.GetPosition(host));
+        var press = new GroupRankPress(host, owner, scope, source, args.Pointer, args.GetPosition(host),
+            source.Header.TranslatePoint(default, host)?.Y);
         if (!OwnsRankPress(press)) return;
         _groupRankPress = press;
         owner.PropertyChanged += OnRankOwnerChanged;
@@ -151,7 +193,7 @@ public partial class WorkspaceSidebar
                 .Select(border => ReadTopRankTarget(press, border))
                 .Where(top => top is not null && !ReferenceEquals(top.Section, press.Source.Section))
                 .Take(2).ToArray();
-            press.TopMarker = markers.Length == 1 ? markers[0]!.Paint : null;
+            press.TopMarker = markers.Length == 1 && markers[0]!.Paint is Border exactMarker ? exactMarker : null;
             if (press.TopMarker is { } available)
             {
                 available.Classes.Set("dragAvailable", true);
@@ -165,12 +207,78 @@ public partial class WorkspaceSidebar
         if (press.Receipt is not null)
         {
             var target = HitRankTarget(press, args.GetPosition(press.Host));
-            if (press.Target is not null) press.Target.Paint.Classes.Set("dragTarget", false);
-            press.Target = target;
-            if (target is not null) target.Paint.Classes.Set("dragTarget", true);
-            RefreshGroupRankPaint(press, target);
+            SetRankTarget(press, target);
+            if (!ReferenceEquals(_groupRankPress, press)) return;
+            RefreshGroupRankPaint(press, press.Target);
         }
         args.Handled = true;
+    }
+
+    private static bool SameRankTarget(GroupRankTarget first, GroupRankTarget second) =>
+        ReferenceEquals(first.Paint, second.Paint) && ReferenceEquals(first.Section, second.Section) &&
+        ReferenceEquals(first.Surface, second.Surface) && first.AtTop == second.AtTop &&
+        ReferenceEquals(first.Ordinary, second.Ordinary) && first.OrdinaryBounds == second.OrdinaryBounds;
+
+    private void SetRankTarget(GroupRankPress press, GroupRankTarget? target)
+    {
+        if (press.Target is { } old && target is not null && SameRankTarget(old, target)) return;
+        ClearRankTarget(press);
+        if (target is null || !ReferenceEquals(_groupRankPress, press)) return;
+        press.Target = target;
+        if (target.Ordinary is { } ordinary)
+        {
+            // A newly detached/remounted or hidden target cannot authorize
+            // a release even when its logical ThreadRow happens to be reused.
+            ordinary.DetachedFromVisualTree += OnAdjacentOrdinaryDetached;
+            ordinary.DataContextChanged += OnAdjacentOrdinaryContextChanged;
+            press.OrdinaryVisibilityOwners = ordinary.GetSelfAndVisualAncestors()
+                .Concat(press.Source.Grip.GetSelfAndVisualAncestors())
+                .Distinct<Visual>(ReferenceEqualityComparer.Instance).ToArray();
+            foreach (var visual in press.OrdinaryVisibilityOwners)
+                visual.PropertyChanged += OnAdjacentOrdinaryVisibilityChanged;
+        }
+        target.Paint.Classes.Set("dragTarget", true);
+        if (!ReferenceEquals(_groupRankPress, press)) return;
+        if (target.Ordinary is not null)
+        {
+            // Keep the already-owned physical row's tooltip from covering
+            // the hit surface while a real held grip occupies this slot.
+            ToolTip.SetIsOpen(target.Paint, false);
+            if (!ReferenceEquals(_groupRankPress, press)) return;
+            if (ToolTip.GetServiceEnabled(target.Paint) || !MountedRankTarget(press, target))
+                CancelSidebarGroupRankGrip();
+            else RecentThreadScroll.LayoutUpdated += OnAdjacentOrdinaryLayoutUpdated;
+        }
+    }
+
+    private void ClearRankTarget(GroupRankPress press)
+    {
+        var previous = press.Target;
+        press.Target = null;
+        if (previous?.Ordinary is { } ordinary)
+        {
+            RecentThreadScroll.LayoutUpdated -= OnAdjacentOrdinaryLayoutUpdated;
+            ordinary.DetachedFromVisualTree -= OnAdjacentOrdinaryDetached;
+            ordinary.DataContextChanged -= OnAdjacentOrdinaryContextChanged;
+            foreach (var visual in press.OrdinaryVisibilityOwners)
+                visual.PropertyChanged -= OnAdjacentOrdinaryVisibilityChanged;
+        }
+        press.OrdinaryVisibilityOwners = [];
+        previous?.Paint.Classes.Set("dragTarget", false);
+    }
+
+    private void OnAdjacentOrdinaryLayoutUpdated(object? sender, EventArgs args)
+    {
+        if (_groupRankPress is { Target: { Ordinary: not null } target } press && !MountedRankTarget(press, target))
+            CancelSidebarGroupRankGrip();
+    }
+
+    private void OnAdjacentOrdinaryDetached(object? sender, VisualTreeAttachmentEventArgs args) => CancelSidebarGroupRankGrip();
+    private void OnAdjacentOrdinaryContextChanged(object? sender, EventArgs args) => CancelSidebarGroupRankGrip();
+    private void OnAdjacentOrdinaryVisibilityChanged(object? sender, AvaloniaPropertyChangedEventArgs args)
+    {
+        if (args.Property == Visual.IsVisibleProperty || args.Property == IsEffectivelyEnabledProperty)
+            CancelSidebarGroupRankGrip();
     }
 
     private void ReleaseSidebarGroupRankGrip(object? sender, PointerReleasedEventArgs args)
@@ -188,11 +296,10 @@ public partial class WorkspaceSidebar
         if (receipt is null) return;
         using (receipt)
         {
-            if (target is null || preview is null || !ReferenceEquals(target.Paint, preview.Paint) ||
-                target.AtTop != preview.AtTop || !ReferenceEquals(target.Section, preview.Section) ||
-                !ReferenceEquals(target.Surface, preview.Surface) ||
+            if (target is null || preview is null || !SameRankTarget(target, preview) ||
                 !OwnsRankPress(press) || !MountedRankTarget(press, target)) return;
-            press.Owner.CommitSidebarGroupRankDrag(press.Scope, receipt, press.Source.Section, target.Section, target.AtTop);
+            press.Owner.CommitSidebarGroupRankDrag(press.Scope, receipt, press.Source.Section, target.Section, target.AtTop,
+                beforeAdjacentOrdinary: target.Ordinary is not null);
         }
     }
 
@@ -234,7 +341,7 @@ public partial class WorkspaceSidebar
         press.Source.Grip.DetachedFromVisualTree -= OnRankGripDetached;
         press.Source.Grip.Classes.Set("dragSource", false);
         press.Source.Grip.Classes.Set("rankHeld", false);
-        press.Target?.Paint.Classes.Set("dragTarget", false);
+        ClearRankTarget(press);
         press.TopMarker?.Classes.Set("dragAvailable", false);
         if (ReferenceEquals(press.Pointer.Captured, press.Source.Grip)) press.Pointer.Capture(null);
         press.Receipt?.Dispose();

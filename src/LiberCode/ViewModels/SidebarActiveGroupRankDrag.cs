@@ -194,16 +194,31 @@ public sealed partial class MainWindowViewModel
         }
     }
 
+    internal static SidebarActiveGroupSection? AdjacentOrdinaryRankTarget(SidebarGroupRankScope scope,
+        SidebarActiveGroupSection source)
+    {
+        var from = Array.FindIndex(scope.Sections, section => ReferenceEquals(section, source));
+        if (from <= 0 || source.IsCollapsed || source.Name is null || source.FoldKey is null) return null;
+        var target = scope.Sections[from - 1];
+        return !target.IsFirstUnpinnedSection && target.FoldKey is null && target.Name is null &&
+            !target.IsCollapsed && target.Rows.Count == 1 && !target.Rows[0].Thread.IsPinned
+            ? target : null;
+    }
+
     internal bool CommitSidebarGroupRankDrag(SidebarGroupRankScope scope,
         SqliteOrchestrationEngine.SidebarGroupRankDrag receipt,
-        SidebarActiveGroupSection source, SidebarActiveGroupSection target, bool atTop = false)
+        SidebarActiveGroupSection source, SidebarActiveGroupSection target, bool atTop = false, bool beforeAdjacentOrdinary = false)
     {
         using (receipt)
         {
             if (!OwnsSidebarGroupRankScope(scope) ||
                 source.FoldKey is not { } sourceKey || source.Name is null) return false;
             var targetKey = target.FoldKey;
-            if (atTop)
+            if (beforeAdjacentOrdinary)
+            {
+                if (atTop || !ReferenceEquals(AdjacentOrdinaryRankTarget(scope, source), target)) return false;
+            }
+            else if (atTop)
             {
                 if (!target.IsFirstUnpinnedSection || target.Rows.Count == 0 || target.Rows[0].Thread.IsPinned ||
                     !ReferenceEquals(scope.Sections.FirstOrDefault(section => !section.Rows[0].Thread.IsPinned), target))
@@ -237,7 +252,9 @@ public sealed partial class MainWindowViewModel
                     .SequenceEqual(planned, ReferenceEqualityComparer.Instance) ||
                 !OwnsSidebarGroupRankScope(scope)) return false;
 
-            var written = atTop ? scope.Store.TryCommitSidebarGroupRankDragAtTop(receipt)
+            var written = beforeAdjacentOrdinary
+                ? scope.Store.TryCommitSidebarGroupRankDragBeforeAdjacentOrdinary(receipt, target.Rows[0].Thread.ThreadId)
+                : atTop ? scope.Store.TryCommitSidebarGroupRankDragAtTop(receipt)
                 : scope.Store.TryCommitSidebarGroupRankDrag(receipt, targetKey!.GroupId);
             if (written is null) return false;
             // Core has committed the rank-only CAS. Its returned map is

@@ -130,12 +130,21 @@ public sealed partial class SqliteOrchestrationEngine
     public IReadOnlyDictionary<string, int>? TryCommitSidebarGroupRankDragAtTop(SidebarGroupRankDrag receipt) =>
         CommitSidebarGroupRankDrag(receipt, null);
 
-    private IReadOnlyDictionary<string, int>? CommitSidebarGroupRankDrag(SidebarGroupRankDrag receipt, Guid? targetGroup)
+    // The immediately preceding non-first ordinary local row is one exact
+    // additional rank-only bound. No implicit top, arbitrary slot or membership change.
+    public IReadOnlyDictionary<string, int>? TryCommitSidebarGroupRankDragBeforeAdjacentOrdinary(
+        SidebarGroupRankDrag receipt, string threadId) =>
+        CommitSidebarGroupRankDrag(receipt, null, threadId ?? "");
+
+    private IReadOnlyDictionary<string, int>? CommitSidebarGroupRankDrag(SidebarGroupRankDrag receipt, Guid? targetGroup,
+        string? adjacentOrdinary = null)
     {
         if (receipt.Take(this) is not { } connection) return null;
         using (connection)
         {
-            if (receipt.HeadingJoinThread is not null || targetGroup == Guid.Empty || targetGroup == receipt.Source) return null;
+            if (receipt.HeadingJoinThread is not null || targetGroup == Guid.Empty || targetGroup == receipt.Source ||
+                adjacentOrdinary is not null && (targetGroup is not null || string.IsNullOrEmpty(adjacentOrdinary) ||
+                    receipt.CollapsedGroups.Contains(new SidebarActiveGroupFoldKey(receipt.Project, receipt.Source)))) return null;
             {
                 try
                 {
@@ -146,7 +155,7 @@ public sealed partial class SqliteOrchestrationEngine
                     if (GroupRankDataVersion(connection, tx) != receipt.Version ||
                         ReadGroupRankSnapshot(connection, tx, receipt.Project, receipt.Location, receipt.GroupWitness,
                             receipt.Source, receipt.Rows, receipt.GlobalOrder, receipt.FoldRevision, receipt.CollapsedGroups) != receipt.Snapshot ||
-                        PlanGroupRankMove(receipt.Snapshot, receipt.Project, receipt.Source, targetGroup, receipt.Rows) is not { Count: > 0 } plan)
+                        PlanGroupRankMove(receipt.Snapshot, receipt.Project, receipt.Source, targetGroup, receipt.Rows, adjacentOrdinary) is not { Count: > 0 } plan)
                         return null;
                     using var command = connection.CreateCommand();
                     command.Transaction = tx;
@@ -371,14 +380,17 @@ public sealed partial class SqliteOrchestrationEngine
     }
 
     private static Dictionary<string, int>? PlanGroupRankMove(GroupRankSnapshot snapshot, string project, Guid source,
-        Guid? target, SidebarSnoozeTarget[] rows)
+        Guid? target, SidebarSnoozeTarget[] rows, string? adjacentOrdinary = null)
     {
         if (!SidebarActiveGroupDocument.TryRead(snapshot.Groups, out var document) ||
             document.Projects.FirstOrDefault(value => value.ProjectId == project) is not { } groupProject ||
             Blocks(groupProject, rows) is not { } units) return null;
         var from = units.FindIndex(unit => unit.Group == source);
-        var to = target is { } group ? units.FindIndex(unit => unit.Group == group) : 0;
-        if (from < 0 || to < 0 || from == to) return null;
+        var to = adjacentOrdinary is not null
+            ? units.FindIndex(unit => unit.Group is null && unit.Members.SequenceEqual([adjacentOrdinary], StringComparer.Ordinal))
+            : target is { } group ? units.FindIndex(unit => unit.Group == group) : 0;
+        if (from < 0 || to < 0 || from == to ||
+            adjacentOrdinary is not null && (to == 0 || to != from - 1)) return null;
         var block = units[from];
         units.RemoveAt(from);
         // Same direction as T3 header-to-header: downward after the complete

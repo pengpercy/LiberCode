@@ -4413,6 +4413,11 @@ if (only == "native-sidebar-expanded-group-rank-preview")
     ChatControlChecks.NativeSidebarExpandedGroupRankPreview();
     return 0;
 }
+if (only == "native-sidebar-adjacent-ordinary-rank-drag")
+{
+    ChatControlChecks.NativeSidebarAdjacentOrdinaryRankDrag();
+    return 0;
+}
 if (only == "native-sidebar-top-group-rank-drag")
 {
     ChatControlChecks.NativeSidebarTopGroupRankDrag();
