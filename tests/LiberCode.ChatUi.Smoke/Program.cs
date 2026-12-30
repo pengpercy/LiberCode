@@ -216,6 +216,16 @@ if (only == "native-project-icon-custom-color")
     ChatControlChecks.NativeProjectIconCustomColor();
     return 0;
 }
+if (only == "native-citation-comment-length")
+{
+    ChatControlChecks.NativeCitationCommentUnmount(lengthPreview: true);
+    return 0;
+}
+if (only == "native-citation-comment-length-history")
+{
+    ChatControlChecks.NativeCitationCommentUnmount(historyPreview: true);
+    return 0;
+}
 if (only == "native-citation-comment-unmount")
 {
     ChatControlChecks.NativeCitationCommentUnmount();

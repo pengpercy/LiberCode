@@ -485,11 +485,14 @@
                         <TextBox x:Name="CitationCommentInput" Classes="compact" MinHeight="46" MaxHeight="110" MaxLength="2000"
                                  AcceptsReturn="True" TextWrapping="Wrap" Text="{Binding CitationCommentText, Mode=TwoWay}"
                                  PlaceholderText="{local:UiString '批注所选文字'}" AutomationProperties.Name="{local:UiString '批注所选文字'}" />
+                        <TextBlock x:Name="CitationCommentLengthFeedbackText" Classes="muted" TextWrapping="Wrap"
+                                   Text="{Binding CitationCommentLengthFeedback}" IsVisible="{Binding !IsCitationCommentWithinLength}"
+                                   AutomationProperties.Name="{Binding CitationCommentLengthFeedback}" />
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="5">
                             <Button x:Name="CancelCitationCommentButton" Classes="ghost" Command="{Binding CancelCitationCommentCommand}"
                                     Content="{local:UiString '取消'}" />
                             <Button x:Name="SaveCitationCommentButton" Classes="soft" Command="{Binding SaveCitationCommentCommand}"
-                                    Content="{local:UiString '保存'}" />
+                                    IsEnabled="{Binding IsCitationCommentWithinLength}" Content="{local:UiString '保存'}" />
                         </StackPanel>
                     </StackPanel>
                 </Border>

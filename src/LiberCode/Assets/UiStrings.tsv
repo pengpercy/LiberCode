@@ -2849,3 +2849,4 @@ GitHub 动态观察超出安全读取范围或编码无效。	GitHub activity ob
 无观测	No observation
 未定价	Unpriced
 部分已定价	Partially priced
+批注后的草稿超出 {0} 个字符（上限 {1}）。请缩短批注或草稿。	The annotated draft is {0} characters over the {1}-character limit. Shorten the comment or draft.

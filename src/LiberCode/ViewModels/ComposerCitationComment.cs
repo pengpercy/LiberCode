@@ -21,6 +21,38 @@ public sealed partial class MainWindowViewModel
     [ObservableProperty] private bool _isCitationCommentOpen;
 
     public string CitationCommentQuote => _citationComment?.Citation.Selector.Text ?? "";
+    private long _citationCommentLengthExcess;
+    // This is only a passive length hint, not a claim that the draft is
+    // still writable or that a provider turn could be started.
+    public bool IsCitationCommentWithinLength => _citationCommentLengthExcess == 0;
+    public string CitationCommentLengthFeedback => IsCitationCommentWithinLength ? "" :
+        TimelineWorkText.Format("批注后的草稿超出 {0} 个字符（上限 {1}）。请缩短批注或草稿。",
+            _citationCommentLengthExcess, ComposerSubmissionValidator.ProviderTurnLimit);
+
+    partial void OnCitationCommentTextChanged(string value) => UpdateCitationCommentLengthFeedback();
+
+    private void UpdateCitationCommentLengthFeedback()
+    {
+        long excess = 0;
+        if (!_applyingComposerHistory && !IsBrowsingComposerHistory &&
+            _citationComment is { } pending && pending.Visit == _composerDraftVisit &&
+            ActiveThread?.ThreadId == pending.ThreadId && ReferenceEquals(PersistentEngine, pending.Store) &&
+            ComposerText == pending.Original && ReplyDraft == pending.Reply && Attachments.SequenceEqual(pending.Files) &&
+            CitationCommentText.Trim() is { Length: > 0 and <= CitationCommentLimit } comment &&
+            pending.Original.Length <= 2 * ComposerSubmissionValidator.ProviderTurnLimit)
+        {
+            // Bound per-keystroke work to ordinary-sized retained drafts.
+            // Unknown/stale/exceptional oversized captures keep the existing
+            // actual Save validation and conflict path instead of guessing.
+            var (body, _) = BuildCitationCommentBody(pending, comment);
+            excess = ComposerSubmissionValidator.ValidateProviderTurn(body, pending.Reply).ExcessCharacters;
+        }
+        if (_citationCommentLengthExcess == excess) return;
+        _citationCommentLengthExcess = excess;
+        OnPropertyChanged(nameof(IsCitationCommentWithinLength));
+        if (_citationCommentLengthExcess == excess)
+            OnPropertyChanged(nameof(CitationCommentLengthFeedback));
+    }
 
     private bool CanOwnCitationComment(string threadId, string projectId, long visit, bool ownDispatch = false) =>
         visit == _composerDraftVisit && !IsStaticPreview && !IsImportedPreview && !IsScheduledWorker &&
@@ -63,6 +95,7 @@ public sealed partial class MainWindowViewModel
             _citationComment = new(store, thread.ThreadId, thread.ProjectId, visit, record.TurnId,
                 record.AssistantMarkdown ?? "", record.WorkLog?.FinalMarkdown, citation, marker, original, reply, attachments, guard);
             CitationCommentText = "";
+            UpdateCitationCommentLengthFeedback();
             OnPropertyChanged(nameof(CitationCommentQuote));
             IsCitationCommentOpen = true;
             return true;
@@ -81,6 +114,7 @@ public sealed partial class MainWindowViewModel
         _citationComment = null;
         IsCitationCommentOpen = false;
         CitationCommentText = "";
+        UpdateCitationCommentLengthFeedback();
         OnPropertyChanged(nameof(CitationCommentQuote));
     }
 
@@ -146,6 +180,20 @@ public sealed partial class MainWindowViewModel
             !CanOwnCitationComment(pending.ThreadId, pending.ProjectId, pending.Visit))
             return;
         _citationComment = pending with { InsertionOffset = caret };
+        UpdateCitationCommentLengthFeedback();
+    }
+
+    // The actual local draft save and passive length preview use the same
+    // literal annotation and existing insertion offset arithmetic.
+    private static (string Body, int? Caret) BuildCitationCommentBody(CitationCommentDraft pending, string comment)
+    {
+        var annotation = pending.Marker + "\n" + comment;
+        var insertionPrefix = pending.InsertionOffset is int at
+            ? pending.Original[..at] + "\n\n" + annotation + "\n\n" : null;
+        var body = insertionPrefix is null
+            ? (pending.Original.Length == 0 ? "" : pending.Original + "\n\n") + annotation
+            : insertionPrefix + pending.Original[pending.InsertionOffset!.Value..];
+        return (body, insertionPrefix?.Length);
     }
 
     [RelayCommand]
@@ -165,12 +213,7 @@ public sealed partial class MainWindowViewModel
             var sourceStillOwns = current is { LocalSideChatParentId: null } && current.ProjectId == pending.ProjectId &&
                 current.Turns.Any(item => item.TurnId == pending.TurnId && (item.AssistantMarkdown ?? "") == pending.Assistant &&
                     item.WorkLog?.FinalMarkdown == pending.Final);
-            var annotation = pending.Marker + "\n" + comment;
-            var insertionPrefix = pending.InsertionOffset is int at
-                ? pending.Original[..at] + "\n\n" + annotation + "\n\n" : null;
-            var body = insertionPrefix is null
-                ? (pending.Original.Length == 0 ? "" : pending.Original + "\n\n") + annotation
-                : insertionPrefix + pending.Original[pending.InsertionOffset!.Value..];
+            var (body, caret) = BuildCitationCommentBody(pending, comment);
             if (!sourceStillOwns || ComposerText != pending.Original || ReplyDraft != pending.Reply ||
                 !Attachments.SequenceEqual(pending.Files) || !ComposerSubmissionValidator.ValidateProviderTurn(body, pending.Reply).CanDispatch ||
                 !pending.Store.TryReplaceComposerDraftBody(pending.ThreadId, pending.Guard, body))
@@ -181,7 +224,7 @@ public sealed partial class MainWindowViewModel
             CancelCitationComment();
             if (AttachmentFeedback == UiText.T(CitationCommentConflict)) AttachmentFeedback = "";
             SetComposerDraftFields(body, pending.Reply, persist: false);
-            return insertionPrefix?.Length;
+            return caret;
         }
         catch (Exception error) when (error is DbException or IOException or InvalidOperationException or UnauthorizedAccessException)
         {

@@ -34,9 +34,14 @@ public sealed partial class MainWindowViewModel
         NotifyQueueOnlyFollowUp();
         if (ActiveThread is { } thread && _nativeFollowUps.GetValueOrDefault(thread.ThreadId)?.Registration?.PiCompactScope is not null)
             OnPropertyChanged(nameof(CanSteer));
-        if (_applyingComposerHistory) return;
+        if (_applyingComposerHistory)
+        {
+            UpdateCitationCommentLengthFeedback();
+            return;
+        }
         _composerHistoryPosition = null;
         SaveComposerDraftFields(persistImmediately: value.Length == 0);
+        UpdateCitationCommentLengthFeedback();
     }
 
     partial void OnReplyDraftChanged(TurnReplyReference? value)
@@ -45,6 +50,7 @@ public sealed partial class MainWindowViewModel
             _missingRestoredComposerReplies.Remove(context);
         AdoptComposerDraftMetadataChange();
         NotifyQueueOnlyFollowUp();
+        UpdateCitationCommentLengthFeedback();
     }
 
     private void AdoptComposerDraftMetadataChange()
