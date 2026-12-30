@@ -140,8 +140,10 @@ public sealed partial class TurnActivityViewModel
 
     internal void SetPendingRecordedOffer(PendingRecordedEditOffer? value)
     {
+        var changed = PendingRecordedOffer != value;
         PendingRecordedOffer = value;
         OnPropertyChanged(nameof(CanAwaitRecordedEdit));
+        if (changed) NotifyGroupedSettledEditCaption();
     }
     internal RecordedEditSource? RecordedSource { get; private set; }
     public bool CanReviewRecordedEdit => RecordedSource is not null;
@@ -174,5 +176,6 @@ public sealed partial class TurnActivityViewModel
         OnPropertyChanged(nameof(HasDiff));
         OnPropertyChanged(nameof(Added));
         OnPropertyChanged(nameof(Removed));
+        NotifyGroupedSettledEditCaption();
     }
 }

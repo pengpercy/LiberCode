@@ -2829,6 +2829,16 @@ if (only == "native-work-log-redacted-zsh-display")
     ChatControlChecks.NativeWorkLogRedactedZshDisplay(args.Contains("--dark", StringComparer.Ordinal));
     return 0;
 }
+if (only == "native-work-log-multi-file-caption-711")
+{
+    ChatControlChecks.NativeWorkLogMultiFileCaption711();
+    return 0;
+}
+if (only == "native-work-log-multi-file-caption-711-guards")
+{
+    ChatControlChecks.NativeWorkLogMultiFileCaption711Guards();
+    return 0;
+}
 if (only == "native-work-log-preview-browser-alias")
 {
     ChatControlChecks.NativeWorkLogPreviewBrowserAlias(args.Contains("--dark", StringComparer.Ordinal));

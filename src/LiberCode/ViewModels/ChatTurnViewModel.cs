@@ -25,6 +25,10 @@ public sealed partial class TurnActivityViewModel(TurnActivityItem item, InlineF
         var fileChanged = File != nextFile;
         var couldExpand = CanExpand;
         var hadOutput = HasCommandOutput;
+        var hadGroupedEditCaption = HasExactGroupedSettledEditCaption;
+        // A same-ID replacement must not publish its new item under an
+        // admission belonging to the previous exact durable source.
+        if (!ReferenceEquals(Item, nextItem)) _groupedSettledEditCaptionOwner = null;
         Item = nextItem;
         File = nextFile;
         Revision++;
@@ -43,6 +47,11 @@ public sealed partial class TurnActivityViewModel(TurnActivityItem item, InlineF
         {
             OnPropertyChanged(nameof(File));
             OnPropertyChanged(nameof(HasFile));
+            if (!itemChanged && hadGroupedEditCaption)
+            {
+                OnPropertyChanged(nameof(RowLabel));
+                OnPropertyChanged(nameof(RowCaption));
+            }
         }
         if (couldExpand != CanExpand)
         {
@@ -101,6 +110,55 @@ public sealed partial class TurnActivityViewModel(TurnActivityItem item, InlineF
             OnPropertyChanged(nameof(RowCaption));
         }
     }
+    // Positive existing group membership, not the default !IsStandalone.
+    // Only the current settled work projection may admit this passive label.
+    private TurnActivityItem? _groupedSettledEditCaptionOwner;
+    internal bool HasExactGroupedSettledEditCaption => ReferenceEquals(_groupedSettledEditCaptionOwner, Item);
+
+    internal void SetGroupedSettledEditCaption(TurnActivityItem? owner)
+    {
+        if (owner is not null && !ReferenceEquals(owner, Item)) owner = null;
+        if (ReferenceEquals(_groupedSettledEditCaptionOwner, owner)) return;
+        _groupedSettledEditCaptionOwner = owner;
+        OnPropertyChanged(nameof(RowLabel));
+        OnPropertyChanged(nameof(RowCaption));
+    }
+
+    private void NotifyGroupedSettledEditCaption()
+    {
+        if (!HasExactGroupedSettledEditCaption) return;
+        OnPropertyChanged(nameof(RowLabel));
+        OnPropertyChanged(nameof(RowCaption));
+    }
+
+    private string? GroupedSettledEditCaption()
+    {
+        if (!HasExactGroupedSettledEditCaption || IsStandalone || File is not null || HasDiff || HasTruncatedRecordedEdit ||
+            HasAdmittedTruncatedRecordedEdit || CanReviewRecordedEdit || PendingRecordedOffer is not null ||
+            Item is not { Kind: ActivityKind.FileEdit, Lifecycle: TurnActivityLifecycle.Completed,
+                CommandOutput: null, ChangedFiles: { Count: >= 2 and <= 16 } paths,
+                Plan: null, GeneratedImage: null, GeneratedImageSourceKey: null, SearchDisplay: null, CommandExitCode: null } ||
+            !string.Equals(Item.Title, paths[0], StringComparison.Ordinal) ||
+            paths.Any(path => !OrdinaryRelativeDisplayLabel(path)) ||
+            DisplayChangedFiles is not { } retained || !retained.SequenceEqual(paths, StringComparer.Ordinal) ||
+            Item.Detail != "" && !string.Equals(Item.Detail, string.Join('\n', paths), StringComparison.Ordinal))
+            return null;
+        // All labels are already present as inert work-log text. Never
+        // normalize, resolve, read or create a path/file reference here.
+        var more = paths.Count - 1;
+        return UiText.IsEnglish ? $"{Item.Title} +{more} more" : $"{Item.Title} +{more} 个文件";
+    }
+
+    private static bool OrdinaryRelativeDisplayLabel(string path)
+    {
+        if (string.IsNullOrEmpty(path) || path.Length > 128 || !path.Contains('/')) return false;
+        foreach (var part in path.Split('/'))
+            if (part.Length is 0 or > 64 || part is "." or ".." ||
+                part.Any(ch => !char.IsAsciiLetterOrDigit(ch) && ch is not ('_' or '-' or '.')))
+                return false;
+        return true;
+    }
+
     private bool _ownedCommandlessStart;
     private bool IsOwnedCommandlessRunning => _ownedCommandlessStart &&
         Item is { Kind: ActivityKind.Command, Lifecycle: TurnActivityLifecycle.Running, Title: "shell" };
@@ -142,6 +200,7 @@ public sealed partial class TurnActivityViewModel(TurnActivityItem item, InlineF
         : IsCommand && Item.Lifecycle == TurnActivityLifecycle.Running
         ? RunningProgram is { } program ? TimelineWorkText.Format("正在运行 {0}", program) : UiText.T("正在运行命令")
         : IsStandalone && IsEdit ? TimelineWorkText.Summary([this])
+        : GroupedSettledEditCaption() is { } groupedEdit ? groupedEdit
         : IsPreviewBrowserClickCaption ? UiText.T("正在预览浏览器中点击") : Title;
     public string Detail => IsReasoning ? Item.Detail : UiText.T(Item.Detail);
     public bool HasDiff => HasRecordedEdit || Item.AddedLines is not null || Item.RemovedLines is not null;
@@ -463,6 +522,9 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
         OnPropertyChanged(nameof(ShowCollapsedSteers));
         NotifyUsageLimitPresentation();
         NotifyTerminalStatus();
+        // Passive caption retirement follows the existing lifecycle
+        // publication; it never cancels that publication.
+        RetireDetachedGroupedSettledEditCaptions();
     }
 
     public string AssistantMessage => DemoConversation.TranslateMarkdown(Record.WorkLog?.FinalMarkdown ?? Record.AssistantMarkdown);
@@ -576,6 +638,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
         RefreshUserDelivery();
         RefreshLiveWorkTail();
         NotifyCollapsedLatestCompaction();
+        if (IsLive) RetireDetachedGroupedSettledEditCaptions();
     }
 
     private TurnActivityGroupViewModel? _liveTail;
@@ -682,10 +745,88 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
         return result;
     }
 
+    private readonly HashSet<TurnActivityViewModel> _groupedSettledEditCaptionOwners = new(ReferenceEqualityComparer.Instance);
+    private long _groupedSettledEditCaptionEpoch;
+
+    private bool CanOwnGroupedSettledEditCaptions() => !IsLive && !Record.IsInherited && Record.ReferencedFiles.Count == 0 &&
+        Record.Execution is { Status: ThreadStatus.Completed, IsAgentWake: false, DeliveryRunId: null,
+            SenderThreadId: null, ScheduledPrompt: null, DeliveredTaskIds: null or { Count: 0 } };
+
+    private void RetireDetachedGroupedSettledEditCaptions()
+    {
+        // A newer ineligible owner retires even a temporarily empty applied
+        // set; a same-source no-op cannot interrupt unrelated lifecycle work.
+        if (!CanOwnGroupedSettledEditCaptions())
+        {
+            ++_groupedSettledEditCaptionEpoch;
+            if (_groupedSettledEditCaptionOwners.Count != 0)
+                ReconcileGroupedSettledEditCaptions(new(ReferenceEqualityComparer.Instance));
+            return;
+        }
+        if (_groupedSettledEditCaptionOwners.Count == 0) return;
+        var current = new HashSet<TurnActivityViewModel>(VisibleActivities, ReferenceEqualityComparer.Instance);
+        var durable = Record.Activities.ToLookup(item => item.Id, StringComparer.Ordinal);
+        var staleRows = _groupedSettledEditCaptionOwners.Where(row => !current.Contains(row) ||
+            !row.HasExactGroupedSettledEditCaption || HideTool(row.Item) ||
+            durable[row.Item.Id].Take(2).ToArray() is not [var stored] || stored != row.Item).ToArray();
+        if (staleRows.Length == 0) return;
+        var epoch = ++_groupedSettledEditCaptionEpoch;
+        foreach (var stale in staleRows)
+        {
+            if (epoch != _groupedSettledEditCaptionEpoch) return;
+            _groupedSettledEditCaptionOwners.Remove(stale);
+            stale.SetGroupedSettledEditCaption(null);
+        }
+    }
+
+    private void ReconcileGroupedSettledEditCaptions(Dictionary<TurnActivityViewModel, TurnActivityItem> desired)
+    {
+        var epoch = ++_groupedSettledEditCaptionEpoch;
+        if (_groupedSettledEditCaptionOwners.SetEquals(desired.Keys) &&
+            desired.All(pair => pair.Key.HasExactGroupedSettledEditCaption &&
+                ReferenceEquals(pair.Key.Item, pair.Value))) return;
+        // The exact applied set includes owners detached by this rebuild.
+        // A synchronous label observer can reenter: the newer reconciliation
+        // retires this epoch and owns any remaining retirement/admission.
+        foreach (var stale in _groupedSettledEditCaptionOwners.Where(row => !desired.ContainsKey(row)).ToArray())
+        {
+            if (epoch != _groupedSettledEditCaptionEpoch) return;
+            _groupedSettledEditCaptionOwners.Remove(stale);
+            stale.SetGroupedSettledEditCaption(null);
+        }
+        foreach (var (entry, source) in desired)
+        {
+            if (epoch != _groupedSettledEditCaptionEpoch) return;
+            if (!ReferenceEquals(entry.Item, source))
+            {
+                _groupedSettledEditCaptionOwners.Remove(entry);
+                entry.SetGroupedSettledEditCaption(null);
+                continue;
+            }
+            _groupedSettledEditCaptionOwners.Add(entry);
+            entry.SetGroupedSettledEditCaption(source);
+        }
+    }
+
     private void RebuildWorkRows(IReadOnlyList<TurnProgressMessage> progress)
     {
+        RetireDetachedGroupedSettledEditCaptions();
+        var captionActivities = Record.Activities;
+        var captionVisible = VisibleActivities;
+        var captionEpoch = _groupedSettledEditCaptionEpoch;
         var rows = new List<object>();
         var groupsSeen = new HashSet<TurnActivityViewModel>();
+        // A grouped settled display receipt must name one exact durable
+        // activity; ambiguous/replayed IDs remain ordinary captions.
+        var settledEditOwners = CanOwnGroupedSettledEditCaptions() &&
+            Record.Activities.Any(item => item.Kind == ActivityKind.FileEdit && item.ChangedFiles is { Count: >= 2 })
+            ? Record.Activities.Where(item => !string.IsNullOrWhiteSpace(item.Id) && item.Id.Length <= 512 &&
+                    !item.Id.Any(char.IsControl))
+                .GroupBy(item => item.Id, StringComparer.Ordinal).Where(group => group.Count() == 1)
+                .ToDictionary(group => group.Key, group => group.Single(), StringComparer.Ordinal)
+            : null;
+        var groupedSettledEdits = settledEditOwners is null ? null :
+            new Dictionary<TurnActivityViewModel, TurnActivityItem>(ReferenceEqualityComparer.Instance);
         // Progress keeps its original stream timestamp when a keyed reply is
         // amended. The queue handles repeated timestamps without aliasing rows.
         var oldProgress = _workRows.OfType<TurnProgressViewModel>()
@@ -739,6 +880,17 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
         OnPropertyChanged(nameof(ShowWorkRowsDisclosure));
         OnPropertyChanged(nameof(PresentedWorkRows));
         NotifyCollapsedLatestCompaction();
+
+        // Admit only after the existing generic work projection is published.
+        // The new caption epoch never cancels old lifecycle or row updates.
+        if (captionEpoch == _groupedSettledEditCaptionEpoch &&
+            ReferenceEquals(Record.Activities, captionActivities) && ReferenceEquals(VisibleActivities, captionVisible) &&
+            CanOwnGroupedSettledEditCaptions())
+        {
+            if (groupedSettledEdits is not null) ReconcileGroupedSettledEditCaptions(groupedSettledEdits);
+            else if (_groupedSettledEditCaptionOwners.Count != 0)
+                ReconcileGroupedSettledEditCaptions(new(ReferenceEqualityComparer.Instance));
+        }
 
         void AddSteers(int upToProgress)
         {
@@ -810,7 +962,15 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
             {
                 if (!_workGroups.TryGetValue(anchor, out var group)) _workGroups[anchor] = group = new();
                 groupsSeen.Add(anchor);
-                foreach (var entry in activities) entry.IsStandalone = false;
+                foreach (var entry in activities)
+                {
+                    entry.IsStandalone = false;
+                    if (entry.IsEdit && entry.Item.Lifecycle == TurnActivityLifecycle.Completed &&
+                        groupedSettledEdits is not null && settledEditOwners is not null && entry.Item.Id is { Length: > 0 } &&
+                        settledEditOwners.TryGetValue(entry.Item.Id, out var stored) &&
+                        stored == entry.Item)
+                        groupedSettledEdits[entry] = entry.Item;
+                }
                 group.Update(activities);
                 rows.Add(group);
             }
