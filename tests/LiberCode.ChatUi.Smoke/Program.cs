@@ -3408,6 +3408,11 @@ if (only == "native-t3-theme-canvas-strict")
     ChatControlChecks.NativeT3ThemeCanvasStrict();
     return 0;
 }
+if (only is "native-vscode-literal-theme-roles-paste" or "native-vscode-literal-theme-roles-file")
+{
+    ChatControlChecks.NativeVsCodeLiteralThemeRoles(only == "native-vscode-literal-theme-roles-file");
+    return 0;
+}
 if (only == "native-editor-theme-canvas-fallback")
 {
     ChatControlChecks.NativeEditorThemeCanvasFallback();

@@ -2586,6 +2586,7 @@ Claude 自动压缩阈值须为 100000 到 1000000 的整数，或留空。	Ente
 正在预览浏览器中点击	Clicking in the preview browser
 导入编辑器主题	Import Editor Theme
 粘贴主题 JSONC，或选择本地文件。	Paste theme JSONC or choose a local file.
+粘贴主题 JSONC，或选择本地文件。仅应用工作区画布颜色；其他受支持颜色不会保存或应用。	Paste theme JSONC or choose a local file. Only the workspace canvas color is applied; other supported colors are not saved or applied.
 打开主题文件	Open Theme File
 添加主题	Add Theme
 无法读取主题文件。	Could not read the theme file.
