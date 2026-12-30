@@ -572,6 +572,15 @@ public sealed partial class MainWindowViewModel
         var previouslyVisible = new Queue<(string Directory, string Relative, int Depth)>();
         pending.Enqueue((root, "", 0));
 
+        // Only an already-admitted local ordinary same-owner refresh can
+        // reorder a newly discovered complete leaf. Keep every previous
+        // result's ancestor queue and initial/scoped/ancestor searches intact.
+        var ordinaryRefresh = owner is not null && preferredDirectories is { Count: > 0 } &&
+            !includeAncestorMatches && !query.HasFilePathFilters && !query.HasScopedDirectoryPrefix &&
+            !query.RejectedScopedDirectoryPrefix && owner.Raw.Length is > 0 and <= 128 &&
+            owner.Raw.Any(char.IsAsciiLetterOrDigit) &&
+            owner.Raw.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.');
+
         while ((pending.Count > 0 || previouslyVisible.Count > 0) && !truncated)
         {
             if (token.IsCancellationRequested || !_fileSearchOwner.IsCurrent(version)) return;
@@ -582,7 +591,7 @@ public sealed partial class MainWindowViewModel
             {
                 // Skip reparse points for traversal so a project path query
                 // cannot follow directory aliases outside the active checkout.
-                foreach (var entry in Directory.EnumerateFileSystemEntries(directory))
+                foreach (var entry in SearchEntries(directory, prefix))
                 {
                     if (token.IsCancellationRequested || !_fileSearchOwner.IsCurrent(version)) return;
                     var name = Path.GetFileName(entry);
@@ -661,6 +670,83 @@ public sealed partial class MainWindowViewModel
         });
 
         bool IsDimmed(string name) => DefaultDimmedNames.Contains(name) || ignoredNames.Contains(name);
+
+        IEnumerable<string> SearchEntries(string directory, string prefix)
+        {
+            if (!ordinaryRefresh || prefix.Length == 0 || preferredDirectories?.Contains(prefix) != false ||
+                query.Matches(prefix))
+            {
+                foreach (var entry in Directory.EnumerateFileSystemEntries(directory))
+                    yield return entry;
+                yield break;
+            }
+
+            // The same existing directory enumerator supplies the bounded
+            // snapshot. Only a complete ordinary file-only leaf can sort.
+            // Any directory, special/inaccessible entry, overflow or read
+            // failure falls back to the original encountered order without
+            // restarting enumeration. No metadata can authorize file open:
+            // the admission loop above still rechecks every live attribute.
+            using var entries = Directory.EnumerateFileSystemEntries(directory).GetEnumerator();
+            var buffered = new List<string>();
+            string? overflow = null;
+            Exception? readFailure = null;
+            var complete = false;
+            while (true)
+            {
+                if (token.IsCancellationRequested || !_fileSearchOwner.IsCurrent(version)) yield break;
+                string entry;
+                try
+                {
+                    if (!entries.MoveNext())
+                    {
+                        complete = true;
+                        break;
+                    }
+                    entry = entries.Current;
+                }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+                {
+                    readFailure = error;
+                    break;
+                }
+                if (buffered.Count == LocalFileTreeListing.MaximumDirectoryEntries)
+                {
+                    overflow = entry; // one lookahead, never a sorted partial snapshot
+                    break;
+                }
+                buffered.Add(entry);
+                var name = Path.GetFileName(entry);
+                if (name.Length == 0 || name == ".git") break;
+                try
+                {
+                    if ((File.GetAttributes(entry) &
+                        (FileAttributes.Directory | FileAttributes.ReparsePoint | FileAttributes.Device)) != 0)
+                        break;
+                }
+                catch (IOException) { break; }
+                catch (UnauthorizedAccessException) { break; }
+            }
+
+            if (token.IsCancellationRequested || !_fileSearchOwner.IsCurrent(version)) yield break;
+            if (complete)
+                buffered.Sort((left, right) => FileTreeDisplayOrder.Compare(
+                    Path.GetFileName(left), false, Path.GetFileName(right), false));
+            foreach (var entry in buffered)
+            {
+                if (token.IsCancellationRequested || !_fileSearchOwner.IsCurrent(version)) yield break;
+                yield return entry;
+            }
+            if (readFailure is not null) throw readFailure;
+            if (complete) yield break;
+            if (overflow is not null)
+            {
+                if (token.IsCancellationRequested || !_fileSearchOwner.IsCurrent(version)) yield break;
+                yield return overflow;
+            }
+            while (!token.IsCancellationRequested && _fileSearchOwner.IsCurrent(version) && entries.MoveNext())
+                yield return entries.Current;
+        }
 
         FileTreeNode AdmitDirectory(string relative, int depth)
         {

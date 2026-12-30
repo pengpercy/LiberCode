@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.VisualTree;
+using LiberCode.Controls;
 using LiberCode.Core.Persistence;
 using LiberCode.Core.Projects;
 using LiberCode.ViewModels;
@@ -15,13 +16,23 @@ internal static partial class ChatControlChecks
 {
     internal static void NativeFilesRefreshSearchCap()
     {
+        RunScenario(frozen: false);
+        RunScenario(frozen: false, fallback: 1);
+        RunScenario(frozen: false, fallback: 2);
+        Console.WriteLine("Native Files refresh leaf controls: nonleaf and over-budget directories preserve original encountered capped rows.");
+        RunScenario(frozen: true);
+    }
+
+    private static void RunScenario(bool frozen, int fallback = 0)
+    {
         const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
         const string project = "files-refresh-search-cap";
         const string query = "generated-";
         using var fixture = new TempInspectorFindDirectory();
         var root = fixture.Root.CreateSubdirectory("checkout");
         var crowded = root.CreateSubdirectory("src");
-        var retained = root.CreateSubdirectory("lib").CreateSubdirectory("nested");
+        var lib = root.CreateSubdirectory("lib");
+        var retained = frozen ? lib : lib.CreateSubdirectory("nested");
         var older = Path.Combine(retained.FullName, "generated-existing.ts");
         File.WriteAllText(older, "unchanged prior search result");
         File.WriteAllText(Path.Combine(crowded.FullName, "ordinary.ts"), "not a match");
@@ -45,8 +56,31 @@ internal static partial class ChatControlChecks
             window.KeyTextInput(query);
             WaitFor(() => input.Text == query && vm.FileTreeSearchQuery == query &&
                 Results().SequenceEqual([older]), "the only original search hit is visible through the real query");
-            for (var i = 0; i < 81; i++)
-                File.WriteAllText(Path.Combine(crowded.FullName, $"generated-{i:D4}.ts"), "fresh search match");
+            string[]? fallbackPaths = null;
+            if (frozen)
+            {
+                WaitFor(() => Mounted(older), "the exact frozen prior lib/generated-existing.ts row is mounted");
+                for (var i = 0; i < 2_000; i++)
+                    File.WriteAllText(Path.Combine(crowded.FullName, $"generated-{i * 7_919 % 2_000:D4}.ts"), "");
+                Require(crowded.EnumerateFiles("generated-*.ts").Count() == 2_000,
+                    "the exact frozen permuted listing has 2,000 synthetic empty source files");
+            }
+            else if (fallback != 0)
+            {
+                // Existing nonleaf and oversized routes must keep the native
+                // encountered order, not sort a partial directory universe.
+                if (fallback == 1) crowded.CreateSubdirectory("ordinary-child");
+                var count = fallback == 1 ? 81 : LocalFileTreeListing.MaximumDirectoryEntries + 1;
+                for (var i = count - 1; i >= 0; --i)
+                    File.WriteAllText(Path.Combine(crowded.FullName, $"generated-{i:D4}.ts"), "");
+                fallbackPaths = Directory.EnumerateFileSystemEntries(crowded.FullName)
+                    .Where(path => Path.GetFileName(path).StartsWith("generated-", StringComparison.Ordinal))
+                    .Take(79).Order(StringComparer.Ordinal).ToArray();
+                Require(fallbackPaths.Length == 79, "the synthetic fallback has a complete original encountered cap");
+            }
+            else
+                for (var i = 0; i < 81; i++)
+                    File.WriteAllText(Path.Combine(crowded.FullName, $"generated-{i:D4}.ts"), "fresh search match");
 
             var ownerField = typeof(MainWindowViewModel).GetField("_fileTreeReload", hidden)!;
             var owner = ownerField.GetValue(vm)!;
@@ -66,8 +100,44 @@ internal static partial class ChatControlChecks
             Require(input.Text == query && vm.FileTreeSearchQuery == query && vm.FileTreeSearchHasMoreMatches && actual.Length == 80 &&
                 actual.Contains(older, StringComparer.Ordinal),
                 "native refresh search cap red: fresh matching rows cannot evict the prior owned result after a real refresh");
+            if (fallbackPaths is not null)
+                Require(actual.Where(path => Path.GetDirectoryName(path) == crowded.FullName)
+                    .Order(StringComparer.Ordinal).SequenceEqual(fallbackPaths),
+                    "nonleaf or over-budget refresh retains the original encountered matches and cap");
+            if (frozen)
+            {
+                var first = Path.Combine(crowded.FullName, "generated-0000.ts");
+                Console.WriteLine($"Native Files frozen :107 publication: query={input.Text}, count={actual.Length}, prior={actual.Contains(older, StringComparer.Ordinal)}, generated0000={actual.Contains(first, StringComparer.Ordinal)}.");
+                WaitFor(() => Mounted(older) && actual.Any(path =>
+                    Path.GetDirectoryName(path) == crowded.FullName && Mounted(path)),
+                    "the retained prior result and a genuinely newly published filename row are mounted before checking the exact frozen name");
+                if (input.Text == query && vm.FileTreeSearchQuery == query && actual.Contains(older, StringComparer.Ordinal) &&
+                    !actual.Contains(first, StringComparer.Ordinal) && Mounted(older) &&
+                    actual.Any(path => Path.GetDirectoryName(path) == crowded.FullName && Mounted(path)))
+                    Console.WriteLine("Native Files frozen :107 actual canonical omission: original query and prior row retained, a new generated row mounted, but generated-0000.ts is absent.");
+                Require(actual.Contains(first, StringComparer.Ordinal),
+                    "the exact frozen new generated-0000.ts remains among the visible bounded rows");
+                WaitFor(() => Mounted(older) && Mounted(first),
+                    "both exact frozen prior and newly added filename rows are actually mounted and hit-testable");
+                Require(input.IsEffectivelyVisible && input.Text == query && vm.FileTreeSearchQuery == query &&
+                    !vm.IsFileViewerVisible && vm.ActiveInspectorFile is null && new FileInfo(first).Length == 0,
+                    "the exact search field is unchanged and no file was opened or changed");
+                Console.WriteLine("Native Files frozen :107: actual generated-existing.ts and generated-0000.ts rows retained after 2,000 permuted synthetic additions and physical refresh.");
+            }
             Require(File.ReadAllText(older) == "unchanged prior search result" &&
                 store.GetThread(thread.ThreadId)!.Turns.Count == 0, "refresh never writes source or sends a conversation");
+            if (!frozen && fallback == 0) Console.WriteLine("Native Files refresh cap regression: 81 new matches preserve the prior nested result and query at the existing 80-result cap.");
+
+            bool Mounted(string path) => panel.GetVisualDescendants().OfType<Button>().Any(button =>
+                button.IsEffectivelyVisible && button.Bounds.Height > 0 &&
+                button.CommandParameter is FileTreeNode { IsNameSearchResult: true, IsDirectory: false } node &&
+                node.FullPath == path && ReferenceEquals(button.DataContext, node) &&
+                vm.VisibleFileTreeNodes.Contains(node) &&
+                button.GetVisualDescendants().OfType<FileTreeMatchText>().Any(label =>
+                    label.Name == "FileTreeMatchName" && label.IsEffectivelyVisible && label.Value == Path.GetFileName(path) &&
+                    ReferenceEquals(label.DataContext, node)) &&
+                window.InputHitTest(Center(button, window)) is Visual hit &&
+                (ReferenceEquals(hit, button) || button.IsVisualAncestorOf(hit)));
 
             string[] Results() => vm.VisibleFileTreeNodes.Where(node => node.IsNameSearchResult && !node.IsDirectory)
                 .Select(node => node.FullPath).ToArray();
