@@ -2477,6 +2477,11 @@ if (only == "native-inspector-terminal-split-cycle")
     ChatControlChecks.NativeInspectorTerminalSplitCycle();
     return 0;
 }
+if (only == "native-terminal-frozen-batching-307")
+{
+    ChatControlChecks.NativeTerminalFrozenBatching307();
+    return 0;
+}
 if (only == "native-terminal-selection-redraw")
 {
     ChatControlChecks.NativeTerminalSelectionRedraw();
