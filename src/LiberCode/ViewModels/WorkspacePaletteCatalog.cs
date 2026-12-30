@@ -13,6 +13,12 @@ public sealed partial class MainWindowViewModel
         return Threads.Where(thread => local.Contains(thread.ProjectId) && IsInSidebarSearchScope(thread));
     }
 
+    internal bool AllowsPaletteJoinedTitleDisplayOrder(ThreadRecord thread) =>
+        thread.ProjectId != ScratchProjectId && thread is { InteractionMode: InteractionMode.Default,
+            Status: ThreadStatus.Idle or ThreadStatus.Completed, ForkedFrom: null, IsPinned: false, IsSettled: false } &&
+        !IsSnoozed(thread) && ReferenceEquals(UniqueThreadVisitOwner(thread.ThreadId), thread) &&
+        LocalThreadVisit(thread) is not null && !_delegations.ListByParent(thread.ThreadId).Any(task => task.IsActive);
+
     internal string PaletteBranchTerm(ThreadRecord thread)
     {
         var name = _threadUiStates.GetValueOrDefault(thread.ThreadId)?.Branch ?? "";

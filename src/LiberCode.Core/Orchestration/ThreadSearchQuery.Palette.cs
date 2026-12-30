@@ -199,6 +199,30 @@ public sealed partial class ThreadSearchQuery
         return ordered;
     }
 
+    /// <summary>Recognizes only an already-qualified complete joined title prefix for palette display ordering.</summary>
+    public bool IsPaletteJoinedWholeTitlePrefix(string title)
+    {
+        if (!CanUsePaletteTitleTypo || title.Length is 0 or > 1024 ||
+            FindPaletteWord(Normalize(title), _words[0]) != 0 ||
+            FindJoinedPaletteWord(title, _words[0]) is not { Count: > 1 } spans ||
+            spans[0].Start != 0) return false;
+        var end = 0;
+        var space = false;
+        foreach (var span in spans)
+        {
+            if (span.Start < end) return false;
+            if (span.Start != end)
+            {
+                if (space || span.Start != end + 1 || title[end] != ' ') return false;
+                space = true;
+            }
+            end = span.Start + span.Length;
+        }
+        // Existing joining admits an adjacent partial final word. The
+        // display-only preference requires exactly two whole literal leading words.
+        return space && (end == title.Length || title[end] == ' ');
+    }
+
     // A whole word followed by an adjacent prefix, never initials or a
     // subsequence of distant words. The usual Unicode path remains unchanged.
     private static List<SearchSpan>? FindJoinedPaletteWord(string source, string word)

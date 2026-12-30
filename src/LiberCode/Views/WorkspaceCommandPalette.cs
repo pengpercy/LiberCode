@@ -32,6 +32,8 @@ internal sealed record WorkspacePaletteItem(string Label, string Category, strin
     internal (int Quality, bool IsUser)? MessageRank { get; init; }
     internal string BranchTerm { get; init; } = "";
     internal string? LocalThreadContext { get; init; }
+    // Passive current owner for the narrowly scoped joined-title display preference.
+    internal Func<bool>? JoinedTitleDisplayOrderOwner { get; init; }
     internal string? ThreadId { get; init; }
     internal bool MatchesLinkedPullRequest { get; init; }
     internal PalettePicker? OpensPicker { get; init; }
@@ -590,7 +592,7 @@ internal sealed partial class WorkspaceCommandPalette : Window
                     query.IsPaletteTitleTypo(value.item.Label) && value.item.CanRun)
                     .Select(value => (value.item, score: 1));
         }
-        return scored.Where(value => value.score >= 0)
+        var rankedItems = scored.Where(value => value.score >= 0)
             .GroupBy(value => value.item.Kind)
             .OrderByDescending(group => group.Max(value => value.score))
             .SelectMany(group =>
@@ -669,8 +671,40 @@ internal sealed partial class WorkspaceCommandPalette : Window
             })
             .Select(value => value.item).ToArray();
 
+        // Preserve the already-admitted group/rank/cap and query-pick
+        // precedence. Only the displayed order of adjacent ordinary local
+        // thread results can change; original score and pick receipts remain
+        // exactly the same, including title-open score eligibility.
+        if (preferred.Count == 0)
+            PreferCompleteJoinedTitle(rankedItems, query);
+        return rankedItems;
+
         PaletteThreadPick? PickOf((WorkspacePaletteItem item, int score) value) =>
             query.ScorePaletteTerm(value.item.Label) >= 8 && value.item.ThreadId is { } id ? preferred.GetValueOrDefault(id) : null;
+    }
+
+    private static void PreferCompleteJoinedTitle(WorkspacePaletteItem[] rows, ThreadSearchQuery query)
+    {
+        if (!query.CanUsePaletteTitleTypo) return;
+        for (var index = 1; index < rows.Length; index++)
+        {
+            var item = rows[index];
+            if (!query.IsPaletteJoinedWholeTitlePrefix(item.Label) || !Ordinary(item)) continue;
+            var first = index;
+            while (first > 0 && MetadataOnly(rows[first - 1]))
+                first--;
+            if (first == index) continue;
+            Array.Copy(rows, first, rows, first + 1, index - first);
+            rows[first] = item;
+        }
+
+        bool MetadataOnly(WorkspacePaletteItem item) => Ordinary(item) &&
+            query.ScorePaletteTerm(item.Label) < 0 &&
+            (query.IsPaletteWholeName(item.Keywords) || query.IsPaletteWholeName(item.BranchTerm));
+
+        static bool Ordinary(WorkspacePaletteItem item) => item is { Kind: 1, ThreadId: not null,
+            MatchesLinkedPullRequest: false, MessageRank: null, IsPinned: false, IsSettled: false } &&
+            item.JoinedTitleDisplayOrderOwner?.Invoke() == true;
     }
 
     private static bool StrongTitleTier(int score) => score >= 17 && score % 2 == 1;
@@ -728,7 +762,9 @@ internal sealed partial class WorkspaceCommandPalette : Window
                 IsPinned: thread.IsPinned, IsSettled: thread.IsSettled)
                 {
                     BranchTerm = branch, ThreadId = id, MatchesLinkedPullRequest = linked, StableId = $"thread:{id}",
-                    LocalThreadContext = LocalThreadContext(recentOwner)
+                    LocalThreadContext = LocalThreadContext(recentOwner),
+                    JoinedTitleDisplayOrderOwner = recentThreads is null && recentOwner is not null
+                        ? () => _workspace.AllowsPaletteJoinedTitleDisplayOrder(thread) : null
                 };
             yield return row;
         }

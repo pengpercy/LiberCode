@@ -2901,6 +2901,11 @@ if (only == "native-palette-oversized-query")
     ChatControlChecks.NativePaletteOversizedQuery();
     return 0;
 }
+if (only == "native-palette-title-over-metadata-frozen-202")
+{
+    ChatControlChecks.NativePaletteTitleOverMetadataFrozen202();
+    return 0;
+}
 if (only == "native-palette-affinity-frozen-rank")
 {
     ChatControlChecks.NativePaletteAffinityFrozenRank();
