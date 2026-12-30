@@ -2251,7 +2251,7 @@ d5d7144eb0e51a80	packages/client-runtime/src/work-log/threadFeed.test.ts	545	gap
 17934d4cce689b56	packages/client-runtime/src/work-log/threadFeed.test.ts	626	gap_confirmed	-	没有相同的历史回答分组、保留内容来源和按原生尝试划分。
 b38cd5126cb0adc0	packages/client-runtime/src/work-log/threadFeed.test.ts	676	gap_confirmed	-	没有相同的历史回答分组、保留内容来源和按原生尝试划分。
 1b5e42b9601ee4db	packages/client-runtime/src/work-log/threadFeed.test.ts	711	partial_verified	-	现有原生工作日志投影或相等行复用存在，不覆盖 T3 同一完整聚合器。
-19067eeba3dc8e90	packages/client-runtime/src/work-log/threadFeed.test.ts	729	partial_verified	-	现有原生工作日志投影或相等行复用存在，不覆盖 T3 同一完整聚合器。
+19067eeba3dc8e90	packages/client-runtime/src/work-log/threadFeed.test.ts	729	partial_verified	native-worklog-commandless-729; native-worklog-commandless-729-guards; live-work; native-work-log-shell-lookup; native-work-log-bash-display	现有原生工作日志投影或相等行复用存在，不覆盖 T3 同一完整聚合器。 Linux Headless 深浅主题：仅现有已接纳当前本机普通 Codex 同身份运行通知，明确唯一原始字符串 command 为空的活动在活跃行和折叠组实际显示 Running command；原真实 shell 字面、权限提示、缺字段/异轮次/无关工具、重复明确空通知和后续实际命令修正保持原语义。真实物理展开/折叠、原始合成通知与独立 SQLite 活动身份/草稿不变；完成及缺少单项完成的历史记录均保留既有 shell 标题。仅本机被动展示，未声明完整 T3 聚合器、任意畸形字段组合、其他提供方/平台或实际命令执行。
 0ad6dd73ac98e259	packages/client-runtime/src/work-log/threadFeed.test.ts	760	gap_confirmed	-	没有相同的历史回答分组、保留内容来源和按原生尝试划分。
 542ffbfd349b483d	packages/client-runtime/src/work-log/threadFeed.test.ts	814	partial_verified	T3NativeFeedArrivalOrder	原生显示保持到达顺序和行引用；未实现相同 V2 来源标识。
 362e218f5b9fc258	packages/client-runtime/src/work-log/threadFeed.test.ts	833	gap_confirmed	-	没有相同的历史回答分组、保留内容来源和按原生尝试划分。

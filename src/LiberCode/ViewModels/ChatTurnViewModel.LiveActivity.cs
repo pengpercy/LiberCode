@@ -20,6 +20,24 @@ public sealed partial class ChatTurnViewModel
 
     private bool ProviderTurnEnded => Record.Execution?.ProviderCompletedAt is not null;
 
+    // Same live model/display receipt only; never reconstructed from stored titles.
+    private HashSet<string>? _commandlessStarts;
+    internal void RegisterLiveCommandlessStart(string id) =>
+        (_commandlessStarts ??= new(StringComparer.Ordinal)).Add(id);
+
+    internal bool HasLiveCommandlessStart(TurnActivityItem item) =>
+        IsLive && item is { Kind: ActivityKind.Command, Lifecycle: TurnActivityLifecycle.Running, Title: "shell" } &&
+        _commandlessStarts?.Contains(item.Id) == true;
+
+    internal bool RetireLiveCommandlessStart(string id)
+    {
+        if (_commandlessStarts is not { } starts || !starts.Remove(id)) return false;
+        foreach (var row in VisibleActivities)
+            if (row.Item.Id == id) row.SetOwnedCommandlessStart(false);
+        if (starts.Count == 0) _commandlessStarts = null;
+        return true;
+    }
+
     private Dictionary<string, bool>? _compactionIds;
     private bool _compactionOwnsSlot;
 

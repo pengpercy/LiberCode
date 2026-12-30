@@ -72,6 +72,9 @@ public sealed record ProviderStreamEvent(
     public string? OwnedAssistantItemId { get; internal init; }
     [System.Text.Json.Serialization.JsonIgnore]
     public bool IsOwnedAssistantContinuationWork { get; internal init; }
+    // Ephemeral exact owned raw empty-command start receipt, never persisted or inferred from a label.
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool IsOwnedCodexExplicitEmptyCommandStart { get; internal init; }
     public ProviderResumeRefusal? ResumeRefusal { get; init; }
     public bool ExplicitCodexStopConfirmed { get; init; }
     [System.Text.Json.Serialization.JsonIgnore]

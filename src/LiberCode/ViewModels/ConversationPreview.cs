@@ -1627,6 +1627,27 @@ public sealed partial class MainWindowViewModel
             if (!compaction) model.ObserveLiveProviderOutput("正在执行工具…");
             var kind = evt.Activity ?? ToolActivityProjection.Classify(evt.ToolName);
             var changedFiles = TimelineToolOutput.RetainChangedFiles(evt.ChangedFiles);
+            // Display only: a specifically admitted local Codex start with an explicit
+            // empty command owns a transient generic caption. The original title and
+            // authoritative activity record are never changed, even on incomplete settlement.
+            var previousCommand = toolActivities.RunningIndex(evt.ActivityId);
+            var previousCommandless = previousCommand is { } previousIndex &&
+                (uint)previousIndex < (uint)activities.Count && model.HasLiveCommandlessStart(activities[previousIndex]);
+            var commandlessStart = model.IsLive && ownedAssistantContinuationTurn is { Length: > 0 } &&
+                evt.NativeTurnId == ownedAssistantContinuationTurn &&
+                reportedNativeTurn == ownedAssistantContinuationTurn && !string.IsNullOrWhiteSpace(reportedSessionId) &&
+                evt is { IsOwnedCodexExplicitEmptyCommandStart: true, Kind: ProviderStreamEventKind.ToolCallStarted,
+                    Activity: ActivityKind.Command, ToolName: "shell", ToolDisplayName: null, Text: "", ChangedFiles: null,
+                    ActivityId: { Length: > 0 and <= 512 } commandId } &&
+                !string.IsNullOrWhiteSpace(commandId) && !commandId.Any(char.IsControl) &&
+                selection.Driver == ProviderDriverKind.Codex && thread.LocalSideChatParentId is null &&
+                thread.ImportedConversation is null && thread.ImportedOmittedMessageCount == 0 &&
+                !thread.IsBorrowedWorktree && inbound is null && delegatedTask is null &&
+                !submission.IsAgentWake && !submission.IsUnattendedSchedule && !submission.IsWebhookSchedule &&
+                submission.ScheduledPrompt is null && submission.ComposerQueueId is null &&
+                submission.ParkedQueueEdit is null && !IsScheduledWorker &&
+                toolActivities.CompletedIndex(commandId) is null &&
+                (previousCommand is null || previousCommandless);
             var title = changedFiles?.FirstOrDefault() ??
                 (kind == ActivityKind.Command && evt.Text.Length > 0 ? evt.Text : evt.ToolDisplayName ?? evt.ToolName ?? evt.Text);
             var detail = changedFiles is null &&
@@ -1643,14 +1664,20 @@ public sealed partial class MainWindowViewModel
                 SearchDisplay = completed && !evt.ToolFailed && kind == ActivityKind.Search
                     ? evt.SearchDisplay : null,
             };
+            // A contradictory/missing or terminal receipt retires the transient
+            // display admission before publication, even if the authoritative merge does not change.
+            var retiredCommandless = previousCommandless && !commandlessStart &&
+                previousCommand is { } retiredIndex && model.RetireLiveCommandlessStart(activities[retiredIndex].Id);
             var previousCount = activities.Count;
-            if (!toolActivities.Apply(activities, incoming, evt.ActivityId, evt.ToolName, completed)) return;
+            var changed = toolActivities.Apply(activities, incoming, evt.ActivityId, evt.ToolName, completed);
+            if (!changed && !retiredCommandless) return;
             // The first local row ID survives duplicate starts and completion.
             // Explicit compact admission is live only; don't persist it in history.
             var explicitCompact = compaction && evt.IsOwnedExplicitCodexCompaction &&
                 reportedNativeTurn is not null && evt.NativeTurnId == reportedNativeTurn &&
                 requestedNativeSessionId is not null && reportedSessionId == requestedNativeSessionId;
             if (compaction && activities.Count > previousCount) model.RegisterLiveCompaction(incoming.Id, explicitCompact);
+            if (commandlessStart && activities.Count > previousCount) model.RegisterLiveCommandlessStart(incoming.Id);
             model.SetLiveActivitiesWithOwnedContinuation(activities, ownedAssistantContinuationTurn);
             if (compaction) model.ResumeAfterCompactionEvent();
             if (explicitCompact && ActiveThread?.ThreadId == id) NotifyQueueOnlyFollowUp();

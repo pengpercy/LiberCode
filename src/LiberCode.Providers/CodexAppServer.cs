@@ -812,7 +812,28 @@ public sealed partial class CodexCliDriver
                     if (ownsAssistantNotification && (changedItem.Text("type") is
                         "commandExecution" or "fileChange" or "mcpToolCall" or "dynamicToolCall" or "webSearch") &&
                         (item.Kind is ProviderStreamEventKind.ToolCallStarted or ProviderStreamEventKind.ToolCallCompleted))
-                        item = item with { IsOwnedAssistantContinuationWork = true, NativeTurnId = turnId };
+                        item = item with
+                        {
+                            IsOwnedAssistantContinuationWork = true,
+                            NativeTurnId = turnId,
+                            // Only the admitted local notification can distinguish an explicitly
+                            // empty string from absent, null, malformed or generic tool text.
+                            IsOwnedCodexExplicitEmptyCommandStart = method == "item/started" &&
+                                changedItem.Text("type") == "commandExecution" &&
+                                changedItem.Text("status") == "inProgress" &&
+                                item.ActivityId is { Length: > 0 and <= 512 } commandId &&
+                                !string.IsNullOrWhiteSpace(commandId) && !commandId.Any(char.IsControl) &&
+                                changedItem.Field("id") is { ValueKind: JsonValueKind.String } rawId &&
+                                rawId.GetString() == commandId &&
+                                changedItem.Field("type").ValueKind == JsonValueKind.String &&
+                                changedItem.Field("status").ValueKind == JsonValueKind.String &&
+                                changedItem.Field("command") is { ValueKind: JsonValueKind.String } command &&
+                                command.GetString() == "" &&
+                                changedItem.EnumerateObject().Count(field => field.NameEquals("id")) == 1 &&
+                                changedItem.EnumerateObject().Count(field => field.NameEquals("type")) == 1 &&
+                                changedItem.EnumerateObject().Count(field => field.NameEquals("status")) == 1 &&
+                                changedItem.EnumerateObject().Count(field => field.NameEquals("command")) == 1
+                        };
                     yield return declinedReviewReason is null ? item : item with { Detail = declinedReviewReason };
                 }
                 if (assistantItemId is not null && method == "item/completed")

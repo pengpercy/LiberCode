@@ -276,6 +276,16 @@ if (only == "native-timeline-progress-active-revisit")
     ChatControlChecks.NativeTimelineProgressAnnouncement(revisitActive: true);
     return 0;
 }
+if (only == "native-worklog-commandless-729-guards")
+{
+    ChatControlChecks.NativeWorkLogCommandless729Guards();
+    return 0;
+}
+if (only == "native-worklog-commandless-729")
+{
+    ChatControlChecks.NativeWorkLogCommandless729();
+    return 0;
+}
 if (only == "native-timeline-progress-announcement")
 {
     ChatControlChecks.NativeTimelineProgressAnnouncement();

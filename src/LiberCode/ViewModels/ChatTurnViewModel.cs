@@ -101,8 +101,29 @@ public sealed partial class TurnActivityViewModel(TurnActivityItem item, InlineF
             OnPropertyChanged(nameof(RowCaption));
         }
     }
-    public string? RunningProgram => IsCommand && Item.Lifecycle == TurnActivityLifecycle.Running
-        ? CommandActivityProgram.FromCommand(Item.Title) : null;
+    private bool _ownedCommandlessStart;
+    private bool IsOwnedCommandlessRunning => _ownedCommandlessStart &&
+        Item is { Kind: ActivityKind.Command, Lifecycle: TurnActivityLifecycle.Running, Title: "shell" };
+
+    internal void SetOwnedCommandlessStart(bool value)
+    {
+        if (_ownedCommandlessStart == value) return;
+        var couldExpand = CanExpand;
+        _ownedCommandlessStart = value;
+        OnPropertyChanged(nameof(RowLabel));
+        OnPropertyChanged(nameof(RowCaption));
+        OnPropertyChanged(nameof(RunningProgram));
+        OnPropertyChanged(nameof(HasRunningProgram));
+        OnPropertyChanged(nameof(HasCommandText));
+        OnPropertyChanged(nameof(CommandDisplayText));
+        if (couldExpand == CanExpand) return;
+        OnPropertyChanged(nameof(CanExpand));
+        NotifyDetailVisibility();
+        ToggleExpandCommand.NotifyCanExecuteChanged();
+    }
+
+    public string? RunningProgram => IsCommand && Item.Lifecycle == TurnActivityLifecycle.Running &&
+        !IsOwnedCommandlessRunning ? CommandActivityProgram.FromCommand(Item.Title) : null;
     public bool HasRunningProgram => RunningProgram is not null;
     private string? _compactionLabel;
     internal void SetCompactionLabel(string key)
@@ -132,8 +153,8 @@ public sealed partial class TurnActivityViewModel(TurnActivityItem item, InlineF
     public bool CanDraftPlan => Item.Plan?.HasProposal == true;
     public bool IsEdit => Item.Kind == ActivityKind.FileEdit;
     public bool IsToolFailed => Item.Lifecycle == TurnActivityLifecycle.Failed;
-    public bool HasCommandText => IsCommand && !string.IsNullOrWhiteSpace(Item.Title);
-    public string CommandDisplayText => ShellCommandDisplay.ForWorkLog(Item.Title);
+    public bool HasCommandText => IsCommand && !IsOwnedCommandlessRunning && !string.IsNullOrWhiteSpace(Item.Title);
+    public string CommandDisplayText => IsOwnedCommandlessRunning ? "" : ShellCommandDisplay.ForWorkLog(Item.Title);
     public bool HasDetailText => !string.IsNullOrWhiteSpace(Item.Detail);
     public bool HasChangedFiles => IsEdit && DisplayChangedFiles is { Count: > 0 };
     public bool CanExpand => !IsProviderPlan && (HasCommandText || HasDetailText || HasFile || HasChangedFiles || HasCommandOutput || HasCommandExitCode);
@@ -546,6 +567,11 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
         {
             _liveWorkCollapsed = false;
             _unfoldedLiveRows.Clear();
+            if (_commandlessStarts is not null)
+            {
+                _commandlessStarts = null;
+                foreach (var activity in VisibleActivities) activity.SetOwnedCommandlessStart(false);
+            }
         }
         RefreshUserDelivery();
         RefreshLiveWorkTail();
@@ -878,7 +904,16 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
             _pendingAssistantContinuation = null;
             SyncReplyProjection(null, true, rebuild: false, announce: completed);
         }
-        _visibleActivities = ReconcileActivities(VisibleActivities, items, Record.ReferencedFiles);
+        var previousActivities = VisibleActivities;
+        _visibleActivities = ReconcileActivities(previousActivities, items, Record.ReferencedFiles);
+        if (_commandlessStarts is not null)
+        {
+            var retained = new HashSet<TurnActivityViewModel>(_visibleActivities, ReferenceEqualityComparer.Instance);
+            foreach (var retired in previousActivities)
+                if (!retained.Contains(retired)) retired.SetOwnedCommandlessStart(false);
+            foreach (var activity in _visibleActivities)
+                activity.SetOwnedCommandlessStart(HasLiveCommandlessStart(activity.Item));
+        }
         SetGeneratedImages(items);
         RebuildWorkRows(_liveProgress);
     }
