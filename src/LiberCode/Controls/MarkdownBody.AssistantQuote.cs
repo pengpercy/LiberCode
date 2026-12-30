@@ -1,7 +1,9 @@
 using Avalonia.Controls;
+using Avalonia.Controls.Documents;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.VisualTree;
+using LiberCode.Contracts;
 using LiberCode.Core.Composer;
 using LiberCode.Core.Orchestration;
 using LiberCode.ViewModels;
@@ -48,6 +50,15 @@ public sealed partial class MarkdownBody
         var citation = selected is null ? null : new AssistantQuoteLink("local", threadId, turnId, selected);
         var clipboard = root.Clipboard;
         var canCite = selected is { Text.Length: <= 8000 } && citation?.LocateLocal(threadId, turnId, text) == (first, last);
+        // Preserve the existing visible citation for comments. Only explicit
+        // quote Copy/Locate can use a separately proven literal raw range.
+        bool RawCurrent() => Current() && !InsideMarkdownDisclosure && !record.IsInherited && !turn.IsLive &&
+            !turn.IsReadOnlyConversation && turn.HasFinalReply && record.Execution is not { Status: not ThreadStatus.Completed } &&
+            record.AssistantMarkdown == source && PlainQuoteProjection(block, source, text);
+        AssistantQuoteLink? RawCitation() => canCite && selected is not null && RawCurrent() &&
+            RawQuotePair(threadId, turnId, source, text, selected, (first, last)) is { } raw
+                ? new AssistantQuoteLink("local", threadId, turnId, raw) : null;
+        var rawCitation = RawCitation();
         var copy = new MenuItem
         {
             Name = "CopyAssistantQuote", Header = UiText.T("复制引用（含会话和消息 ID 及前后文）"),
@@ -75,9 +86,11 @@ public sealed partial class MarkdownBody
         {
             if (clipboard is null || !menu.IsOpen || !copy.IsEnabled || !Current() || SelectionText(block) != text ||
                 Math.Min(block.SelectionStart, block.SelectionEnd) != first ||
-                Math.Max(block.SelectionStart, block.SelectionEnd) != last || citation?.Serialize() is not { } marker) return;
+                Math.Max(block.SelectionStart, block.SelectionEnd) != last || (rawCitation ?? citation)?.Serialize() is not { } marker) return;
             menu.Close();
-            if (!Current()) return;
+            if (!Current() || rawCitation is not null && (SelectionText(block) != text ||
+                Math.Min(block.SelectionStart, block.SelectionEnd) != first ||
+                Math.Max(block.SelectionStart, block.SelectionEnd) != last || RawCitation() != rawCitation)) return;
             var copied = await WindowClipboardWrites.TryCopyTextAsync(root, clipboard, marker);
             if (Current()) vm.ReportResponseCopyResult(copied);
         };
@@ -100,17 +113,87 @@ public sealed partial class MarkdownBody
             if (!Current() || !block.IsFocused || before != (block.SelectionStart, block.SelectionEnd) ||
                 SelectionText(block) != text) return;
             var missing = UiText.T("剪贴板引用与本条回复不匹配。");
-            if (AssistantQuoteLink.Parse(marker)?.LocateLocal(threadId, turnId, text) is not { } range)
+            var parsed = AssistantQuoteLink.Parse(marker);
+            var located = parsed?.LocateLocal(threadId, turnId, text);
+            var rawFallback = false;
+            if (located is null && parsed is not null && RawCurrent())
+            {
+                located = LocateRawQuote(parsed, threadId, turnId, source, text);
+                rawFallback = located is not null;
+            }
+            if (located is not { } range)
             {
                 vm.AttachmentFeedback = missing;
                 return;
             }
             if (vm.AttachmentFeedback == missing) vm.AttachmentFeedback = "";
+            // New raw fallback cannot resume through synchronous feedback or
+            // selection observers that retire the exact owner or its range.
+            if (rawFallback && (!RawCurrent() || !block.IsFocused || before != (block.SelectionStart, block.SelectionEnd))) return;
             block.SelectionStart = range.Start;
+            if (rawFallback && (!RawCurrent() || !block.IsFocused ||
+                block.SelectionStart != range.Start || block.SelectionEnd != before.Item2)) return;
             block.SelectionEnd = range.End;
+            if (rawFallback && (!RawCurrent() || !block.IsFocused ||
+                (block.SelectionStart, block.SelectionEnd) != range)) return;
             block.BringIntoView(block.TextLayout.HitTestTextPosition(range.Start));
         };
         return WithHeading([new Separator(), copy, locate, comment]);
+    }
+
+    // Bounded literal single-prose projection only. The renderer already
+    // trims each line; accept ordinary nonblank lines with at most three
+    // leading ASCII spaces on continuation lines, never other edge whitespace,
+    // bare CR, control characters, rich markup, or a different rendered value.
+    private static string? PlainMultilineQuoteText(string raw)
+    {
+        if (raw.Length > AssistantTextSelector.BlockLimit || !raw.Contains("\r\n ", StringComparison.Ordinal)) return null;
+        var lines = raw.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
+        if (lines.Length is < 2 or > 64) return null;
+        for (var i = 0; i < lines.Length; i++)
+        {
+            var line = lines[i];
+            if (line.Length == 0 || line.Any(char.IsControl) || char.IsWhiteSpace(line[^1])) return null;
+            var trimmed = line.TrimStart(' ');
+            var indent = line.Length - trimmed.Length;
+            if (trimmed.Length == 0 || indent > 3 || i == 0 && indent != 0 ||
+                char.IsWhiteSpace(trimmed[0])) return null;
+            lines[i] = trimmed;
+        }
+        return string.Join('\n', lines);
+    }
+
+    private static bool PlainQuoteProjection(FindTextBlock block, string raw, string visible) =>
+        block.Classes.Contains("markdownProse") && !block.Classes.Contains("markdownDisplayMath") &&
+        !block.IsSourceLine && block.SelectionListMarker is null &&
+        block.Inlines is { Count: 1 } runs && runs[0] is Run { Text: var run } && run == visible &&
+        block.TextLength == visible.Length && PlainMultilineQuoteText(raw) == visible;
+
+    // Both existing canonical locators must independently identify the same
+    // physical ranges. Equal normalized offsets and context rule out an
+    // approximate or ambiguous relocation; raw is never a new authority.
+    private static AssistantTextSelector? RawQuotePair(string threadId, string turnId, string raw, string visible,
+        AssistantTextSelector shown, (int Start, int End) visibleRange)
+    {
+        var shownLink = new AssistantQuoteLink("local", threadId, turnId, shown);
+        if (shownLink.LocateLocal(threadId, turnId, visible) != visibleRange ||
+            shown.LocateSelection(raw) is not { } rawRange ||
+            AssistantTextSelector.Capture(raw, rawRange.Start, rawRange.End) is not { } original ||
+            (original with { Text = shown.Text }) != shown || PlainMultilineQuoteText(original.Text) != shown.Text ||
+            original.LocateSelection(visible) != visibleRange) return null;
+        var rawLink = new AssistantQuoteLink("local", threadId, turnId, original);
+        return rawLink.Serialize() is not null && rawLink.LocateLocal(threadId, turnId, raw) == rawRange ? original : null;
+    }
+
+    private static (int Start, int End)? LocateRawQuote(AssistantQuoteLink parsed, string threadId, string turnId,
+        string raw, string visible)
+    {
+        if (parsed.LocateLocal(threadId, turnId, raw) is not { } rawRange ||
+            AssistantTextSelector.Capture(raw, rawRange.Start, rawRange.End) is not { } original ||
+            original.LocateSelection(visible) is not { } range ||
+            AssistantTextSelector.Capture(visible, range.Start, range.End) is not { } shown ||
+            RawQuotePair(threadId, turnId, raw, visible, shown, range) != original) return null;
+        return range;
     }
 
     private Control[]? ParagraphQuoteActions(ContextMenu menu, TopLevel root, MainWindowViewModel vm,

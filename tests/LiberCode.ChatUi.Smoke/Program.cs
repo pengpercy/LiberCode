@@ -271,6 +271,16 @@ if (only == "native-citation-comment-keyboard-save")
     ChatControlChecks.NativeCitationCommentUnmount(keyboardSave: true);
     return 0;
 }
+if (only == "native-assistant-quote-multiline-282")
+{
+    ChatControlChecks.NativeAssistantQuoteMultiline282();
+    return 0;
+}
+if (only == "native-assistant-quote-multiline-282-guards")
+{
+    ChatControlChecks.NativeAssistantQuoteMultiline282Guards();
+    return 0;
+}
 if (only == "native-assistant-quote")
 {
     ChatControlChecks.NativeAssistantQuote();

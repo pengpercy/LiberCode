@@ -1477,7 +1477,7 @@ a9826242eee25386	apps/web/src/keybindingsFocus.test.ts	40	verified	NativePalette
 8666a30fa2fd959a	apps/web/src/lib/assistantTextSelection.test.ts	240	partial_verified	T3AssistantSelectionRangeTests; markdown	原生代码栏按钮不作为可选文字，不做网页控制树检测。
 45f9ad150b375c51	apps/web/src/lib/assistantTextSelection.test.ts	253	partial_verified	T3AssistantSelectionRangeTests; markdown	复制投影保留原生 Unicode 与缩进并排除代码栏控件；无任意 DOM 隐藏规则。
 79597082c70f9b3f	apps/web/src/lib/assistantTextSelection.test.ts	269	partial_verified	T3AssistantSelectionRangeTests; markdown	原生反向按 UTF-16 位置复原，不生成网页 citation 前后文定位。
-290f48ad898a9ed3	apps/web/src/lib/assistantTextSelection.test.ts	282	gap_confirmed		无选区 citation URL 生成。
+290f48ad898a9ed3	apps/web/src/lib/assistantTextSelection.test.ts	282	partial_verified	native-assistant-quote-multiline-282; native-assistant-quote-multiline-282-guards	Linux Headless 深浅主题实际选择重复普通多行原文的第二处，原生可见 LF 与原始 CRLF/缩进保持独立；显式复制生成同一已接纳本机会话/消息的原始精确引用，既有规范定位器双向校验上下文与偏移，显式 Locate 恢复可见第二处；旧可见引用、普通复制与批注原行为不变，外来、歧义、篡改、退役所有者拒绝，原始记录/草稿/队列未改。仅本机普通单段落原生交互，不声称 T3 DOM、通用 Markdown、远程或其他平台。
 692bbc22b039f446	apps/web/src/lib/assistantTextSelection.test.ts	304	verified	AssistantTextSelectorTests.ShiftedUniqueQuote; native-streaming-selection	插入前文后唯一引用按规范化 UTF-16 位置重定位到 34–47。 仅定位器等价；本机用于同一流式答复的单块选区，不涉及引用 URL。
 1e7be0bd274bd615	apps/web/src/lib/assistantTextSelection.test.ts	313	verified	AssistantTextSelectorTests.RepeatedQuoteNeedsBothContextSides; native-streaming-selection	重复引用同时核对前后文，匹配 38–43，单侧不足以定位。 仅定位器等价；本机用于同一流式答复的单块选区，不涉及引用 URL。
 b20e2cfae58d2c53	apps/web/src/lib/assistantTextSelection.test.ts	323	verified	AssistantTextSelectorTests.SavedPositionDoesNotResolveAmbiguity; native-streaming-selection	无上下文的重复引用即使命中旧位置也不猜测。 仅定位器等价；本机用于同一流式答复的单块选区，不涉及引用 URL。
