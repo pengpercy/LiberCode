@@ -805,9 +805,11 @@ public sealed partial class MarkdownBody : ContentControl
                     : InertAttachment && RenderSavedAttachmentHardBreaks && paragraph.Count > 1
                         ? SavedAttachmentParagraph(lines, firstParagraphLine, paragraph)
                         : string.Join('\n', paragraph);
+                var literalExponent = !InertAttachment && !InsideMarkdownDisclosure && files.Count == 0 && source == prose
+                    ? LiteralNumericExponentOffset(prose) : null;
                 var paragraphControl = InlineText(prose, files,
                     threadLiteralLines: threadLiteralLines, threadFirstLine: firstParagraphLine, allowWebReferences: true,
-                    localFootnotes: MapLocalFootnoteReferences(lines, firstParagraphLine, lineIndex));
+                    localFootnotes: MapLocalFootnoteReferences(lines, firstParagraphLine, lineIndex), literalExponent: literalExponent);
                 paragraphControl.IsRichListParagraph = !InertAttachment;
                 body.Children.Add(paragraphControl);
             }
@@ -1324,7 +1326,8 @@ public sealed partial class MarkdownBody : ContentControl
 
     private FindTextBlock InlineText(string text, IReadOnlyList<InlineFileReference> files, bool isProse = true, bool inert = false,
         bool[]? threadLiteralLines = null, int threadFirstLine = -1, bool rtlListProse = false,
-        bool allowWebReferences = false, IReadOnlyDictionary<int, FootnoteReference>? localFootnotes = null, bool tableBreaks = false)
+        bool allowWebReferences = false, IReadOnlyDictionary<int, FootnoteReference>? localFootnotes = null, bool tableBreaks = false,
+        int? literalExponent = null)
     {
         inert |= InertAttachment;
         var block = new FindTextBlock { SelectionOwner = this, FindQuery = FindQuery, TextWrapping = TextWrapping.Wrap, Inlines = new InlineCollection() };
@@ -1427,6 +1430,12 @@ public sealed partial class MarkdownBody : ContentControl
                      TryBuildModelMention(block, text, index, out inline, out inlineLabel, out end))
             {
                 // Preserve the original spelling for transcript search and selection copy.
+            }
+            else if (index == literalExponent)
+            {
+                plain.Append("**");
+                index += 2;
+                continue;
             }
             else if (text.AsSpan(index).StartsWith("**", StringComparison.Ordinal) &&
                      text.IndexOf("**", index + 2, StringComparison.Ordinal) is var boldEnd && boldEnd > index + 2)

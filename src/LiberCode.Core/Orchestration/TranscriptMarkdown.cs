@@ -121,6 +121,62 @@ public static partial class TranscriptMarkdown
         return false;
     }
 
+    // Recognize one complete, inert ordinary comparison of an inline numeric
+    // exponent and the same spaced decimal expression, followed by a real
+    // bold word. Only the literal operator's source offset is returned;
+    // the existing renderer still parses the code and emphasis themselves.
+    public static int? LiteralNumericExponentOffset(string source)
+    {
+        if (source.Length is < 16 or > 238 || source[0] == ' ' || source[^1] == ' ' ||
+            source.Contains("  ", StringComparison.Ordinal)) return null;
+        var tokens = source.Split(' ');
+        if (tokens.Length is < 6 or > 40) return null;
+        var codeIndex = -1;
+        var operatorIndex = -1;
+        var boldIndex = -1;
+        var operatorOffset = -1;
+        var cursor = 0;
+        string? left = null, right = null;
+        for (var i = 0; i < tokens.Length; i++)
+        {
+            var token = tokens[i];
+            if (token[0] == '`')
+            {
+                if (codeIndex >= 0 || !TryReadInlineCode(source, cursor, out var code, out var codeEnd) ||
+                    codeEnd != cursor + token.Length || token.Length != code.Length + 2) return null;
+                var separator = code.IndexOf("**", StringComparison.Ordinal);
+                if (separator < 1 || !Decimal(code[..separator]) || !Decimal(code[(separator + 2)..])) return null;
+                left = code[..separator]; right = code[(separator + 2)..];
+                codeIndex = i;
+            }
+            else if (token == "**")
+            {
+                if (operatorIndex >= 0) return null;
+                operatorIndex = i; operatorOffset = cursor;
+            }
+            else
+            {
+                // One optional ordinary punctuation suffix, never a path,
+                // link, citation, escape, control, or other markup character.
+                var word = token[^1] is '.' or ',' or '!' or '?' ? token[..^1] : token;
+                if (word.StartsWith("**", StringComparison.Ordinal))
+                {
+                    if (boldIndex >= 0 || word.Length is < 5 or > 36 ||
+                        !word.EndsWith("**", StringComparison.Ordinal) ||
+                        !word[2..^2].All(char.IsAsciiLetter)) return null;
+                    boldIndex = i;
+                }
+                else if (word.Length == 0 || !word.All(char.IsAsciiLetterOrDigit)) return null;
+            }
+            cursor += token.Length + 1;
+        }
+        return codeIndex > 0 && operatorIndex > codeIndex + 1 && operatorIndex + 1 < tokens.Length &&
+            boldIndex > operatorIndex + 1 && tokens[operatorIndex - 1] == left && tokens[operatorIndex + 1] == right
+            ? operatorOffset : null;
+
+        static bool Decimal(string value) => value.Length is >= 1 and <= 10 && value.All(char.IsAsciiDigit);
+    }
+
     public static bool TryReadStrike(string text, int start, out string content, out int end)
     {
         content = "";

@@ -224,22 +224,26 @@ public static class ThreadFind
                     cancellation.ThrowIfCancellationRequested();
                     block.Append('\n').Append(lines[row].Trim());
                 }
-                yield return VisibleInline(block.ToString(), files, cancellation, webReferences: webReferences);
+                var paragraph = block.ToString();
+                var literalExponent = paragraph == source && (files is null or { Count: 0 })
+                    ? LiteralNumericExponentOffset(paragraph) : null;
+                yield return VisibleInline(paragraph, files, cancellation, webReferences: webReferences,
+                    literalExponent: literalExponent);
             }
         }
     }
 
     private static string VisibleInline(string source, IReadOnlyList<InlineFileReference>? files, CancellationToken cancellation,
-        bool inert = false, WebReferenceLinks? webReferences = null, bool tableBreaks = false)
+        bool inert = false, WebReferenceLinks? webReferences = null, bool tableBreaks = false, int? literalExponent = null)
     {
         if (source.AsSpan().IndexOfAny("`*[<~\\$") < 0 && !source.Contains(CodexCitationPrefix, StringComparison.Ordinal)) return source;
         var text = new StringBuilder(source.Length);
-        AppendVisibleInline(text, source, files, cancellation, inert, webReferences, tableBreaks);
+        AppendVisibleInline(text, source, files, cancellation, inert, webReferences, tableBreaks, literalExponent);
         return text.ToString();
     }
 
     private static void AppendVisibleInline(StringBuilder text, string line, IReadOnlyList<InlineFileReference>? files,
-        CancellationToken cancellation, bool inert, WebReferenceLinks? webReferences, bool tableBreaks)
+        CancellationToken cancellation, bool inert, WebReferenceLinks? webReferences, bool tableBreaks, int? literalExponent)
     {
         for (var i = 0; i < line.Length;)
         {
@@ -260,6 +264,11 @@ public static class ThreadFind
             {
                 text.Append(code);
                 i = codeEnd;
+            }
+            else if (i == literalExponent)
+            {
+                text.Append("**");
+                i += 2;
             }
             else if (line.AsSpan(i).StartsWith("**", StringComparison.Ordinal) &&
                      line.IndexOf("**", i + 2, StringComparison.Ordinal) is var boldEnd && boldEnd > i + 2)

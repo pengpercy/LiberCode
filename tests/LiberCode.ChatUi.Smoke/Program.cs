@@ -306,6 +306,11 @@ if (only == "native-streaming-selection")
     ChatControlChecks.NativeStreamingSelection();
     return 0;
 }
+if (only == "native-transcript-numeric-exponent-frozen-816")
+{
+    ChatControlChecks.NativeTranscriptNumericExponentFrozen816();
+    return 0;
+}
 if (only == "native-inline-code-partial-copy")
 {
     await ChatControlChecks.NativeInlineCodePartialCopy();
