@@ -23,7 +23,7 @@ internal static partial class ChatControlChecks
 {
     // Frozen assistantStreaming.test.ts:188; native display-only bounded
     // paragraph/fence/idle slice, not provider/server message suppression.
-    internal static void NativeParagraphResponseStreaming()
+    internal static void NativeParagraphResponseStreaming(bool documentWide = false)
     {
         const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
         const string project = "paragraph-streaming-fixture";
@@ -146,6 +146,107 @@ internal static partial class ChatControlChecks
                     "actual opt-in click persists exact device-only setting");
             }
             settings.Close(); window.Activate();
+            if (documentWide)
+            {
+                Require(toggle is { IsChecked: true } && observer.ReadSetting(key) == "true" && Untouched(),
+                    "exact mounted opt-in local presentation owns durable preference and untouched provider/draft state");
+                var cases = new[]
+                {
+                    (Id: "reference", Raw: "[ref]\n\n[ref]: /later", Held: (string?)null, Math: (string?)null),
+                    (Id: "html", Raw: "<details>\n\nbody\n\n</details>", Held: (string?)null, Math: (string?)null),
+                    (Id: "display-math", Raw: "$$\na\n\nb\n$$", Held: (string?)null, Math: (string?)"a\n\nb"),
+                    (Id: "display-math-spaces", Raw: "$$  \na\n\nb\n$$  ", Held: (string?)null, Math: (string?)"a\n\nb"),
+                    (Id: "nonformula-double-dollar", Raw: "$$notmath\n\nTail", Held: (string?)"$$notmath\n\n", Math: (string?)null),
+                    (Id: "price", Raw: "Price $5\n\nThen $10", Held: (string?)"Price $5\n\n", Math: (string?)null),
+                    (Id: "fenced-dollars", Raw: "Prelude\n\n```text\n$$\na\n\nb\n$$\n```\n\nTail",
+                        Held: (string?)"Prelude\n\n```text\n$$\na\n\nb\n$$\n```\n\n", Math: (string?)null)
+                };
+                foreach (var vector in cases)
+                {
+                    var model = Make("document-wide-" + vector.Id);
+                    vm.ActiveTurns.Add(model);
+                    var actual = Body(model);
+                    var elapsed = Stopwatch.StartNew();
+                    Update(model, vector.Raw);
+                    var immediate = actual.SourceText;
+                    Pump(30);
+                    Require(elapsed.ElapsedMilliseconds < 800 && model.StreamingText == vector.Raw &&
+                        actual.SourceText == immediate && Untouched() &&
+                        actual.IsAttachedToVisualTree() && actual.IsEffectivelyVisible && ReferenceEquals(actual.Turn, model),
+                        "exact mounted document-wide snapshot observed before the idle timer, raw and durable state unchanged");
+                    var math = actual.GetVisualDescendants().OfType<FindTextBlock>()
+                        .Where(block => block.IsAttachedToVisualTree() && block.IsEffectivelyVisible &&
+                            block.IsArrangeValid && block.Bounds.Height > 0 && block.Classes.Contains("markdownDisplayMath"))
+                        .Select(LiteralText).ToArray();
+                    if (vector.Id == "display-math")
+                    {
+                        Console.WriteLine("Native document-wide math preflight: actual opted-in source, exact raw formula and unchanged independent durable state before idle.");
+                        if (immediate == "$$\na\n\n" && math.Length == 0)
+                            Console.WriteLine("Native document-wide math OLD red: mounted source split inside literal display formula; no rendered math before idle.");
+                    }
+                    Require(immediate == (vector.Held ?? vector.Raw) &&
+                        math.SequenceEqual(vector.Math is null ? Array.Empty<string>() : new[] { vector.Math }),
+                        "exact native document-wide fallback and mounted math must not split, while ordinary dollar prices and literal fences retain boundaries");
+                    if (vector.Id == "fenced-dollars")
+                        Require(actual.GetVisualDescendants().OfType<FindTextBlock>().Any(block =>
+                            block.IsAttachedToVisualTree() && block.IsEffectivelyVisible &&
+                            block.Classes.Contains("markdownCodeText") && LiteralText(block) == "$$\na\n\nb\n$$"),
+                            "literal dollar fence remains actual code, never a rendered display formula");
+                    if (vector.Held is not null)
+                    {
+                        RunTimerLoop();
+                        Require(Body(model).SourceText == vector.Raw && model.StreamingText == vector.Raw,
+                            "ordinary held dollar price or fence settles on the existing dispatcher idle");
+                    }
+                    Require(model.StreamingText == vector.Raw && Body(model).SourceText == vector.Raw && Untouched(),
+                        "complete raw and mounted source remain exactly untrimmed before existing settlement projection");
+                    var workLog = (TurnWorkLog)finish.Invoke(model, [DateTimeOffset.UtcNow, (long?)null])!;
+                    // FinishWorkLog already trims outer whitespace. Exercise
+                    // that existing contract without weakening the raw or
+                    // actual mounted source witnesses above and below.
+                    var expectedWorkLog = vector.Id == "display-math-spaces" ? "$$  \na\n\nb\n$$" : vector.Raw;
+                    Require(expectedWorkLog == vector.Raw.Trim(), "fixture expected settlement equals existing trim contract exactly");
+                    Console.WriteLine($"Native document-wide settlement vector: {vector.Id}; raw={model.StreamingText.Length}; mounted={Body(model).SourceText.Length}; workLog={workLog.FinalMarkdown.Length}; expected={expectedWorkLog.Length}.");
+                    Require(workLog.FinalMarkdown == expectedWorkLog && model.StreamingText == vector.Raw &&
+                        Body(model).SourceText == vector.Raw && Untouched(),
+                        "existing normalized work log and exact untrimmed raw/mounted source preserve independent durable state for each vector");
+                    model.IsLive = false;
+                    vm.ActiveTurns.Remove(model);
+                }
+                var appended = Make("document-wide-append-opener");
+                vm.ActiveTurns.Add(appended);
+                var mounted = Body(appended);
+                const string pricePrefix = "Intro\n\n";
+                const string lone = pricePrefix + "$";
+                const string opener = lone + "$";
+                const string closed = opener + "\na\n\nb\n$$";
+                var beforeOpener = Stopwatch.StartNew();
+                Update(appended, lone);
+                Require(mounted.SourceText == pricePrefix && appended.StreamingText == lone,
+                    "a lone literal dollar still uses the existing held ordinary tail before an actual delimiter exists");
+                Update(appended, opener);
+                Require(beforeOpener.ElapsedMilliseconds < 800 && mounted.SourceText == opener &&
+                    appended.StreamingText == opener && !mounted.GetVisualDescendants().OfType<FindTextBlock>()
+                        .Any(block => block.Classes.Contains("markdownDisplayMath")) && Untouched(),
+                    "a real appended second dollar immediately retires the held tail without prematurely rendering an unfinished formula");
+                Update(appended, closed);
+                Require(mounted.SourceText == closed && appended.StreamingText == closed,
+                    "the appended closing literal delimiter publishes the entire current snapshot immediately");
+                Pump(30);
+                Require(beforeOpener.ElapsedMilliseconds < 800 &&
+                    mounted.GetVisualDescendants().OfType<FindTextBlock>().Count(block =>
+                        block.IsAttachedToVisualTree() && block.IsEffectivelyVisible && block.IsArrangeValid &&
+                        block.Bounds.Height > 0 && block.Classes.Contains("markdownDisplayMath") && LiteralText(block) == "a\n\nb") == 1 &&
+                    Untouched(), "exact appended math is actually mounted before the previous held snapshot could idle");
+                RunTimerLoop();
+                Require(Body(appended).SourceText == closed && appended.StreamingText == closed && Untouched(),
+                    "superseded held lone-dollar idle cannot replace the newest complete formula or durable state");
+                appended.IsLive = false;
+                vm.ActiveTurns.Remove(appended);
+                Console.WriteLine("Native document-wide math append: actual lone-dollar hold, appended opener and complete formula retire stale idle without source mutation.");
+                Console.WriteLine("Native document-wide math accepted: exact three frozen sources remain whole; literal prices, nonformula doubled dollars and fenced dollars retain ordinary boundaries, raw and durable state unchanged.");
+                return;
+            }
             var live = Make("paragraph-opted-in");
             vm.ActiveTurns.Add(live);
             var body = Body(live);

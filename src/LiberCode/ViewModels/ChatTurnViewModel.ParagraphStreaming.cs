@@ -129,7 +129,11 @@ public sealed partial class ChatTurnViewModel
             else
             {
                 if (line[0] is ' ' or '\t' or '-' or '+' or '#' or '>' or '|' ||
-                    char.IsAsciiDigit(line[0])) return false;
+                    char.IsAsciiDigit(line[0]) || line.Trim().SequenceEqual("$$".AsSpan()))
+                    return false;
+                // Display math can span blank lines. Preserve the complete
+                // raw snapshot rather than holding part of a formula; fenced
+                // literal dollars still use the existing bounded fence path.
                 foreach (var ch in line)
                     if (char.IsControl(ch) || ch is '`' or '~' or '*' or '_' or '[' or ']' or '<' or '>' or '\\' or '|')
                         return false;

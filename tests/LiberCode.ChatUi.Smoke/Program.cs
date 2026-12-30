@@ -286,6 +286,11 @@ if (only == "native-thread-immutable-revisions-frozen-460")
     ChatControlChecks.NativeThreadImmutableRevisionsFrozen460();
     return 0;
 }
+if (only == "native-paragraph-document-wide-math")
+{
+    ChatControlChecks.NativeParagraphResponseStreaming(documentWide: true);
+    return 0;
+}
 if (only == "native-paragraph-response-streaming")
 {
     ChatControlChecks.NativeParagraphResponseStreaming();
