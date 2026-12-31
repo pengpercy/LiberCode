@@ -4594,6 +4594,16 @@ if (only == "native-sidebar-collapsed-group-rank-drag")
     ChatControlChecks.NativeSidebarCollapsedGroupRankDrag();
     return 0;
 }
+if (only == "native-sidebar-zero-release-56-guards")
+{
+    ChatControlChecks.NativeSidebarZeroRelease56Guards();
+    return 0;
+}
+if (only == "native-sidebar-zero-release-56")
+{
+    ChatControlChecks.NativeSidebarZeroRelease56();
+    return 0;
+}
 if (only == "native-sidebar-group-rank-drag")
 {
     ChatControlChecks.NativeSidebarGroupRankDrag();

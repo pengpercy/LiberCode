@@ -19,6 +19,8 @@ public partial class WorkspaceSidebar
     {
         internal bool AtTop => Header is null && Ordinary is null;
     }
+    private sealed record GroupRankPendingRelease(Point Position, GroupRankTarget Target,
+        Rect SourceHeader, Rect SourceGrip, Rect TargetHeader, Rect TargetGrip);
     private sealed record GroupRankPress(Window Host, MainWindowViewModel Owner,
         MainWindowViewModel.SidebarGroupRankScope Scope, GroupRankGrip Source, IPointer Pointer, Point Origin, double? HeaderTop)
     {
@@ -26,6 +28,9 @@ public partial class WorkspaceSidebar
         internal GroupRankTarget? Target { get; set; }
         internal Border? TopMarker { get; set; }
         internal Visual[] OrdinaryVisibilityOwners { get; set; } = [];
+        internal GroupRankPendingRelease? PendingRelease { get; set; }
+        internal Point? LastAdmittedHeaderPosition { get; set; }
+        internal Visual[] PendingVisualOwners { get; set; } = [];
     }
     private GroupRankPress? _groupRankPress;
 
@@ -169,9 +174,19 @@ public partial class WorkspaceSidebar
     {
         if (_groupRankPress is not { } press || !ReferenceEquals(args.Pointer, press.Pointer)) return;
         if (!OwnsRankPress(press) || !ReferenceEquals(args.Pointer.Captured, press.Source.Grip) ||
-            !args.GetCurrentPoint(press.Source.Grip).Properties.IsLeftButtonPressed || args.KeyModifiers != KeyModifiers.None)
+            args.KeyModifiers != KeyModifiers.None || press.PendingRelease is not null)
         {
             CancelSidebarGroupRankGrip();
+            return;
+        }
+        var properties = args.GetCurrentPoint(press.Source.Grip).Properties;
+        if (!properties.IsLeftButtonPressed)
+        {
+            // A native final move can already report the released button.
+            // Keep only an already-previewed named-header receipt, never
+            // commit on this movement and never admit a fresh drop target.
+            if (TryRetainRankForPhysicalRelease(press, args, properties)) args.Handled = true;
+            else CancelSidebarGroupRankGrip();
             return;
         }
         var movement = args.GetPosition(press.Host) - press.Origin;
@@ -210,8 +225,132 @@ public partial class WorkspaceSidebar
             SetRankTarget(press, target);
             if (!ReferenceEquals(_groupRankPress, press)) return;
             RefreshGroupRankPaint(press, press.Target);
+            if (!ReferenceEquals(_groupRankPress, press)) return;
+            press.LastAdmittedHeaderPosition = press.Target?.Header is not null &&
+                args.Pointer.Type == PointerType.Mouse && !properties.IsRightButtonPressed && !properties.IsMiddleButtonPressed &&
+                !properties.IsXButton1Pressed && !properties.IsXButton2Pressed ? args.GetPosition(press.Host) : null;
         }
         args.Handled = true;
+    }
+
+    private static bool NoRankMouseButtons(PointerPointProperties properties) =>
+        !properties.IsLeftButtonPressed && !properties.IsRightButtonPressed && !properties.IsMiddleButtonPressed &&
+        !properties.IsXButton1Pressed && !properties.IsXButton2Pressed;
+
+    private static Rect? RankHostBounds(Visual visual, Window host)
+    {
+        if (visual.TranslatePoint(default, host) is not { } at ||
+            !double.IsFinite(at.X) || !double.IsFinite(at.Y) ||
+            !double.IsFinite(visual.Bounds.Width) || !double.IsFinite(visual.Bounds.Height) ||
+            visual.Bounds.Width <= 0 || visual.Bounds.Height <= 0) return null;
+        return new Rect(at, visual.Bounds.Size);
+    }
+
+    private bool MatchesPendingRankVisuals(GroupRankPress press, GroupRankPendingRelease pending)
+    {
+        return pending.Target.Header is { } header &&
+            OwnsRankPress(press) && MountedRankTarget(press, pending.Target) &&
+            RankHostBounds(press.Source.Header, press.Host) == pending.SourceHeader &&
+            RankHostBounds(press.Source.Grip, press.Host) == pending.SourceGrip &&
+            RankHostBounds(header.Header, press.Host) == pending.TargetHeader &&
+            RankHostBounds(header.Grip, press.Host) == pending.TargetGrip &&
+            HitRankTarget(press, pending.Position) is { } current && SameRankTarget(current, pending.Target);
+    }
+
+    private bool TryRetainRankForPhysicalRelease(GroupRankPress press, PointerEventArgs args, PointerPointProperties properties)
+    {
+        var position = args.GetPosition(press.Host);
+        if (args.Pointer.Type != PointerType.Mouse || !NoRankMouseButtons(properties) ||
+            !double.IsFinite(position.X) || !double.IsFinite(position.Y) ||
+            press.Receipt is null || press.Target is not { Header: { } header } target ||
+            press.LastAdmittedHeaderPosition is not { } prior || prior == position ||
+            RankHostBounds(press.Source.Header, press.Host) is not { } sourceHeader ||
+            RankHostBounds(press.Source.Grip, press.Host) is not { } sourceGrip ||
+            RankHostBounds(header.Header, press.Host) is not { } targetHeader ||
+            RankHostBounds(header.Grip, press.Host) is not { } targetGrip) return false;
+        var pending = new GroupRankPendingRelease(position, target, sourceHeader, sourceGrip, targetHeader, targetGrip);
+        if (!MatchesPendingRankVisuals(press, pending)) return false;
+        press.PendingRelease = pending;
+
+        // These handlers only retire the existing capability. They never
+        // capture another pointer, consume another gesture or commit.
+        press.Host.AddHandler(PointerPressedEvent, CancelPendingRankOnPress, RoutingStrategies.Tunnel, handledEventsToo: true);
+        press.Host.AddHandler(PointerMovedEvent, CancelPendingRankOnMove, RoutingStrategies.Tunnel, handledEventsToo: true);
+        press.Host.AddHandler(PointerReleasedEvent, RetirePendingRankOnOtherRelease, RoutingStrategies.Tunnel, handledEventsToo: true);
+        press.Host.AddHandler(KeyUpEvent, CancelPendingRankOnKeyUp, RoutingStrategies.Tunnel, handledEventsToo: true);
+        press.Host.LayoutUpdated += OnPendingRankLayoutUpdated;
+        press.PendingVisualOwners = press.Source.Grip.GetSelfAndVisualAncestors()
+            .Concat(header.Grip.GetSelfAndVisualAncestors()).Distinct<Visual>(ReferenceEqualityComparer.Instance).ToArray();
+        foreach (var visual in press.PendingVisualOwners)
+        {
+            visual.DetachedFromVisualTree += OnPendingRankVisualDetached;
+            visual.DataContextChanged += OnPendingRankVisualContextChanged;
+            visual.PropertyChanged += OnPendingRankVisualChanged;
+        }
+        return ReferenceEquals(_groupRankPress, press);
+    }
+
+    private bool MatchesPendingRankRelease(GroupRankPress press, GroupRankPendingRelease pending, PointerReleasedEventArgs args)
+    {
+        var properties = args.GetCurrentPoint(press.Source.Grip).Properties;
+        return ReferenceEquals(args.Pointer, press.Pointer) && args.Pointer.Type == PointerType.Mouse &&
+            ReferenceEquals(args.Pointer.Captured, press.Source.Grip) && args.KeyModifiers == KeyModifiers.None &&
+            args.InitialPressMouseButton == MouseButton.Left && properties.PointerUpdateKind == PointerUpdateKind.LeftButtonReleased &&
+            NoRankMouseButtons(properties) && args.GetPosition(press.Host) == pending.Position &&
+            ReferenceEquals(press.Target, pending.Target) && MatchesPendingRankVisuals(press, pending);
+    }
+
+    private void CancelPendingRankOnPress(object? sender, PointerPressedEventArgs args)
+    {
+        if (_groupRankPress?.PendingRelease is not null) CancelSidebarGroupRankGrip();
+    }
+    private void CancelPendingRankOnMove(object? sender, PointerEventArgs args)
+    {
+        if (_groupRankPress?.PendingRelease is not null) CancelSidebarGroupRankGrip();
+    }
+    private void RetirePendingRankOnOtherRelease(object? sender, PointerReleasedEventArgs args)
+    {
+        if (_groupRankPress is { PendingRelease: { } pending } press && !MatchesPendingRankRelease(press, pending, args))
+            CancelSidebarGroupRankGrip();
+    }
+    private void CancelPendingRankOnKeyUp(object? sender, KeyEventArgs args)
+    {
+        if (_groupRankPress?.PendingRelease is not null) CancelSidebarGroupRankGrip();
+    }
+    private void OnPendingRankLayoutUpdated(object? sender, EventArgs args)
+    {
+        if (_groupRankPress is { PendingRelease: { } pending } press && !MatchesPendingRankVisuals(press, pending))
+            CancelSidebarGroupRankGrip();
+    }
+    private void RetirePendingRankVisualOwner(object? sender)
+    {
+        if (_groupRankPress is { PendingRelease: not null } press &&
+            press.PendingVisualOwners.Any(visual => ReferenceEquals(visual, sender))) CancelSidebarGroupRankGrip();
+    }
+    private void OnPendingRankVisualDetached(object? sender, VisualTreeAttachmentEventArgs args) => RetirePendingRankVisualOwner(sender);
+    private void OnPendingRankVisualContextChanged(object? sender, EventArgs args) => RetirePendingRankVisualOwner(sender);
+    private void OnPendingRankVisualChanged(object? sender, AvaloniaPropertyChangedEventArgs args)
+    {
+        if (args.Property == Visual.IsVisibleProperty || args.Property == IsEffectivelyEnabledProperty)
+            RetirePendingRankVisualOwner(sender);
+    }
+
+    private void ClearPendingRankRelease(GroupRankPress press)
+    {
+        if (press.PendingRelease is null) return;
+        press.PendingRelease = null;
+        press.Host.RemoveHandler(PointerPressedEvent, CancelPendingRankOnPress);
+        press.Host.RemoveHandler(PointerMovedEvent, CancelPendingRankOnMove);
+        press.Host.RemoveHandler(PointerReleasedEvent, RetirePendingRankOnOtherRelease);
+        press.Host.RemoveHandler(KeyUpEvent, CancelPendingRankOnKeyUp);
+        press.Host.LayoutUpdated -= OnPendingRankLayoutUpdated;
+        foreach (var visual in press.PendingVisualOwners)
+        {
+            visual.DetachedFromVisualTree -= OnPendingRankVisualDetached;
+            visual.DataContextChanged -= OnPendingRankVisualContextChanged;
+            visual.PropertyChanged -= OnPendingRankVisualChanged;
+        }
+        press.PendingVisualOwners = [];
     }
 
     private static bool SameRankTarget(GroupRankTarget first, GroupRankTarget second) =>
@@ -284,6 +423,12 @@ public partial class WorkspaceSidebar
     private void ReleaseSidebarGroupRankGrip(object? sender, PointerReleasedEventArgs args)
     {
         if (_groupRankPress is not { } press || !ReferenceEquals(args.Pointer, press.Pointer)) return;
+        var pending = press.PendingRelease;
+        if (pending is not null && !MatchesPendingRankRelease(press, pending, args))
+        {
+            CancelSidebarGroupRankGrip();
+            return;
+        }
         if (args.GetCurrentPoint(press.Source.Grip).Properties.IsLeftButtonPressed) return;
         var target = press.Receipt is not null && args.KeyModifiers == KeyModifiers.None &&
             ReferenceEquals(args.Pointer.Captured, press.Source.Grip) && OwnsRankPress(press)
@@ -297,7 +442,8 @@ public partial class WorkspaceSidebar
         using (receipt)
         {
             if (target is null || preview is null || !SameRankTarget(target, preview) ||
-                !OwnsRankPress(press) || !MountedRankTarget(press, target)) return;
+                !OwnsRankPress(press) || !MountedRankTarget(press, target) ||
+                (pending is not null && !MatchesPendingRankVisuals(press, pending))) return;
             press.Owner.CommitSidebarGroupRankDrag(press.Scope, receipt, press.Source.Section, target.Section, target.AtTop,
                 beforeAdjacentOrdinary: target.Ordinary is not null);
         }
@@ -321,15 +467,21 @@ public partial class WorkspaceSidebar
     private void OnRankGripDetached(object? sender, VisualTreeAttachmentEventArgs args) => CancelSidebarGroupRankGrip();
     private void CancelRankOnEscape(object? sender, KeyEventArgs args)
     {
-        if (_groupRankPress is null || args.Key != Key.Escape || args.KeyModifiers != KeyModifiers.None) return;
-        CancelSidebarGroupRankGrip();
-        args.Handled = true;
+        if (_groupRankPress is not { } press) return;
+        if (args.Key == Key.Escape && args.KeyModifiers == KeyModifiers.None)
+        {
+            CancelSidebarGroupRankGrip();
+            args.Handled = true;
+        }
+        else if (press.PendingRelease is not null)
+            CancelSidebarGroupRankGrip(); // Competing key input remains ordinary, unconsumed input.
     }
 
     private void CancelSidebarGroupRankGrip()
     {
         if (_groupRankPress is not { } press) return;
         _groupRankPress = null;
+        ClearPendingRankRelease(press);
         ClearGroupRankPaint();
         press.Owner.PropertyChanged -= OnRankOwnerChanged;
         press.Owner.Threads.CollectionChanged -= OnRankCollectionChanged;
