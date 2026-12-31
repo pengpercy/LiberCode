@@ -248,8 +248,12 @@ public sealed class ProjectMachine(string? host = null, ProjectCommand? command 
         try
         {
             using var stop = token.Register(StopOwnedProcess);
-            output = stdoutEncoding is null ? process.StandardOutput.ReadToEndAsync(token) :
-                ReadEncodedOutputAsync(process.StandardOutput.BaseStream, stdoutEncoding, token, maximumOutputBytes);
+            if (stdoutEncoding is not null)
+                output = ReadEncodedOutputAsync(process.StandardOutput.BaseStream, stdoutEncoding, token, maximumOutputBytes);
+            else if (maximumOutputBytes is int stdoutLimit)
+                output = ReadBoundedDefaultOutputAsync(process.StandardOutput.BaseStream, stdoutLimit, token);
+            else
+                output = process.StandardOutput.ReadToEndAsync(token);
             var errorLimit = IsGit(start.FileName)
                 ? maximumGitErrorBytes ?? (stdoutEncoding == Encoding.Latin1 ? maximumOutputBytes : null)
                 : null;
@@ -364,6 +368,30 @@ public sealed class ProjectMachine(string? host = null, ProjectCommand? command 
         // replacement character for a multibyte sequence cut by the cap.
         using var reader = new StreamReader(bytes, Encoding.UTF8);
         return new(reader.ReadToEnd(), limit, overflow);
+    }
+
+    private static async Task<string> ReadBoundedDefaultOutputAsync(Stream output, int maximum, CancellationToken token)
+    {
+        using var bytes = new MemoryStream();
+        var buffer = new byte[16 * 1024];
+        long observed = 0;
+        while (await output.ReadAsync(buffer.AsMemory(), token).ConfigureAwait(false) is var read && read > 0)
+        {
+            observed += read;
+            // Drain after overflow so finite children can finish without a
+            // blocked stdout pipe. Retain only bytes within the raw budget.
+            if (observed <= maximum) bytes.Write(buffer, 0, read);
+        }
+        token.ThrowIfCancellationRequested();
+        if (observed > maximum)
+            throw new InvalidDataException(FormattableString.Invariant(
+                $"Process stdout produced {observed} bytes, exceeding the {maximum} byte limit"));
+
+        // Preserve Process.StandardOutput's default UTF-8 fallback and BOM
+        // detection; the separately specified encoding path remains literal.
+        bytes.Position = 0;
+        using var reader = new StreamReader(bytes, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+        return await reader.ReadToEndAsync(token).ConfigureAwait(false);
     }
 
     private static async Task<string> ReadEncodedOutputAsync(Stream output, Encoding encoding, CancellationToken token,

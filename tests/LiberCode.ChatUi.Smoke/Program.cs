@@ -11,6 +11,12 @@ if (args is ["--only", "native-main-workspace-zoom"] or ["--only", "native-main-
 if (args is ["--only", "native-desktop-exit-pending-draft"] or ["--only", "native-desktop-exit-pending-draft", "--dark"] or ["--dark", "--only", "native-desktop-exit-pending-draft"])
     return ChatControlChecks.NativeDesktopExitPendingDraft(args.Contains("--dark", StringComparer.Ordinal));
 
+if (args is [ChatControlChecks.DefaultOutputLimit134ProbeSwitch, var limitVariant])
+    return await ChatControlChecks.NativeProcessDefaultOutputLimit134Probe(limitVariant);
+
+if (args is [ChatControlChecks.DefaultOutputLimit134GuardProbeSwitch, var limitGuardVariant])
+    return await ChatControlChecks.NativeProcessDefaultOutputLimit134GuardProbe(limitGuardVariant);
+
 if (args is [ChatControlChecks.StdinBeforeExitProbeSwitch])
     return await ChatControlChecks.NativeProcessStdinEchoProbe();
 
@@ -28,6 +34,16 @@ Application.Current!.RequestedThemeVariant = args.Contains("--dark", StringCompa
     ? ThemeVariant.Dark : ThemeVariant.Light;
 var onlyIndex = Array.IndexOf(args, "--only");
 var only = onlyIndex < 0 ? null : args.ElementAtOrDefault(onlyIndex + 1);
+if (only == "native-process-default-output-limit-134")
+{
+    ChatControlChecks.NativeProcessDefaultOutputLimit134();
+    return 0;
+}
+if (only == "native-process-default-output-limit-134-guards")
+{
+    ChatControlChecks.NativeProcessDefaultOutputLimit134Guards();
+    return 0;
+}
 if (only == "native-process-stdin-before-exit")
 {
     ChatControlChecks.NativeProcessStdinBeforeExit();
