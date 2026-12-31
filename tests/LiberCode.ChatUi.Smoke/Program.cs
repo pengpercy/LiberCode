@@ -2603,6 +2603,11 @@ if (only == "native-terminal-sgr-extra-styles")
     ChatControlChecks.NativeTerminalSgrExtraStyles();
     return 0;
 }
+if (only == "native-terminal-frozen-palette-252")
+{
+    ChatControlChecks.NativeTerminalFrozenPalette252();
+    return 0;
+}
 if (only == "native-terminal-program-display-colors")
 {
     ChatControlChecks.NativeTerminalProgramDisplayColors();
