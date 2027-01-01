@@ -245,12 +245,109 @@ public sealed partial class MainWindowViewModel
 
     public void SetAutoSettle(ThreadRecord thread, bool enabled)
     {
+        // Existing callers may hold an older record for the same loaded local
+        // conversation. Resolve the current owner, but never reconstruct its
+        // persisted UI state or write unrelated lifecycle metadata.
         var current = Threads.FirstOrDefault(item => item.ThreadId == thread.ThreadId);
-        if (current is null || AutoSettleEnabled(current) == enabled ||
-            !TryCommitThreadLifecycle(current, CaptureThreadUiState(current) with { AutoSettleEnabled = enabled })) return;
-        if (enabled) _autoSettleDisabled.Remove(current.ThreadId);
-        else _autoSettleDisabled.Add(current.ThreadId);
-        UpdateThreadRows();
+        if (current is null || current.ProjectId != thread.ProjectId) return;
+        TrySetSidebarAutoSettle(current, _threadUiStates.GetValueOrDefault(current.ThreadId), enabled);
+    }
+
+    private bool OwnsSidebarAutoSettleOwner(ThreadRecord thread, ThreadUiState? expectedState) =>
+        !IsOrchestrationClosing && !IsScheduledWorker && !IsImportedPreview &&
+        Threads.Any(item => ReferenceEquals(item, thread)) &&
+        ReferenceEquals(_threadUiStates.GetValueOrDefault(thread.ThreadId), expectedState) &&
+        thread.ImportedConversation is null && thread.LocalSideChatParentId is null &&
+        IsAvailableLocalThread(thread) &&
+        (PersistentEngine is null || !IsStaticPreview && thread.DeviceLabel == Environment.MachineName);
+
+    private bool OwnsSidebarAutoSettleRow(ThreadRow row, ThreadUiState? expectedState) =>
+        OwnsSidebarAutoSettleOwner(row.Thread, expectedState) &&
+        Projects.Any(project => ReferenceEquals(project, row.Project) && !project.IsRemote && !project.IsArchived) &&
+        (RecentThreads.Any(item => ReferenceEquals(item, row)) ||
+         SnoozedThreads.Any(item => ReferenceEquals(item, row)) ||
+         RunningThreads.Any(item => ReferenceEquals(item, row)) ||
+         SettledThreads.Any(item => ReferenceEquals(item, row)) ||
+         SearchResults.Any(item => ReferenceEquals(item.Row, row)));
+
+    // A physical menu belongs to the exact mounted row, prior UI-state
+    // instance, and alternative preference selected at that moment.
+    internal Action? CaptureSidebarAutoSettle(ThreadRow row, bool enabled)
+    {
+        var expectedState = _threadUiStates.GetValueOrDefault(row.Thread.ThreadId);
+        if (!OwnsSidebarAutoSettleRow(row, expectedState) || AutoSettleEnabled(row.Thread) == enabled) return null;
+        return () =>
+        {
+            if (OwnsSidebarAutoSettleRow(row, expectedState))
+                TrySetSidebarAutoSettle(row.Thread, expectedState, enabled);
+        };
+    }
+
+    private void TrySetSidebarAutoSettle(ThreadRecord thread, ThreadUiState? expectedState, bool enabled)
+    {
+        if (!OwnsSidebarAutoSettleOwner(thread, expectedState) || AutoSettleEnabled(thread) == enabled) return;
+        if (PersistentEngine is not { } store)
+        {
+            // In-memory demo preference has no durable or scheduler authority.
+            ApplySidebarAutoSettlePreference(thread.ThreadId, enabled);
+            UpdateThreadRows();
+            return;
+        }
+
+        try
+        {
+            if (store.TrySetSidebarAutoSettle(thread, expectedState, enabled, out var applied))
+            {
+                var prior = expectedState ?? new ThreadUiState(false, false, false, null, true, null, null, null);
+                if (applied is not null && applied == (prior with { AutoSettleEnabled = enabled }) &&
+                    SameSidebarAutoSettleDeadline(applied.SnoozedUntil, prior.SnoozedUntil) &&
+                    SameSidebarAutoSettleDeadline(applied.SettledAt, prior.SettledAt) &&
+                    OwnsSidebarAutoSettleOwner(thread, expectedState))
+                {
+                    _threadUiStates[thread.ThreadId] = applied;
+                    ApplySidebarAutoSettlePreference(thread.ThreadId, enabled);
+                    UpdateThreadRows();
+                }
+                return;
+            }
+
+            // A failed stale choice never uses a fresh read to retry its write.
+            // Only refresh fields that this same verified ordinary owner can
+            // safely project without taking over a peer's lifecycle/checkout.
+            if (!OwnsSidebarAutoSettleOwner(thread, expectedState) ||
+                !store.TryReadSidebarAutoSettleState(thread, out var fresh) || fresh is null ||
+                !OwnsSidebarAutoSettleOwner(thread, expectedState)) return;
+            var baseline = expectedState ?? new ThreadUiState(false, false, false, null, true, null, null, null);
+            if (fresh.IsPinned != baseline.IsPinned || fresh.IsSettled != baseline.IsSettled ||
+                fresh.IsArchived != baseline.IsArchived || fresh.WorktreePath != baseline.WorktreePath ||
+                !SameSidebarAutoSettleDeadline(fresh.SettledAt, baseline.SettledAt) ||
+                fresh.SnoozedUntil is { } elapsed && elapsed <= DateTimeOffset.UtcNow)
+                return;
+            // A known current deadline can be projected as already stored; do
+            // not synthesize a wake, clear, or new auto-settlement receipt.
+            _threadUiStates[thread.ThreadId] = fresh;
+            ApplySidebarAutoSettlePreference(thread.ThreadId, fresh.AutoSettleEnabled);
+            DateTimeOffset? visibleDeadline = _snoozes.TryGetValue(thread.ThreadId, out var priorDeadline) ? priorDeadline : null;
+            if (!SameSidebarAutoSettleDeadline(visibleDeadline, fresh.SnoozedUntil))
+                ApplySidebarSnooze(thread.ThreadId, fresh.SnoozedUntil);
+            UpdateThreadRows();
+        }
+        catch (Exception error) when (error is DbException or IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException)
+        {
+            AppDiagnostics.Event("sidebar.auto_settle_preference_failed", error);
+        }
+    }
+
+    private static bool SameSidebarAutoSettleDeadline(DateTimeOffset? left, DateTimeOffset? right) =>
+        left is { } value ? right is { } expected && value.EqualsExact(expected) : right is null;
+
+    private void ApplySidebarAutoSettlePreference(string id, bool enabled)
+    {
+        // A previously observed snooze generation cannot survive a changed
+        // opt-out preference, even if the displayed deadline stayed identical.
+        _sidebarSnoozeWakeClaims.Remove(id);
+        if (enabled) _autoSettleDisabled.Remove(id);
+        else _autoSettleDisabled.Add(id);
     }
 
     // Observe each newly projected owner once, without an SQLite read per

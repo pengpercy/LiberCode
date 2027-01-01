@@ -1322,9 +1322,21 @@ public partial class WorkspaceSidebar : UserControl
             if (!row.IsRunning && thread.Status == ThreadStatus.Completed)
                 Add(menu, "标记为未读", () => workspace.MarkUnread(thread));
             AddProjectFilterMenu(menu, workspace, thread);
-            var auto = Add(menu, "自动收尾");
-            Add(auto, "启用", () => workspace.SetAutoSettle(thread, true), !workspace.AutoSettleEnabled(thread));
-            Add(auto, "停用", () => workspace.SetAutoSettle(thread, false), workspace.AutoSettleEnabled(thread));
+            var enableAutoSettle = workspace.CaptureSidebarAutoSettle(row, true);
+            var disableAutoSettle = workspace.CaptureSidebarAutoSettle(row, false);
+            var auto = Add(menu, "自动收尾", enabled: enableAutoSettle is not null || disableAutoSettle is not null);
+            Add(auto, "启用", () =>
+            {
+                if (ReferenceEquals(Workspace, workspace) && button.IsAttachedToVisualTree() &&
+                    button.IsEffectivelyVisible && ReferenceEquals(button.DataContext, originalMenuContext))
+                    enableAutoSettle?.Invoke();
+            }, enableAutoSettle is not null);
+            Add(auto, "停用", () =>
+            {
+                if (ReferenceEquals(Workspace, workspace) && button.IsAttachedToVisualTree() &&
+                    button.IsEffectivelyVisible && ReferenceEquals(button.DataContext, originalMenuContext))
+                    disableAutoSettle?.Invoke();
+            }, disableAutoSettle is not null);
             var copy = Add(menu, "复制");
             if (ReferenceEquals(button.DataContext, originalMenuContext) &&
                 TopLevel.GetTopLevel(this) is { } owner &&

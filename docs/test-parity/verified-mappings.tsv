@@ -71,7 +71,7 @@ dc01c812089ae2af	apps/server/src/orchestration-v2/FoundationPersistence.test.ts	
 726edd86e44ba1f9	apps/server/src/orchestration-v2/FoundationPersistence.test.ts	3677	partial_verified	T3NativeFoundationPersistenceTests	诱发失败后已有本机写入能继续，不是取消/发布的处理。
 7707b6920cd7abaf	apps/server/src/orchestration-v2/Orchestrator.control-reads.test.ts	507	gap_confirmed		原生 SQLite 线程没有 T3 lastVisitedAt/completion watermark。
 1f6301e86d5db32c	apps/server/src/orchestration-v2/Orchestrator.control-reads.test.ts	620	partial_verified	T3NativeControlReadProjectionTests	保留计划 snooze 及独立未读/终态的已保存字段，不执行网页标记未读。
-e67b1362ef57842c	apps/server/src/orchestration-v2/Orchestrator.control-reads.test.ts	650	partial_verified	T3NativeControlReadProjectionTests	实际本机精确查询线程与事件时不读取无关破损历史，不复刻 T3 控制派发。
+e67b1362ef57842c	apps/server/src/orchestration-v2/Orchestrator.control-reads.test.ts	650	partial_verified	T3NativeControlReadProjectionTests; ChatControlChecks.NativeAutoSettleOptOut650; ChatControlChecks.NativeAutoSettleOptOutCas650	实际本机精确查询线程与事件时不读取无关破损历史，不复刻 T3 控制派发。 冻结 674–685 显式 false/true 偏好：Linux 原生双主题真实菜单启停、重开恢复；旧菜单拒绝覆盖同会话其他窗口的新排序/分支/暂缓期限，可信状态只读刷新后新菜单仅改偏好位；直接 SQLite CAS 拒绝陈旧、删除、非本机/侧聊/非普通项目归属，原始历史和全局显式开关不变。不声称 T3 控制派发、历史事件投影或其他平台等价。
 85ddaac10a5cd360	apps/server/src/orchestration-v2/Orchestrator.control-reads.test.ts	1883	gap_confirmed		原生生成线程 ID，不按同一 T3 命令 ID 幂等 create 回执。
 045a6aa2d9706500	apps/server/src/orchestration-v2/Orchestrator.control-reads.test.ts	2194	gap_confirmed		没有此上游原生命令 ID 复用合同。
 0ce3559007150365	apps/server/src/orchestration-v2/Orchestrator.control-reads.test.ts	2224	partial_verified	T3NativeControlReadProjectionTests	原生重复读取终态和回执不修改字节，不等价显式服务端 settle 命令。
@@ -2013,7 +2013,7 @@ fe2688a12a6ebdae	packages/client-runtime/src/state/terminalSession.test.ts	366	p
 6c3bac80ad6848f4	packages/client-runtime/src/state/threadCommands.test.ts	209	gap_confirmed		未证明 T3 的远端历史加载和同线程发信交错语义。
 1e837744b4245825	packages/client-runtime/src/state/threadCommands.test.ts	278	gap_confirmed		没有对应拒绝 RPC 后回收 pending 状态的 T3 事件合同。
 e54a3a4c08fd5d4d	packages/client-runtime/src/state/threadCommands.test.ts	325	gap_confirmed		未实现 T3 的独立 pending lookup 和并行 Stop RPC 生命周期。
-ade37171778dbc79	packages/client-runtime/src/state/threadCommands.test.ts	347	partial_verified	ChatControlChecks.ThreadCommands	确认本机原子写入、持久化和写失败不变；不是远端回复前呈现和远端回滚测试。
+ade37171778dbc79	packages/client-runtime/src/state/threadCommands.test.ts	347	partial_verified	ChatControlChecks.ThreadCommands; ChatControlChecks.NativeDirectSnoozeExactOwnerBoundary	确认本机原子写入、持久化和写失败不变；不是远端回复前呈现和远端回滚测试。 本机正向动作必须传当前精确记录；旧创建对象拒绝，不扩大为新的 Snooze 代次；双主题保持原有持久化、拒绝写入及回读断言，并独立验证显式 OFF/ON 旧对象与新动作。
 af33ff3f3af692a4	packages/client-runtime/src/state/threadCommands.test.ts	397	gap_confirmed		本机 SQLite 重启恢复与 T3 的远程回复及连接恢复顺序不相同。
 3e442bde4dfe04b9	packages/client-runtime/src/state/threadCommands.test.ts	426	gap_confirmed		没有远端 ACK 后等待 shell 遥测数据同步的合并合同。
 12c4fd74d6855986	packages/client-runtime/src/state/threadCommands.test.ts	515	gap_confirmed		未实现同一远端 shell 可达后补发的持久化 outbox。

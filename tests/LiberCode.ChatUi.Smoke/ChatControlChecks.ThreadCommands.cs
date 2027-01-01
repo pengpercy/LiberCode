@@ -23,15 +23,23 @@ internal static partial class ChatControlChecks
             ThreadUiState State(ThreadRecord reference) => store.ReadThreadUiStates()[reference.ThreadId];
             var wake = DateTimeOffset.UtcNow.AddHours(1);
 
+            Require(!ReferenceEquals(first, Row(first)) && first.ThreadId == Row(first).ThreadId &&
+                first.ProjectId == Row(first).ProjectId && !vm.IsSnoozed(Row(first)) &&
+                !store.ReadThreadUiStates().ContainsKey(first.ThreadId),
+                "same local direct caller snapshot after native workspace load, no prior snooze state");
+            Console.WriteLine("Native direct local Snooze compatibility preflight: same local owner, prior record from creation, independently loaded row, no prior snooze.");
             vm.Snooze(first, wake);
+            Require(!vm.IsSnoozed(Row(first)) && !store.ReadThreadUiStates().ContainsKey(first.ThreadId),
+                "obsolete creation record must not acquire a new snooze or a durable UI row");
+            vm.Snooze(Row(first), wake);
             Require(vm.IsSnoozed(Row(first)) && State(first).SnoozedUntil == wake, "local snooze updates the row and committed wake");
-            vm.Snooze(first, DateTimeOffset.UtcNow.AddMinutes(-1));
+            vm.Snooze(Row(first), DateTimeOffset.UtcNow.AddMinutes(-1));
             Require(State(first).SnoozedUntil == wake, "invalid past snooze cannot erase the existing wake");
-            vm.Snooze(first, null);
+            vm.Snooze(Row(first), null);
             Require(!vm.IsSnoozed(Row(first)) && State(first).SnoozedUntil is null, "local unsnooze removes the wake from row and DB");
 
             vm.SetPinned(first, true);
-            vm.Snooze(first, wake);
+            vm.Snooze(Row(first), wake);
             vm.SetSettled(first, true);
             Require(Row(first) is { IsSettled: true, IsPinned: false } && !vm.IsSnoozed(Row(first)) &&
                 State(first) is { IsSettled: true, IsPinned: false, SnoozedUntil: null, SettledAt: not null },
@@ -40,7 +48,7 @@ internal static partial class ChatControlChecks
             Require(!Row(first).IsSettled && State(first).SettledAt is null, "unsettling clears the persisted settlement timestamp");
 
             vm.SetSettled(first, true);
-            vm.Snooze(first, wake);
+            vm.Snooze(Row(first), wake);
             vm.SetPinned(first, true);
             Require(Row(first) is { IsPinned: true, IsSettled: false } &&
                 State(first) is { IsPinned: true, IsSettled: false, SettledAt: null, SnoozedUntil: null },
@@ -64,8 +72,8 @@ internal static partial class ChatControlChecks
                 command.ExecuteNonQuery();
                 vm.SetPinned(first, true);
                 vm.SetSettled(first, true);
-                vm.Snooze(first, wake);
-                vm.SetAutoSettle(first, true);
+                vm.Snooze(Row(first), wake);
+                vm.SetAutoSettle(Row(first), true);
                 Require(Row(first) is { IsPinned: false, IsSettled: false } && !vm.IsSnoozed(Row(first)) && !vm.AutoSettleEnabled(Row(first)) &&
                     State(first) is { IsPinned: false, IsSettled: false, SnoozedUntil: null, AutoSettleEnabled: false },
                     "a rejected app-owned SQLite write leaves visible and durable placement unchanged");
@@ -73,7 +81,7 @@ internal static partial class ChatControlChecks
                 command.ExecuteNonQuery();
             }
 
-            vm.Snooze(first, wake);
+            vm.Snooze(Row(first), wake);
             vm.SetSettled(second, true);
             using var reopened = new SqliteOrchestrationEngine(database);
             var afterRestart = reopened.ReadThreadUiStates();
