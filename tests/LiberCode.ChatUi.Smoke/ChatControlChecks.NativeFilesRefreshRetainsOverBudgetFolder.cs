@@ -1,5 +1,4 @@
 using System.Collections.Specialized;
-using System.Reflection;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.VisualTree;
@@ -15,7 +14,6 @@ internal static partial class ChatControlChecks
     {
         // Native regression: Refresh must honor the same loaded-child limit as
         // first disclosure. This does not claim a new upstream or 50k match.
-        const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
         const string project = "bounded-loaded-child-refresh";
         using var fixture = new TempInspectorFindDirectory();
         var repo = fixture.Root.CreateSubdirectory("checkout");
@@ -35,7 +33,7 @@ internal static partial class ChatControlChecks
         var peer = store.CreateThread(peerProject, "Other fixture", "Independent Files owner", Selection);
         var owner = store.CreateThread(project, "Fixture", "Bounded loaded folder", Selection);
         var vm = new MainWindowViewModel(store) { ActiveThread = owner, IsRightPanelOpen = true, IsTerminalOpen = false };
-        typeof(SettingsViewModel).GetMethod("StopProviderBackgroundRefresh", hidden)!.Invoke(vm.Settings, null);
+        vm.Settings.StopProviderBackgroundRefresh();
         var window = new MainWindow { Width = 1360, Height = 900, DataContext = vm };
         try
         {
@@ -158,7 +156,7 @@ internal static partial class ChatControlChecks
         finally
         {
             window.Close();
-            typeof(MainWindowViewModel).GetMethod("CloseOrchestration", hidden)!.Invoke(vm, null);
+            vm.CloseOrchestration();
         }
         static string PathKey(FileTreeNode node) => node.RelativePath.Replace('\\', '/');
     }

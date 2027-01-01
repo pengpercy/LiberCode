@@ -827,8 +827,14 @@ public sealed partial class MainWindowViewModel
     {
         // A same-owner visible refresh retains the user's outstanding folder
         // disclosures until the admitted listing is ready to replace them.
-        if (_fileTreeReload is not { } owner || _fileTreeDirectoryLoadSurface is not { } surface ||
-            !OwnsPendingFolderRefreshSurface(owner, surface))
+        if (_fileTreeReload is { } owner && _fileTreeDirectoryLoadSurface is { } surface &&
+            OwnsPendingFolderRefreshSurface(owner, surface))
+        {
+            // Only this explicit toolbar command retries visible failed disclosures.
+            // If a synchronous observer changes the surface, do not refresh its replacement.
+            if (!RetryFailedExpandedFoldersOnExplicitRefresh(owner, surface)) return;
+        }
+        else
             RetireFileTreeDirectoryLoads();
         EnsureFileTreeLoaded(forceRefresh: true);
     }

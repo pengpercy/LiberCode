@@ -1,4 +1,3 @@
-using System.Reflection;
 using Avalonia.Controls;
 using Avalonia.VisualTree;
 using LiberCode.Core.Persistence;
@@ -13,7 +12,6 @@ internal static partial class ChatControlChecks
     {
         // Frozen useDirectoryEntries.browser.test.tsx (6f3cf53c58471e40):
         // fail the first real folder read; retry only through another disclosure.
-        const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
         using var fixture = new TempInspectorFindDirectory();
         var repo = fixture.Root.CreateSubdirectory("checkout").FullName;
         var src = Directory.CreateDirectory(Path.Combine(repo, "src")).FullName;
@@ -29,7 +27,7 @@ internal static partial class ChatControlChecks
         store.WriteSetting("project.location:" + project, repo);
         var thread = store.CreateThread(project, "Fixture", "Files folder retry", Selection);
         var vm = new MainWindowViewModel(store) { ActiveThread = thread, IsRightPanelOpen = true, IsTerminalOpen = false };
-        typeof(SettingsViewModel).GetMethod("StopProviderBackgroundRefresh", hidden)!.Invoke(vm.Settings, null);
+        vm.Settings.StopProviderBackgroundRefresh();
         var window = new MainWindow { Width = 1360, Height = 900, DataContext = vm };
         try
         {
@@ -115,7 +113,7 @@ internal static partial class ChatControlChecks
         finally
         {
             window.Close();
-            typeof(MainWindowViewModel).GetMethod("CloseOrchestration", hidden)!.Invoke(vm, null);
+            vm.CloseOrchestration();
         }
     }
 }

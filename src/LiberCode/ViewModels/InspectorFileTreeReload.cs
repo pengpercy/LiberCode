@@ -152,6 +152,47 @@ public sealed partial class MainWindowViewModel
         IsRightPanelOpen && IsFilesTab && IsFileTreeVisible && !IsFileContentSearchMode &&
         !IsImportedPreview && string.IsNullOrWhiteSpace(FileTreeSearchQuery);
 
+    private bool RetryFailedExpandedFoldersOnExplicitRefresh(FileTreeReloadOwner owner, object surface)
+    {
+        var epoch = _fileTreeDirectoryRetirementEpoch;
+        var rows = VisibleFileTreeNodes.Where(row => Eligible(row)).Take(MaximumPendingFolderRows).ToArray();
+        // IsDirectoryLoading notifications are synchronous. If a subscriber
+        // collapses/reopens another captured row, preserve that newer intent
+        // rather than starting a second read from the original click.
+        HashSet<FileTreeNode> changed = new(ReferenceEqualityComparer.Instance);
+        void Observe(object? sender, PropertyChangedEventArgs args)
+        {
+            if (sender is FileTreeNode row && args.PropertyName is nameof(FileTreeNode.IsExpanded) or
+                nameof(FileTreeNode.IsDirectoryLoading) or nameof(FileTreeNode.HasDirectoryLoadError))
+                changed.Add(row);
+        }
+        foreach (var row in rows) row.PropertyChanged += Observe;
+        try
+        {
+            foreach (var row in rows)
+            {
+                if (!OwnsRefresh()) return false;
+                if (changed.Contains(row) || !Eligible(row)) continue;
+                // Use the normal two-worker/16-pending route and ordinary
+                // path checks. The existing root-refresh transfer can carry
+                // only this pending disclosure, not a new automatic retry.
+                StartExpandedLocalFolder(owner, row);
+            }
+            return OwnsRefresh();
+        }
+        finally
+        {
+            foreach (var row in rows) row.PropertyChanged -= Observe;
+        }
+
+        bool OwnsRefresh() => _fileTreeDirectoryRetirementEpoch == epoch &&
+            OwnsPendingFolderRefreshSurface(owner, surface);
+
+        bool Eligible(FileTreeNode row) => row.IsDirectory && row.IsExpanded &&
+            row.HasDirectoryLoadError && !row.IsDirectoryLoading && !row.ChildrenLoaded &&
+            row.Children.Count == 0 && IsVisibleDirectoryOwner(owner, row, surface);
+    }
+
     private Dictionary<string, FolderReadAttempt> CapturePendingFolderRefresh(FileTreeReloadOwner owner)
     {
         Dictionary<string, FolderReadAttempt> pending = new(StringComparer.Ordinal);

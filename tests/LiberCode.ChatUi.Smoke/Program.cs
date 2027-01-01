@@ -1711,6 +1711,16 @@ if (only == "native-login-wrapper29-lexical")
     ChatControlChecks.NativeLoginWrapper29Lexical();
     return 0;
 }
+if (only == "native-files-failed-refresh200")
+{
+    ChatControlChecks.NativeFilesFailedRefresh200();
+    return 0;
+}
+if (only == "native-files-failed-refresh200-guards")
+{
+    ChatControlChecks.NativeFilesFailedRefresh200Guards();
+    return 0;
+}
 if (only == "native-unpin-undo-state-retirement")
 {
     ChatControlChecks.NativeUnpinUndoStateRetirement();
