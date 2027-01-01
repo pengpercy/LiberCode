@@ -1,4 +1,5 @@
 using System.Data.Common;
+using Stopwatch = System.Diagnostics.Stopwatch;
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -59,6 +60,7 @@ public sealed record ThreadRow(ThreadRecord Thread, bool IsSelected, string Stat
         : null;
     public bool HasWideHoverCard => Worktree is not null || HasBranchMismatch;
     public DateTimeOffset? SnoozedUntil { get; init; }
+    internal SidebarSnoozeWakeClaim? SnoozeWakeClaim { get; init; }
     public string RestoreAction => UiText.T(SnoozedUntil is null ? "撤销收尾" : "唤醒会话");
     public bool IsUnread { get; init; }
     public bool HasPlanReady { get; init; }
@@ -78,6 +80,17 @@ public sealed record ThreadRow(ThreadRecord Thread, bool IsSelected, string Stat
                 Thread.Turns.LastOrDefault()?.Execution?.UsageLimit is null));
     public string? GroupName { get; init; }
     public string ProjectLabel => GroupName ?? Project.Name;
+}
+
+// A projected row owns an observation, not just a timestamp. Keep reference
+// identity even when a peer returns to the exact same displayed deadline.
+internal sealed class SidebarSnoozeWakeClaim(ThreadRecord thread, ThreadUiState? state,
+    DateTimeOffset deadline, AutoSettleSnoozeObservation? observation)
+{
+    public ThreadRecord Thread { get; } = thread;
+    public ThreadUiState? State { get; } = state;
+    public DateTimeOffset Deadline { get; } = deadline;
+    public AutoSettleSnoozeObservation? Observation { get; } = observation;
 }
 
 public enum WorkspaceOverlay
@@ -240,12 +253,140 @@ public sealed partial class MainWindowViewModel
         UpdateThreadRows();
     }
 
+    // Observe each newly projected owner once, without an SQLite read per
+    // rerender. Excess or unreadable observations are held until a fresh
+    // user click can refresh that one owner, never granted a broad fallback.
+    private const int SidebarSnoozeObservationLimit = 64;
+    private readonly Dictionary<string, SidebarSnoozeWakeClaim> _sidebarSnoozeWakeClaims = new(StringComparer.Ordinal);
+
+    private void RefreshSidebarSnoozeWakeClaims(DateTimeOffset now)
+    {
+        foreach (var id in _sidebarSnoozeWakeClaims.Keys.Where(id =>
+                     !_snoozes.TryGetValue(id, out var deadline) || deadline <= now).ToArray())
+            _sidebarSnoozeWakeClaims.Remove(id);
+        if (_snoozes.Count == 0) return;
+
+        var remaining = SidebarSnoozeObservationLimit;
+        var began = Stopwatch.GetTimestamp();
+        foreach (var thread in Threads)
+        {
+            if (!_snoozes.TryGetValue(thread.ThreadId, out var deadline) || deadline <= now) continue;
+            var state = _threadUiStates.GetValueOrDefault(thread.ThreadId);
+            if (_sidebarSnoozeWakeClaims.TryGetValue(thread.ThreadId, out var current) &&
+                ReferenceEquals(current.Thread, thread) && ReferenceEquals(current.State, state) &&
+                current.Deadline.EqualsExact(deadline)) continue;
+
+            var allowRead = remaining > 0 && Stopwatch.GetElapsedTime(began) < TimeSpan.FromMilliseconds(150);
+            if (allowRead) remaining--;
+            var observed = ObserveSidebarSnoozeWake(thread, state, deadline, allowRead);
+            _sidebarSnoozeWakeClaims[thread.ThreadId] = observed;
+            // A single SQLite read may hit its lock timeout. Never queue the
+            // remaining observations behind that unavailable/stale store.
+            if (allowRead && state?.SnoozedUntil is { } stateDeadline && stateDeadline.EqualsExact(deadline) && PersistentEngine is not null &&
+                (observed.Observation is null || observed.Observation.Kind == AutoSettleSnoozeObservationKind.Denied))
+                remaining = 0;
+        }
+    }
+
+    private SidebarSnoozeWakeClaim ObserveSidebarSnoozeWake(ThreadRecord thread, ThreadUiState? state,
+        DateTimeOffset deadline, bool allowRead)
+    {
+        AutoSettleSnoozeObservation? observation = null;
+        if (allowRead && !IsOrchestrationClosing && !IsScheduledWorker && !IsImportedPreview &&
+            PersistentEngine is { } store && state is { SnoozedUntil: { } stateDeadline } && stateDeadline.EqualsExact(deadline))
+        {
+            try { observation = store.ReadAutoSettleSnoozeObservation(thread, state); }
+            catch (Exception error) when (error is DbException or IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException)
+            { AppDiagnostics.Event("sidebar.snooze_observation_failed", error); }
+        }
+        return new(thread, state, deadline, observation);
+    }
+
+    private bool OwnsSidebarWakeRow(ThreadRow row, SidebarSnoozeWakeClaim claim) =>
+        !IsOrchestrationClosing && !IsScheduledWorker && !IsImportedPreview &&
+        claim.Deadline > DateTimeOffset.UtcNow && ReferenceEquals(row.SnoozeWakeClaim, claim) &&
+        ReferenceEquals(row.Thread, claim.Thread) && Threads.Any(thread => ReferenceEquals(thread, claim.Thread)) &&
+        ReferenceEquals(_sidebarSnoozeWakeClaims.GetValueOrDefault(claim.Thread.ThreadId), claim) &&
+        ReferenceEquals(_threadUiStates.GetValueOrDefault(claim.Thread.ThreadId), claim.State) &&
+        _snoozes.TryGetValue(claim.Thread.ThreadId, out var currentDeadline) && currentDeadline.EqualsExact(claim.Deadline) &&
+        (RecentThreads.Any(item => ReferenceEquals(item, row)) ||
+         SnoozedThreads.Any(item => ReferenceEquals(item, row)) ||
+         RunningThreads.Any(item => ReferenceEquals(item, row)) ||
+         SettledThreads.Any(item => ReferenceEquals(item, row)) ||
+         SearchResults.Any(item => ReferenceEquals(item.Row, row)));
+
     internal void WakeSidebarRow(ThreadRow row)
     {
-        if (row.SnoozedUntil is { } wake && wake > DateTimeOffset.UtcNow &&
-            _snoozes.GetValueOrDefault(row.Thread.ThreadId) == wake &&
-            SnoozedThreads.Any(candidate => ReferenceEquals(candidate, row)) &&
-            (IsSnoozedSectionOpen || row.IsSelected)) TrySnooze(row.Thread, null);
+        if (row.SnoozedUntil is { } deadline && row.SnoozeWakeClaim is { } claim &&
+            deadline.EqualsExact(claim.Deadline) && SnoozedThreads.Any(candidate => ReferenceEquals(candidate, row)) &&
+            (IsSnoozedSectionOpen || row.IsSelected))
+            TryWakeSidebarClaim(row, claim);
+    }
+
+    internal Action? CaptureSidebarWake(ThreadRow row)
+    {
+        if (row.SnoozeWakeClaim is not { } claim || !OwnsSidebarWakeRow(row, claim)) return null;
+        return () => TryWakeSidebarClaim(row, claim);
+    }
+
+    private void TryWakeSidebarClaim(ThreadRow row, SidebarSnoozeWakeClaim claim)
+    {
+        if (!OwnsSidebarWakeRow(row, claim)) return;
+        var thread = claim.Thread;
+        var id = thread.ThreadId;
+        var now = DateTimeOffset.UtcNow;
+        if (PersistentEngine is not { } store)
+        {
+            // In-memory demo follows its existing explicit wake path, with no
+            // durable automatic-settlement authority.
+            TrySnooze(thread, null);
+            return;
+        }
+
+        if (claim.State is { } state && claim.Observation is { } observation)
+        {
+            try
+            {
+                ThreadUiState? applied = null;
+                if (observation.Kind == AutoSettleSnoozeObservationKind.Tracked &&
+                    observation.Witness is { } witness)
+                    applied = store.TryWakeAutoSettleSidebarThread(thread, state, witness, now);
+                else if (observation.Kind == AutoSettleSnoozeObservationKind.Unsupported)
+                    // The existing explicit legacy wake is a snooze-only CAS,
+                    // never a broad write or an automatic-settlement receipt.
+                    applied = store.TryWakeUnobservedSidebarThread(thread, state, now);
+
+                if (applied is not null)
+                {
+                    _threadUiStates[id] = applied;
+                    ApplySidebarSnooze(id, applied.SnoozedUntil);
+                    UpdateThreadRows();
+                    return;
+                }
+            }
+            catch (Exception error) when (error is DbException or IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException)
+            { AppDiagnostics.Event("sidebar.snooze_wake_failed", error); }
+        }
+
+        // A stale/unobserved/denied action cannot acquire the newer receipt
+        // and use it in this click. Publish a new row observation for a
+        // subsequent explicit action only.
+        if (!OwnsSidebarWakeRow(row, claim)) return;
+        var refreshed = ObserveSidebarSnoozeWake(thread, claim.State, claim.Deadline, allowRead: true);
+        if (claim.State is { } prior && refreshed.Observation is
+            { Kind: AutoSettleSnoozeObservationKind.Denied, State: { } fresh } &&
+            (fresh with { SnoozedUntil = prior.SnoozedUntil }) == prior &&
+            (fresh.SnoozedUntil is not { } freshDeadline || !freshDeadline.EqualsExact(claim.Deadline)))
+        {
+            // The store proved this same owner and all other UI fields, but
+            // another actor changed the deadline. Only refresh the projected
+            // state; no stale click may wake the newly displayed snooze.
+            _threadUiStates[id] = fresh;
+            ApplySidebarSnooze(id, fresh.SnoozedUntil);
+        }
+        else
+            _sidebarSnoozeWakeClaims[id] = refreshed;
+        UpdateThreadRows();
     }
 
     public void Snooze(ThreadRecord thread, DateTimeOffset? until) => TrySnooze(thread, until);
@@ -253,11 +394,43 @@ public sealed partial class MainWindowViewModel
     private bool TrySnooze(ThreadRecord thread, DateTimeOffset? until)
     {
         var current = Threads.FirstOrDefault(item => item.ThreadId == thread.ThreadId);
-        if (current is null || (until is { } deadline && deadline <= DateTimeOffset.UtcNow)) return false;
+        var now = DateTimeOffset.UtcNow;
+        if (current is null || (until is { } deadline && deadline <= now)) return false;
         if (until is not null && (HasSidebarSnoozeApproval(current.ThreadId) ||
             _providerQuestions.GetValueOrDefault(current.ThreadId) is { Request.IsPending: true })) return false;
         var hadSnooze = _snoozes.TryGetValue(current.ThreadId, out var saved);
         if (hadSnooze ? saved == until : until is null) return false;
+
+        // The ordinary direct/custom snooze route can establish a new exact
+        // generation. The store returns the actual written state and witness
+        // atomically; never promote a generic/Undo/usage-limit clear.
+        if (until is { } observedDeadline && !IsStaticPreview && !IsImportedPreview &&
+            !IsScheduledWorker && !IsOrchestrationClosing && PersistentEngine is { } store)
+        {
+            if (!ReferenceEquals(current, thread)) return false;
+            try
+            {
+                var observation = store.TryWriteObservedAutoSettleSnooze(current,
+                    _threadUiStates.GetValueOrDefault(current.ThreadId), observedDeadline, now);
+                if (observation.Kind == AutoSettleSnoozeObservationKind.Denied) return false;
+                if (observation.Kind == AutoSettleSnoozeObservationKind.Tracked)
+                {
+                    if (observation.State is not { } applied || observation.Witness is null ||
+                        applied.SnoozedUntil is not { } appliedDeadline || !appliedDeadline.EqualsExact(observedDeadline)) return false;
+                    _threadUiStates[current.ThreadId] = applied;
+                    ApplySidebarSnooze(current.ThreadId, observedDeadline);
+                    _sidebarSnoozeWakeClaims[current.ThreadId] = new(current, applied, observedDeadline, observation);
+                    UpdateThreadRows();
+                    return true;
+                }
+            }
+            catch (Exception error) when (error is DbException or IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException)
+            {
+                AppDiagnostics.Event("sidebar.snooze_observed_write_failed", error);
+                return false;
+            }
+        }
+
         if (!TryCommitThreadLifecycle(current, CaptureThreadUiState(current) with { SnoozedUntil = until })) return false;
         ApplySidebarSnooze(current.ThreadId, until);
         UpdateThreadRows();
@@ -397,6 +570,7 @@ public sealed partial class MainWindowViewModel
 
     private void ApplySidebarSnooze(string threadId, DateTimeOffset? until)
     {
+        _sidebarSnoozeWakeClaims.Remove(threadId);
         if (until is { } deadline) _snoozes[threadId] = deadline;
         else if (!_snoozes.Remove(threadId)) return;
         ScheduleThreadSnoozeExpiry();
@@ -1273,6 +1447,7 @@ public sealed partial class MainWindowViewModel
         return new ThreadRow(thread, thread.ThreadId == ActiveThread?.ThreadId, UiText.T(label), phase != LocalThreadActivityPhase.Inactive)
         {
             Project = project,
+            SnoozeWakeClaim = _sidebarSnoozeWakeClaims.GetValueOrDefault(thread.ThreadId),
             CanOfferSnooze = phase switch
             {
                 LocalThreadActivityPhase.Inactive => !HasSidebarSnoozeApproval(thread.ThreadId),
@@ -1398,6 +1573,7 @@ public sealed partial class MainWindowViewModel
             _batchSelection.RemoveWhere(id => !IsInSidebarTagScope(id) ||
                 !Threads.Any(thread => thread.ThreadId == id && IsInSidebarProjectAndArchiveScope(thread)));
         var now = DateTimeOffset.UtcNow;
+        RefreshSidebarSnoozeWakeClaims(now);
         var recent = new List<ThreadRow>();
         var running = new List<ThreadRow>();
         var settled = new List<ThreadRow>();

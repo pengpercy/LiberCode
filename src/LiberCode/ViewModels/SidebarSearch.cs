@@ -226,7 +226,7 @@ public sealed partial class MainWindowViewModel
                     var current = ToThreadRow(byId[key].Entry.Thread);
                     var hintText = SidebarMessageHint(current.Thread, query, hit);
                     rows.Add(previous.TryGetValue(key, out var old) && old.Message == hit &&
-                        old.HintText == hintText ? old :
+                        old.HintText == hintText && ReferenceEquals(old.Row.SnoozeWakeClaim, current.SnoozeWakeClaim) ? old :
                         new(current, UiText.T(hit.AttachmentIndex is not null ? "文件" :
                             hit.IsUser ? "你" : "智能体"), hintText, query, hit));
                 }
@@ -354,6 +354,7 @@ public sealed partial class MainWindowViewModel
 
     private static bool SameSearchPresentation(ThreadRow prior, ThreadRow current) =>
         ReferenceEquals(prior.Thread, current.Thread) && ReferenceEquals(prior.Project, current.Project) &&
+        ReferenceEquals(prior.SnoozeWakeClaim, current.SnoozeWakeClaim) &&
         prior.Branch == current.Branch && prior.Worktree == current.Worktree &&
         prior.CheckoutMissing == current.CheckoutMissing && prior.ProjectLabel == current.ProjectLabel;
 

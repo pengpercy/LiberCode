@@ -1289,7 +1289,15 @@ public partial class WorkspaceSidebar : UserControl
             }
             else Add(menu, "收尾", () => _ = workspace.ParkSidebarThreadAsync(thread));
             if (workspace.IsSnoozed(thread))
-                Add(menu, "唤醒会话", () => workspace.Snooze(thread, null));
+            {
+                var wake = workspace.CaptureSidebarWake(row);
+                Add(menu, "唤醒会话", () =>
+                {
+                    if (ReferenceEquals(Workspace, workspace) && button.IsAttachedToVisualTree() &&
+                        button.IsEffectivelyVisible && ReferenceEquals(button.DataContext, originalMenuContext))
+                        wake?.Invoke();
+                }, wake is not null).Name = "SidebarWakeThread";
+            }
             else if (row.CanOfferSnooze && workspace.IsCurrentSidebarSnoozeSource(thread))
             {
                 var question = workspace.CaptureSidebarQuestionSnooze(thread);

@@ -34,6 +34,36 @@ Application.Current!.RequestedThemeVariant = args.Contains("--dark", StringCompa
     ? ThemeVariant.Dark : ThemeVariant.Light;
 var onlyIndex = Array.IndexOf(args, "--only");
 var only = onlyIndex < 0 ? null : args.ElementAtOrDefault(onlyIndex + 1);
+if (only == "native-auto-settle-snooze-wake-aba313")
+{
+    ChatControlChecks.NativeAutoSettleSnoozeWakeAba313();
+    return 0;
+}
+if (only == "native-auto-settle-snooze-wake-guards")
+{
+    ChatControlChecks.NativeAutoSettleSnoozeWakeGuards();
+    return 0;
+}
+if (only == "native-auto-settle-snooze-wake-manual")
+{
+    ChatControlChecks.NativeAutoSettleSnoozeWakeManual();
+    return 0;
+}
+if (only == "native-auto-settle-snooze-wake-timer")
+{
+    ChatControlChecks.NativeAutoSettleSnoozeWakeTimer();
+    return 0;
+}
+if (only == "native-auto-settle-snooze-wake-manual313")
+{
+    ChatControlChecks.NativeAutoSettleSnoozeWakeManual313();
+    return 0;
+}
+if (only == "native-auto-settle-snooze-wake-timer313")
+{
+    ChatControlChecks.NativeAutoSettleSnoozeWakeTimer313();
+    return 0;
+}
 if (only == "native-auto-settle-scheduler")
 {
     ChatControlChecks.NativeAutoSettleScheduler();

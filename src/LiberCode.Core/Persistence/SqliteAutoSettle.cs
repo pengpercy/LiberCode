@@ -101,7 +101,7 @@ public sealed partial class SqliteOrchestrationEngine
                         """;
                     cmd.Parameters.AddWithValue("$key", AutoSettleCaptureKey);
                     cmd.Parameters.AddWithValue("$value", now.ToString("O", CultureInfo.InvariantCulture));
-                    if (cmd.ExecuteNonQuery() != 1) return false;
+                    if (cmd.ExecuteNonQuery() != 1 || !EnableAutoSettleSnoozeObservation(connection, tx, now, next)) return false;
                 }
                 else if (!TryReadAutoSettleCapture(connection, tx, out var priorCapture) || priorCapture < next.EnrolledAtUtc) return false;
             }
@@ -112,6 +112,7 @@ public sealed partial class SqliteOrchestrationEngine
                 cmd.CommandText = "DELETE FROM app_settings WHERE key=$key;";
                 cmd.Parameters.AddWithValue("$key", AutoSettleCaptureKey);
                 cmd.ExecuteNonQuery();
+                DisableAutoSettleSnoozeObservation(connection, tx);
             }
             cmd.Parameters.Clear();
             cmd.CommandText = """
@@ -218,9 +219,20 @@ public sealed partial class SqliteOrchestrationEngine
             if (!TryReadAutoSettleSetting(connection, tx, AutoSettlePolicy.SettingKey, 256, out var raw) || raw != expectedPolicyRaw ||
                 !ObserveAutoSettleGuards(connection, tx, createIfAllMissing: false) ||
                 !TryReadAutoSettleCapture(connection, tx, out var capture) || capture > now || capture < policy.EnrolledAtUtc ||
-                !TryReadAutoSettleOwner(connection, tx, expected, expectedUiState, out var currentUi) ||
-                !TryReadAutoSettleActivity(connection, tx, expected, capture, out var observedActivity) ||
-                !policy.TryGetInactivityAnchor(observedActivity, now, out var anchor)) return null;
+                !TryReadAutoSettleOwner(connection, tx, expected, expectedUiState, out var currentUi, out var touched) ||
+                !TryReadAutoSettleActivity(connection, tx, expected, capture, out var observedActivity)) return null;
+
+            // The original lifecycle fence still denies all touched owners unless
+            // a native wake entry point proved an exact snooze-only transition in
+            // the current explicitly enabled observation epoch. Generic clears,
+            // earlier observation epochs and unknown histories never re-enter.
+            if (touched)
+            {
+                if (currentUi is null || !TryReadAutoSettleSnoozeWake(connection, tx, expected.ThreadId, capture, policy,
+                        out var wake)) return null;
+                if (wake > observedActivity) observedActivity = wake;
+            }
+            if (!policy.TryGetInactivityAnchor(observedActivity, now, out var anchor)) return null;
 
             var next = (currentUi ?? new ThreadUiState(false, false, false, null, true, null, null, null)) with
             { IsSettled = true, SettledAt = anchor };
@@ -264,9 +276,10 @@ public sealed partial class SqliteOrchestrationEngine
     { IsPinned: false, IsSettled: false, IsArchived: false, SnoozedUntil: null, AutoSettleEnabled: true, WorktreePath: null, SettledAt: null };
 
     private static bool TryReadAutoSettleOwner(SqliteConnection connection, SqliteTransaction tx,
-        ThreadRecord expected, ThreadUiState? expectedUiState, out ThreadUiState? currentUi)
+        ThreadRecord expected, ThreadUiState? expectedUiState, out ThreadUiState? currentUi, out bool touched)
     {
         currentUi = null;
+        touched = false;
         var project = expected.ProjectId;
         if (!TryReadAutoSettleSetting(connection, tx, "project.location:" + project, 8192, out var location) ||
             string.IsNullOrWhiteSpace(location) || !Path.IsPathFullyQualified(location) || location.Any(char.IsControl) ||
@@ -280,7 +293,8 @@ public sealed partial class SqliteOrchestrationEngine
         cmd.Transaction = tx;
         cmd.CommandText = """
             SELECT t.payload_json, u.thread_id, u.is_pinned, u.is_settled, u.is_archived,
-                   u.snoozed_until, u.auto_settle, u.sort_index, u.branch, u.worktree_path, u.settled_at, u.archived_at
+                   u.snoozed_until, u.auto_settle, u.sort_index, u.branch, u.worktree_path, u.settled_at, u.archived_at,
+                   EXISTS (SELECT 1 FROM events e WHERE e.thread_id=$id AND e.event_type=$touch)
             FROM threads t LEFT JOIN thread_ui_state u ON u.thread_id=t.thread_id
             WHERE t.thread_id=$id AND t.project_id=$project AND t.is_pinned=0 AND t.is_settled=0
               AND typeof(t.is_pinned)='integer' AND typeof(t.is_settled)='integer'
@@ -305,7 +319,7 @@ public sealed partial class SqliteOrchestrationEngine
               AND NOT EXISTS (SELECT 1 FROM threads child WHERE child.project_id=$project AND child.thread_id<>$id AND
                   CASE WHEN json_valid(child.payload_json) THEN json_extract(child.payload_json,'$.localSideChatParentId')=$id ELSE 1 END)
               AND NOT EXISTS (SELECT 1 FROM events e WHERE e.thread_id=$id AND
-                  e.event_type IN ($touch,$settled,'thread.reopened_locally'));
+                  e.event_type IN ($settled,'thread.reopened_locally'));
             """;
         cmd.Parameters.AddWithValue("$id", expected.ThreadId);
         cmd.Parameters.AddWithValue("$project", project);
@@ -313,6 +327,7 @@ public sealed partial class SqliteOrchestrationEngine
         cmd.Parameters.AddWithValue("$settled", AutoSettledEvent);
         using var row = cmd.ExecuteReader();
         if (!row.Read() || row.IsDBNull(0) || DecodeAutoSettleThread(row.GetString(0), expected, exactActivity: true) is null) return false;
+        touched = row.GetInt64(12) != 0;
         if (row.IsDBNull(1)) return expectedUiState is null;
         if (row.GetString(1) != expected.ThreadId || row.GetInt64(2) != 0 || row.GetInt64(3) != 0 || row.GetInt64(4) != 0 ||
             !row.IsDBNull(5) || row.GetInt64(6) != 1 || !row.IsDBNull(9) || !row.IsDBNull(10) || !row.IsDBNull(11)) return false;
