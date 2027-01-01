@@ -65,6 +65,78 @@ public partial class RightPanelTabs
 
     private (CancellationToken Visit, long File)? _previewTaskScope;
 
+    private sealed record LocalInlineMathClaim(MainWindowViewModel Workspace, InlineFileReference File,
+        string? Context, long ComposerVisit, (CancellationToken Visit, long File) Scope, string Source);
+    private LocalInlineMathClaim? _localInlineMathClaim;
+
+    private bool OwnsLocalInlineMathClaim(MainWindowViewModel? workspace) =>
+        _localInlineMathClaim is { } claim && ReferenceEquals(claim.Workspace, workspace) &&
+        workspace is not null && ReferenceEquals(claim.File, workspace.ActiveInspectorFile) &&
+        claim.Context == workspace.ComposerContextId && claim.ComposerVisit == workspace.ComposerDraftVisit &&
+        workspace.InspectorTaskScope == claim.Scope &&
+        !claim.Scope.Visit.IsCancellationRequested && claim.Source == workspace.InspectorTextDraft &&
+        workspace.CanPreviewInspectorMarkdown && workspace.IsFilesTab &&
+        workspace.IsRightPanelOpen && workspace.IsFileViewerVisible;
+
+    private void ObserveLocalInlineMathOwnerChange(string? property)
+    {
+        if (property is not (nameof(MainWindowViewModel.ActiveInspectorFile) or
+            nameof(MainWindowViewModel.ActiveThread) or nameof(MainWindowViewModel.DraftProject) or
+            nameof(MainWindowViewModel.ComposerDraftVisit) or nameof(MainWindowViewModel.IsInspectorTextEditing) or
+            nameof(MainWindowViewModel.InspectorTextDraft) or nameof(MainWindowViewModel.CanPreviewInspectorMarkdown) or
+            nameof(MainWindowViewModel.IsInspectorTextWriteLocked) or nameof(MainWindowViewModel.IsSavingInspectorText) or
+            nameof(MainWindowViewModel.IsFilesTab) or nameof(MainWindowViewModel.ActiveRightPanelTab) or
+            nameof(MainWindowViewModel.IsRightPanelOpen) or nameof(MainWindowViewModel.IsFileViewerVisible))) return;
+        // Retire a lease at the transition itself, before the ordinary preview
+        // handler may defer its rebuild. A hide/return or source ABA must not
+        // resurrect the original opt-in even when the exact body was retained.
+        if (_localInlineMathClaim is not null && !OwnsLocalInlineMathClaim(_workspace))
+        {
+            _localInlineMathClaim = null;
+            InspectorLocalInlineMathToggle.IsChecked = false;
+        }
+        QueueRetiredLocalInlineMathRefresh();
+    }
+
+    private void QueueRetiredLocalInlineMathRefresh()
+    {
+        if (_localInlineMathClaim is not null || _workspace is not { } owner ||
+            InspectorMarkdownHost.Child is not MarkdownBody { EnableOwnedLocalInlineMath: true } previous) return;
+        Dispatcher.UIThread.Post(() =>
+        {
+            // Let ordinary source/visibility bindings finish first. Rebuild
+            // only a still-retained ON body at the exact same raw source;
+            // an unrelated or newly opted-in replacement is never touched.
+            if (_localInlineMathClaim is null && ReferenceEquals(owner, _workspace) &&
+                ReferenceEquals(previous, InspectorMarkdownHost.Child) && previous.IsAttachedToVisualTree() &&
+                this.IsAttachedToVisualTree() && InspectorMarkdownHost.IsEffectivelyVisible &&
+                InspectorMarkdownPreviewToggle.IsChecked == true &&
+                owner is { IsFilesTab: true, IsRightPanelOpen: true, IsFileViewerVisible: true,
+                    CanPreviewInspectorMarkdown: true, InspectorTaskScope: not null } &&
+                previous.SourceText == owner.InspectorTextDraft)
+                RefreshInspectorMarkdown(reset: false);
+        }, DispatcherPriority.Loaded);
+    }
+
+    private void ToggleInspectorLocalInlineMath(object? sender, RoutedEventArgs args)
+    {
+        // Only the visible actual preview control can opt in. No stored
+        // preference or cross-document inheritance is implied by this action.
+        if (ReferenceEquals(sender, InspectorLocalInlineMathToggle) &&
+            InspectorLocalInlineMathToggle.IsEffectivelyVisible && InspectorLocalInlineMathToggle.IsEffectivelyEnabled &&
+            InspectorMarkdownPreviewToggle.IsChecked == true && InspectorMarkdownHost.IsEffectivelyVisible &&
+            InspectorMarkdownHost.Child is MarkdownBody body &&
+            body.OwnsLocalFootnotePreview?.Invoke() == true &&
+            _workspace is { CanPreviewInspectorMarkdown: true, IsFilesTab: true,
+                ActiveInspectorFile: { } file, InspectorTaskScope: { } scope } workspace &&
+            !scope.Visit.IsCancellationRequested && body.SourceText == workspace.InspectorTextDraft)
+            _localInlineMathClaim = InspectorLocalInlineMathToggle.IsChecked == true
+                ? new(workspace, file, workspace.ComposerContextId, workspace.ComposerDraftVisit,
+                    scope, workspace.InspectorTextDraft) : null;
+        else _localInlineMathClaim = null;
+        RefreshInspectorMarkdown(reset: false);
+    }
+
     private void RefreshInspectorMarkdown(bool reset)
     {
         if (!reset && InspectorMarkdownHost.Child is MarkdownBody { ApplyingLocalTask: true } applying)
@@ -91,6 +163,12 @@ public partial class RightPanelTabs
         else if (!readOnly && InspectorReadOnlyMarkdown.IsVisible)
             CloseReadOnlyMarkdown();
         InspectorMarkdownHost.IsVisible = preview && !large;
+        var mathAvailable = preview && !large && workspace is
+            { CanPreviewInspectorMarkdown: true, IsFilesTab: true, IsRightPanelOpen: true,
+                IsFileViewerVisible: true, InspectorTaskScope: not null };
+        if (reset || !mathAvailable || !OwnsLocalInlineMathClaim(workspace)) _localInlineMathClaim = null;
+        InspectorLocalInlineMathToggle.IsVisible = mathAvailable;
+        InspectorLocalInlineMathToggle.IsChecked = _localInlineMathClaim is not null;
         var body = preview && !large && workspace is not null ? CreateLocalMarkdownBody(workspace) : null;
         var scope = body is null ? null : workspace?.InspectorTaskScope;
         if (!reset && body is not null && scope is not null && scope == _previewTaskScope &&
@@ -122,6 +200,7 @@ public partial class RightPanelTabs
         var visit = workspace.InspectorTaskScope;
         var context = workspace.ComposerContextId;
         var source = workspace.InspectorTextDraft;
+        var inlineMathClaim = OwnsLocalInlineMathClaim(workspace) ? _localInlineMathClaim : null;
         MarkdownBody? exactBody = null;
         var body = new MarkdownBody
         {
@@ -130,8 +209,11 @@ public partial class RightPanelTabs
                 ReferenceEquals(workspace, _workspace) && ReferenceEquals(file, workspace.ActiveInspectorFile) &&
                 context == workspace.ComposerContextId && visit is not null &&
                 visit == workspace.InspectorTaskScope &&
-                string.Equals(source, workspace.InspectorTextDraft, StringComparison.Ordinal),
-            InertAttachment = true, EnableLocalPassiveReferences = true, EditLocalTask = workspace.CaptureInspectorTaskEdit(),
+                string.Equals(source, workspace.InspectorTextDraft, StringComparison.Ordinal) &&
+                (inlineMathClaim is null || ReferenceEquals(_localInlineMathClaim, inlineMathClaim) &&
+                    OwnsLocalInlineMathClaim(workspace)),
+            InertAttachment = true, EnableLocalPassiveReferences = true,
+            EnableOwnedLocalInlineMath = inlineMathClaim is not null, EditLocalTask = workspace.CaptureInspectorTaskEdit(),
             LocalFilesListDirection = true, WrapLocalFileTableText = true, LocalImageSlot = Reserve, SourceText = source
         };
         exactBody = body;
@@ -196,11 +278,14 @@ public partial class RightPanelTabs
                 });
         AttachedToVisualTree += (_, _) =>
         {
+            QueueRetiredLocalInlineMathRefresh();
             if (_workspace is { AutoRenderLargeMarkdown: true, CanPreviewLargeMarkdown: true })
                 RefreshInspectorMarkdown(reset: true);
         };
         DetachedFromVisualTree += (_, _) =>
         {
+            _localInlineMathClaim = null;
+            InspectorLocalInlineMathToggle.IsChecked = false;
             ++_autoMarkdownRevision;
             if (InspectorReadOnlyMarkdown.IsVisible) CloseReadOnlyMarkdown();
         };

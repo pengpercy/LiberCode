@@ -10,22 +10,36 @@ public static partial class TranscriptMarkdown
     public sealed record FootnoteDefinition(string Id, Range Source, int Line, int Column, Range Marker);
     public sealed record FootnoteReference(string Id, int Number, int Occurrence, Range Source,
         int Line, int Column);
+    // A confirmed physical source line and its literal, passive math ranges.
+    // End offsets are exclusive and retain all authored delimiters.
+    public sealed record LocalInlineMathLine(string Source, IReadOnlyDictionary<int, int> Spans);
+    private static readonly IReadOnlyDictionary<int, LocalInlineMathLine> EmptyLocalMath =
+        new Dictionary<int, LocalInlineMathLine>();
     public sealed record Footnotes(IReadOnlyList<FootnoteDefinition> Definitions,
         IReadOnlyList<FootnoteReference> References)
     {
         // Preserve exact recognized duplicate spans without changing the first-definition map.
         public IReadOnlyList<FootnoteDefinition> DuplicateDefinitions { get; init; } = [];
+        public IReadOnlyDictionary<int, LocalInlineMathLine> LocalInlineMath { get; init; } = EmptyLocalMath;
     }
 
     private static readonly Footnotes EmptyFootnotes = new([], []);
     private readonly record struct FootnoteLine(int Start, int End);
 
     /// <summary>Projects source spans for local footnote navigation, without rewriting or interpreting definition bodies.</summary>
-    public static Footnotes ReadFootnotes(string source, CancellationToken cancellation = default)
+    public static Footnotes ReadFootnotes(string source, CancellationToken cancellation = default) =>
+        ReadFootnotes(source, cancellation, localInlineMath: false);
+
+    /// <summary>Explicit local Files preview only; never activates resources or evaluates math.</summary>
+    public static Footnotes ReadOwnedLocalMathFootnotes(string source, CancellationToken cancellation = default) =>
+        ReadFootnotes(source, cancellation, localInlineMath: true);
+
+    private static Footnotes ReadFootnotes(string source, CancellationToken cancellation, bool localInlineMath)
     {
         cancellation.ThrowIfCancellationRequested();
         if (source.Length == 0 || source.Length > FootnoteDocumentLimit ||
-            !source.Contains("[^", StringComparison.Ordinal)) return EmptyFootnotes;
+            (!source.Contains("[^", StringComparison.Ordinal) &&
+                (!localInlineMath || !source.Contains('$')))) return EmptyFootnotes;
 
         var masked = MaskMarkdownFrontmatter(source, cancellation);
         var lines = new List<FootnoteLine>();
@@ -111,8 +125,9 @@ public static partial class TranscriptMarkdown
         }
 
         FlushParagraph();
-        if (definitions.Count == 0) return EmptyFootnotes;
+        if (definitions.Count == 0 && !localInlineMath) return EmptyFootnotes;
         var references = new List<FootnoteReference>();
+        var mathLines = new Dictionary<int, LocalInlineMathLine>();
         var numbers = new Dictionary<string, (int Number, int Occurrence)>(StringComparer.OrdinalIgnoreCase);
         var lineNumber = 0;
         foreach (var span in prose)
@@ -123,8 +138,26 @@ public static partial class TranscriptMarkdown
             var paragraph = masked.Substring(start, length);
             // Native table rendering has different source-to-inline mapping.
             if (paragraph.Contains('|') || paragraph.Contains('<')) continue;
+            // A supported line is captured once from the complete physical
+            // source and is consumed by the same owner-bound rendered paragraph.
+            // Do not guess math across trimmed, masked or multiple source rows.
+            while (lineNumber + 1 < lines.Count && lines[lineNumber + 1].Start <= start) lineNumber++;
+            IReadOnlyDictionary<int, int>? math = null;
+            if (localInlineMath && start == lines[lineNumber].Start &&
+                start + length == lines[lineNumber].End &&
+                source.AsSpan(start, length).SequenceEqual(paragraph) &&
+                ReadLocalInlineMathSpans(paragraph) is { Count: > 0 } admitted)
+            {
+                math = admitted;
+                mathLines.Add(lineNumber, new(paragraph, admitted));
+            }
             for (var offset = 0; offset < paragraph.Length;)
             {
+                if (math?.TryGetValue(offset, out var mathEnd) == true)
+                {
+                    offset = mathEnd;
+                    continue;
+                }
                 if (paragraph[offset] == '`' && !IsEscaped(paragraph, offset) &&
                     TryReadInlineCode(paragraph, offset, out _, out var codeEnd)) { offset = codeEnd; continue; }
                 if (paragraph[offset] == '!' && TryReadInlineImage(paragraph, offset, out _, out _, out var imageEnd))
@@ -151,13 +184,49 @@ public static partial class TranscriptMarkdown
             }
         }
         return new(orderedDefinitions.AsReadOnly(), references.AsReadOnly())
-        { DuplicateDefinitions = duplicateDefinitions.AsReadOnly() };
+        { DuplicateDefinitions = duplicateDefinitions.AsReadOnly(), LocalInlineMath = mathLines.Count == 0 ? EmptyLocalMath : mathLines };
 
         void FlushParagraph()
         {
             if (paragraphStart >= 0) prose.Add(new(paragraphStart, paragraphEnd));
             paragraphStart = paragraphEnd = -1;
         }
+    }
+
+    // Only explicit owner-bound local Files preview opts into this subset.
+    // The ordinary source line must be literal apart from admitted footnote
+    // labels and closed native single-dollar spans. Mixed markup, URL/file
+    // spellings, containers, escapes and every other math grammar are untouched.
+    private static IReadOnlyDictionary<int, int>? ReadLocalInlineMathSpans(string line)
+    {
+        if (line.Length == 0 || line.Length > FootnoteParagraphLimit || !char.IsLetter(line[0]) ||
+            char.IsWhiteSpace(line[^1]) || line.Contains("www.", StringComparison.OrdinalIgnoreCase) ||
+            line.Contains("mailto:", StringComparison.OrdinalIgnoreCase)) return null;
+        var spans = new Dictionary<int, int>();
+        for (var i = 0; i < line.Length;)
+        {
+            if (line[i] == '$' && TryReadNativeMath(line, i, out var math) && !math.Display)
+            {
+                // Math is a literal run rather than an evaluator. Reject all
+                // path, link, escape or markup spellings within that run.
+                foreach (var ch in line.AsSpan(i + 1, math.End - i - 2))
+                    if (!char.IsAsciiLetterOrDigit(ch) &&
+                        ch is not (' ' or '[' or ']' or '^' or '_' or '+' or '-' or '*' or '=' or '(' or ')' or '.' or ','))
+                        return null;
+                spans.Add(i, math.End);
+                i = math.End;
+                continue;
+            }
+            if (TryReadFootnoteLabel(line.AsSpan(i), out _, out var width))
+            {
+                i += width;
+                continue;
+            }
+            var value = line[i++];
+            if (!char.IsLetterOrDigit(value) &&
+                value is not (' ' or '$' or '.' or ',' or ':' or ';' or '?' or '!' or '(' or ')' or '+' or '-' or '\'')) return null;
+        }
+        return spans;
     }
 
     // Settled chat keeps exactly the same selectable block and Find ordinal

@@ -13,6 +13,7 @@ public sealed partial class MarkdownBody
 {
     // The complete, owner-bound Files editor has its own local footnote scope.
     internal Func<bool>? OwnsLocalFootnotePreview { get; init; }
+    internal bool EnableOwnedLocalInlineMath { get; init; }
     private LocalFootnoteRender? _localFootnotes;
 
     private const int LocalFootnoteLineLimit = 64;
@@ -27,6 +28,7 @@ public sealed partial class MarkdownBody
         public Dictionary<int, LocalFootnoteBlock> Definitions { get; } = FootnoteBlocks(notes, source, lines);
 
         public ILookup<int, FootnoteReference> References { get; } = notes.References.ToLookup(note => note.Line);
+        public IReadOnlyDictionary<int, LocalInlineMathLine> InlineMath { get; } = notes.LocalInlineMath;
         public Dictionary<int, FootnoteDefinition> DuplicateDefinitions { get; } =
             chatOwner is null && prSummaryOwner is null ? OrdinaryDuplicateDefinitions(notes, source, lines) : new();
         public Dictionary<string, (Border Body, Button Back)> Destinations { get; } = new(StringComparer.Ordinal);

@@ -1731,6 +1731,21 @@ if (only == "native-recorded-compaction-context43-typed")
     ChatControlChecks.NativeRecordedCompactionContext43Typed();
     return 0;
 }
+if (only == "native-files-inline-math430")
+{
+    ChatControlChecks.NativeFilesInlineMath430();
+    return 0;
+}
+if (only == "native-files-inline-math430-direct")
+{
+    ChatControlChecks.NativeFilesInlineMath430Direct();
+    return 0;
+}
+if (only == "native-files-inline-math430-regressions")
+{
+    ChatControlChecks.NativeFilesInlineMath430Regressions();
+    return 0;
+}
 if (only == "native-unpin-undo-state-retirement")
 {
     ChatControlChecks.NativeUnpinUndoStateRetirement();

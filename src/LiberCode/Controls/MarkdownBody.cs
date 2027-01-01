@@ -564,8 +564,10 @@ public sealed partial class MarkdownBody : ContentControl
             _renderedFrontmatterEnd == frontmatterEnd &&
             source.StartsWith(_renderedSource, StringComparison.Ordinal);
         var lines = SplitLines(maskedSource);
-        _localFootnotes = OwnsLocalFootnotePreview is not null && source.Contains("[^", StringComparison.Ordinal)
-            ? new LocalFootnoteRender(ReadFootnotes(source), source, lines)
+        _localFootnotes = OwnsLocalFootnotePreview is not null &&
+            (source.Contains("[^", StringComparison.Ordinal) || EnableOwnedLocalInlineMath)
+            ? new LocalFootnoteRender(EnableOwnedLocalInlineMath ? ReadOwnedLocalMathFootnotes(source) : ReadFootnotes(source),
+                source, lines)
             : _renderedChatFootnoteOwner is { } chatOwner && ReadStandaloneSettledFootnotes(source) is { References.Count: > 0 } notes &&
                 !notes.Definitions.Any(note => _webReferences?.IsDefinitionLine(note.Line) == true)
                 ? new LocalFootnoteRender(notes, source, lines, chatOwner)
@@ -807,8 +809,15 @@ public sealed partial class MarkdownBody : ContentControl
                         : string.Join('\n', paragraph);
                 var literalExponent = !InertAttachment && !InsideMarkdownDisclosure && files.Count == 0 && source == prose
                     ? LiteralNumericExponentOffset(prose) : null;
+                // The same physical source line and exact admitted spans drive
+                // both footnote indexing and display; never style an inferred
+                // substring of a differently normalized paragraph.
+                var localMath = EnableOwnedLocalInlineMath && OwnsLocalFootnotePreview is not null &&
+                    lineIndex == firstParagraphLine + 1 && lines[firstParagraphLine] == prose &&
+                    _localFootnotes?.InlineMath.GetValueOrDefault(firstParagraphLine) is { } mathLine &&
+                    mathLine.Source == prose ? mathLine.Spans : null;
                 var paragraphControl = InlineText(prose, files,
-                    threadLiteralLines: threadLiteralLines, threadFirstLine: firstParagraphLine, allowWebReferences: true,
+                    localMath: localMath, threadLiteralLines: threadLiteralLines, threadFirstLine: firstParagraphLine, allowWebReferences: true,
                     localFootnotes: MapLocalFootnoteReferences(lines, firstParagraphLine, lineIndex), literalExponent: literalExponent);
                 paragraphControl.IsRichListParagraph = !InertAttachment;
                 body.Children.Add(paragraphControl);
@@ -1327,7 +1336,7 @@ public sealed partial class MarkdownBody : ContentControl
     private FindTextBlock InlineText(string text, IReadOnlyList<InlineFileReference> files, bool isProse = true, bool inert = false,
         bool[]? threadLiteralLines = null, int threadFirstLine = -1, bool rtlListProse = false,
         bool allowWebReferences = false, IReadOnlyDictionary<int, FootnoteReference>? localFootnotes = null, bool tableBreaks = false,
-        int? literalExponent = null)
+        int? literalExponent = null, IReadOnlyDictionary<int, int>? localMath = null)
     {
         inert |= InertAttachment;
         var block = new FindTextBlock { SelectionOwner = this, FindQuery = FindQuery, TextWrapping = TextWrapping.Wrap, Inlines = new InlineCollection() };
@@ -1346,7 +1355,15 @@ public sealed partial class MarkdownBody : ContentControl
             Inline? inline = null;
             string? inlineLabel = null;
             int? textLength = null;
-            if (_localFootnotes is { } footnotes && localFootnotes?.TryGetValue(index, out var reference) == true &&
+            if (inert && localMath?.TryGetValue(index, out var localMathEnd) == true &&
+                localMathEnd > index && localMathEnd <= text.Length)
+            {
+                // Pure typographic emphasis of the exact raw span keeps
+                // selection, Find and clipboard UTF-16 geometry unchanged.
+                end = localMathEnd;
+                inline = new Run(text[index..end]) { FontStyle = FontStyle.Italic };
+            }
+            else if (_localFootnotes is { } footnotes && localFootnotes?.TryGetValue(index, out var reference) == true &&
                 text.AsSpan(index).StartsWith("[^" + reference.Id + "]", StringComparison.OrdinalIgnoreCase))
             {
                 end = index + reference.Id.Length + 3;

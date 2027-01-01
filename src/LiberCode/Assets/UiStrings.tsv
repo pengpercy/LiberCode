@@ -2869,3 +2869,6 @@ GitHub 动态观察超出安全读取范围或编码无效。	GitHub activity ob
 请输入 1–90 之间的整数天数。	Enter a whole number of days from 1 to 90.
 自动收尾设置未保存。请重新检查当前设置。	Auto-settle settings were not saved. Check the current setting and try again.
 无法读取自动收尾设置；暂时不可编辑。	The auto-settle setting could not be read. Editing is unavailable.
+公式	Math
+仅限当前预览的行内公式（保留原文）	Inline math for this preview only (preserve source)
+预览行内公式	Preview inline math
