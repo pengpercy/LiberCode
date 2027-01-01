@@ -1267,6 +1267,13 @@ public partial class WorkspaceSidebar : UserControl
         }
         else
         {
+            // Imported conversation snapshots can be inspected, but their
+            // existing lifecycle menu entries must not publish write clicks.
+            // Preserve the ordinary native menu and unrelated read actions.
+            var canOperateLifecycle = workspace.CanWriteMainConversation;
+            MenuItem AddLifecycle(ItemsControl target, string label, Action? action = null, bool enabled = true) =>
+                Add(target, label, canOperateLifecycle ? action : null, canOperateLifecycle && enabled);
+
             if (workspace.ActiveThread is { } source && workspace.CanSendToConversation(thread))
                 Add(menu, "发送消息到此会话…", () => SendThreadMessage(workspace, source, thread));
             if (row.Branch is { } branch)
@@ -1276,22 +1283,22 @@ public partial class WorkspaceSidebar : UserControl
                     workspace.OpenNewThreadCommand.Execute(null);
                     workspace.NewThreadBranch = branch;
                 });
-            Add(menu, thread.IsPinned ? "取消置顶" : "置顶", () => workspace.SetPinned(thread, !thread.IsPinned));
+            AddLifecycle(menu, thread.IsPinned ? "取消置顶" : "置顶", () => workspace.SetPinned(thread, !thread.IsPinned));
             if (thread.IsSettled)
             {
                 var context = button.DataContext;
-                Add(menu, "撤销收尾", () =>
+                AddLifecycle(menu, "撤销收尾", () =>
                 {
                     if (ReferenceEquals(Workspace, workspace) && button.IsAttachedToVisualTree() &&
                         button.IsEffectivelyVisible && ReferenceEquals(button.DataContext, context))
                         workspace.ReopenSidebarThread(row);
                 });
             }
-            else Add(menu, "收尾", () => _ = workspace.ParkSidebarThreadAsync(thread));
+            else AddLifecycle(menu, "收尾", () => _ = workspace.ParkSidebarThreadAsync(thread));
             if (workspace.IsSnoozed(thread))
             {
                 var wake = workspace.CaptureSidebarWake(row);
-                Add(menu, "唤醒会话", () =>
+                AddLifecycle(menu, "唤醒会话", () =>
                 {
                     if (ReferenceEquals(Workspace, workspace) && button.IsAttachedToVisualTree() &&
                         button.IsEffectivelyVisible && ReferenceEquals(button.DataContext, originalMenuContext))
@@ -1303,35 +1310,35 @@ public partial class WorkspaceSidebar : UserControl
                 var question = workspace.CaptureSidebarQuestionSnooze(thread);
                 if (!row.IsRunning || question is not null)
                 {
-                    var snooze = Add(menu, "暂缓");
+                    var snooze = AddLifecycle(menu, "暂缓");
                     var context = button.DataContext;
                     AddSnoozePresets(snooze, workspace, button, () => StillOwnsSingleSnooze(workspace, button, context, row),
                         question ?? (until => _ = workspace.ParkSidebarThreadAsync(thread, until)),
-                        manage: true, single: question is null ? thread : null);
-                    Add(snooze, "自定义…", () => ChooseSnooze(thread, question));
+                        manage: true, single: question is null ? thread : null, canOperate: canOperateLifecycle);
+                    AddLifecycle(snooze, "自定义…", () => ChooseSnooze(thread, question));
                 }
             }
 
             menu.Items.Add(new Separator());
-            Add(menu, "重命名", () => BeginRename(button, row), button.DataContext is ThreadRow);
+            AddLifecycle(menu, "重命名", () => BeginRename(button, row), button.DataContext is ThreadRow);
             AddThreadTagMenu(menu, workspace, thread);
             AddThreadGoalMenu(menu, workspace, thread);
             AddSidebarActiveGroupMenu(menu, workspace, button, row);
-            Add(menu, "重新生成标题", () => workspace.RenameThread(thread,
+            AddLifecycle(menu, "重新生成标题", () => workspace.RenameThread(thread,
                 thread.Turns.FirstOrDefault()?.UserMessage.Split('\n')[0] ?? thread.Title), thread.Turns.Count > 0);
             if (!row.IsRunning && thread.Status == ThreadStatus.Completed)
                 Add(menu, "标记为未读", () => workspace.MarkUnread(thread));
             AddProjectFilterMenu(menu, workspace, thread);
             var enableAutoSettle = workspace.CaptureSidebarAutoSettle(row, true);
             var disableAutoSettle = workspace.CaptureSidebarAutoSettle(row, false);
-            var auto = Add(menu, "自动收尾", enabled: enableAutoSettle is not null || disableAutoSettle is not null);
-            Add(auto, "启用", () =>
+            var auto = AddLifecycle(menu, "自动收尾", enabled: enableAutoSettle is not null || disableAutoSettle is not null);
+            AddLifecycle(auto, "启用", () =>
             {
                 if (ReferenceEquals(Workspace, workspace) && button.IsAttachedToVisualTree() &&
                     button.IsEffectivelyVisible && ReferenceEquals(button.DataContext, originalMenuContext))
                     enableAutoSettle?.Invoke();
             }, enableAutoSettle is not null);
-            Add(auto, "停用", () =>
+            AddLifecycle(auto, "停用", () =>
             {
                 if (ReferenceEquals(Workspace, workspace) && button.IsAttachedToVisualTree() &&
                     button.IsEffectivelyVisible && ReferenceEquals(button.DataContext, originalMenuContext))
@@ -1362,8 +1369,8 @@ public partial class WorkspaceSidebar : UserControl
                 Add(menu, promotionAction, () => workspace.PromoteThreadFolder(thread));
             Add(menu, "项目设置", () => workspace.OpenProjectSettings(row.Project));
             menu.Items.Add(new Separator());
-            Add(menu, "归档", () => ConfirmArchive([thread]), !row.IsRunning);
-            Add(menu, "删除", () => ConfirmDeletion(workspace, button, [thread]));
+            AddLifecycle(menu, "归档", () => ConfirmArchive([thread]), !row.IsRunning);
+            AddLifecycle(menu, "删除", () => ConfirmDeletion(workspace, button, [thread]));
         }
         args.Handled = true;
         menu.Open(button);

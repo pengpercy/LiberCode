@@ -990,6 +990,11 @@ if (only == "native-sidebar-double-click-rename")
     ChatControlChecks.T3NativeSidebarRenameFocus(pointerDoubleClick: true);
     return 0;
 }
+if (only == "native-imported-sidebar-menu30")
+{
+    ChatControlChecks.NativeImportedSidebarMenu30();
+    return 0;
+}
 if (only == "native-sidebar-menu-keyboard-request")
 {
     ChatControlChecks.T3NativeSidebarRenameFocus(keyboardRequest: true);
