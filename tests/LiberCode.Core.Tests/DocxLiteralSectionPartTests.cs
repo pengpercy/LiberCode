@@ -30,7 +30,6 @@ public sealed class DocxLiteralSectionPartTests
     [Theory]
     [InlineData("header%201.xml", false)]
     [InlineData("word/header 1.xml", false)]
-    [InlineData("%2E%2E/word/document.xml", false)]
     [InlineData("%2E%2E/%2E%2E/word/header 1.xml", false)]
     [InlineData("//word/header 1.xml", false)]
     [InlineData("header 1.xml", true)]
@@ -40,6 +39,21 @@ public sealed class DocxLiteralSectionPartTests
         var read = DocxDocumentPreview.Read(package);
         Assert.Equal("Body text", Assert.Single(read.Lines).Text);
         Assert.DoesNotContain("word/header 1.xml", read.RetainedParts);
+    }
+
+    // Frozen :136 intentionally tightens this one former safe-ignore case
+    // to whole-preview rejection. All five unrelated ignore vectors above
+    // and the three admitted literal header aliases remain unchanged.
+    [Theory]
+    [InlineData("%2E%2E/word/document.xml")]
+    [InlineData("%2e%2e/word/document.xml")]
+    public void RejectsHeaderAliasOfMainBodyRatherThanSilentlyIgnoringIt(string target)
+    {
+        using var package = Package(target);
+        var bytes = package.ToArray();
+        var error = Assert.Throws<InvalidDataException>(() => DocxDocumentPreview.Read(package));
+        Assert.Equal("Word header relationship aliases the document body part.", error.Message);
+        Assert.Equal(bytes, package.ToArray());
     }
 
     private static MemoryStream Package(string target, bool external = false)

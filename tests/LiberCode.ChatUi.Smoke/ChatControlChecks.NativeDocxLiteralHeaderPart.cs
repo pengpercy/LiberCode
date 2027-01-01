@@ -1,5 +1,4 @@
 using System.IO.Compression;
-using System.Reflection;
 using System.Text;
 using System.Xml.Linq;
 using Avalonia.Controls;
@@ -16,7 +15,6 @@ internal static partial class ChatControlChecks
 {
     internal static void NativeDocxLiteralHeaderPart()
     {
-        const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
         const string project = "native-docx-literal-header-part";
         const string draft = "Keep my draft.";
         const string word = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
@@ -67,7 +65,7 @@ internal static partial class ChatControlChecks
         var thread = store.CreateThread(project, "Fixture", "Read literal Word header", Selection);
         store.WriteComposerDraft(thread.ThreadId, draft);
         var vm = new MainWindowViewModel(store) { ActiveThread = thread, IsRightPanelOpen = true };
-        typeof(SettingsViewModel).GetMethod("StopProviderBackgroundRefresh", hidden)!.Invoke(vm.Settings, null);
+        vm.Settings.StopProviderBackgroundRefresh();
         var panel = new RightPanelTabs { DataContext = vm };
         var window = new Window { Width = 880, Height = 690, DataContext = vm, Content = panel };
         window.Show();
@@ -86,11 +84,12 @@ internal static partial class ChatControlChecks
                 Require(Row() is not null, "the actual Files panel mounts the exact fixture");
                 Click(window, Row()!);
                 Await(() => styled.Document is not null && styled.IsEffectivelyVisible && title.Text == file);
+                var inlines = styled.Inlines ?? throw new InvalidOperationException("Exact mounted DOCX preview has no inline runs.");
                 Require(vm.ActiveInspectorFile?.FullPath == Path.Combine(checkout.FullName, file) &&
-                    styled.IsEffectivelyVisible && styled.Inlines.OfType<Run>().Count(run => run.Text == "Body text") == 1,
+                    styled.IsEffectivelyVisible && inlines.OfType<Run>().Count(run => run.Text == "Body text") == 1,
                     "ordinary owned Word body text mounts from the exact archive");
                 Console.WriteLine($"Native literal DOCX header preflight {i}: real local package with mounted body and independently read header part.");
-                Require(styled.Inlines.OfType<Run>().Count(run => run.Text == "Header text") == 1,
+                Require(inlines.OfType<Run>().Count(run => run.Text == "Header text") == 1,
                     "the literal package-owned Word header displays once alongside body text");
                 Require(!vm.CanEditInspectorText && File.ReadAllBytes(Path.Combine(checkout.FullName, file)).SequenceEqual(exact[i]),
                     "native header preview never rewrites the selected file bytes");
@@ -107,7 +106,7 @@ internal static partial class ChatControlChecks
         finally
         {
             window.Close();
-            typeof(MainWindowViewModel).GetMethod("CloseOrchestration", hidden)!.Invoke(vm, []);
+            vm.CloseOrchestration();
         }
         static void Await(Func<bool> condition)
         {

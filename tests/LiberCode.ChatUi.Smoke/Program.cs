@@ -1751,6 +1751,11 @@ if (only == "native-recorded-compaction-fork43")
     ChatControlChecks.NativeRecordedCompactionForkProvenance43();
     return 0;
 }
+if (only == "native-docx-alias136")
+{
+    ChatControlChecks.NativeDocxAlias136();
+    return 0;
+}
 if (only == "native-unpin-undo-state-retirement")
 {
     ChatControlChecks.NativeUnpinUndoStateRetirement();

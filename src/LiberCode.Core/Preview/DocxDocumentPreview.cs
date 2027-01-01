@@ -287,6 +287,15 @@ public sealed record DocxDocumentPreview(IReadOnlyList<DocxPreviewLine> Lines)
                 (string?)relationship.Attribute("TargetMode") is not (null or "Internal") ||
                 (string?)relationship.Attribute("Target") is not { Length: > 0 and <= 64 } target) continue;
             var role = type[RelationshipType.Length..];
+            // Reject the exact encoded-parent header alias of the ordinary
+            // body part, even if the section never references this relation.
+            // This is only a literal package-name conflict, not decoding,
+            // resolving or opening a part. Other unadmitted targets retain
+            // their existing ignore behavior.
+            if (role == "header" && target.Length == "%2e%2e/word/document.xml".Length &&
+                target.AsSpan(0, 6).Equals("%2e%2e", StringComparison.OrdinalIgnoreCase) &&
+                target.AsSpan(6).SequenceEqual("/word/document.xml"))
+                throw new InvalidDataException("Word header relationship aliases the document body part.");
             var part = role is "header" or "footer" ? SectionPart(target, role) :
                 (role is "footnotes" or "endnotes" or "comments" or "numbering") && target == role + ".xml" ? "word/" + target : null;
             if (part is not null && !known.TryAdd(id, (role, part))) throw Invalid();
