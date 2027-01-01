@@ -1379,6 +1379,16 @@ if (only == "native-sidebar-visibility-preference")
     ChatControlChecks.NativeSidebarVisibilityPreference();
     return 0;
 }
+if (only == "native-project-root-representative185")
+{
+    ChatControlChecks.NativeProjectRootRepresentative185();
+    return 0;
+}
+if (only == "native-project-root-representative185-guards")
+{
+    ChatControlChecks.NativeProjectRootRepresentative185Guards();
+    return 0;
+}
 if (only == "native-sidebar-icon-axis47")
 {
     ChatControlChecks.NativeSidebarIconAxis47();

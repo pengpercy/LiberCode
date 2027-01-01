@@ -1542,8 +1542,7 @@ public sealed partial class MainWindowViewModel
         var project = GetOrAddProject(thread);
         if (announcements is not null && !project.IsRemote && !project.IsArchived && thread.ImportedConversation is null)
             announcements.Add(BackgroundAnnouncementSnapshot(thread, phase, owned, pending, childApprovalId));
-        var groupName = project.CheckoutIdentity is null ? null : Projects.Where(item => !item.IsArchived && item.GroupKey == project.GroupKey)
-            .OrderByDescending(item => item.Configuration.Pinned).FirstOrDefault()?.Name;
+        var groupName = SidebarProjectGroupName(thread, project);
         return new ThreadRow(thread, thread.ThreadId == ActiveThread?.ThreadId, UiText.T(label), phase != LocalThreadActivityPhase.Inactive)
         {
             Project = project,
