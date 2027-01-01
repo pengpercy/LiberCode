@@ -2260,7 +2260,7 @@ dd3dfe3398500975	packages/client-runtime/src/work-log/threadFeed.test.ts	914	gap
 189ce098ad9b2bbb	packages/client-runtime/src/work-log/threadFeed.test.ts	948	partial_verified	T3NativeFeedProgressDisclosure	原生按轮次保留可展开进展，未实现所有独立运行归属、引导分段和原生子轮折叠。
 aefced5ea95d1a91	packages/client-runtime/src/work-log/threadFeed.test.ts	978	partial_verified	T3NativeFeedProgressDisclosure	原生按轮次保留可展开进展，未实现所有独立运行归属、引导分段和原生子轮折叠。
 52825489085fbd1b	packages/client-runtime/src/work-log/threadFeed.test.ts	1057	verified	T3NativeFeedProgressDisclosure	无执行步骤的已结束轮次可折叠进展，最终回复一直显示。
-5970cd084103fedc	packages/client-runtime/src/work-log/threadFeed.test.ts	1080	gap_confirmed	-	缺少对应的继承分叉、后台子轮或运行级折叠映射。
+5970cd084103fedc	packages/client-runtime/src/work-log/threadFeed.test.ts	1080	partial_verified	tests/LiberCode.ChatUi.Smoke/ChatControlChecks.NativeProgressPlan1080.cs; tests/LiberCode.ChatUi.Smoke/ChatControlChecks.NativeProgressPlan1080Direct.cs	Linux Headless 冻结无子任务普通已结算长回复及薄结语，真实 SQLite 保存与挂载正文直接展示、空白不渲染、短进度和混合工作原样折叠；有界纯字面范围/所有者/状态保护。仅普通原生无工作一段局部，不声称完整运行、子轮、phase 或继承映射。
 31270b6f4e3ab550	packages/client-runtime/src/work-log/threadFeed.test.ts	1123	gap_confirmed	-	缺少对应的继承分叉、后台子轮或运行级折叠映射。
 fe43c8160f3361fc	packages/client-runtime/src/work-log/threadFeed.test.ts	1164	partial_verified	T3NativeFeedProgressDisclosure	原生按轮次保留可展开进展，未实现所有独立运行归属、引导分段和原生子轮折叠。
 3fd83f33b08c94c3	packages/client-runtime/src/work-log/threadFeed.test.ts	1224	gap_confirmed	-	缺少对应的继承分叉、后台子轮或运行级折叠映射。

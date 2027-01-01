@@ -305,7 +305,12 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
         get => _historicalAgents;
         internal set
         {
-            if (SetProperty(ref _historicalAgents, value)) OnPropertyChanged(nameof(HasHistoricalAgents));
+            var previousProgressFold = ShowSubstantiveProgressWithoutWorkFold;
+            if (SetProperty(ref _historicalAgents, value))
+            {
+                OnPropertyChanged(nameof(HasHistoricalAgents));
+                NotifySubstantiveProgressFoldChanged(previousProgressFold);
+            }
         }
     }
     public bool HasHistoricalAgents => HistoricalAgents.Count > 0;
@@ -500,6 +505,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
 
     internal void SetExecution(TurnExecutionInfo execution)
     {
+        var previousProgressFold = ShowSubstantiveProgressWithoutWorkFold;
         var wasProviderTurnEnded = ProviderTurnEnded;
         var previousQueueStart = LocalQueuedTimelineRunStarted;
         var previousSuccessor = StartedSuccessorRunId;
@@ -525,6 +531,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
         // Passive caption retirement follows the existing lifecycle
         // publication; it never cancels that publication.
         RetireDetachedGroupedSettledEditCaptions();
+        NotifySubstantiveProgressFoldChanged(previousProgressFold);
     }
 
     public string AssistantMessage => DemoConversation.TranslateMarkdown(Record.WorkLog?.FinalMarkdown ?? Record.AssistantMarkdown);
@@ -559,7 +566,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
         }
     }
     public ProviderDriverKind? Driver => Enum.TryParse<ProviderDriverKind>(Record.ProviderLabel, out var kind) ? kind : null;
-    public bool ShowWorkHeader => HasWorkRows && !IsLive &&
+    public bool ShowWorkHeader => HasWorkRows && !IsLive && !ShowSubstantiveProgressWithoutWorkFold &&
         (HasInterruptedWorkFold || _hasFailedCommandTail || IsUsageLimitFailure || Record.Execution?.Status is not (ThreadStatus.Interrupted or ThreadStatus.Cancelled or ThreadStatus.Failed));
     public bool ShowWorkDetails => HasWorkRows && (HasInterruptedWorkFold || !ShowWorkHeader || IsWorkDisclosureOpen);
     public bool HasFailedCommandTail => _hasFailedCommandTail;

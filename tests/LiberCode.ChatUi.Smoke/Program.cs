@@ -5251,6 +5251,16 @@ if (only == "native-failed-trailing-command-disclosure")
     ChatControlChecks.NativeFailedTrailingCommandDisclosure();
     return 0;
 }
+if (only == "native-progress-plan1080")
+{
+    ChatControlChecks.NativeProgressPlan1080();
+    return 0;
+}
+if (only == "native-progress-plan1080-direct")
+{
+    ChatControlChecks.NativeProgressPlan1080Direct();
+    return 0;
+}
 if (only == "native-feed-progress-disclosure")
 {
     ChatControlChecks.T3NativeFeedProgressDisclosure();
