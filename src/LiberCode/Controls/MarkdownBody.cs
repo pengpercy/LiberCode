@@ -566,8 +566,8 @@ public sealed partial class MarkdownBody : ContentControl
         var lines = SplitLines(maskedSource);
         _localFootnotes = OwnsLocalFootnotePreview is not null &&
             (source.Contains("[^", StringComparison.Ordinal) || EnableOwnedLocalInlineMath)
-            ? new LocalFootnoteRender(EnableOwnedLocalInlineMath ? ReadOwnedLocalMathFootnotes(source) : ReadFootnotes(source),
-                source, lines)
+            ? new LocalFootnoteRender(EnableOwnedLocalInlineMath ? ReadOwnedLocalMathFootnotes(source)
+                : InertAttachment ? ReadOwnedLocalMathOffFootnotes(source) : ReadFootnotes(source), source, lines)
             : _renderedChatFootnoteOwner is { } chatOwner && ReadStandaloneSettledFootnotes(source) is { References.Count: > 0 } notes &&
                 !notes.Definitions.Any(note => _webReferences?.IsDefinitionLine(note.Line) == true)
                 ? new LocalFootnoteRender(notes, source, lines, chatOwner)
@@ -1114,11 +1114,11 @@ public sealed partial class MarkdownBody : ContentControl
         var copying = false;
         Func<Task> copyPng = CopyPng;
         Func<bool> canCopyPng = () => !copying && TablePngSize(table, out _, out _);
-        AddRow(columns, isHeader: true);
+        AddRow(columns, index, isHeader: true);
         index += 2;
         while (index < lines.Length && lines[index].Contains('|') && SplitCells(lines[index]) is { Length: > 0 } cells)
         {
-            AddRow(cells, isHeader: false);
+            AddRow(cells, index, isHeader: false);
             index++;
         }
         if (rectangular && lastLiteralCellEmpty && tableRows.Count >= 2 && tableRows[^1][^1] is { RichTableCell: { } lastCell, TextLength: 0, Inlines.Count: 0 } blankCell)
@@ -1138,7 +1138,7 @@ public sealed partial class MarkdownBody : ContentControl
         }
         return scroller;
 
-        void AddRow(string[] cells, bool isHeader)
+        void AddRow(string[] cells, int sourceRow, bool isHeader)
         {
             rectangular &= cells.Length == columns.Length;
             lastLiteralCellEmpty = cells.Length == columns.Length && cells[^1].Length == 0;
@@ -1148,7 +1148,10 @@ public sealed partial class MarkdownBody : ContentControl
             tableRows.Add(visibleCells);
             for (var column = 0; column < columns.Length; column++)
             {
-                var text = InlineText(column < cells.Length ? cells[column] : "", files, isProse: !isHeader, tableBreaks: true);
+                var localNotes = !isHeader && cells.Length == columns.Length
+                    ? MapLocalFootnoteTableCellReferences(lines, sourceRow, cells, column) : null;
+                var text = InlineText(column < cells.Length ? cells[column] : "", files, isProse: !isHeader,
+                    localFootnotes: localNotes, tableBreaks: true);
                 visibleCells[column] = text;
                 text.RichTableCell = new(table, row, column, column < separators.Length ? separators[column] : "");
                 text.CopyTableCsv = () => CopyTable(false);

@@ -1756,6 +1756,16 @@ if (only == "native-docx-alias136")
     ChatControlChecks.NativeDocxAlias136();
     return 0;
 }
+if (only == "native-files-math-off-table-footnotes522")
+{
+    ChatControlChecks.NativeFilesMathOffTableFootnotes522();
+    return 0;
+}
+if (only == "native-files-math-off-table-footnotes522-direct")
+{
+    ChatControlChecks.NativeFilesMathOffTableFootnotes522Direct();
+    return 0;
+}
 if (only == "native-unpin-undo-state-retirement")
 {
     ChatControlChecks.NativeUnpinUndoStateRetirement();

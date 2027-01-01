@@ -29,6 +29,7 @@ public sealed partial class MarkdownBody
 
         public ILookup<int, FootnoteReference> References { get; } = notes.References.ToLookup(note => note.Line);
         public IReadOnlyDictionary<int, LocalInlineMathLine> InlineMath { get; } = notes.LocalInlineMath;
+        public IReadOnlyDictionary<int, LocalFootnoteTableRow> TableRows { get; } = notes.LocalTables;
         public Dictionary<int, FootnoteDefinition> DuplicateDefinitions { get; } =
             chatOwner is null && prSummaryOwner is null ? OrdinaryDuplicateDefinitions(notes, source, lines) : new();
         public Dictionary<string, (Border Body, Button Back)> Destinations { get; } = new(StringComparer.Ordinal);
@@ -184,6 +185,27 @@ public sealed partial class MarkdownBody
                 (result ??= new()).Add(offset + col, reference);
             }
             offset += length + 1;
+        }
+        return result;
+    }
+
+    private IReadOnlyDictionary<int, FootnoteReference>? MapLocalFootnoteTableCellReferences(
+        string[] lines, int row, string[] cells, int column)
+    {
+        if (!InertAttachment || EnableOwnedLocalInlineMath || OwnsLocalFootnotePreview is null ||
+            _localFootnotes is not { ChatOwner: null, PrSummaryOwner: null } render ||
+            !render.TableRows.TryGetValue(row, out var source) || !string.Equals(lines[row], source.Source, StringComparison.Ordinal) ||
+            source.Cells.Count != cells.Length || (uint)column >= (uint)cells.Length ||
+            !source.Cells.Select(cell => cell.Text).SequenceEqual(cells, StringComparer.Ordinal)) return null;
+        var exact = source.Cells[column];
+        Dictionary<int, FootnoteReference>? result = null;
+        foreach (var reference in render.References[row])
+        {
+            var offset = reference.Column - exact.Column;
+            if (offset < 0 || offset + reference.Id.Length + 3 > exact.Text.Length ||
+                !exact.Text.AsSpan(offset).StartsWith("[^" + reference.Id + "]", StringComparison.OrdinalIgnoreCase) ||
+                !render.Definitions.Values.Any(block => block.Note.Id == reference.Id)) continue;
+            (result ??= new()).Add(offset, reference);
         }
         return result;
     }

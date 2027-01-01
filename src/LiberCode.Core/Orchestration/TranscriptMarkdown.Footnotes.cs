@@ -15,12 +15,17 @@ public static partial class TranscriptMarkdown
     public sealed record LocalInlineMathLine(string Source, IReadOnlyDictionary<int, int> Spans);
     private static readonly IReadOnlyDictionary<int, LocalInlineMathLine> EmptyLocalMath =
         new Dictionary<int, LocalInlineMathLine>();
+    public sealed record LocalFootnoteTableCell(int Column, string Text);
+    public sealed record LocalFootnoteTableRow(string Source, IReadOnlyList<LocalFootnoteTableCell> Cells);
+    private static readonly IReadOnlyDictionary<int, LocalFootnoteTableRow> EmptyLocalTables =
+        new Dictionary<int, LocalFootnoteTableRow>();
     public sealed record Footnotes(IReadOnlyList<FootnoteDefinition> Definitions,
         IReadOnlyList<FootnoteReference> References)
     {
         // Preserve exact recognized duplicate spans without changing the first-definition map.
         public IReadOnlyList<FootnoteDefinition> DuplicateDefinitions { get; init; } = [];
         public IReadOnlyDictionary<int, LocalInlineMathLine> LocalInlineMath { get; init; } = EmptyLocalMath;
+        public IReadOnlyDictionary<int, LocalFootnoteTableRow> LocalTables { get; init; } = EmptyLocalTables;
     }
 
     private static readonly Footnotes EmptyFootnotes = new([], []);
@@ -28,13 +33,17 @@ public static partial class TranscriptMarkdown
 
     /// <summary>Projects source spans for local footnote navigation, without rewriting or interpreting definition bodies.</summary>
     public static Footnotes ReadFootnotes(string source, CancellationToken cancellation = default) =>
-        ReadFootnotes(source, cancellation, localInlineMath: false);
+        ReadFootnotes(source, cancellation, localInlineMath: false, localMathOffTables: false);
 
     /// <summary>Explicit local Files preview only; never activates resources or evaluates math.</summary>
     public static Footnotes ReadOwnedLocalMathFootnotes(string source, CancellationToken cancellation = default) =>
-        ReadFootnotes(source, cancellation, localInlineMath: true);
+        ReadFootnotes(source, cancellation, localInlineMath: true, localMathOffTables: false);
 
-    private static Footnotes ReadFootnotes(string source, CancellationToken cancellation, bool localInlineMath)
+    /// <summary>Owned complete local Files preview with math OFF; only exact literal rectangular tables.</summary>
+    public static Footnotes ReadOwnedLocalMathOffFootnotes(string source, CancellationToken cancellation = default) =>
+        ReadFootnotes(source, cancellation, localInlineMath: false, localMathOffTables: true);
+
+    private static Footnotes ReadFootnotes(string source, CancellationToken cancellation, bool localInlineMath, bool localMathOffTables)
     {
         cancellation.ThrowIfCancellationRequested();
         if (source.Length == 0 || source.Length > FootnoteDocumentLimit ||
@@ -128,6 +137,7 @@ public static partial class TranscriptMarkdown
         if (definitions.Count == 0 && !localInlineMath) return EmptyFootnotes;
         var references = new List<FootnoteReference>();
         var mathLines = new Dictionary<int, LocalInlineMathLine>();
+        var tableRows = new Dictionary<int, LocalFootnoteTableRow>();
         var numbers = new Dictionary<string, (int Number, int Occurrence)>(StringComparer.OrdinalIgnoreCase);
         var lineNumber = 0;
         foreach (var span in prose)
@@ -136,12 +146,29 @@ public static partial class TranscriptMarkdown
             var (start, length) = span.GetOffsetAndLength(source.Length);
             if (length > FootnoteParagraphLimit) continue;
             var paragraph = masked.Substring(start, length);
-            // Native table rendering has different source-to-inline mapping.
-            if (paragraph.Contains('|') || paragraph.Contains('<')) continue;
+            while (lineNumber + 1 < lines.Count && lines[lineNumber + 1].Start <= start) lineNumber++;
+            // The ordinary parser cannot infer inline coordinates in tables. The
+            // owned math-OFF route may instead admit a complete physical table
+            // whose exact source-to-cell correspondence has been established.
+            if (paragraph.Contains('|'))
+            {
+                if (localMathOffTables && TryReadOwnedLocalFootnoteTable(source, masked, lines,
+                    lineNumber, start, start + length) is { } table)
+                {
+                    foreach (var (row, cells) in table.OrderBy(pair => pair.Key))
+                    {
+                        tableRows.Add(row, cells);
+                        foreach (var cell in cells.Cells)
+                            if (!ScanReferences(cell.Text, lines[row].Start + cell.Column, null))
+                                return EmptyFootnotes;
+                    }
+                }
+                continue;
+            }
+            if (paragraph.Contains('<')) continue;
             // A supported line is captured once from the complete physical
             // source and is consumed by the same owner-bound rendered paragraph.
             // Do not guess math across trimmed, masked or multiple source rows.
-            while (lineNumber + 1 < lines.Count && lines[lineNumber + 1].Start <= start) lineNumber++;
             IReadOnlyDictionary<int, int>? math = null;
             if (localInlineMath && start == lines[lineNumber].Start &&
                 start + length == lines[lineNumber].End &&
@@ -151,6 +178,17 @@ public static partial class TranscriptMarkdown
                 math = admitted;
                 mathLines.Add(lineNumber, new(paragraph, admitted));
             }
+            if (!ScanReferences(paragraph, start, math)) return EmptyFootnotes;
+        }
+        return new(orderedDefinitions.AsReadOnly(), references.AsReadOnly())
+        {
+            DuplicateDefinitions = duplicateDefinitions.AsReadOnly(),
+            LocalInlineMath = mathLines.Count == 0 ? EmptyLocalMath : mathLines,
+            LocalTables = tableRows.Count == 0 ? EmptyLocalTables : tableRows
+        };
+
+        bool ScanReferences(string paragraph, int start, IReadOnlyDictionary<int, int>? math)
+        {
             for (var offset = 0; offset < paragraph.Length;)
             {
                 if (math?.TryGetValue(offset, out var mathEnd) == true)
@@ -169,7 +207,7 @@ public static partial class TranscriptMarkdown
                     (offset + width == paragraph.Length || paragraph[offset + width] is not (':' or '(' or '[')) &&
                     definitions.TryGetValue(id, out var definition))
                 {
-                    if (references.Count == FootnoteReferenceLimit) return EmptyFootnotes;
+                    if (references.Count == FootnoteReferenceLimit) return false;
                     var value = numbers.TryGetValue(id, out var seen)
                         ? (seen.Number, seen.Occurrence + 1) : (numbers.Count + 1, 1);
                     numbers[id] = value;
@@ -182,15 +220,89 @@ public static partial class TranscriptMarkdown
                 }
                 offset++;
             }
+            return true;
         }
-        return new(orderedDefinitions.AsReadOnly(), references.AsReadOnly())
-        { DuplicateDefinitions = duplicateDefinitions.AsReadOnly(), LocalInlineMath = mathLines.Count == 0 ? EmptyLocalMath : mathLines };
 
         void FlushParagraph()
         {
             if (paragraphStart >= 0) prose.Add(new(paragraphStart, paragraphEnd));
             paragraphStart = paragraphEnd = -1;
         }
+    }
+
+    private static Dictionary<int, LocalFootnoteTableRow>? TryReadOwnedLocalFootnoteTable(
+        string source, string masked, List<FootnoteLine> lines, int first, int start, int end)
+    {
+        if (start != lines[first].Start || first + 2 >= lines.Count) return null;
+        var result = new Dictionary<int, LocalFootnoteTableRow>();
+        var width = 0;
+        for (var row = first; row < lines.Count && lines[row].Start < end; row++)
+        {
+            // Three header/body lines minimum, at most 64 data rows and 8 columns.
+            // The whole physical block must be rectangular: never give a dropped
+            // extra cell a navigation target or number a note from hidden text.
+            var (from, to) = lines[row];
+            if (row - first >= 66 || to > end ||
+                !source.AsSpan(from, to - from).SequenceEqual(masked.AsSpan(from, to - from))) return null;
+            var line = source[from..to];
+            if (line.Length < 3 || line[0] != '|' || line[^1] != '|') return null;
+            var cells = new List<LocalFootnoteTableCell>();
+            for (var left = 1; left < line.Length;)
+            {
+                var right = line.IndexOf('|', left);
+                if (right < 0 || cells.Count == 8) return null;
+                var column = left;
+                while (column < right && line[column] == ' ') column++;
+                var after = right;
+                while (after > column && line[after - 1] == ' ') after--;
+                if (after == column) return null;
+                var text = line[column..after];
+                if (row == first + 1)
+                {
+                    if (text.Trim(':') is not { Length: >= 3 } dashes || !dashes.All(c => c == '-')) return null;
+                }
+                else if (!IsLiteralFootnoteTableCell(text, allowReference: row > first + 1)) return null;
+                cells.Add(new(column, text));
+                left = right + 1;
+            }
+            // Confirm the existing actual renderer will consume precisely the
+            // same cells. This also excludes any decoding/pipe transformation.
+            if (!SplitCells(line).SequenceEqual(cells.Select(cell => cell.Text), StringComparer.Ordinal)) return null;
+            if (row == first) width = cells.Count;
+            else if (cells.Count != width) return null;
+            if (row > first + 1)
+                result.Add(row, new(line, cells.AsReadOnly()));
+            if (to == end) return result.Count > 0 ? result : null;
+        }
+        return null;
+    }
+
+    // Math OFF leaves only a literal paired TeX spelling in a cell. Other
+    // escaped punctuation, active markup, links, code, paths and ambiguous
+    // nested syntax are not granted new footnote controls.
+    private static bool IsLiteralFootnoteTableCell(string text, bool allowReference)
+    {
+        if (text.Contains("www.", StringComparison.OrdinalIgnoreCase)) return false;
+        var tex = false;
+        for (var i = 0; i < text.Length;)
+        {
+            if (allowReference && TryReadFootnoteLabel(text.AsSpan(i), out _, out var width))
+            {
+                i += width;
+                continue;
+            }
+            if (allowReference && text[i] == '\\' && i + 1 < text.Length &&
+                (text[i + 1] == '(' && !tex || text[i + 1] == ')' && tex))
+            {
+                tex = !tex;
+                i += 2;
+                continue;
+            }
+            var ch = text[i++];
+            if (!char.IsAsciiLetterOrDigit(ch) &&
+                ch is not (' ' or '$' or '.' or ',' or '+' or '-' or '(' or ')' or '!' or '?')) return false;
+        }
+        return !tex;
     }
 
     // Only explicit owner-bound local Files preview opts into this subset.
