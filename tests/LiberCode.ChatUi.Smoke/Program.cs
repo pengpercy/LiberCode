@@ -4984,6 +4984,21 @@ if (only == "native-launcher-letter-case")
     ChatControlChecks.T3NativeLauncherLetterCase();
     return 0;
 }
+if (only == "native-adaptive-history-prefetch1596")
+{
+    ChatControlChecks.NativeAdaptiveHistoryPrefetch1596();
+    return 0;
+}
+if (only == "native-adaptive-history-prefetch1596-direct")
+{
+    ChatControlChecks.NativeAdaptiveHistoryPrefetch1596Direct();
+    return 0;
+}
+if (only == "native-adaptive-history-prefetch1596-guards")
+{
+    ChatControlChecks.NativeAdaptiveHistoryPrefetch1596Guards();
+    return 0;
+}
 if (only == "native-timeline-detached-prefetch")
 {
     ChatControlChecks.NativeTimelineDetachedPrefetch();

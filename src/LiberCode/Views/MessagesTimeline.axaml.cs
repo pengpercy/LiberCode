@@ -1321,12 +1321,21 @@ public partial class MessagesTimeline : UserControl
         args.Handled = true;
     }
 
-    private void QueueEarlierHistoryPrefetch(bool atTop = false)
+    private void QueueEarlierHistoryPrefetch(bool atTop = false, AdaptiveEarlierWheel? adaptive = null)
     {
         var visit = _follow.Visit;
-        if (_earlierPrefetchRequest?.Visit == visit || !MayPrefetchEarlier(visit, atTop) ||
+        // An already admitted ordinary request needs no adaptive evidence.
+        if (adaptive is not null && (atTop || NearEarlierHistoryBoundary() || !CanUseAdaptiveEarlierWheel(adaptive)))
+        {
+            RetireAdaptiveEarlierWheel(adaptive);
+            adaptive = null;
+        }
+        if (_earlierPrefetchRequest?.Visit == visit || !MayPrefetchEarlier(visit, atTop, adaptive) ||
             _workspace is not { } workspace || workspace.ActiveTurns.FirstOrDefault() is not { } leading)
+        {
+            if (adaptive is not null) RetireAdaptiveEarlierWheel(adaptive);
             return;
+        }
 
         var identity = new object();
         _earlierPrefetchRequest = (visit, identity, atTop);
@@ -1336,11 +1345,16 @@ public partial class MessagesTimeline : UserControl
         // outside layout, and never apply it to a new thread or a moved boundary.
         Dispatcher.UIThread.Post(() =>
         {
-            if (!ReferenceEquals(_earlierPrefetchRequest?.Identity, identity)) return;
+            if (!ReferenceEquals(_earlierPrefetchRequest?.Identity, identity))
+            {
+                if (adaptive is not null) RetireAdaptiveEarlierWheel(adaptive);
+                return;
+            }
             _earlierPrefetchRequest = null;
+            var admitted = MayPrefetchEarlier(visit, atTop, adaptive);
+            if (adaptive is not null) RetireAdaptiveEarlierWheel(adaptive);
             if (revision != _scrollRevision || MessageScroll.Offset.Y > requestedOffset + 0.5 ||
-                !MayPrefetchEarlier(visit, atTop) ||
-                !ReferenceEquals(workspace, _workspace) ||
+                !admitted || !ReferenceEquals(workspace, _workspace) ||
                 !ReferenceEquals(leading, workspace.ActiveTurns.FirstOrDefault())) return;
 
             var index = int.MaxValue;
@@ -1414,12 +1428,13 @@ public partial class MessagesTimeline : UserControl
             maximum - MessageScroll.Offset.Y <= Math.Min(Math.Max(700, 1.25 * viewport), 0.65 * maximum);
     }
 
-    private bool MayPrefetchEarlier(long visit, bool atTop)
+    private bool MayPrefetchEarlier(long visit, bool atTop, AdaptiveEarlierWheel? adaptive = null)
     {
         if (!OwnsViewport(visit) || _workspace is not { HasEarlierHistory: true, HasNewerHistory: false } || _scrollAnimating ||
             _jumpIndex is not null || _workDisclosureAnchor is not null || _follow.Mode != TimelineFollowMode.FreeScrolling)
             return false;
-        return atTop ? IsRestingAtEarlierBoundary() : NearEarlierHistoryBoundary();
+        return atTop ? IsRestingAtEarlierBoundary() :
+            NearEarlierHistoryBoundary() || adaptive is not null && CanUseAdaptiveEarlierWheel(adaptive);
     }
 
     private bool IsRestingAtEarlierBoundary() =>
@@ -1494,6 +1509,8 @@ public partial class MessagesTimeline : UserControl
 
     private void AnimateWheel(object? sender, PointerWheelEventArgs args)
     {
+        // A second wheel cannot borrow the previous isolated sample.
+        RetireAdaptiveEarlierWheel();
         if (args.Delta.Y == 0 || Math.Abs(args.Delta.X) > Math.Abs(args.Delta.Y) ||
             (args.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Shift)) != 0 ||
             NestedScrollOwnsWheel(args.Source, args.Delta.Y)) return;
@@ -1517,7 +1534,8 @@ public partial class MessagesTimeline : UserControl
                 ReleaseForNavigation();
             return;
         }
-        args.Handled = AnimateScrollInput(-args.Delta.Y * 50, 140);
+        args.Handled = AnimateScrollInput(-args.Delta.Y * 50, 140,
+            measureEarlierWheel: args.Delta.Y > 0 && IsPlainEarlierWheelSource(sender, args.Source));
     }
 
     internal bool NavigatePageFromComposer(Key key) =>
@@ -1564,8 +1582,10 @@ public partial class MessagesTimeline : UserControl
         return false;
     }
 
-    private bool AnimateScrollInput(double delta, double duration)
+    private bool AnimateScrollInput(double delta, double duration, bool measureEarlierWheel = false)
     {
+        measureEarlierWheel = measureEarlierWheel && delta < 0 && _inputScrollTarget is null &&
+            !_scrollAnimating && _jumpIndex is null && _workDisclosureAnchor is null && _earlierPrefetchRequest is null;
         var target = Math.Clamp((_inputScrollTarget ?? MessageScroll.Offset.Y) + delta, 0, MessageScroll.ScrollBarMaximum.Y);
         if (target == MessageScroll.Offset.Y && !_scrollAnimating && _jumpIndex is null)
         {
@@ -1579,10 +1599,11 @@ public partial class MessagesTimeline : UserControl
         AnimateScroll(() => target, duration, () =>
         {
             _inputScrollTarget = null;
+            var adaptive = FinishAdaptiveEarlierWheel();
             ApplyUserOffset();
-            if (delta < 0) QueueEarlierHistoryPrefetch();
+            if (delta < 0) QueueEarlierHistoryPrefetch(adaptive: adaptive);
             else if (delta > 0) QueueNewerHistoryPrefetch();
-        });
+        }, measureEarlierWheel);
         return true;
     }
 
@@ -1757,6 +1778,7 @@ public partial class MessagesTimeline : UserControl
 
     private void CancelScroll()
     {
+        RetireAdaptiveEarlierWheel();
         ClearWidthReading();
         _newerPrefetchRequest = null;
         ClearWorkDisclosureAnchor();
@@ -1772,7 +1794,8 @@ public partial class MessagesTimeline : UserControl
     private void SetScrollOffset(double y) =>
         MessageScroll.Offset = new Vector(MessageScroll.Offset.X, Math.Clamp(y, 0, MessageScroll.ScrollBarMaximum.Y));
 
-    private void AnimateScroll(Func<double> target, double duration, Action? complete = null)
+    private void AnimateScroll(Func<double> target, double duration, Action? complete = null,
+        bool measureEarlierWheel = false)
     {
         if (TopLevel.GetTopLevel(this) is not { } topLevel || DesktopWindowChrome.PrefersReducedMotion())
         {
@@ -1787,6 +1810,7 @@ public partial class MessagesTimeline : UserControl
         var elapsed = 0.0;
         var previousProgress = 0.0;
         _scrollAnimating = true;
+        if (measureEarlierWheel) BeginAdaptiveEarlierWheel(visit, revision);
         topLevel.RequestAnimationFrame(Advance);
 
         void Advance(TimeSpan _)
@@ -1800,7 +1824,7 @@ public partial class MessagesTimeline : UserControl
             var progress = 1 - Math.Pow(1 - time, 3);
             // Blend from the current offset so new measurements can move a virtualized destination mid-flight.
             var offset = MessageScroll.Offset.Y;
-            SetScrollOffset(offset + (target() - offset) * ((progress - previousProgress) / (1 - previousProgress)));
+            SetMeasuredAnimationOffset(offset + (target() - offset) * ((progress - previousProgress) / (1 - previousProgress)), revision);
             previousProgress = progress;
             if (progress < 1)
                 topLevel.RequestAnimationFrame(Advance);
