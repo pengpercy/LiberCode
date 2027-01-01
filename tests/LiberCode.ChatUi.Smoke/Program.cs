@@ -69,6 +69,21 @@ if (only == "native-legacy-snooze-peer-wake-refresh")
     ChatControlChecks.NativeLegacySnoozePeerWakeRefresh();
     return 0;
 }
+if (only == "native-snooze-expiry-peer-projection")
+{
+    ChatControlChecks.NativeSnoozeExpiryPeerProjection();
+    return 0;
+}
+if (only == "native-snooze-expiry-peer-projection-busy")
+{
+    ChatControlChecks.NativeSnoozeExpiryPeerProjectionBusy();
+    return 0;
+}
+if (only == "native-snooze-expiry-peer-projection-policy-guard")
+{
+    ChatControlChecks.NativeSnoozeExpiryPeerProjectionPolicyGuard();
+    return 0;
+}
 if (only == "native-snooze-expiry-busy-retry-guards")
 {
     ChatControlChecks.NativeSnoozeExpiryBusyRetryGuards();

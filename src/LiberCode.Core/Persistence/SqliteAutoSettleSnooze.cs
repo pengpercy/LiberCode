@@ -24,6 +24,17 @@ public sealed class AutoSettleSnoozeWitness
     internal string Generation { get; }
     internal string Deadline { get; }
     internal string Policy { get; }
+
+    /// <summary>Compare opaque observed generations without exposing their
+    /// authorization data. A changed policy or epoch cannot be bridged by
+    /// a stale presentation claim.</summary>
+    public bool IsReplacementInSameAuthorization(AutoSettleSnoozeWitness? prior) =>
+        prior is not null &&
+        string.Equals(ThreadId, prior.ThreadId, StringComparison.Ordinal) &&
+        string.Equals(Epoch, prior.Epoch, StringComparison.Ordinal) &&
+        string.Equals(Policy, prior.Policy, StringComparison.Ordinal) &&
+        !string.Equals(Generation, prior.Generation, StringComparison.Ordinal) &&
+        !string.Equals(Deadline, prior.Deadline, StringComparison.Ordinal);
 }
 
 public sealed record AutoSettleSnoozeObservation(AutoSettleSnoozeObservationKind Kind,

@@ -114,7 +114,7 @@ public sealed partial class MainWindowViewModel
         Settings.ProvidersChanged -= OnComposerProvidersChanged;
         Settings.StopProviderBackgroundRefresh();
         StopLocalAutoSettle();
-        _threadSnoozeTimer?.Stop();
+        StopThreadSnoozeExpiry();
         DismissBulkSnooze();
         SetSidebarUnpinClaim(null);
         SetSidebarBulkUnpin(null);
