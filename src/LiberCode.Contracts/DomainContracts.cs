@@ -235,6 +235,11 @@ public sealed record TurnExecutionInfo(ModelSelection Selection, ModelSelection?
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ClaudeContextSnapshot? ClaudeContext { get; init; }
 
+    // A display-only observation of an already-confirmed successful local
+    // manual compaction. Missing post count is an explicit unknown boundary.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ClaudeContextCompactionSnapshot? ClaudeContextCompaction { get; init; }
+
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ClaudeChecklistReplacement? ClaudeChecklistReplaces { get; init; }
 
@@ -353,3 +358,6 @@ public partial class LiberCodeJsonContext : JsonSerializerContext;
 public sealed record ClaudeContextSnapshot(string NativeSessionId, long UsedTokens, TimeSpan? PromptCacheTtl, DateTimeOffset ObservedAt);
 
 public sealed record ClaudeCompactionReceipt(string NativeSessionId, string NativeBoundaryId, long? PostTokens);
+
+public sealed record ClaudeContextCompactionSnapshot(string NativeSessionId, string NativeBoundaryId,
+    long? PostTokens, DateTimeOffset ObservedAt);

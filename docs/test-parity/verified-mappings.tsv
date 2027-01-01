@@ -1511,7 +1511,7 @@ d9824fe2618eba75	apps/web/src/lib/composerContextRecords.test.ts	308	gap_confirm
 cd4160b6f4ab978e	apps/web/src/lib/composerContextRecords.test.ts	316	gap_confirmed		无结构 lookup 与嵌入 legacy 标识升级。
 d5652c574f4b6bec	apps/web/src/lib/composerContextRecords.test.ts	346	gap_confirmed		无网页 review ID 归并。
 ba5a2f1e6db1a8d7	apps/web/src/lib/composerContextRecords.test.ts	397	gap_confirmed		无 reference selection chip 同步富片段。
-36f73d598d714022	apps/web/src/lib/contextWindow.test.ts	43	gap_confirmed	-	原生压缩通知无时间戳前后计数和缺失值隐藏。
+36f73d598d714022	apps/web/src/lib/contextWindow.test.ts	43	partial_verified	ChatControlChecks.NativeRecordedCompactionContext43; ChatControlChecks.NativeRecordedCompactionContext43Typed	Linux Headless 本地已记录的 Claude 手动压缩显示：真实 SQLite 已保存的同会话成功回执及时间戳，985000 前值→2000 后值，缺失后值隐藏旧计数；相同时间的真实测量优先，更新的实际测量替换旧值。成功已知→不同未知→后续无采样记录保持未知，64 条有界同会话同 scope 历史内重复 GUID 回执不影响显示；拒绝不符合成功、会话、时间及普通本地范围的回执，原始计量和源记录不变。纯回执投影及新类型 SQLite 回读，无真实 provider 执行，不声明全历史防重放、模型窗口容量、剩余百分比、自动阈值、完整上游或其他平台等价。
 899a193032d3020d	apps/web/src/lib/contextWindow.test.ts	90	partial_verified	T3ContextWindowReportMetadataTests	合成 Core 验证模型容量与当次及累计用量区别，无网页剩余和占用百分比。
 cd2d60722fd50b79	apps/web/src/lib/contextWindow.test.ts	113	partial_verified	ContextWindowObservationTests; native-thread-context-observation	Linux 原生本机真实 SQLite 同 provider/已确认原生会话 ID/作用域的 Claude 类型化测量按观察时间取新，非回合顺序或完成时间；同时间保留更晚回合，新会话或明确新上下文边界不回退旧记录；排除无效/唤醒/继承测量，64 回合上限与独立限额不变。未覆盖其他提供方或 T3 全部远端投影。
 343e55ed02024c86	apps/web/src/lib/contextWindow.test.ts	166	gap_confirmed	-	原生分叉来源不带网页上下文缓存时限和恢复压缩字段。

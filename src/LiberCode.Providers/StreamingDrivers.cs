@@ -81,6 +81,10 @@ public sealed record ProviderStreamEvent(
     public bool IsOwnedExplicitCodexCompaction { get; internal init; }
     public ClaudeContextSnapshot? ClaudeContext { get; init; }
     public ClaudeCompactionReceipt? ClaudeCompaction { get; init; }
+    // Ephemeral receipt time, from the existing accepted compact_boundary
+    // frame. Kept separately so the raw receipt/wire contract is unchanged.
+    [System.Text.Json.Serialization.JsonIgnore]
+    public DateTimeOffset? ClaudeCompactionObservedAt { get; init; }
     public ClaudeNativeTitleSyncReceipt? ClaudeTitleSync { get; init; }
     public CodexMcpStartupNotice? CodexMcpStartup { get; init; }
     public CodexAsyncQuestion? CodexAsyncQuestion { get; init; }
@@ -537,6 +541,7 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver, IDisposable
             var hasSubagents = false;
             ClaudeContextSnapshot? contextSnapshot = null;
             ClaudeCompactionReceipt? compactReceipt = null;
+            DateTimeOffset? compactObservedAt = null;
             var competingCompactBoundaries = false;
             while (await ReadClaudeSteerLineAsync(output, steer, cancellationToken) is { } line)
             {
@@ -613,7 +618,11 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver, IDisposable
                         raw is > 0 and <= 9_007_199_254_740_991L ? raw : null;
                     if (compactReceipt is not null && compactReceipt.NativeBoundaryId != boundaryId)
                         competingCompactBoundaries = true;
-                    compactReceipt ??= new(resumeId!, boundaryId, post);
+                    if (compactReceipt is null)
+                    {
+                        compactReceipt = new(resumeId!, boundaryId, post);
+                        compactObservedAt = DateTimeOffset.UtcNow;
+                    }
                 }
                 var rootSessionMatches = !isChildFrame &&
                     (sessionId is null || frameSession is null || frameSession == sessionId);
@@ -728,7 +737,7 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver, IDisposable
                         frame.Text("subtype") == "success" && frame.Field("is_error").ValueKind == JsonValueKind.False &&
                         !competingCompactBoundaries && compactReceipt is not null &&
                         owner.CanDispatch(authority) && !cancellationToken.IsCancellationRequested)
-                        evt = evt with { ClaudeCompaction = compactReceipt };
+                        evt = evt with { ClaudeCompaction = compactReceipt, ClaudeCompactionObservedAt = compactObservedAt };
                 }
                 if (frame.Text("type") == "result" && frame.Field("permission_denials") is { ValueKind: JsonValueKind.Array } denials)
                 {

@@ -432,6 +432,7 @@ public sealed partial class MainWindowViewModel
         string? sessionId = null;
         string? reportedSessionId = null;
         ClaudeContextSnapshot? measuredClaudeContext = null;
+        ClaudeContextCompactionSnapshot? recordedClaudeCompaction = null;
         ClaudeNativeTitleSyncReceipt? observedClaudeTitle = null;
         string? museCredentialProof = null;
         string? reportedNativeTurn = null;
@@ -1024,6 +1025,17 @@ public sealed partial class MainWindowViewModel
                     !externallyTriggeredSchedule && command is null && evt.ClaudeContext is { } measured &&
                     measured.NativeSessionId == reportedSessionId)
                     measuredClaudeContext = measured;
+                // This only records the already-authorized successful local
+                // manual receipt; never infer a boundary from title, prompt,
+                // usage totals, or a generic system message.
+                if (explicitClaudeCompaction is { } confirmedCompact &&
+                    evt.Kind == ProviderStreamEventKind.Completed && selection.Driver == ProviderDriverKind.Claude &&
+                    launch.Remote is null && preparedWorkspace.Host is null &&
+                    inbound is null && delegatedTask is null && !submission.IsAgentWake && !externallyTriggeredSchedule &&
+                    evt.ClaudeCompaction is { } compactReceipt && compactReceipt.NativeSessionId == reportedSessionId &&
+                    compactReceipt.NativeSessionId == confirmedCompact.Snapshot.NativeSessionId &&
+                    evt.ClaudeCompactionObservedAt is { } compactObservedAt)
+                    recordedClaudeCompaction = ContextWindowTokens.RecordCompaction(compactReceipt, compactObservedAt);
                 if (claudeTitleSync is not null && evt.Kind == ProviderStreamEventKind.Completed &&
                     evt.ClaudeTitleSync is { } titleReceipt && titleReceipt.SessionId == reportedSessionId)
                     observedClaudeTitle = titleReceipt;
@@ -1513,7 +1525,10 @@ public sealed partial class MainWindowViewModel
                 pendingCodexChoices.Count > 0 ? pendingCodexChoices.ToArray() : null,
             ClaudeContext = status == ThreadStatus.Completed && providerClock.ProviderCompleted &&
                 sessionScope is not null && reportedSessionId is not null && retainedSession == reportedSessionId &&
-                measuredClaudeContext?.NativeSessionId == reportedSessionId ? measuredClaudeContext : null
+                measuredClaudeContext?.NativeSessionId == reportedSessionId ? measuredClaudeContext : null,
+            ClaudeContextCompaction = status == ThreadStatus.Completed && providerClock.ProviderCompleted &&
+                sessionScope is not null && reportedSessionId is not null && retainedSession == reportedSessionId &&
+                recordedClaudeCompaction?.NativeSessionId == reportedSessionId ? recordedClaudeCompaction : null
         };
         if (status == ThreadStatus.Completed && providerClock.ProviderCompleted && checklistPreview?.Candidate is { } pendingReplacement)
             execution = execution with { ClaudeChecklistReplaces = pendingReplacement };

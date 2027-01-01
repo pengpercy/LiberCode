@@ -1721,6 +1721,16 @@ if (only == "native-files-failed-refresh200-guards")
     ChatControlChecks.NativeFilesFailedRefresh200Guards();
     return 0;
 }
+if (only == "native-recorded-compaction-context43")
+{
+    ChatControlChecks.NativeRecordedCompactionContext43();
+    return 0;
+}
+if (only == "native-recorded-compaction-context43-typed")
+{
+    ChatControlChecks.NativeRecordedCompactionContext43Typed();
+    return 0;
+}
 if (only == "native-unpin-undo-state-retirement")
 {
     ChatControlChecks.NativeUnpinUndoStateRetirement();
