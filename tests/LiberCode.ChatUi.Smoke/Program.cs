@@ -1701,6 +1701,16 @@ if (only == "native-inline-interpreter43-regressions")
     ChatControlChecks.NativeInlineInterpreter43Regressions();
     return 0;
 }
+if (only == "native-login-python-wrapper99-lexical")
+{
+    ChatControlChecks.NativeLoginPythonWrapper99Lexical();
+    return 0;
+}
+if (only == "native-login-python-wrapper99")
+{
+    await ChatControlChecks.NativeLoginPythonWrapper99(args.Contains("--dark", StringComparer.Ordinal));
+    return 0;
+}
 if (only == "native-login-wrapper29")
 {
     await ChatControlChecks.NativeLoginWrapper29(args.Contains("--dark", StringComparer.Ordinal));

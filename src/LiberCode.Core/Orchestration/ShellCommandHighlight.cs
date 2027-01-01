@@ -30,7 +30,7 @@ public static class ShellCommandHighlight
         if (IsLiteralPowerShellCall(source))
             return new(ShellCommandDisplayLanguage.PowerShell, Tokenize(text, escapeControls: false, powerShell: true));
         return new(ShellCommandDisplayLanguage.ShellScript,
-            (ReferenceEquals(source, text) ? TryInlineInterpreter(text) ?? TryLiteralNodeLoginWrapper(text) : null) ??
+            (ReferenceEquals(source, text) ? TryInlineInterpreter(text) ?? TryLiteralNodeLoginWrapper(text) ?? TryLiteralPythonLoginWrapper(text) : null) ??
             TryHereDocument(text) ?? Tokenize(text, escapeControls: false));
     }
 
@@ -204,6 +204,42 @@ public static class ShellCommandHighlight
         var end = text.Length - suffix.Length;
         tokens.Add(new(text.Substring(end, escapedQuote.Length), ShellCommandTokenKind.String));
         tokens.Add(new(text[^quote.Length..], ShellCommandTokenKind.String));
+        return tokens.Count <= MaximumTokens ? tokens.AsReadOnly() : null;
+    }
+
+    // Only the canonical literal bare-bash Python spelling. The outer double
+    // quotes and inner single quotes are raw source boundaries; the body is
+    // styled as inert text, not decoded or interpreted as a command.
+    private static IReadOnlyList<ShellCommandToken>? TryLiteralPythonLoginWrapper(string text)
+    {
+        const string outer = "bash -lc ";
+        const string outerQuote = "\"";
+        const string inner = "python3 -c ";
+        const string innerQuote = "'";
+        const string prefix = outer + outerQuote + inner + innerQuote;
+        const string suffix = innerQuote + outerQuote;
+        if (text.Length > 8192 || !text.StartsWith(prefix, StringComparison.Ordinal) ||
+            !text.EndsWith(suffix, StringComparison.Ordinal) || text.Length <= prefix.Length + suffix.Length)
+            return null;
+        var body = text.AsSpan(prefix.Length, text.Length - prefix.Length - suffix.Length);
+        if (body.Trim().IsEmpty) return null;
+        foreach (var ch in body)
+            if (!char.IsAsciiLetterOrDigit(ch) && ch is not (' ' or '_' or '.' or '(' or ')' or '[' or ']' or '+' or '-' or '*' or ','))
+                return null;
+
+        // Reuse the bounded Python span mapper on the exact literal body
+        // alone; no shell word decoding, reconstructed executable or path.
+        var originalBody = body.ToString();
+        if (JoinEmbeddedBody(originalBody, 0, originalBody.Length, "python") is not { } bodyTokens)
+            return null;
+        var tokens = Tokenize(text[..outer.Length], escapeControls: false).ToList();
+        tokens.Add(new(text.Substring(outer.Length, outerQuote.Length), ShellCommandTokenKind.String));
+        tokens.AddRange(Tokenize(text.Substring(outer.Length + outerQuote.Length, inner.Length), escapeControls: false));
+        tokens.Add(new(text.Substring(prefix.Length - innerQuote.Length, innerQuote.Length), ShellCommandTokenKind.String));
+        tokens.AddRange(bodyTokens);
+        var end = text.Length - suffix.Length;
+        tokens.Add(new(text.Substring(end, innerQuote.Length), ShellCommandTokenKind.String));
+        tokens.Add(new(text[^outerQuote.Length..], ShellCommandTokenKind.String));
         return tokens.Count <= MaximumTokens ? tokens.AsReadOnly() : null;
     }
 
