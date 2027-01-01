@@ -34,6 +34,16 @@ Application.Current!.RequestedThemeVariant = args.Contains("--dark", StringCompa
     ? ThemeVariant.Dark : ThemeVariant.Light;
 var onlyIndex = Array.IndexOf(args, "--only");
 var only = onlyIndex < 0 ? null : args.ElementAtOrDefault(onlyIndex + 1);
+if (only == "native-snooze-expiry-busy-retry-guards")
+{
+    ChatControlChecks.NativeSnoozeExpiryBusyRetryGuards();
+    return 0;
+}
+if (only == "native-snooze-expiry-busy-retry")
+{
+    ChatControlChecks.NativeSnoozeExpiryBusyRetry();
+    return 0;
+}
 if (only == "native-auto-settle-snooze-wake-aba313")
 {
     ChatControlChecks.NativeAutoSettleSnoozeWakeAba313();
