@@ -1364,6 +1364,11 @@ if (only == "native-sidebar-visibility-preference")
     ChatControlChecks.NativeSidebarVisibilityPreference();
     return 0;
 }
+if (only == "native-sidebar-icon-axis47")
+{
+    ChatControlChecks.NativeSidebarIconAxis47();
+    return 0;
+}
 if (only == "native-sidebar-layout")
 {
     ChatControlChecks.T3NativeSidebarLayout();

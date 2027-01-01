@@ -354,7 +354,7 @@ ef54cb23f8c15f81	apps/server/src/workspace/WorkspaceFileSystem.test.ts	383	parti
 2c858750b09cdbcc	apps/web/src/browser/browserViewportLayout.test.ts	9	gap_confirmed	-	原生静态网页截图预览无缩放设备轨道跟随指针模型。
 efca61ec3806870d	apps/web/src/browser/browserViewportLayout.test.ts	40	gap_confirmed	-	原生静态图片缩放无隐藏浏览器访客布局生命周期。
 7a8efd98446b49bd	apps/web/src/components/AppSidebarLayout.browser.test.tsx	25	verified	native-sidebar-toggle-shortcut; native-sidebar-layout	Linux Headless 双主题：实际已挂载本机终端焦点物理 Ctrl+B 保持侧栏展开并向既有惰性测试终端发送唯一 0x02；随后真实工具栏按钮获焦，同一物理快捷键收起侧栏且不向终端另发字节，再恢复原所有者，草稿、会话和原宽度不变。仅冻结 :25 Linux 焦点与侧栏可见性语义，不声明 T3 通用 when 解析或真实 macOS/Windows。
-67f8e2a7b9ad8262	apps/web/src/components/AppSidebarLayout.browser.test.tsx	47	gap_confirmed		无同样 Linux 网页图标栏、CSS 和头部对齐。
+67f8e2a7b9ad8262	apps/web/src/components/AppSidebarLayout.browser.test.tsx	47	partial_verified	tests/LiberCode.ChatUi.Smoke/ChatControlChecks.NativeSidebarIconAxis47.cs	Linux Headless 现有实际右侧窗口控件原生布局正向证据，深浅主题真实同窗口顶部侧栏按钮与底部设置图标在正常/窄/恢复及实际两步缩放/重置六场景中心横坐标一致，源/owner/侧栏逻辑宽度不变；无产品变更，不宣称浏览器 CSS、移动或其他方向平台等价。
 999e33e790dd3c56	apps/web/src/components/BranchToolbar.logic.test.ts	17	gap_confirmed	-	无同样的分支来源、工作树目标、筛选和状态过渡。
 511fb2258b60ad6e	apps/web/src/components/BranchToolbar.logic.test.ts	27	gap_confirmed	-	无同样的分支来源、工作树目标、筛选和状态过渡。
 35b5295d5f8fbc70	apps/web/src/components/BranchToolbar.logic.test.ts	39	partial_verified	native-details-saved-branch-pending	Linux 原生普通本地会话实际 Git 检出读取挂起时，只读提示显示该会话已保存分支；真实检出操作仍依实时状态，读毕显示实际检出，未知分支的独立检出不继承提示。仅覆盖冻结第二向量的本机类比，其他三路回退与新工作树基准未证。
