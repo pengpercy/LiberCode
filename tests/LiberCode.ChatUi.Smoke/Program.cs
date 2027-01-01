@@ -1846,6 +1846,11 @@ if (only == "native-sidebar-pending-question-snooze")
     ChatControlChecks.NativeSidebarPendingQuestionSnooze();
     return 0;
 }
+if (only == "native-snooze-preset-order253")
+{
+    ChatControlChecks.NativeSnoozePresetOrder253();
+    return 0;
+}
 if (only == "native-sidebar-snooze-presets")
 {
     ChatControlChecks.NativeSidebarSnoozePresets();
