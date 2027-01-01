@@ -36,6 +36,19 @@ public static class PptxSlideTextReader
         token.ThrowIfCancellationRequested();
         if (snapshot.Length is < 22 or > MaximumArchiveBytes) throw Invalid();
         var archive = LocalArchivePreview.Open("presentation.zip", snapshot);
+        // Apply the native PPTX XML member budget to every declared XML part,
+        // even an unreferenced part or a mixed-case extension. The validated
+        // classic ZIP directory provides the declared expanded size; do not
+        // open or inflate an oversized member merely to reject it. This is
+        // PPTX-specific and does not change generic archive browsing or the
+        // stricter budgets on actual referenced XML reads.
+        foreach (var entry in archive.Entries)
+        {
+            token.ThrowIfCancellationRequested();
+            if (!entry.Directory && entry.Path.EndsWith(".xml", StringComparison.OrdinalIgnoreCase) &&
+                entry.Size > MaximumXmlBytes)
+                throw new InvalidDataException("Declared PPTX XML part exceeds the 8 MiB expanded-size limit.");
+        }
         var entries = archive.Entries.Where(entry => !entry.Directory).ToDictionary(entry => entry.Path, StringComparer.Ordinal);
         var caseCounts = entries.Keys.GroupBy(path => path, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(group => group.Key, group => group.Count(), StringComparer.OrdinalIgnoreCase);

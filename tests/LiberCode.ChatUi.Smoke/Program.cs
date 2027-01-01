@@ -34,6 +34,11 @@ Application.Current!.RequestedThemeVariant = args.Contains("--dark", StringCompa
     ? ThemeVariant.Dark : ThemeVariant.Light;
 var onlyIndex = Array.IndexOf(args, "--only");
 var only = onlyIndex < 0 ? null : args.ElementAtOrDefault(onlyIndex + 1);
+if (only == "native-pptx-xml-member-limit198")
+{
+    ChatControlChecks.NativePptxXmlMemberLimit198();
+    return 0;
+}
 if (only == "native-auto-settle-opt-out-cas650")
 {
     ChatControlChecks.NativeAutoSettleOptOutCas650();
