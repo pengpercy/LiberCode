@@ -514,7 +514,8 @@ public partial class Composer : UserControl
         switch (action)
         {
             case ComposerEnterAction.NativeEditor when !imeOwnsKey && args.KeyModifiers == KeyModifiers.None &&
-                !workspace.IsComposerMenuOpen && (TryIndentCodeNewline() || TryContinueMarkdownBulletNewline()):
+                !workspace.IsComposerMenuOpen && (TryIndentCodeNewline() ||
+                    !repeated && TrySplitSimpleBoldLine(workspace, args, bullet: true) || TryContinueMarkdownBulletNewline()):
             case ComposerEnterAction.NativeEditor when !imeOwnsKey && args.KeyModifiers == KeyModifiers.Shift &&
                 !workspace.IsComposerMenuOpen && (!repeated && TrySplitSimpleBoldLine(workspace, args) || TryContinueMarkdownBulletNewline(onlyNonTaskLists: true)):
                 args.Handled = true;

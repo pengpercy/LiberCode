@@ -7,7 +7,14 @@ public static class MarkdownBoldLineSplit
 {
     private const int MaxDraftLength = 16_384;
 
-    public static MarkdownInlineEmphasisEdit? Create(string text, int anchor, int active, string defaultNewLine)
+    public static MarkdownInlineEmphasisEdit? Create(string text, int anchor, int active, string defaultNewLine) =>
+        Create(text, anchor, active, defaultNewLine, bullet: false);
+
+    /// <summary>Continues the exact ordinary top-level hyphen bullet while preserving both bold halves.</summary>
+    public static MarkdownInlineEmphasisEdit? CreateBullet(string text, int anchor, int active, string defaultNewLine) =>
+        Create(text, anchor, active, defaultNewLine, bullet: true);
+
+    private static MarkdownInlineEmphasisEdit? Create(string text, int anchor, int active, string defaultNewLine, bool bullet)
     {
         if (anchor != active || anchor <= 0 || anchor >= text.Length || text.Length > MaxDraftLength ||
             defaultNewLine is not ("\n" or "\r\n"))
@@ -24,7 +31,9 @@ public static class MarkdownBoldLineSplit
             var line = text.AsSpan(start, end - start);
             if (anchor >= start && anchor <= end)
             {
-                if (found || !IsSimpleBoldLine(line, anchor - start)) return null;
+                var prefix = bullet ? 2 : 0;
+                if (found || bullet && !line.StartsWith("- ") ||
+                    !IsSimpleBoldLine(line[prefix..], anchor - start - prefix)) return null;
                 found = true;
             }
             else if (!IsPlainLine(line)) return null;
@@ -40,11 +49,22 @@ public static class MarkdownBoldLineSplit
 
         if (!found) return null;
         var range = MarkdownEditorRange.Create(text, anchor, active, defaultNewLine);
-        if (range.Start != anchor || range.End != anchor || range.NewLine is not ("\n" or "\r\n") ||
-            (long)text.Length + 4 + range.NewLine.Length > ComposerSubmissionValidator.ProviderTurnLimit)
+        if (range.Start != anchor || range.End != anchor || range.NewLine is not ("\n" or "\r\n"))
             return null;
 
-        var replacement = "**" + range.NewLine + "**";
+        var continuation = range.NewLine;
+        if (bullet)
+        {
+            // Reuse the native ordinary list eligibility rather than inventing
+            // a list parser, renumbering rule or formatting authority.
+            if (MarkdownBulletContinuation.NewLine(text, anchor, defaultNewLine) != range.NewLine + "- ")
+                return null;
+            continuation += "- ";
+        }
+        if ((long)text.Length + 4 + continuation.Length > ComposerSubmissionValidator.ProviderTurnLimit)
+            return null;
+
+        var replacement = "**" + continuation + "**";
         var caret = anchor + replacement.Length;
         return new(anchor, anchor, replacement, caret, caret);
     }

@@ -658,6 +658,16 @@ if (only == "native-composer-bold-line-split453-direct")
     ChatControlChecks.NativeComposerBoldLineSplit453Direct();
     return 0;
 }
+if (only == "native-composer-bold-bullet-line-split453")
+{
+    ChatControlChecks.NativeComposerBoldBulletLineSplit453();
+    return 0;
+}
+if (only == "native-composer-bold-bullet-line-split453-direct")
+{
+    ChatControlChecks.NativeComposerBoldBulletLineSplit453Direct();
+    return 0;
+}
 if (only == "native-composer-bold-line-split453-list-guards")
 {
     ChatControlChecks.NativeComposerBoldLineSplit453ListGuards();

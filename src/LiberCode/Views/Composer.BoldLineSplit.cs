@@ -8,8 +8,11 @@ namespace LiberCode.Views;
 
 public partial class Composer
 {
-    private bool TrySplitSimpleBoldLine(MainWindowViewModel workspace, KeyEventArgs args)
+    private bool TrySplitSimpleBoldLine(MainWindowViewModel workspace, KeyEventArgs args, bool bullet = false)
     {
+        if (bullet && (workspace.Settings.ReadComposerPreferences().SendShortcut != ComposerSendShortcut.ModifierAlways ||
+                !workspace.Settings.ContinueMarkdownLists))
+            return false;
         if (args.Handled || !ReferenceEquals(args.Source, MessageInput) || !ReferenceEquals(DataContext, workspace) ||
             !MessageInput.IsFocused || !MessageInput.IsEffectivelyVisible || !MessageInput.IsEffectivelyEnabled ||
             !workspace.CanWriteMainConversation || workspace.IsScheduledWorker || workspace.IsPlanMode ||
@@ -39,8 +42,10 @@ public partial class Composer
             workspace.ActiveThread is null && !ReferenceEquals(workspace.DraftProject, projects[0]))
             return false;
 
-        if (MarkdownBoldLineSplit.Create(text, MessageInput.SelectionStart, MessageInput.SelectionEnd,
-                MessageInput.NewLine) is not { } edit)
+        var split = bullet
+            ? MarkdownBoldLineSplit.CreateBullet(text, MessageInput.SelectionStart, MessageInput.SelectionEnd, MessageInput.NewLine)
+            : MarkdownBoldLineSplit.Create(text, MessageInput.SelectionStart, MessageInput.SelectionEnd, MessageInput.NewLine);
+        if (split is not { } edit)
             return false;
 
         ApplyMarkdownEdit(edit.Start, edit.End, edit.Replacement, edit.ContentStart, edit.ContentEnd);
