@@ -1686,6 +1686,21 @@ if (only == "native-scheduled-reasoning-effort")
     ChatControlChecks.ScheduledReasoningEffort();
     return 0;
 }
+if (only == "native-inline-interpreter43")
+{
+    await ChatControlChecks.NativeInlineInterpreter43(args.Contains("--dark", StringComparer.Ordinal));
+    return 0;
+}
+if (only == "native-inline-interpreter43-lexical")
+{
+    ChatControlChecks.NativeInlineInterpreter43Lexical();
+    return 0;
+}
+if (only == "native-inline-interpreter43-regressions")
+{
+    ChatControlChecks.NativeInlineInterpreter43Regressions();
+    return 0;
+}
 if (only == "native-unpin-undo-state-retirement")
 {
     ChatControlChecks.NativeUnpinUndoStateRetirement();

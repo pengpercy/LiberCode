@@ -29,7 +29,9 @@ public static class ShellCommandHighlight
         var text = WithVisibleControls(source);
         if (IsLiteralPowerShellCall(source))
             return new(ShellCommandDisplayLanguage.PowerShell, Tokenize(text, escapeControls: false, powerShell: true));
-        return new(ShellCommandDisplayLanguage.ShellScript, TryHereDocument(text) ?? Tokenize(text, escapeControls: false));
+        return new(ShellCommandDisplayLanguage.ShellScript,
+            (ReferenceEquals(source, text) ? TryInlineInterpreter(text) : null) ??
+            TryHereDocument(text) ?? Tokenize(text, escapeControls: false));
     }
 
     private static bool IsLiteralPowerShellCall(string source)
@@ -99,6 +101,63 @@ public static class ShellCommandHighlight
 
     private static bool HorizontalSpace(char value) => value is ' ' or '\t';
 
+    // A direct, single quoted interpreter argument is only a display span.
+    // Do not decode shell words, infer wrappers/paths, or recognize compound commands.
+    private static IReadOnlyList<ShellCommandToken>? TryInlineInterpreter(string text)
+    {
+        if (text.Length > 8192 || text.Any(ch => char.IsControl(ch) && ch != '\t' ||
+                char.IsWhiteSpace(ch) && !HorizontalSpace(ch))) return null;
+        var start = 0;
+        while (start < text.Length && HorizontalSpace(text[start])) start++;
+        var rest = text.AsSpan(start);
+        const string python = "python3 -c ";
+        const string node = "node --eval ";
+        const string sqlite = "sqlite3 ";
+        string language;
+        var quoteStart = start;
+        if (rest.StartsWith(python, StringComparison.Ordinal))
+        {
+            language = "python";
+            quoteStart += python.Length;
+        }
+        else if (rest.StartsWith(node, StringComparison.Ordinal))
+        {
+            language = "javascript";
+            quoteStart += node.Length;
+        }
+        else if (rest.StartsWith(sqlite, StringComparison.Ordinal))
+        {
+            language = "sql";
+            var databaseStart = start + sqlite.Length;
+            var databaseEnd = databaseStart;
+            while (databaseEnd < text.Length && !HorizontalSpace(text[databaseEnd])) databaseEnd++;
+            var database = text.AsSpan(databaseStart, databaseEnd - databaseStart);
+            // Only a simple, unquoted .db basename is admitted, never an
+            // option, URI, path traversal or shell expansion. No file is read.
+            if (database.Length is <= 3 or > 128 || !char.IsAsciiLetterOrDigit(database[0]) ||
+                !database.EndsWith(".db", StringComparison.Ordinal)) return null;
+            foreach (var ch in database)
+                if (!char.IsAsciiLetterOrDigit(ch) && ch is not ('.' or '-' or '_')) return null;
+            quoteStart = databaseEnd;
+        }
+        else return null;
+
+        while (quoteStart < text.Length && HorizontalSpace(text[quoteStart])) quoteStart++;
+        if (quoteStart == text.Length || text[quoteStart] is not ('\'' or '"')) return null;
+        var quote = text[quoteStart];
+        var end = text.IndexOf(quote, quoteStart + 1);
+        if (end <= quoteStart + 1) return null;
+        var script = text.AsSpan(quoteStart + 1, end - quoteStart - 1);
+        if (script.Trim().IsEmpty) return null;
+        foreach (var ch in script)
+            if (ch is '\\' or '$' or '`' or '\'' or '"' or ';' or '!' or '%' or '^' or '&' or '|' or '<' or '>' ||
+                char.IsControl(ch) || char.IsSurrogate(ch) || char.GetUnicodeCategory(ch) == UnicodeCategory.Format)
+                return null;
+        for (var i = end + 1; i < text.Length; i++)
+            if (!HorizontalSpace(text[i])) return null;
+        return JoinEmbeddedBody(text, quoteStart + 1, end, language, quoted: true);
+    }
+
     // Color a single, closed literal here-document body as inert text. Markdown's internal
     // shell lexer does not use this path, and no words are decoded or evaluated.
     private static IReadOnlyList<ShellCommandToken>? TryHereDocument(string text)
@@ -147,7 +206,7 @@ public static class ShellCommandHighlight
             if (line.SequenceEqual(delimiter))
             {
                 if (lineStart == bodyStart || next >= 0 && next != remainder.Length - 1) return null;
-                return JoinHereDocument(text, bodyStart, lineStart, language);
+                return JoinEmbeddedBody(text, bodyStart, lineStart, language);
             }
             if (next < 0) break;
             lineStart += next + 1;
@@ -174,10 +233,11 @@ public static class ShellCommandHighlight
         return false;
     }
 
-    private static IReadOnlyList<ShellCommandToken>? JoinHereDocument(string text, int start, int end, string language)
+    private static IReadOnlyList<ShellCommandToken>? JoinEmbeddedBody(string text, int start, int end, string language, bool quoted = false)
     {
         var body = text[start..end];
-        var tokens = Tokenize(text[..start], escapeControls: false).ToList();
+        var tokens = Tokenize(text[..(quoted ? start - 1 : start)], escapeControls: false).ToList();
+        if (quoted) tokens.Add(new(text[(start - 1)..start], ShellCommandTokenKind.String));
         var offset = 0;
         foreach (var span in MarkdownCodeHighlight.Tokenize(language, body))
         {
@@ -199,7 +259,8 @@ public static class ShellCommandHighlight
             if (tokens.Count > MaximumTokens) return null;
         }
         if (offset < body.Length) tokens.Add(new(body[offset..], ShellCommandTokenKind.Plain));
-        tokens.AddRange(Tokenize(text[end..], escapeControls: false));
+        if (quoted) tokens.Add(new(text[end..(end + 1)], ShellCommandTokenKind.String));
+        tokens.AddRange(Tokenize(text[(quoted ? end + 1 : end)..], escapeControls: false));
         return tokens.Count <= MaximumTokens ? tokens.AsReadOnly() : null;
     }
 
