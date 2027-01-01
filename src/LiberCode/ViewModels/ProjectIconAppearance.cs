@@ -69,6 +69,11 @@ public sealed partial record ProjectIconAppearance(ProjectIconKind Kind, string 
     [JsonIgnore]
     public Bitmap? Image { get; init; }
 
+    // Only a successfully validated conventional automatic SVG owns a pair.
+    // Neither image is serialized and a badge never disposes shared caches.
+    [JsonIgnore]
+    public Bitmap? DarkImage { get; init; }
+
     internal static string SettingKey(string projectId) => $"project.icon:{projectId}";
 
     internal string Serialize() => JsonSerializer.Serialize(this, ProjectIconJsonContext.Default.ProjectIconAppearance);

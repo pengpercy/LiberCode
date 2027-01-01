@@ -5898,6 +5898,21 @@ if (only == "sidebar-tag-goal")
     ChatControlChecks.SidebarTagGoal();
     return 0;
 }
+if (only == "native-project-favicon-root-color15")
+{
+    ChatControlChecks.NativeProjectFaviconRootColor15();
+    return 0;
+}
+if (only == "native-project-favicon-root-color15-cache")
+{
+    ChatControlChecks.NativeProjectFaviconRootColor15Cache();
+    return 0;
+}
+if (only == "native-project-favicon-root-color15-direct")
+{
+    ChatControlChecks.NativeProjectFaviconRootColor15Direct();
+    return 0;
+}
 if (only == "native-project-inline-percent-png")
 {
     ChatControlChecks.NativeProjectInlinePercentPng();

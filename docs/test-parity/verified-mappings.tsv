@@ -3082,7 +3082,7 @@ cc15636cb3bbf47f	packages/shared/src/preview.test.ts	147	partial_verified	T3Prev
 ae4afb09f9c57684	packages/shared/src/preview.test.ts	177	partial_verified	T3PreviewAddressInterpretationTests; ChatControlChecks	明确非网页方案不会按主机读取；原生显示和拒绝而非 T3 交互。
 0159038b800ba207	packages/shared/src/projectFavicon.test.ts	10	gap_confirmed		不生成上游资产 URL 的服务器回退标记；原生未解析图标走自己的自动头像。
 086c2da42dab1452	packages/shared/src/projectFavicon.test.ts	23	partial_verified	ChatControlChecks.T3NativeDeclaredFaviconNames	本机同名字已验证项目独立，忽略本机声明查询和片段；无 URL 服务器缓存键。
-3229cd4688297b5c	packages/shared/src/projectFaviconColorScheme.test.ts	15	gap_confirmed		原生 favicon 不用 CSS 重写 SVG 根元素颜色。
+3229cd4688297b5c	packages/shared/src/projectFaviconColorScheme.test.ts	15	partial_verified	tests/LiberCode.ChatUi.Smoke/ChatControlChecks.NativeProjectFaviconRootColor15.cs; tests/LiberCode.ChatUi.Smoke/ChatControlChecks.NativeProjectFaviconRootColor15Direct.cs; tests/LiberCode.ChatUi.Smoke/ChatControlChecks.NativeProjectFaviconRootColor15Cache.cs	Linux Headless 既有本地根目录自动 favicon.svg 冻结字面根配色规则，严格有界语法成对消解并复用静态几何校验、真实同徽标深浅像素及缓存重绘；源字节/mtime 不变，拒绝非承认语法且保留原解码路线，不扩大文件、网络或 SVG 活动内容能力。仅此原生自动本地图标范围，不宣称通用 CSS、配置/声明/自定义或其他平台等价。
 b0b3a48eb4e97f2b	packages/shared/src/projectFaviconColorScheme.test.ts	23	gap_confirmed		原生无任意 SVG 媒体规则抽取和拼接器。
 85e13e604bf83bb4	packages/shared/src/projectFaviconColorScheme.test.ts	34	partial_verified	ChatControlChecks.T3NativeFaviconBoundary	本机 PNG 同一位图横跨主题；远程图标声明基于原生权限回退，不是透传。
 201a85d115f7e06d	packages/shared/src/projectMonogram.test.ts	6	verified	ChatControlChecks.T3NativeProjectMonograms	五个拉丁名称实际原生头像读到相同首字组合。

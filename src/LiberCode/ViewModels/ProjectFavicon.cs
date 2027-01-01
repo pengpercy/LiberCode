@@ -60,8 +60,11 @@ internal static partial class ProjectFavicon
     {
         if (!Directory.Exists(root) || !Path.IsPathFullyQualified(root))
             return null;
-        foreach (var candidate in ConfiguredIcon(root).Concat(Candidates))
-            if (LoadWorkspaceIcon(root, candidate) is { } existing) return existing;
+        foreach (var candidate in ConfiguredIcon(root))
+            if (LoadWorkspaceIcon(root, candidate) is { } configured) return configured;
+        foreach (var candidate in Candidates)
+            if (LoadWorkspaceIcon(root, candidate, rootColorVariants: candidate == "favicon.svg") is { } existing)
+                return existing;
         foreach (var declaration in DeclaredIcons(root))
         {
             var icon = declaration.StartsWith(InlinePngPrefix, StringComparison.Ordinal)
@@ -74,9 +77,79 @@ internal static partial class ProjectFavicon
         return LoadWorkspaceIcon(root, "web/favicon.png");
     }
 
-    private static ProjectIconAppearance? LoadWorkspaceIcon(string root, string candidate) =>
-        WorkspaceImagePath(root, candidate) is { } path && TryLoad(path) is { } bitmap
-            ? new(ProjectIconKind.File, candidate) { Image = bitmap } : null;
+    private static ProjectIconAppearance? LoadWorkspaceIcon(string root, string candidate, bool rootColorVariants = false)
+    {
+        if (WorkspaceImagePath(root, candidate) is not { } path) return null;
+        // Only the existing conventional root automatic SVG reaches this
+        // branch. Configured, declared, picker and custom files keep their
+        // previous path and decoder, even if named favicon.svg.
+        if (rootColorVariants) return TryLoadAutomaticRootFavicon(path, candidate);
+        return TryLoad(path) is { } bitmap ? new(ProjectIconKind.File, candidate) { Image = bitmap } : null;
+    }
+
+    private static ProjectIconAppearance? TryLoadAutomaticRootFavicon(string path, string candidate)
+    {
+        try
+        {
+            if (!File.Exists(path)) return null;
+            using var input = File.OpenRead(path);
+            if (input.Length is 0 or > 16 * 1024 * 1024) return null;
+            if (TryLoadRootColorPair(input, candidate) is { } pair) return pair;
+            // The existing original decoder receives the same already
+            // opened file, never a reopened pathname or a new source.
+            // Retain the existing size bound if it changed during capture.
+            if (input.Length is 0 or > 16 * 1024 * 1024) return null;
+            input.Position = 0;
+            return LoadOpenedImage(input, ".svg") is { } bitmap
+                ? new(ProjectIconKind.File, candidate) { Image = bitmap } : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or
+                                   InvalidOperationException or System.Xml.XmlException or FormatException or NotSupportedException)
+        {
+            return null;
+        }
+    }
+
+    private static ProjectIconAppearance? TryLoadRootColorPair(Stream input, string candidate)
+    {
+        Bitmap? light = null;
+        Bitmap? dark = null;
+        var published = false;
+        try
+        {
+            var size = input.Length;
+            if (size is <= 0 or > ProjectFaviconRootColorVariants.MaximumBytes) return null;
+            var bytes = new byte[(int)size];
+            input.ReadExactly(bytes);
+            if (input.ReadByte() != -1 || input.Length != size ||
+                !ProjectFaviconRootColorVariants.TryPrepare(bytes, out var lightBytes, out var darkBytes)) return null;
+            using var lightInput = new MemoryStream(lightBytes, writable: false);
+            using var darkInput = new MemoryStream(darkBytes, writable: false);
+            light = LoadOpenedImage(lightInput, ".svg");
+            if (light is null) return null;
+            dark = LoadOpenedImage(darkInput, ".svg");
+            if (dark is null) return null;
+            var result = new ProjectIconAppearance(ProjectIconKind.File, candidate) { Image = light, DarkImage = dark };
+            published = true;
+            return result;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or
+                                   InvalidOperationException or System.Xml.XmlException or FormatException or NotSupportedException)
+        {
+            return null;
+        }
+        finally
+        {
+            // A failed second variant must not retain the first thumbnail.
+            // On success the pair belongs to one cached appearance, not an
+            // individual badge or a per-theme renderer.
+            if (!published)
+            {
+                light?.Dispose();
+                dark?.Dispose();
+            }
+        }
+    }
 
     private static ProjectIconAppearance? LoadInlinePng(string declaration)
     {
@@ -195,24 +268,28 @@ internal static partial class ProjectFavicon
             if (!File.Exists(path)) return null;
             using var input = File.OpenRead(path);
             if (input.Length is 0 or > 16 * 1024 * 1024) return null;
-            var extension = Path.GetExtension(path).ToLowerInvariant();
-            using var thumbnail = extension switch
-            {
-                ".svg" => ReadVector(input),
-                ".icns" => ReadIcns(input),
-                _ => ReadRaster(input)
-            };
-            if (thumbnail is null) return null;
-            using var png = thumbnail.Encode(SKEncodedImageFormat.Png, 100);
-            if (png is null) return null;
-            using var stream = png.AsStream();
-            return new Bitmap(stream);
+            return LoadOpenedImage(input, Path.GetExtension(path).ToLowerInvariant());
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or
                                    InvalidOperationException or System.Xml.XmlException or FormatException or NotSupportedException)
         {
             return null;
         }
+    }
+
+    private static Bitmap? LoadOpenedImage(Stream input, string extension)
+    {
+        using var thumbnail = extension switch
+        {
+            ".svg" => ReadVector(input),
+            ".icns" => ReadIcns(input),
+            _ => ReadRaster(input)
+        };
+        if (thumbnail is null) return null;
+        using var png = thumbnail.Encode(SKEncodedImageFormat.Png, 100);
+        if (png is null) return null;
+        using var stream = png.AsStream();
+        return new Bitmap(stream);
     }
 
     private static SKBitmap? ReadRaster(Stream stream, bool inlinePng = false)

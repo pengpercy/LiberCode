@@ -63,7 +63,7 @@ public sealed class ProjectBadge : Decorator
             return;
 
         var size = Math.Min(Bounds.Width, Bounds.Height);
-        if (icon.Image is { } bitmap)
+        if ((ActualThemeVariant == ThemeVariant.Dark ? icon.DarkImage ?? icon.Image : icon.Image) is { } bitmap)
         {
             var scale = Math.Min(Bounds.Width / bitmap.Size.Width, Bounds.Height / bitmap.Size.Height);
             var imageSize = bitmap.Size * scale;
