@@ -817,6 +817,29 @@
                                                                                 AutomationProperties.Name="{local:UiString '录制快捷键'}"
                                                                                 AutomationProperties.HelpText="{local:UiString '按下快捷键组合，或按 Esc 取消。'}" />
                                                                     </Grid>
+                                                                    <Panel IsVisible="{Binding IsAutoSettleConfig}">
+                                                                        <StackPanel x:DataType="vm:SettingsViewModel"
+                                                                                    DataContext="{Binding $parent[Window].((vm:SettingsViewModel)DataContext)}"
+                                                                                    Spacing="4" Margin="0,6">
+                                                                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                                                                <TextBox Name="AutoSettleDaysInput" Classes="compact" Height="28" MinHeight="0" FontSize="12"
+                                                                                         Padding="10,0" IsEnabled="{Binding CanEditAutoSettleDays}"
+                                                                                         AutomationProperties.Name="{local:UiString '自动收尾空闲天数'}"
+                                                                                         Text="{Binding AutoSettleDaysDraft, Mode=TwoWay}"
+                                                                                         GotFocus="BeginAutoSettleDaysEdit" LostFocus="EndAutoSettleDaysEdit" />
+                                                                                <ToggleSwitch Grid.Column="1" Name="AutoSettlePolicyToggle" Classes="compactSwitch" Width="40" Height="22"
+                                                                                              OnContent="" OffContent="" VerticalAlignment="Center"
+                                                                                              IsEnabled="{Binding CanConfigureAutoSettlePolicy}"
+                                                                                              IsChecked="{Binding AutoSettlePolicyEnabled, Mode=TwoWay}"
+                                                                                              AutomationProperties.Name="{local:UiString '自动收尾'}" />
+                                                                            </Grid>
+                                                                            <TextBlock Text="{Binding AutoSettlePolicyFeedback}" FontSize="11"
+                                                                                       IsVisible="{Binding HasAutoSettlePolicyFeedback}" TextWrapping="Wrap"
+                                                                                       Foreground="{DynamicResource SecondaryTextBrush}" AutomationProperties.LiveSetting="Polite" />
+                                                                            <TextBlock Text="{local:UiString '空闲天数（1–90）'}" FontSize="11" TextWrapping="Wrap"
+                                                                                       Foreground="{DynamicResource SecondaryTextBrush}" />
+                                                                        </StackPanel>
+                                                                    </Panel>
                                                                     <Button Classes="soft" HorizontalAlignment="Right" Height="29" Padding="9,0"
                                                                             IsVisible="{Binding HasLocalDiagnosticLogDirectory}"
                                                                             Content="{local:UiString '复制路径'}"

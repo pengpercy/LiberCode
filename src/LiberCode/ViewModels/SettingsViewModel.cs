@@ -172,6 +172,7 @@ public sealed partial class SettingRowViewModel : ViewModelBase
     public IReadOnlyList<string> Options { get; }
     public bool IsChoice => Options.Count > 0;
     public bool CanRecordPickerShortcut { get; init; }
+    public bool IsAutoSettleConfig { get; private init; }
     public bool IsComboBox => IsChoice && !IsMenu;
     public bool IsToggle { get; }
     public bool IsText => !IsChoice && !IsToggle && !IsInformational;
@@ -198,6 +199,10 @@ public sealed partial class SettingRowViewModel : ViewModelBase
     public string Help => _informationalHelp is { } info
         ? string.Format(System.Globalization.CultureInfo.CurrentCulture, UiText.T(info.Format), info.Arguments)
         : UiText.T(Description);
+
+    internal static SettingRowViewModel AutoSettleConfig() =>
+        new("自动收尾", "仅此设备，应用运行时生效。只处理启用后新建且空闲超过所选天数的普通本机会话；不处理历史、当前打开、忙碌、置顶、休眠、定时任务、工作树或配置了项目动作的会话。")
+        { IsInformational = true, IsAutoSettleConfig = true };
 
     internal static SettingRowViewModel Informational(string name, string description) =>
         new(name, description) { IsInformational = true };
@@ -555,6 +560,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
             RefreshScopeMenu();
             SelectedPage?.RefreshLanguage();
             RefreshPickerShortcutFileProperties();
+            OnPropertyChanged(nameof(AutoSettlePolicyFeedback));
             RefreshPages(SelectedPage?.Name, refreshDetail: true);
             NotifyLocalProviderLastChecked();
             LanguageChanged?.Invoke();
@@ -758,6 +764,11 @@ public sealed partial class SettingsViewModel : ViewModelBase
         }
         foreach (var row in page.Cards.SelectMany(card => card.Rows))
             row.Reset();
+        if (ReferenceEquals(page, DeviceThreadsPage))
+        {
+            AutoSettlePolicyEnabled = false;
+            RefreshAutoSettlePolicy();
+        }
     }
 
     [RelayCommand]
@@ -935,7 +946,8 @@ public sealed partial class SettingsViewModel : ViewModelBase
         [
             new("Providers", "智能体提供方", []),
             new("Threads", "线程", [new("会话生命周期", [
-                new(WorkspaceDefaultRow, "用于新会话；会话手动选择和项目配置优先。", UseWorkspaceDefault, UseWorkspaceDefault, UseLocalWorkspace, UseWorktreeWorkspace)
+                new(WorkspaceDefaultRow, "用于新会话；会话手动选择和项目配置优先。", UseWorkspaceDefault, UseWorkspaceDefault, UseLocalWorkspace, UseWorktreeWorkspace),
+                SettingRowViewModel.AutoSettleConfig()
             ])]),
             new("Scheduled Tasks", "定时任务", [])
         ]),

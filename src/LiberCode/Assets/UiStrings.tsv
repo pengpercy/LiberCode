@@ -2863,3 +2863,9 @@ GitHub 动态观察超出安全读取范围或编码无效。	GitHub activity ob
 私人 PR 草稿已变更或不可用。关闭后重新打开，不会覆盖已保存草稿。	The private PR draft changed or is unavailable. Close and reopen; saved text will not be overwritten.
 已保存在本机，未提交。	Saved locally, not submitted.
 有未保存的私人草稿。	Private draft has unsaved changes.
+仅此设备，应用运行时生效。只处理启用后新建且空闲超过所选天数的普通本机会话；不处理历史、当前打开、忙碌、置顶、休眠、定时任务、工作树或配置了项目动作的会话。	This device only, while the app is running. Only ordinary local conversations created after enabling settle automatically after the chosen idle period. Existing, open, busy, pinned, snoozed, scheduled, worktree and project-action conversations are excluded.
+自动收尾空闲天数	Auto-settle idle days
+空闲天数（1–90）	Idle days (1–90)
+请输入 1–90 之间的整数天数。	Enter a whole number of days from 1 to 90.
+自动收尾设置未保存。请重新检查当前设置。	Auto-settle settings were not saved. Check the current setting and try again.
+无法读取自动收尾设置；暂时不可编辑。	The auto-settle setting could not be read. Editing is unavailable.

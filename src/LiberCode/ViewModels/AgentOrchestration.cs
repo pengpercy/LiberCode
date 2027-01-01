@@ -113,6 +113,7 @@ public sealed partial class MainWindowViewModel
         ClearVoiceRetry();
         Settings.ProvidersChanged -= OnComposerProvidersChanged;
         Settings.StopProviderBackgroundRefresh();
+        StopLocalAutoSettle();
         _threadSnoozeTimer?.Stop();
         DismissBulkSnooze();
         SetSidebarUnpinClaim(null);

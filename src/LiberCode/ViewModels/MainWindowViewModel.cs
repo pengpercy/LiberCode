@@ -151,6 +151,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         Settings.InitializeSidebarNavigation(projectOrderStore?.ReadSetting(SettingsViewModel.SidebarNavigationKey),
             projectOrderStore is null ? null : value => projectOrderStore.WriteSetting(SettingsViewModel.SidebarNavigationKey, value));
         Settings.InitializeAutoRenderLargeMarkdown(IsImportedPreview ? null : projectOrderStore);
+        Settings.InitializeAutoSettlePolicy(IsStaticPreview || IsImportedPreview ? null : projectOrderStore);
         Settings.InitializeImportedEditorThemes(IsImportedPreview ? null : projectOrderStore);
         Settings.InitializeProjectPickerOrder(projectOrderStore?.ReadSetting(ProjectPickerOrder.SettingKey),
             projectOrderStore is null ? null : order => projectOrderStore.WriteSetting(ProjectPickerOrder.SettingKey, order));

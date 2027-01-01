@@ -106,6 +106,12 @@
         <PackageReference Include="Svg.Skia" Version="5.1.0" />
     </ItemGroup>
 
+    <!-- Allow the managed native smoke host to call internal desktop lifecycle
+         entry points without reflection; published builds do not expose this test friendship. -->
+    <ItemGroup Condition="'$(_IsPublishing)' != 'true'">
+        <InternalsVisibleTo Include="LiberCode.ChatUi.Smoke" />
+    </ItemGroup>
+
     <ItemGroup>
         <ProjectReference Include="..\LiberCode.Contracts\LiberCode.Contracts.csproj" />
         <ProjectReference Include="..\LiberCode.Core\LiberCode.Core.csproj" />

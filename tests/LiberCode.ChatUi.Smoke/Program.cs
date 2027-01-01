@@ -34,6 +34,31 @@ Application.Current!.RequestedThemeVariant = args.Contains("--dark", StringCompa
     ? ThemeVariant.Dark : ThemeVariant.Light;
 var onlyIndex = Array.IndexOf(args, "--only");
 var only = onlyIndex < 0 ? null : args.ElementAtOrDefault(onlyIndex + 1);
+if (only == "native-auto-settle-scheduler")
+{
+    ChatControlChecks.NativeAutoSettleScheduler();
+    return 0;
+}
+if (only == "native-auto-settle-inactivity")
+{
+    ChatControlChecks.NativeAutoSettleInactivity();
+    return 0;
+}
+if (only == "native-auto-settle-policy")
+{
+    ChatControlChecks.NativeAutoSettlePolicy();
+    return 0;
+}
+if (only == "native-auto-settle-days-frozen14")
+{
+    ChatControlChecks.NativeAutoSettleDaysFrozen14();
+    return 0;
+}
+if (only == "native-auto-settle-days-invalid26-guards")
+{
+    ChatControlChecks.NativeAutoSettleDaysInvalid26AndGuards();
+    return 0;
+}
 if (only == "native-process-default-output-limit-134")
 {
     ChatControlChecks.NativeProcessDefaultOutputLimit134();

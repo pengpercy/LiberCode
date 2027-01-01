@@ -28,6 +28,7 @@ public partial class SettingsWindow : Window
         InitializeComponent();
         AddHandler(KeyDownEvent, HandleSettingsKeyboard, RoutingStrategies.Tunnel);
         Deactivated += (_, _) => CancelPickerShortcutRecording();
+        Activated += (_, _) => _settings?.RefreshAutoSettlePolicy();
         MainWindow.ApplyDesktopChrome(this, titleBarHeight: 46);
         SmallAppIcon.IsVisible = !DesktopWindowChrome.ButtonsOnLeft;
         DesktopWindowChrome.AttachCaptionSpace(this, LeftCaptionSpace, RightCaptionSpace);
@@ -55,6 +56,7 @@ public partial class SettingsWindow : Window
         Opened += (_, _) =>
         {
             _settings?.AttachLocalUsageView(this);
+            _settings?.RefreshAutoSettlePolicy();
             if (_settings?.SelectedPage is { } page)
                 ShowSelectedPage(page);
             var setupOwner = _settings;
@@ -396,6 +398,7 @@ public partial class SettingsWindow : Window
 
     private void UnsubscribeSettings()
     {
+        CancelAutoSettleDaysEditor();
         _settings?.EndLinuxMicrophoneRefresh();
         _fontChoices?.Menu.Hide();
         CancelInterfaceFontCommit();
@@ -754,6 +757,7 @@ public partial class SettingsWindow : Window
     private void HandleSettingsKeyboard(object? sender, KeyEventArgs args)
     {
         if (HandlePickerShortcutRecording(args)) return;
+        if (HandleAutoSettleDaysKeyboard(args)) return;
         if (_fontChoices is { Menu.IsOpen: true } choices)
         {
             if (args.Key == Key.Escape && args.KeyModifiers == KeyModifiers.None)
@@ -780,7 +784,7 @@ public partial class SettingsWindow : Window
             return;
         }
         // The project recorder owns even reserved chords until Save, including Mod+F.
-        if (ProjectSettingsView.OwnsShortcutKey(args) || SettingsSearchOwnsComposition(args.Key)) return;
+        if (ProjectSettingsView.OwnsShortcutKey(args) || SettingsSearchOwnsComposition(args.Key) || AutoSettleDaysOwnsComposition(args)) return;
         var modifier = OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control;
         if (args.KeyModifiers == modifier && args.Key == Key.F && !HasSettingsOverlay)
         {
@@ -814,7 +818,7 @@ public partial class SettingsWindow : Window
     protected override void OnKeyDown(KeyEventArgs args)
     {
         base.OnKeyDown(args);
-        if (ProjectSettingsView.OwnsShortcutKey(args) || SettingsSearchOwnsComposition(args.Key)) return;
+        if (ProjectSettingsView.OwnsShortcutKey(args) || SettingsSearchOwnsComposition(args.Key) || AutoSettleDaysOwnsComposition(args)) return;
         if (args.Key == Key.Escape && !args.Handled && !ProjectIconOverlay.IsVisible)
         {
             if (args.KeyModifiers == KeyModifiers.None && !HasSettingsOverlay &&

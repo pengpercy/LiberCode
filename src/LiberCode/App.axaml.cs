@@ -194,6 +194,7 @@ public partial class App : Application
             }));
             vm.StartBackgroundUpdater();
             vm.StartLocalScheduledTasks();
+            vm.StartLocalAutoSettle();
         };
         if (!IsPreview && OperatingSystem.IsMacOS() && desktop.Args is [MacAppUpdateInstaller.StartupArgument, _, _] startupArgs)
             window.Opened += (_, _) => Dispatcher.UIThread.Post(() =>
@@ -205,6 +206,7 @@ public partial class App : Application
         window.Closed += (_, _) =>
         {
             windowClosed = true;
+            vm.StopLocalAutoSettle();
             AppDiagnostics.Event("window.closed");
         };
         return window;
