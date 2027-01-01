@@ -1671,6 +1671,11 @@ if (only == "native-scheduled-reasoning-effort")
     ChatControlChecks.ScheduledReasoningEffort();
     return 0;
 }
+if (only == "native-unpin-undo-state-retirement")
+{
+    ChatControlChecks.NativeUnpinUndoStateRetirement();
+    return 0;
+}
 if (only == "native-unpin-undo-shortcut")
 {
     ChatControlChecks.NativeUnpinUndoShortcut();

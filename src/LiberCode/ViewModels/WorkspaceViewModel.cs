@@ -1657,6 +1657,14 @@ public sealed partial class MainWindowViewModel
 
     private void UpdateThreadRows(bool refreshLabels = false)
     {
+        // A local lifecycle change can invalidate the durable Unpin receipt
+        // without replacing its ThreadRecord (for example a new snooze).
+        // Retire the stale notice before it can claim the editor's next Undo.
+        if (_sidebarUnpinClaim is { } unpin &&
+            (!ReferenceEquals(_threadUiStates.GetValueOrDefault(unpin.Thread.ThreadId), unpin.Receipt.Unpinned) ||
+             !Threads.Any(thread => ReferenceEquals(thread, unpin.Thread))))
+            SetSidebarUnpinClaim(null);
+
         // Unavailable projects do not narrow the live view. Keep them in the
         // saved preference so unarchiving restores their scope without a write.
         var effectiveFilter = SidebarProjectScope.ResolveSelection(_preferredProjectFilter, IsProjectFilterAvailable);
