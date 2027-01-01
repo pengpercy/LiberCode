@@ -49,6 +49,7 @@ public sealed partial class ChatTurnViewModel
     {
         if (_findWorkRevealed == value) return;
         _findWorkRevealed = value;
+        ReleaseOwnedHistoricalAgentFoldIfShown();
         if (value && IsPreparingWorkRows) FinishInteractiveWorkExpansion(_workPreparationRevision);
         OnPropertyChanged(nameof(IsWorkDisclosureOpen));
         if (_watchReply is not null) OnPropertyChanged(nameof(CollapsedWatchReply));

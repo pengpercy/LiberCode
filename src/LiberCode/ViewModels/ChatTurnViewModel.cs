@@ -305,12 +305,21 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
         get => _historicalAgents;
         internal set
         {
+            if (ReferenceEquals(_historicalAgents, value)) return;
             var previousProgressFold = ShowSubstantiveProgressWithoutWorkFold;
+            var wasHistoricalFolded = _ownedHistoricalCardsFolded;
+            // A replacement publishes the new collection only after the
+            // previous hidden receipt has been retired.
+            _historicalAgentFoldOwner = null;
+            _ownedHistoricalCardsFolded = false;
             if (SetProperty(ref _historicalAgents, value))
             {
                 OnPropertyChanged(nameof(HasHistoricalAgents));
+                OnPropertyChanged(nameof(ShowHistoricalAgentCards));
                 NotifySubstantiveProgressFoldChanged(previousProgressFold);
             }
+            else if (wasHistoricalFolded)
+                OnPropertyChanged(nameof(ShowHistoricalAgentCards));
         }
     }
     public bool HasHistoricalAgents => HistoricalAgents.Count > 0;
@@ -509,6 +518,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
         var wasProviderTurnEnded = ProviderTurnEnded;
         var previousQueueStart = LocalQueuedTimelineRunStarted;
         var previousSuccessor = StartedSuccessorRunId;
+        RetireOwnedHistoricalAgentFold();
         Record = Record with { Execution = execution };
         if (previousSuccessor != StartedSuccessorRunId) OnPropertyChanged(nameof(StartedSuccessorRunId));
         if (previousQueueStart != LocalQueuedTimelineRunStarted)
@@ -620,6 +630,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
             CancelWorkPreparation();
         else if (value && !IsPreparingWorkRows)
             _hasPresentedWork = true;
+        ReleaseOwnedHistoricalAgentFoldIfShown();
         OnPropertyChanged(nameof(IsWorkDisclosureOpen));
         if (_watchReply is not null) OnPropertyChanged(nameof(CollapsedWatchReply));
         NotifyCollapsedLatestCompaction();
@@ -629,6 +640,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
         if (!value) FinishPresentedStreamingText();
         if (value)
         {
+            RetireOwnedHistoricalAgentFold();
             _hasPresentedWork = true;
             CancelWorkPreparation();
         }
@@ -875,6 +887,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
             _workGroups.Remove(stale);
         _collapsedFailedCommandTail = collapsedTail;
         TimelineWorkCollections.Reconcile(_workRows, rows);
+        ReleaseOwnedHistoricalAgentFoldIfShown();
         RefreshUnfoldedLiveRows();
         RefreshInterruptedWorkRows();
         OnPropertyChanged(nameof(WorkDisclosureLabel));
@@ -1101,6 +1114,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
 
     internal void Complete(ChatTurnRecord record)
     {
+        RetireOwnedHistoricalAgentFold();
         if (!VisibleActivities.Select(activity => activity.Item).SequenceEqual(record.Activities) ||
             !Record.ReferencedFiles.SequenceEqual(record.ReferencedFiles))
             _visibleActivities = ReconcileActivities(VisibleActivities, record.Activities, record.ReferencedFiles);

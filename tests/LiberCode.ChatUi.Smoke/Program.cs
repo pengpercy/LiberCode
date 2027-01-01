@@ -5261,6 +5261,21 @@ if (only == "native-failed-trailing-command-disclosure")
     ChatControlChecks.NativeFailedTrailingCommandDisclosure();
     return 0;
 }
+if (only == "native-historical-child-fold1300-direct")
+{
+    ChatControlChecks.NativeHistoricalChildFold1300Direct();
+    return 0;
+}
+if (only == "native-historical-child-fold1300-ownership")
+{
+    ChatControlChecks.NativeHistoricalChildFold1300Ownership();
+    return 0;
+}
+if (only == "native-historical-child-fold1300")
+{
+    ChatControlChecks.NativeHistoricalChildFold1300();
+    return 0;
+}
 if (only == "native-progress-plan1080")
 {
     ChatControlChecks.NativeProgressPlan1080();

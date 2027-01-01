@@ -365,7 +365,7 @@
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>
-                                    <ItemsControl ItemsSource="{Binding HistoricalAgents}" IsVisible="{Binding HasHistoricalAgents}">
+                                    <ItemsControl ItemsSource="{Binding HistoricalAgents}" IsVisible="{Binding ShowHistoricalAgentCards}">
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate x:DataType="vm:HistoricalAgentCard">
                                                 <Button Classes="ghost row" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"

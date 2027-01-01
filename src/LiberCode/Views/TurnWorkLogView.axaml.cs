@@ -120,11 +120,30 @@ public partial class TurnWorkLogView : UserControl
     private void ToggleWorkDisclosure(object? sender, RoutedEventArgs e)
     {
         if (DataContext is not ChatTurnViewModel turn || !turn.ToggleWorkCommand.CanExecute(null)) return;
+        var timeline = this.FindAncestorOfType<MessagesTimeline>();
+        var visit = timeline?.LiveMarkdownDisclosureVisit(turn);
+        var parentId = (timeline?.DataContext as MainWindowViewModel)?.ActiveThread?.ThreadId;
+        var parentOwned = turn.HasOwnedHistoricalAgentFoldParent(parentId);
         if (sender is Button header)
-            this.FindAncestorOfType<MessagesTimeline>()?.OnUserWorkDisclosureToggle(turn, header);
+            timeline?.OnUserWorkDisclosureToggle(turn, header);
         var owner = TopLevel.GetTopLevel(this);
-        if (turn.BeginInteractiveWorkToggle(owner is not null) is { } revision && owner is not null)
-            AfterDisclosureFrame(owner, () => turn.FinishInteractiveWorkExpansion(revision));
+        var exactHeader = parentOwned && visit is not null && _attached && owner is not null && ReferenceEquals(_turn, turn) &&
+            sender is Button { IsEffectivelyVisible: true } ownedHeader &&
+            ReferenceEquals(ownedHeader, this.FindControl<Button>("TurnWorkHeader")) &&
+            ReferenceEquals(ownedHeader.DataContext, turn);
+        var revision = turn.BeginInteractiveWorkToggle(owner is not null);
+        if (exactHeader && _attached && ReferenceEquals(DataContext, turn) && ReferenceEquals(_turn, turn) &&
+            ReferenceEquals(TopLevel.GetTopLevel(this), owner) &&
+            ReferenceEquals(this.FindAncestorOfType<MessagesTimeline>(), timeline) &&
+            timeline?.LiveMarkdownDisclosureVisit(turn) == visit &&
+            (timeline?.DataContext as MainWindowViewModel)?.ActiveThread?.ThreadId == parentId &&
+            turn.HasOwnedHistoricalAgentFoldParent(parentId) &&
+            sender is Button { IsEffectivelyVisible: true } currentHeader &&
+            ReferenceEquals(currentHeader, this.FindControl<Button>("TurnWorkHeader")) &&
+            ReferenceEquals(currentHeader.DataContext, turn))
+            turn.UpdateOwnedHistoricalAgentFoldFromHeader();
+        if (revision is { } pending && owner is not null)
+            AfterDisclosureFrame(owner, () => turn.FinishInteractiveWorkExpansion(pending));
     }
 
     private static void AfterDisclosureFrame(TopLevel owner, Action present)

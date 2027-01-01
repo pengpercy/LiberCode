@@ -505,6 +505,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
                 LoadSentReviews(ActiveThread?.ThreadId, record, model);
                 model.HistoricalAgents = ActiveThread is { } current ? HistoricalTurnAgents(current.ThreadId, record) : [];
             }
+            model.RetireHistoricalAgentFoldIfOwnerChanged(ActiveThread?.ThreadId, record);
             return model;
         }
 
@@ -518,6 +519,22 @@ public sealed partial class MainWindowViewModel : ViewModelBase
                 IsReadOnlyConversation = !CanWriteMainConversation,
                 HistoricalAgents = ActiveThread is { } thread ? HistoricalTurnAgents(thread.ThreadId, record) : []
             };
+        // Only a fresh historical projection may adopt a completed-only
+        // fold receipt. The exact local durable check is read-only; static
+        // fixture views can use their supplied SQLite engine without enabling
+        // the desktop's PersistentEngine or any startup/dispatch route.
+        if (!IsImportedPreview && ActiveThread is { } historicalOwner &&
+            _engine is SqliteOrchestrationEngine historicalStore &&
+            model.CanAdmitHistoricalAgentFold(historicalOwner.ThreadId))
+        {
+            try
+            {
+                if (historicalStore.IsOwnedLocalHistoricalAgentFold(historicalOwner, record,
+                    model.HistoricalAgents.Select(card => card.Row.Task).ToArray()))
+                    model.AdoptInitialOwnedHistoricalAgentFold(historicalOwner.ThreadId);
+            }
+            catch (System.Data.Common.DbException) { } // keep existing cards visible
+        }
         LoadSentReviews(ActiveThread?.ThreadId, record, model);
         return model;
     }

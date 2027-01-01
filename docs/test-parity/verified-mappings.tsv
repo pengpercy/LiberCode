@@ -2264,7 +2264,7 @@ aefced5ea95d1a91	packages/client-runtime/src/work-log/threadFeed.test.ts	978	par
 31270b6f4e3ab550	packages/client-runtime/src/work-log/threadFeed.test.ts	1123	gap_confirmed	-	缺少对应的继承分叉、后台子轮或运行级折叠映射。
 fe43c8160f3361fc	packages/client-runtime/src/work-log/threadFeed.test.ts	1164	partial_verified	T3NativeFeedProgressDisclosure	原生按轮次保留可展开进展，未实现所有独立运行归属、引导分段和原生子轮折叠。
 3fd83f33b08c94c3	packages/client-runtime/src/work-log/threadFeed.test.ts	1224	gap_confirmed	-	缺少对应的继承分叉、后台子轮或运行级折叠映射。
-82209c0253944915	packages/client-runtime/src/work-log/threadFeed.test.ts	1300	gap_confirmed	-	缺少对应的继承分叉、后台子轮或运行级折叠映射。
+82209c0253944915	packages/client-runtime/src/work-log/threadFeed.test.ts	1300	partial_verified	tests/LiberCode.ChatUi.Smoke/ChatControlChecks.NativeHistoricalChildFold1300.cs; tests/LiberCode.ChatUi.Smoke/ChatControlChecks.NativeHistoricalChildFold1300Direct.cs; tests/LiberCode.ChatUi.Smoke/ChatControlChecks.NativeHistoricalChildFold1300Ownership.cs	Linux Headless 本地已结算普通父轮同一真实持久化全完成子卡随既有工作折叠，实际打开/聚焦/显式关闭，运行中及混合/无工作卡片保留；只读有界本地父子归属、陈旧和异常拒绝，不在动态完成时自动抢焦点。仅静态历史子任务展示，不启动或打开子任务，不宣称完整跨端 run-fold。
 84c060c14509b5a5	packages/client-runtime/src/work-log/threadFeed.test.ts	1367	gap_confirmed	-	缺少对应的继承分叉、后台子轮或运行级折叠映射。
 09753542b1030be4	packages/client-runtime/src/work-log/threadFeed.test.ts	1452	gap_confirmed	-	缺少对应的继承分叉、后台子轮或运行级折叠映射。
 140367d3167afe46	packages/client-runtime/src/work-log/threadFeed.test.ts	1507	partial_verified	T3NativeFeedProgressDisclosure	原生按轮次保留可展开进展，未实现所有独立运行归属、引导分段和原生子轮折叠。
