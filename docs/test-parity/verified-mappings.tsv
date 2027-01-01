@@ -492,7 +492,7 @@ a5171d923b209dba	apps/web/src/components/Sidebar.browser.test.tsx	232	partial_ve
 a3afe3bcc32fb36f	apps/web/src/components/Sidebar.browser.test.tsx	302	partial_verified	native-sidebar-selection-rows	合成原生行仅更新原与新选择，批量打标不开会话；无网页 settled 派发与渲染计数。
 621ab1eb2c9dac1f	apps/web/src/components/Sidebar.browser.test.tsx	412	verified	native-sidebar-multi-click	Linux 原生 UI：当前行收到计数 2 时不重复导航；不同原生按钮收到模拟平台计数 2 后仍切换。测试与上游一样模拟事件计数，不声称 macOS 物理双击实测。
 6acab0cfa75f7a66	apps/web/src/components/Sidebar.browser.test.tsx	462	gap_confirmed	-	原生本地更多项目入口不包含网页分页失败重试。
-20e673e2616a183f	apps/web/src/components/Sidebar.browser.test.tsx	564	partial_verified	native-sidebar-row-layout	原生两个固定尺寸行已有回归，未复刻网页布局高度组合。
+20e673e2616a183f	apps/web/src/components/Sidebar.browser.test.tsx	564	partial_verified	native-sidebar-row-layout; tests/LiberCode.ChatUi.Smoke/ChatControlChecks.NativeSidebarLongDevice564.cs	Linux Headless 冻结长设备名/合成会话标签实际窄宽测量，真实内置三枚图标等比矩形、文本省略及无重叠，短标签、无图标、宽度恢复、原文与行高不变。局部原生布局，不宣称全浏览器高度组合或任意图标数量等同。
 750f42d60852500b	apps/web/src/components/Sidebar.browser.test.tsx	979	verified	native-sidebar-subagent-count	原生侧栏通过真实运行中的委派事件验证独立子项计数更新、独立运行不显示计数，以及窄侧栏可访问呈现。
 8b2dd8e626f4bc5d	apps/web/src/components/Sidebar.drag.test.ts	110	partial_verified	native-sidebar-adjacent-ordinary-rank-drag	Linux Headless 双主题局部冻结向量：实际展开四成员本机 G 的组标题 grip 上移，只有紧邻的非首个普通 b 行在标题前缘跨过其真实中点时取得目标高亮；保留原命中面与本机 tooltip 手势抑制。实际释放只交换 G 与 b 的既有整数 rank 槽，独立 SQLite 核对分组、折叠、置顶、已收尾、其他项目槽及草稿不变；同值 peer ABA、目标与源 grip 祖先可见性 ABA、Esc、组内成员、非相邻首行及向下行均拒绝。保留现有第二命名组完整 shelf 门槛；未覆盖上游其他碰撞方向、完整拖放算法或其他平台。
 ff7996017c1b8a28	apps/web/src/components/Sidebar.drag.test.ts	166	partial_verified	WorkspaceSidebar source; ThreadCommands	真实原生允许 active 对置顶目标排序，不实现跨分隔条几何及自动滚动。

@@ -31,6 +31,7 @@ internal static partial class ChatControlChecks
             window.Width = 310;
             Pump(130);
             VerifyFixedRows();
+            Console.WriteLine("Native sidebar fixed-row layout accepted: original project/title/device line order and exact visible title at wide and narrow widths.");
         }
         finally { window.Close(); }
 

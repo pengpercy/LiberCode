@@ -250,13 +250,13 @@
                     <TextBlock Classes="threadTitle" Text="{Binding Title}" FontSize="14" LineHeight="21" Height="21"
                                FontWeight="Medium" TextTrimming="CharacterEllipsis"
                                Margin="10,29,10,0" VerticalAlignment="Top" />
-                    <Grid Height="18" Margin="0,51,10,0" VerticalAlignment="Top">
+                    <Grid Height="18" Margin="0,51,10,0" VerticalAlignment="Top" ColumnDefinitions="30,*,Auto">
                         <local:SymbolIcon Classes="icon" IconKey="MonitorIcon" Width="13.667" Height="11.5"
                               StrokeThickness="1.05" HorizontalAlignment="Left" VerticalAlignment="Center"
                               Margin="10.167,0,0,0" Stroke="{DynamicResource TertiaryTextBrush}" />
-                        <TextBlock Classes="muted" Text="{Binding Thread.DeviceLabel}" FontSize="12"
-                                   LineHeight="18" Height="18" VerticalAlignment="Center" Margin="30,0,0,0" />
-                        <ItemsControl HorizontalAlignment="Right" VerticalAlignment="Center"
+                        <TextBlock Grid.Column="1" Classes="muted" Text="{Binding Thread.DeviceLabel}" FontSize="12"
+                                   LineHeight="18" Height="18" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        <ItemsControl Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center"
                                       ItemsSource="{Binding Thread.ParticipatingDrivers}">
                             <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="4" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                             <ItemsControl.ItemTemplate><DataTemplate x:DataType="contracts:ProviderDriverKind">

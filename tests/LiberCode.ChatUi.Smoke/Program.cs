@@ -1017,6 +1017,11 @@ if (only == "native-sidebar-age")
     ChatControlChecks.NativeSidebarAge();
     return 0;
 }
+if (only == "native-sidebar-long-device564")
+{
+    ChatControlChecks.NativeSidebarLongDevice564();
+    return 0;
+}
 if (only == "native-sidebar-row-layout")
 {
     ChatControlChecks.T3NativeSidebarRowLayout();
