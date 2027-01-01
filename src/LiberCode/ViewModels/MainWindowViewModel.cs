@@ -163,6 +163,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         Settings.ProviderModelOrderIsFavorite = IsFavorite;
         Settings.HiddenProviderModelsReader = ReadHiddenProviderModels;
         Settings.HiddenProviderModelsWriter = WriteHiddenProviderModels;
+        Settings.RemoteHiddenProviderModelsWriter = WriteRemoteHiddenProviderModels;
         Settings.InitializeGlobalProjectActions(ProjectConfiguration.Read(PersistentEngine?.ReadSetting(ProjectConfiguration.GlobalActionsKey)));
         Settings.GlobalProjectActionsChanged += configuration =>
             PersistentEngine?.WriteSetting(ProjectConfiguration.GlobalActionsKey, configuration.Serialize());

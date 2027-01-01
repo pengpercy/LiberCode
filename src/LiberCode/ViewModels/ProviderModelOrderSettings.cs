@@ -25,7 +25,8 @@ public sealed partial class SettingsViewModel
     internal Action<string, IReadOnlyList<string>>? ProviderModelOrderWriter { get; set; }
     internal Func<ProviderInstanceInfo, ModelDescriptor, bool>? ProviderModelOrderIsFavorite { get; set; }
     internal Func<string, IReadOnlyList<string>>? HiddenProviderModelsReader { get; set; }
-    internal Action<string, IReadOnlyList<string>>? HiddenProviderModelsWriter { get; set; }
+    internal Func<string, string, bool, bool, bool?>? HiddenProviderModelsWriter { get; set; }
+    internal Action<string, IReadOnlyList<string>>? RemoteHiddenProviderModelsWriter { get; set; }
     internal Func<ProviderInstanceInfo, ModelDescriptor, string?>? CustomNameReader { get; set; }
     internal Func<string, string, string, bool>? CustomNameWriter { get; set; }
     private ProviderConfiguration? _providerOrderInitialConfiguration;
@@ -36,9 +37,7 @@ public sealed partial class SettingsViewModel
         ProviderModelOrderRows.Clear();
         if (!IsNewProvider && SelectedProvider is { } saved)
         {
-            var provider = _draftDetection?.Instance is { Models.Count: > 0 } detected &&
-                detected.Configuration == _providerOrderInitialConfiguration
-                ? detected : _allProviders.FirstOrDefault(row => row.Instance.InstanceId == saved.Instance.InstanceId)?.Instance ?? saved.Instance;
+            var provider = CurrentModelOrderInventory(saved);
             bool Favorite(ModelDescriptor model) => ProviderModelOrderIsFavorite?.Invoke(provider, model) == true;
             var ordered = ProviderModelOrdering.Sort(provider.Models.DistinctBy(model => model.Id), model => model.Id,
                 ProviderModelOrderReader?.Invoke(provider.InstanceId), Favorite);
@@ -57,6 +56,11 @@ public sealed partial class SettingsViewModel
         }
         OnPropertyChanged(nameof(CanEditProviderModelOrder));
     }
+
+    private ProviderInstanceInfo CurrentModelOrderInventory(SettingsProvider saved) =>
+        _draftDetection?.Instance is { Models.Count: > 0 } detected &&
+            detected.Configuration == _providerOrderInitialConfiguration
+        ? detected : _allProviders.FirstOrDefault(row => row.Instance.InstanceId == saved.Instance.InstanceId)?.Instance ?? saved.Instance;
 
     [RelayCommand]
     private void SaveCustomModelName(ModelOrderSettingRow? row)
@@ -80,14 +84,40 @@ public sealed partial class SettingsViewModel
     private void ToggleProviderModelVisibility(ModelOrderSettingRow? row)
     {
         if (row is null || !ProviderModelOrderRows.Any(item => ReferenceEquals(item, row)) ||
-            IsNewProvider || SelectedProvider is not { } provider || HiddenProviderModelsWriter is null) return;
+            IsNewProvider || SelectedProvider is not { } provider) return;
+        // This remains a local preference, but other-device inventories keep
+        // their preexisting full-list callback; no new remote CAS or route.
+        if (!string.IsNullOrEmpty(provider.Instance.Configuration?.RemoteHost))
+        {
+            if (RemoteHiddenProviderModelsWriter is null) return;
+            var remoteInstance = provider.Instance.InstanceId;
+            var hidden = (HiddenProviderModelsReader?.Invoke(remoteInstance) ?? []).ToHashSet(StringComparer.Ordinal);
+            if (!hidden.Remove(row.ModelId)) hidden.Add(row.ModelId);
+            try
+            {
+                RemoteHiddenProviderModelsWriter(remoteInstance, hidden.ToArray());
+                RefreshProviderModelOrder();
+            }
+            catch (DbException)
+            {
+                ProviderFeedback = UiText.T("无法保存模型可见性。");
+            }
+            return;
+        }
+        if (HiddenProviderModelsWriter is null) return;
+        var inventory = CurrentModelOrderInventory(provider);
         var instance = provider.Instance.InstanceId;
-        var hidden = (HiddenProviderModelsReader?.Invoke(instance) ?? []).ToHashSet(StringComparer.Ordinal);
-        if (!hidden.Remove(row.ModelId)) hidden.Add(row.ModelId);
+        if (!string.Equals(inventory.InstanceId, instance, StringComparison.Ordinal) ||
+            inventory.Driver != provider.Instance.Driver ||
+            !string.IsNullOrEmpty(inventory.Configuration?.RemoteHost) ||
+            inventory.Models.Count(model => string.Equals(model.Id, row.ModelId, StringComparison.Ordinal)) != 1) return;
         try
         {
-            HiddenProviderModelsWriter(instance, hidden.ToArray());
+            var applied = HiddenProviderModelsWriter(instance, row.ModelId, row.IsHidden, !row.IsHidden);
+            if (!ReferenceEquals(SelectedProvider, provider)) return;
             RefreshProviderModelOrder();
+            if (applied is null)
+                ProviderFeedback = UiText.T("无法保存模型可见性。");
         }
         catch (DbException)
         {
@@ -195,7 +225,67 @@ public sealed partial class MainWindowViewModel
     private bool IsProviderModelHidden(string instanceId, string modelId) =>
         ReadHiddenProviderModels(instanceId).Contains(modelId, StringComparer.Ordinal);
 
-    private void WriteHiddenProviderModels(string instanceId, IReadOnlyList<string> ids)
+    // null: invalid/inaccessible observation; false: valid authoritative
+    // readback/no mutation; true: explicit target committed.
+    private bool? WriteHiddenProviderModels(string instanceId, string modelId, bool expectedHidden, bool desiredHidden)
+    {
+        if (PersistentEngine is { } store)
+        {
+            var result = store.SetHiddenProviderModel(instanceId, modelId, expectedHidden, desiredHidden);
+            if (result.CurrentIds is not { } observed) return null;
+            _hiddenProviderModels[instanceId] = observed.ToArray();
+            RetireHiddenParallelModels(instanceId);
+            // A stale target refreshes only current visibility. It never
+            // launches work, retries a toggle or changes the selected model.
+            if (!result.Applied)
+            {
+                RefreshPicker();
+                return observed.Contains(modelId, StringComparer.Ordinal) == desiredHidden ? false : null;
+            }
+        }
+        else
+        {
+            // Preserve existing nonpersistent picker behavior, with the same
+            // exact desired bit rather than a whole-list replacement.
+            var current = ReadHiddenProviderModels(instanceId);
+            var hidden = current.Contains(modelId, StringComparer.Ordinal);
+            if (hidden != expectedHidden || hidden == desiredHidden) return false;
+            _hiddenProviderModels[instanceId] = desiredHidden ? current.Append(modelId).ToArray()
+                : current.Where(id => !string.Equals(id, modelId, StringComparison.Ordinal)).ToArray();
+            RetireHiddenParallelModels(instanceId);
+        }
+        // Only the explicitly edited model may change an existing selection.
+        if (CurrentProject is not { IsRemote: true } && ActiveThread is { } thread && !IsRunning(thread) && !IsActiveThreadSettling &&
+            ProvidersForProject(CurrentProject).FirstOrDefault(item => item.InstanceId == instanceId &&
+                string.IsNullOrEmpty(item.Configuration?.RemoteHost) && IsPickerProviderAllowed(item)) is { } provider)
+        {
+            var selection = ResolveComposerPickerSelection(thread);
+            if (selection.InstanceId == instanceId &&
+                (ProviderModelAliasLookup.Resolve(provider, selection.ModelId)?.Id == modelId ||
+                    SelectedProvider?.InstanceId == instanceId && SelectedModel?.Id == modelId))
+                ApplyVisibleThreadModel(provider, selection);
+        }
+        else if (CurrentProject is not { IsRemote: true } && ActiveThread is null &&
+            SelectedProvider is { } selected && selected.InstanceId == instanceId &&
+            string.IsNullOrEmpty(selected.Configuration?.RemoteHost) && SelectedModel is { } current &&
+            current.Id == modelId && desiredHidden)
+        {
+            if (AutomaticPickerModel(selected) is { } alternate)
+                SetModel(selected, alternate, alternate.DefaultEffort);
+            else ClearAutomaticPickerModel();
+        }
+        RefreshPicker();
+        return true;
+    }
+
+    private void RetireHiddenParallelModels(string instanceId)
+    {
+        _parallelModels.RemoveAll(item => item.Provider.InstanceId == instanceId &&
+            IsProviderModelHidden(instanceId, item.Model.Id));
+        if (IsMultiModel && _parallelModels.Count == 0) IsMultiModel = false;
+    }
+
+    private void WriteRemoteHiddenProviderModels(string instanceId, IReadOnlyList<string> ids)
     {
         PersistentEngine?.WriteHiddenProviderModels(instanceId, ids);
         _hiddenProviderModels[instanceId] = ids.ToArray();

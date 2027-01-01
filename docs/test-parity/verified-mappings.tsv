@@ -3188,7 +3188,7 @@ f4f96b36dadfdfcf	packages/shared/src/serverSettings.test.ts	206	gap_confirmed		T
 5c156dcde5762089	packages/shared/src/serverSettings.test.ts	494	gap_confirmed		无 T3 旧间隔配置迁移。
 f9da971536c49f1b	packages/shared/src/serverSettings.test.ts	513	gap_confirmed		无 T3 后台字段随无关 patch 自动保留契约。
 41d5b71f4b9882cc	packages/shared/src/serverSettings.test.ts	544	gap_confirmed		本机按工作树记录位置，不保留 T3 自定义根历史。
-71dc69121f94affc	packages/shared/src/serverSettings.test.ts	563	gap_confirmed		没有 T3 批量隐藏和跨源排序 API。
+71dc69121f94affc	packages/shared/src/serverSettings.test.ts	563	partial_verified	tests/LiberCode.ChatUi.Smoke/ChatControlChecks.NativeProviderModelVisibilityPeer563.cs; tests/LiberCode.ChatUi.Smoke/ChatControlChecks.NativeProviderModelVisibilityPeer563Direct.cs	Linux Headless 隔离 SQLite 两个真实设置窗口，合成模型清单对现有原生按钮及持久化回调实测，目标位原子合并、过期同目标不写入、保留其他隐藏模型/供应方及排序；有界字节/类型/身份拒绝。仅本地显式可见性偏好，不宣称真实 Provider 检测、远端或完整批量跨源 API。
 0bcb60bf977e64c9	packages/shared/src/serverSettings.test.ts	598	partial_verified	ModelFavoritesTests; ChatControlChecks.ServerSettingsFavorites	原生显式空收藏表得到保留，没有 T3 旧收藏列表迁移。
 6ecd03aa28dc1adb	packages/shared/src/serverSettings.test.ts	610	verified	ModelFavoritesTests; ChatControlChecks.ServerSettingsFavorites	真实原生 SQLite 双写与星标控件保留各自不同模型键，拒绝损坏缓存状态。
 1d96c0da8dcbb212	packages/shared/src/serverSettings.test.ts	633	gap_confirmed		本机保留准确模型 ID，不将旧别名改写为 T3 slug。

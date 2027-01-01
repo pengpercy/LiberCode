@@ -583,6 +583,16 @@ if (only == "native-custom-model-label")
     ChatControlChecks.NativeCustomModelLabel();
     return 0;
 }
+if (only == "native-provider-model-visibility-peer563-direct")
+{
+    ChatControlChecks.NativeProviderModelVisibilityPeer563Direct();
+    return 0;
+}
+if (only == "native-provider-model-visibility-peer563")
+{
+    ChatControlChecks.NativeProviderModelVisibilityPeer563();
+    return 0;
+}
 if (only == "native-provider-model-visibility")
 {
     ChatControlChecks.NativeProviderModelVisibility();
