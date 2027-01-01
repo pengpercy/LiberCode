@@ -1701,6 +1701,16 @@ if (only == "native-inline-interpreter43-regressions")
     ChatControlChecks.NativeInlineInterpreter43Regressions();
     return 0;
 }
+if (only == "native-login-wrapper29")
+{
+    await ChatControlChecks.NativeLoginWrapper29(args.Contains("--dark", StringComparer.Ordinal));
+    return 0;
+}
+if (only == "native-login-wrapper29-lexical")
+{
+    ChatControlChecks.NativeLoginWrapper29Lexical();
+    return 0;
+}
 if (only == "native-unpin-undo-state-retirement")
 {
     ChatControlChecks.NativeUnpinUndoStateRetirement();

@@ -30,7 +30,7 @@ public static class ShellCommandHighlight
         if (IsLiteralPowerShellCall(source))
             return new(ShellCommandDisplayLanguage.PowerShell, Tokenize(text, escapeControls: false, powerShell: true));
         return new(ShellCommandDisplayLanguage.ShellScript,
-            (ReferenceEquals(source, text) ? TryInlineInterpreter(text) : null) ??
+            (ReferenceEquals(source, text) ? TryInlineInterpreter(text) ?? TryLiteralNodeLoginWrapper(text) : null) ??
             TryHereDocument(text) ?? Tokenize(text, escapeControls: false));
     }
 
@@ -156,6 +156,55 @@ public static class ShellCommandHighlight
         for (var i = end + 1; i < text.Length; i++)
             if (!HorizontalSpace(text[i])) return null;
         return JoinEmbeddedBody(text, quoteStart + 1, end, language, quoted: true);
+    }
+
+    // Narrow passive Codex login-wrapper display. The two backslash-quote
+    // delimiters are literal source boundaries, not decoded shell words.
+    // Every emitted token is a slice of this source; no command, path,
+    // interpreter or decoded wrapper is constructed for execution.
+    private static IReadOnlyList<ShellCommandToken>? TryLiteralNodeLoginWrapper(string text)
+    {
+        const string outer = "/bin/bash -lc ";
+        const string inner = "node -e ";
+        const string quote = "\"";
+        const string escapedQuote = "\\\"";
+        const string prefix = outer + quote + inner + escapedQuote;
+        const string suffix = escapedQuote + quote;
+        if (text.Length > 8192 || !text.StartsWith(prefix, StringComparison.Ordinal) ||
+            !text.EndsWith(suffix, StringComparison.Ordinal) || text.Length <= prefix.Length + suffix.Length)
+            return null;
+        var body = text.AsSpan(prefix.Length, text.Length - prefix.Length - suffix.Length);
+        if (body.Trim().IsEmpty) return null;
+        var singleQuoted = false;
+        for (var i = 0; i < body.Length; i++)
+        {
+            var ch = body[i];
+            if (ch == '\'') { singleQuoted = !singleQuoted; continue; }
+            // Admit only the simple ASCII literals, identifiers and syntax
+            // needed by this direct single-line Node display slice. No other
+            // escapes, shell metacharacters, interpolation or wrapper layers.
+            if (char.IsAsciiLetterOrDigit(ch) || ch is ' ' or '\t' or '_' or '-' or '.' or
+                '(' or ')' or '{' or '}' or '[' or ']' or ',' or ';' or '=') continue;
+            if (ch == '>' && i > 0 && body[i - 1] == '=') continue;
+            return null;
+        }
+        if (singleQuoted) return null;
+
+        // The existing bounded JS mapper uses offsets inside this exact raw
+        // body only. Outer and inner shell slices keep the ordinary lexer;
+        // both raw escape delimiters and outer quotes remain visible strings.
+        var originalBody = body.ToString();
+        if (JoinEmbeddedBody(originalBody, 0, originalBody.Length, "javascript") is not { } bodyTokens)
+            return null;
+        var tokens = Tokenize(text[..outer.Length], escapeControls: false).ToList();
+        tokens.Add(new(text.Substring(outer.Length, quote.Length), ShellCommandTokenKind.String));
+        tokens.AddRange(Tokenize(text.Substring(outer.Length + quote.Length, inner.Length), escapeControls: false));
+        tokens.Add(new(text.Substring(prefix.Length - escapedQuote.Length, escapedQuote.Length), ShellCommandTokenKind.String));
+        tokens.AddRange(bodyTokens);
+        var end = text.Length - suffix.Length;
+        tokens.Add(new(text.Substring(end, escapedQuote.Length), ShellCommandTokenKind.String));
+        tokens.Add(new(text[^quote.Length..], ShellCommandTokenKind.String));
+        return tokens.Count <= MaximumTokens ? tokens.AsReadOnly() : null;
     }
 
     // Color a single, closed literal here-document body as inert text. Markdown's internal
