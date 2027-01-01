@@ -574,11 +574,14 @@ public sealed partial class MainWindowViewModel
         if (string.IsNullOrWhiteSpace(title))
             return;
         // A menu may hold a snapshot from before the latest turn arrived.
-        var current = Threads.FirstOrDefault(item => item.ThreadId == thread.ThreadId);
-        if (current is null) return;
+        var index = Threads.ToList().FindIndex(item => item.ThreadId == thread.ThreadId);
+        if (index < 0) return;
+        var current = Threads[index];
         var nextTitle = title.Trim();
         PersistentEngine?.RenameThread(current.ThreadId, nextTitle);
-        ReplaceSidebarThread(current with { Title = nextTitle });
+        // Title metadata has already been committed. Publishing it must not
+        // rewrite stale sidebar lifecycle preferences from this window.
+        PublishSidebarThread(index, current with { Title = nextTitle });
     }
 
     public void SetPinned(ThreadRecord thread, bool pinned)

@@ -39,6 +39,11 @@ if (only == "native-pptx-xml-member-limit198")
     ChatControlChecks.NativePptxXmlMemberLimit198();
     return 0;
 }
+if (only == "native-sidebar-rename-preserve-preference")
+{
+    ChatControlChecks.NativeSidebarRenamePreservePreference();
+    return 0;
+}
 if (only == "native-auto-settle-opt-out-cas650")
 {
     ChatControlChecks.NativeAutoSettleOptOutCas650();
