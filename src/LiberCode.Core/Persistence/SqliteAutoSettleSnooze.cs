@@ -389,7 +389,7 @@ public sealed partial class SqliteOrchestrationEngine
               AND typeof(u.is_settled)='integer' AND u.is_settled IN (0,1)
               AND typeof(u.is_archived)='integer' AND u.is_archived IN (0,1)
               AND typeof(u.auto_settle)='integer' AND u.auto_settle IN (0,1)
-              AND typeof(u.snoozed_until)='text' AND length(CAST(u.snoozed_until AS BLOB))<=64
+              AND (u.snoozed_until IS NULL OR (typeof(u.snoozed_until)='text' AND length(CAST(u.snoozed_until AS BLOB))<=64))
               AND typeof(u.sort_index) IN ('null','integer') AND typeof(u.branch) IN ('null','text')
               AND typeof(u.worktree_path) IN ('null','text') AND typeof(u.settled_at) IN ('null','text');
             """;
@@ -397,8 +397,16 @@ public sealed partial class SqliteOrchestrationEngine
         cmd.Parameters.AddWithValue("$project", expected.ProjectId);
         using var row = cmd.ExecuteReader();
         if (!row.Read()) return false;
-        rawDeadline = row.GetString(3);
-        if (!DateTimeOffset.TryParse(rawDeadline, CultureInfo.InvariantCulture, DateTimeStyles.None, out var deadline)) return false;
+        // Observe a peer's completed wake as the exact same durable owner.
+        // The wake writer still requires a non-null old deadline; this nullable
+        // observation can only refresh stale UI, not grant another mutation.
+        DateTimeOffset? deadline = null;
+        if (!row.IsDBNull(3))
+        {
+            rawDeadline = row.GetString(3);
+            if (!DateTimeOffset.TryParse(rawDeadline, CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed)) return false;
+            deadline = parsed;
+        }
         var rank = row.IsDBNull(5) ? (long?)null : row.GetInt64(5);
         if (rank is < int.MinValue or > int.MaxValue) return false;
         DateTimeOffset? settledAt = null;
