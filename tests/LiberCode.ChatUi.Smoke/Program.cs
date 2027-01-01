@@ -648,6 +648,21 @@ if (only == "native-timeline-rtl-prose")
     ChatControlChecks.NativeTimelineRtlProse();
     return 0;
 }
+if (only == "native-composer-bold-line-split453")
+{
+    ChatControlChecks.NativeComposerBoldLineSplit453();
+    return 0;
+}
+if (only == "native-composer-bold-line-split453-direct")
+{
+    ChatControlChecks.NativeComposerBoldLineSplit453Direct();
+    return 0;
+}
+if (only == "native-composer-bold-line-split453-list-guards")
+{
+    ChatControlChecks.NativeComposerBoldLineSplit453ListGuards();
+    return 0;
+}
 if (only == "native-composer-list-continuation-preference")
 {
     ChatControlChecks.NativeComposerListContinuationPreference();
