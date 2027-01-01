@@ -289,6 +289,9 @@
                        Classes="muted" FontSize="13" TextWrapping="Wrap" Margin="4,1"
                        AutomationProperties.LiveSetting="Polite" />
         </Panel>
+        <TextBlock x:Name="HiddenSettledToolFailureSummary" IsVisible="{Binding ShowHiddenSettledToolFailureSummary}"
+                   Text="{Binding HiddenSettledToolFailureSummary}" Foreground="{DynamicResource WarningBrush}"
+                   FontSize="12" Margin="4,1" TextWrapping="Wrap" IsHitTestVisible="False" />
         <!-- The latest already-admitted completed compaction is a passive
              summarized divider, never an additional interactive activity. -->
         <ContentControl x:Name="CollapsedLatestCompactionRow" IsVisible="{Binding HasCollapsedLatestCompaction}"

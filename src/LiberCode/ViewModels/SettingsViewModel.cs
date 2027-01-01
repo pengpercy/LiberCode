@@ -175,6 +175,11 @@ public sealed partial class SettingRowViewModel : ViewModelBase
     public bool IsAutoSettleConfig { get; private init; }
     public bool IsComboBox => IsChoice && !IsMenu;
     public bool IsToggle { get; }
+
+    [ObservableProperty]
+    private bool _canChangeToggle = true;
+
+    internal void RefreshToggleState() => OnPropertyChanged(nameof(IsEnabled));
     public bool IsText => !IsChoice && !IsToggle && !IsInformational;
     private bool IsInformational { get; init; }
     public string? LocalDiagnosticLogDirectory { get; private init; }
@@ -915,6 +920,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
                     new(EffortSetting, "在模型按钮上显示推理强度。", true),
                     new(DetailsSetting, "选择工作记录的显示方式。", "折叠", "折叠", "展开"),
                     new(HideToolsSetting, "仅隐藏工作记录中已成功完成的工具调用，不删除历史。", false),
+                    new(HideAllSettledToolsRow, HideAllSettledToolsHelp, false) { CanChangeToggle = false },
                     ..(OperatingSystem.IsLinux()
                         ? new SettingRowViewModel[] { new(HoldLocalDictationSetting,
                             "在对话输入框内，按住 Ctrl+Shift+D 录音，松开后在本机转写。", false) }

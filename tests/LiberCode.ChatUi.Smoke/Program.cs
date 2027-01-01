@@ -5276,6 +5276,21 @@ if (only == "native-historical-child-fold1300-ownership")
     ChatControlChecks.NativeHistoricalChildFold1300Ownership();
     return 0;
 }
+if (only == "native-settled-tool-visibility1626-direct")
+{
+    ChatControlChecks.NativeSettledToolVisibility1626Direct();
+    return 0;
+}
+if (only == "native-settled-hide-all1626-ownership")
+{
+    ChatControlChecks.NativeSettledHideAll1626Ownership();
+    return 0;
+}
+if (only == "native-settled-hide-all1626")
+{
+    ChatControlChecks.NativeSettledHideAll1626();
+    return 0;
+}
 if (only == "native-historical-child-fold1300")
 {
     ChatControlChecks.NativeHistoricalChildFold1300();

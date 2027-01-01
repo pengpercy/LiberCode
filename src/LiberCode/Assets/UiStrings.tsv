@@ -270,6 +270,10 @@ Esc 关闭	Esc to close
 工具调用详情	Tool call details
 隐藏成功的工具调用	Hide successful tool calls
 仅隐藏工作记录中已成功完成的工具调用，不删除历史。	Hide only successful tool calls in the work log. History is preserved.
+隐藏已结束的普通工具调用	Hide settled tool details
+仅隐藏普通本机会话中已结束的工具详情；保留失败提示、进度和回复，不删除历史。不影响正在进行的工作。	Hide settled tool details in ordinary local conversations only. Failure hints, progress, replies and history remain. Work in progress is unaffected.
+此设备的工具详情设置不可用。	The tool detail preference is unavailable on this device.
+未能保存工具详情设置，将显示详情。重启应用后可重新读取已保存的设置。	Could not save the tool detail preference. Details will remain visible. Restart the app to read the saved preference again.
 选择工作记录的显示方式。	Choose how work activity is displayed.
 排队	Queue
 中途引导	Steer

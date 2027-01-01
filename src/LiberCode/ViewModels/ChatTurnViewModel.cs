@@ -312,14 +312,19 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
             // previous hidden receipt has been retired.
             _historicalAgentFoldOwner = null;
             _ownedHistoricalCardsFolded = false;
+            var retiredToolVisibility = ClearOwnedSettledToolVisibility();
             if (SetProperty(ref _historicalAgents, value))
             {
+                if (retiredToolVisibility) NotifyOwnedSettledToolVisibility();
                 OnPropertyChanged(nameof(HasHistoricalAgents));
                 OnPropertyChanged(nameof(ShowHistoricalAgentCards));
                 NotifySubstantiveProgressFoldChanged(previousProgressFold);
             }
-            else if (wasHistoricalFolded)
-                OnPropertyChanged(nameof(ShowHistoricalAgentCards));
+            else
+            {
+                if (retiredToolVisibility) NotifyOwnedSettledToolVisibility();
+                if (wasHistoricalFolded) OnPropertyChanged(nameof(ShowHistoricalAgentCards));
+            }
         }
     }
     public bool HasHistoricalAgents => HistoricalAgents.Count > 0;
@@ -519,6 +524,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
         var previousQueueStart = LocalQueuedTimelineRunStarted;
         var previousSuccessor = StartedSuccessorRunId;
         RetireOwnedHistoricalAgentFold();
+        RetireOwnedSettledToolVisibility();
         Record = Record with { Execution = execution };
         if (previousSuccessor != StartedSuccessorRunId) OnPropertyChanged(nameof(StartedSuccessorRunId));
         if (previousQueueStart != LocalQueuedTimelineRunStarted)
@@ -611,7 +617,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
         : IsLive && !IsLiveWorkDisclosureOpen ? _unfoldedLiveRows
         : IsInterruptedWorkFoldClosed ? _workRowsOutsideInterruptedFold
         : _hasFailedCommandTail && !ShowWorkDetails ? _collapsedFailedCommandTail
-        : _hasPresentedWork || ShowWorkDetails ? _workRows : [];
+        : _hasPresentedWork || ShowWorkDetails ? PresentedSettledToolRows : [];
     public IReadOnlyList<TurnActivityViewModel> VisibleActivities => _visibleActivities;
     public void ShowLiveStage(int count) => SetLiveActivities(Activities.Take(count).Select(activity => activity.Item).ToArray());
 
@@ -621,6 +627,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
 
     partial void OnIsWorkExpandedChanged(bool value)
     {
+        if (!value) ClearOwnedSettledToolCitation();
         if (!value && _revealedActivityId is not null)
         {
             _revealedActivityId = null;
@@ -641,6 +648,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
         if (value)
         {
             RetireOwnedHistoricalAgentFold();
+            RetireOwnedSettledToolVisibility();
             _hasPresentedWork = true;
             CancelWorkPreparation();
         }
@@ -888,6 +896,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
         _collapsedFailedCommandTail = collapsedTail;
         TimelineWorkCollections.Reconcile(_workRows, rows);
         ReleaseOwnedHistoricalAgentFoldIfShown();
+        RefreshOwnedSettledToolProjection();
         RefreshUnfoldedLiveRows();
         RefreshInterruptedWorkRows();
         OnPropertyChanged(nameof(WorkDisclosureLabel));
@@ -1115,6 +1124,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
     internal void Complete(ChatTurnRecord record)
     {
         RetireOwnedHistoricalAgentFold();
+        RetireOwnedSettledToolVisibility();
         if (!VisibleActivities.Select(activity => activity.Item).SequenceEqual(record.Activities) ||
             !Record.ReferencedFiles.SequenceEqual(record.ReferencedFiles))
             _visibleActivities = ReconcileActivities(VisibleActivities, record.Activities, record.ReferencedFiles);

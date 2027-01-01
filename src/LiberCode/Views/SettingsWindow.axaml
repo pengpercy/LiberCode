@@ -805,7 +805,7 @@
                                                                               AutomationProperties.Name="{Binding Heading}" AutomationProperties.HelpText="{Binding Help}" />
                                                                     <ToggleSwitch Classes="compactSwitch" Width="40" Height="22"
                                                                                   HorizontalAlignment="Right" OnContent="" OffContent=""
-                                                                                  IsVisible="{Binding IsToggle}" IsChecked="{Binding IsEnabled, Mode=TwoWay}"
+                                                                                  IsVisible="{Binding IsToggle}" IsEnabled="{Binding CanChangeToggle}" IsChecked="{Binding IsEnabled, Mode=TwoWay}"
                                                                                   AutomationProperties.Name="{Binding Heading}" AutomationProperties.HelpText="{Binding Help}" />
                                                                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="5" IsVisible="{Binding IsText}">
                                                                         <TextBox Classes="compact" Height="28" MinHeight="0" FontSize="12"

@@ -2270,7 +2270,7 @@ fe43c8160f3361fc	packages/client-runtime/src/work-log/threadFeed.test.ts	1164	pa
 140367d3167afe46	packages/client-runtime/src/work-log/threadFeed.test.ts	1507	partial_verified	T3NativeFeedProgressDisclosure	原生按轮次保留可展开进展，未实现所有独立运行归属、引导分段和原生子轮折叠。
 e6398fc36e27cb17	packages/client-runtime/src/work-log/threadFeed.test.ts	1538	gap_confirmed	-	没有同样的子项等待、显示模式、委派视图或尾随工作排序。
 231cdf0323cca563	packages/client-runtime/src/work-log/threadFeed.test.ts	1604	partial_verified	-	原生运行工作和结束回合投影部分对应，未覆盖 T3 整个交互及分组。
-d6dc02e8e5671961	packages/client-runtime/src/work-log/threadFeed.test.ts	1626	gap_confirmed	-	没有同样的子项等待、显示模式、委派视图或尾随工作排序。
+d6dc02e8e5671961	packages/client-runtime/src/work-log/threadFeed.test.ts	1626	partial_verified	tests/LiberCode.ChatUi.Smoke/ChatControlChecks.NativeSettledHideAll1626.cs; tests/LiberCode.ChatUi.Smoke/ChatControlChecks.NativeSettledToolVisibility1626Direct.cs; tests/LiberCode.ChatUi.Smoke/ChatControlChecks.NativeSettledHideAll1626Ownership.cs	Linux Headless 显式默认关闭的独立本地设置，冻结普通结算命令成功/失败展示、真实物理开关和工作折叠、失败计数摘要、原进度/回复/工作组/源记录不变；精确 CAS、跨 owner 及 peer OFF 退役、异常值/ineligible 拒绝。仅本地有界普通已结束工具详情，不宣称 Zen、实时、委派或完整显示模式映射。
 626c0a9e04599f44	packages/client-runtime/src/work-log/threadFeed.test.ts	1739	partial_verified	-	原生运行工作和结束回合投影部分对应，未覆盖 T3 整个交互及分组。
 2bd6e05a96120670	packages/client-runtime/src/work-log/threadFeed.test.ts	1781	gap_confirmed	-	没有同样的子项等待、显示模式、委派视图或尾随工作排序。
 e11d2cb3d9ebea44	packages/client-runtime/src/work-log/threadFeed.test.ts	1866	gap_confirmed	-	没有同样的子项等待、显示模式、委派视图或尾随工作排序。

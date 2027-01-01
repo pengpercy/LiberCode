@@ -152,6 +152,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             projectOrderStore is null ? null : value => projectOrderStore.WriteSetting(SettingsViewModel.SidebarNavigationKey, value));
         Settings.InitializeAutoRenderLargeMarkdown(IsImportedPreview ? null : projectOrderStore);
         Settings.InitializeAutoSettlePolicy(IsStaticPreview || IsImportedPreview ? null : projectOrderStore);
+        Settings.InitializeHideAllSettledTools(IsStaticPreview || IsImportedPreview || IsScheduledWorker ? null : projectOrderStore);
         Settings.InitializeImportedEditorThemes(IsImportedPreview ? null : projectOrderStore);
         Settings.InitializeProjectPickerOrder(projectOrderStore?.ReadSetting(ProjectPickerOrder.SettingKey),
             projectOrderStore is null ? null : order => projectOrderStore.WriteSetting(ProjectPickerOrder.SettingKey, order));
@@ -177,6 +178,8 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             if (args.PropertyName == nameof(SettingsViewModel.ProjectActions)) OnPropertyChanged(nameof(CurrentProjectActions));
             if (args.PropertyName == nameof(SettingsViewModel.AutoRenderLargeMarkdown))
                 OnPropertyChanged(nameof(AutoRenderLargeMarkdown));
+            if (args.PropertyName == nameof(SettingsViewModel.HideAllSettledTools))
+                ApplyOwnedSettledToolVisibilityPreference();
             if (args.PropertyName == nameof(SettingsViewModel.HideSuccessfulTools))
             {
                 var hide = Settings.HideSuccessfulTools;
@@ -395,6 +398,8 @@ public sealed partial class MainWindowViewModel : ViewModelBase
 
     partial void OnActiveThreadChanged(ThreadRecord? oldValue, ThreadRecord? newValue)
     {
+        if (oldValue?.ThreadId != newValue?.ThreadId)
+            RetireOwnedSettledToolVisibilityForVisit();
         ObserveThreadVisit(oldValue, newValue);
         RefreshConversationStart();
         OnPropertyChanged(nameof(SupportsLiteralPreTranscript));
@@ -506,6 +511,8 @@ public sealed partial class MainWindowViewModel : ViewModelBase
                 model.HistoricalAgents = ActiveThread is { } current ? HistoricalTurnAgents(current.ThreadId, record) : [];
             }
             model.RetireHistoricalAgentFoldIfOwnerChanged(ActiveThread?.ThreadId, record);
+            model.RetireOwnedSettledToolVisibilityIfChanged(ActiveThread?.ThreadId, record);
+            AdoptOwnedSettledToolVisibilityIfEligible(model);
             return model;
         }
 
@@ -535,6 +542,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             }
             catch (System.Data.Common.DbException) { } // keep existing cards visible
         }
+        AdoptOwnedSettledToolVisibilityIfEligible(model);
         LoadSentReviews(ActiveThread?.ThreadId, record, model);
         return model;
     }

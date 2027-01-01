@@ -56,7 +56,7 @@ public sealed partial class ChatTurnViewModel
     internal void EnsureWorkExpandedForNavigation(string activityId)
     {
         // A citation can reveal its own target without changing the device preference.
-        if (_hideSuccessfulTools && _revealedActivityId != activityId)
+        if (!TryRevealOwnedSettledTool(activityId) && _hideSuccessfulTools && _revealedActivityId != activityId)
         {
             _revealedActivityId = activityId;
             RebuildWorkRows(ProgressMessages);

@@ -48,6 +48,7 @@ public partial class SettingsWindow : Window
                 _settings.NavigateRequested += ShowSelectedPage;
                 _settings.VisibleGroups.CollectionChanged += OnVisibleGroupsChanged;
                 _settings.PropertyChanged += OnSettingsChanged;
+                _settings.RejectedHideAllSettledToolsEdit += ReconcileRejectedHideAllSettledToggle;
                 _scheduledEditor = _settings.ScheduledTasks;
                 if (_scheduledEditor is not null) _scheduledEditor.PropertyChanged += OnScheduledEditorChanged;
                 if (IsVisible) _settings.AttachLocalUsageView(this);
@@ -407,6 +408,7 @@ public partial class SettingsWindow : Window
         _settings.NavigateRequested -= ShowSelectedPage;
         _settings.VisibleGroups.CollectionChanged -= OnVisibleGroupsChanged;
         _settings.PropertyChanged -= OnSettingsChanged;
+        _settings.RejectedHideAllSettledToolsEdit -= ReconcileRejectedHideAllSettledToggle;
         if (_scheduledEditor is not null) _scheduledEditor.PropertyChanged -= OnScheduledEditorChanged;
         _scheduledEditor = null;
     }
@@ -658,6 +660,34 @@ public partial class SettingsWindow : Window
     private void BeginPaletteShortcutRecording(object? sender, RoutedEventArgs args)
     {
         if (sender is Button button) BeginShortcutRecording(button);
+    }
+
+    // Reconcile the existing native target only after the exact settings
+    // owner reports a rejected edit; no Click or other input event required.
+    private void ReconcileRejectedHideAllSettledToggle(SettingRowViewModel row)
+    {
+        if (_settings is not { } settings || !settings.RequiresRejectedHideAllSettledToggleReset(row))
+            return;
+
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (!OwnsRejectedRow()) return;
+            var matches = this.GetVisualDescendants().OfType<ToggleSwitch>()
+                .Where(MountedExactToggle).Take(2).ToArray();
+            if (matches is not [var toggle]) return;
+
+            // Force the existing compiled two-way binding to transfer its
+            // committed OFF source rather than replacing the binding.
+            Avalonia.Data.BindingOperations.GetBindingExpressionBase(toggle, ToggleButton.IsCheckedProperty)?.UpdateTarget();
+            if (OwnsRejectedRow() && MountedExactToggle(toggle) && toggle.IsChecked == true)
+                toggle.SetCurrentValue(ToggleButton.IsCheckedProperty, false);
+        }, DispatcherPriority.Loaded);
+
+        bool OwnsRejectedRow() => IsVisible && ReferenceEquals(_settings, settings) &&
+            ReferenceEquals(DataContext, settings) && settings.RequiresRejectedHideAllSettledToggleReset(row);
+        bool MountedExactToggle(ToggleSwitch toggle) =>
+            ReferenceEquals(toggle.DataContext, row) && toggle.IsAttachedToVisualTree() &&
+            toggle.IsEffectivelyVisible && ReferenceEquals(TopLevel.GetTopLevel(toggle), this);
     }
 
     private void ResetPaletteShortcutClick(object? sender, RoutedEventArgs args) =>
