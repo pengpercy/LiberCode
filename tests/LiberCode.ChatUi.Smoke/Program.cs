@@ -1746,6 +1746,11 @@ if (only == "native-files-inline-math430-regressions")
     ChatControlChecks.NativeFilesInlineMath430Regressions();
     return 0;
 }
+if (only == "native-recorded-compaction-fork43")
+{
+    ChatControlChecks.NativeRecordedCompactionForkProvenance43();
+    return 0;
+}
 if (only == "native-unpin-undo-state-retirement")
 {
     ChatControlChecks.NativeUnpinUndoStateRetirement();

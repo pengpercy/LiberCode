@@ -35,7 +35,7 @@ internal static class ThreadFork
                 {
                     ScheduledPrompt = null,
                     ClaudeChecklistReplaces = null,
-                    SessionId = null, SessionScope = null, NativeSessionConfirmed = false, DeliveryRunId = null, DeliveredTaskIds = null, GitCheckpoint = null, ClaudeContext = null, CodexAsyncQuestions = null, CodexUserStoppedNativeTurnId = null
+                    SessionId = null, SessionScope = null, NativeSessionConfirmed = false, DeliveryRunId = null, DeliveredTaskIds = null, GitCheckpoint = null, ClaudeContext = null, ClaudeContextCompaction = null, CodexAsyncQuestions = null, CodexUserStoppedNativeTurnId = null
                 } : null
             });
             if (knownTurnIds.Contains(turn.TurnId)) copiedTurnIds.Add(turn.TurnId, copiedId);
