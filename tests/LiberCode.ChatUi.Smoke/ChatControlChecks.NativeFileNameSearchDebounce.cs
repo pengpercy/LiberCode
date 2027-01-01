@@ -1,5 +1,3 @@
-using System.Diagnostics;
-using System.Reflection;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
@@ -16,7 +14,6 @@ internal static partial class ChatControlChecks
 {
     internal static void NativeFileNameSearchDebounce(bool dark)
     {
-        const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
         const string project = "filename-debounce";
         var root = Directory.CreateTempSubdirectory("lc-filename-debounce-");
         try
@@ -32,7 +29,7 @@ internal static partial class ChatControlChecks
             store.WriteSetting("providers.configured", "[]");
             var thread = store.CreateThread(project, "Fixture", "Owned filename debounce", Selection);
             var vm = new MainWindowViewModel(store) { ActiveThread = thread, IsRightPanelOpen = true };
-            typeof(SettingsViewModel).GetMethod("StopProviderBackgroundRefresh", hidden)!.Invoke(vm.Settings, null);
+            vm.Settings.StopProviderBackgroundRefresh();
             var window = new MainWindow
             {
                 Width = 1360, Height = 900, DataContext = vm,
@@ -40,8 +37,7 @@ internal static partial class ChatControlChecks
             };
             var waits = new List<(int Due, TaskCompletionSource Done, CancellationToken Token)>();
             var tick = 0;
-            var hook = typeof(MainWindowViewModel).GetProperty("WaitForFilenameSearchAsync", hidden);
-            hook?.SetValue(vm, (Func<TimeSpan, CancellationToken, Task>)Wait);
+            vm.WaitForFilenameSearchAsync = Wait;
             window.Show();
             window.Activate();
             try
@@ -57,38 +53,7 @@ internal static partial class ChatControlChecks
                 WaitFor(() => vm.VisibleFileTreeNodes.Any(row => !row.IsNameSearchResult && row.FullPath == src) &&
                     vm.VisibleFileTreeNodes.Any(row => !row.IsNameSearchResult && row.FullPath == other),
                     "the initial owned Files listing is settled with both fixture files");
-                if (hook is null)
-                {
-                    // Settle one different real query so cold layout and initial enumeration
-                    // cannot be mistaken for the debounce of the next physical edit.
-                    Type("other");
-                    WaitFor(() => Published(other) && !Published(src), "a different physical query completed in the same owned Files tree");
-                }
                 Console.WriteLine("Filename debounce preflight: real mounted owned Files field and private two-file project.");
-                if (hook is null)
-                {
-                    var started = new Stopwatch();
-                    double? arrived = null;
-                    void Observe(object? owner, System.Collections.Specialized.NotifyCollectionChangedEventArgs change)
-                    {
-                        if (arrived is null && started.IsRunning && vm.FileTreeSearchQuery == " src " && Published(src))
-                            arrived = started.Elapsed.TotalMilliseconds;
-                    }
-                    vm.VisibleFileTreeNodes.CollectionChanged += Observe;
-                    try
-                    {
-                        started.Start();
-                        Type(" src ");
-                        while (arrived is null && started.Elapsed.TotalMilliseconds < 200) Step();
-                    }
-                    finally { vm.VisibleFileTreeNodes.CollectionChanged -= Observe; }
-                    Console.WriteLine($"Filename debounce observed source row: {arrived?.ToString("F2") ?? "not published"} ms; status {vm.FileTreeSearchStatus}.");
-                    Require(arrived is >= 0 and < 200 && Published(src) && !Published(other),
-                        "Filename debounce inconclusive: old local scanner did not publish in the real pre-deadline window.");
-                    Console.WriteLine("Filename debounce old measured: actual src result published before 200 ms.");
-                    Require(false, "Filename debounce red: native filename search must not publish before its deadline.");
-                    return;
-                }
 
                 Type(" src ");
                 AssertPending(1, 200, "initial typed padded filename is pending");
@@ -180,7 +145,7 @@ internal static partial class ChatControlChecks
             finally
             {
                 window.Close();
-                typeof(MainWindowViewModel).GetMethod("CloseOrchestration", hidden)!.Invoke(vm, null);
+                vm.CloseOrchestration();
             }
 
             async Task Wait(TimeSpan delay, CancellationToken token)
