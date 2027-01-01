@@ -59,8 +59,10 @@ public static class ThreadFind
         else
         {
             var authored = AuthoredStrikeProjection.TryCreate(authoredSource, cancellation);
-            foreach (var match in Blocks([authored?.Display ?? user], isUser: true))
-                yield return authored is null ? match : match with { Offset = authored.RawOccurrenceOffset(match.Offset) };
+            var hardBreaks = authored is null ? AuthoredHardBreakProjection.TryCreate(authoredSource, cancellation) : null;
+            foreach (var match in Blocks([authored?.Display ?? hardBreaks?.Display ?? user], isUser: true))
+                yield return authored is not null ? match with { Offset = authored.RawOccurrenceOffset(match.Offset) }
+                    : hardBreaks is not null ? match with { Offset = hardBreaks.RawOccurrenceOffset(match.Offset) } : match;
         }
         for (var steer = 0; steer < nativeSteerInputs.Count; steer++)
             foreach (var match in Blocks([nativeSteerInputs[steer]], isUser: true, steer: steer))

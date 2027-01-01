@@ -61,6 +61,7 @@ public sealed partial class FindTextBlock
     private AuthoredStrikeProjection? _authoredStrike;
     private AuthoredWebLinkProjection? _authoredWebLinks;
     private AuthoredFileCodeProjection? _authoredFileCode;
+    private AuthoredHardBreakProjection? _authoredHardBreaks;
 
     private void RenderChatPlainText(string? source)
     {
@@ -74,9 +75,17 @@ public sealed partial class FindTextBlock
             ? AuthoredFileCodeProjection.TryCreate(source) : null;
         _authoredStrike = _authoredContextLabels is null && _authoredWebLinks is null && _authoredFileCode is null && RenderAuthoredStrikethrough && source is not null
             ? AuthoredStrikeProjection.TryCreate(source) : null;
-        source = _authoredContextLabels?.Display ?? _authoredStrike?.Display ?? source;
+        var hardBreaks = _authoredContextLabels is null && _authoredWebLinks is null && _authoredFileCode is null &&
+            _authoredStrike is null && RenderAuthoredStrikethrough && source is not null
+            ? AuthoredHardBreakProjection.TryCreate(source) : null;
+        if (_authoredHardBreaks?.HasSameSource(hardBreaks) == true)
+            hardBreaks = _authoredHardBreaks;
+        else if (_authoredHardBreaks is not null || hardBreaks is not null)
+            RetireHardBreakSelection();
+        _authoredHardBreaks = hardBreaks;
+        source = _authoredContextLabels?.Display ?? _authoredStrike?.Display ?? _authoredHardBreaks?.Display ?? source;
         var inlines = new InlineCollection();
-        if (!string.IsNullOrEmpty(source))
+        if (_authoredHardBreaks is null && !string.IsNullOrEmpty(source))
         {
             var plain = 0;
             var offset = 0;

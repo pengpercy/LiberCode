@@ -1,4 +1,3 @@
-using System.Reflection;
 using Avalonia.Controls;
 using Avalonia.VisualTree;
 using LiberCode.Controls;
@@ -19,8 +18,7 @@ internal static partial class ChatControlChecks
         var thread = engine.CreateThread("fixture", "Fixture", "Visible CRLF", Selection);
         engine.AppendTurn(thread.ThreadId, raw, "A plain assistant reply.", Selection);
         var workspace = new MainWindowViewModel(engine, staticPreview: true) { ActiveThread = engine.GetThread(thread.ThreadId) };
-        typeof(SettingsViewModel).GetMethod("StopProviderBackgroundRefresh", BindingFlags.Instance | BindingFlags.NonPublic)!
-            .Invoke(workspace.Settings, null);
+        workspace.Settings.StopProviderBackgroundRefresh();
         var timeline = new MessagesTimeline { DataContext = workspace };
         var history = new Window { Width = 850, Height = 590, Content = timeline };
         history.Show();
@@ -57,8 +55,7 @@ internal static partial class ChatControlChecks
         finally
         {
             history.Close();
-            typeof(MainWindowViewModel).GetMethod("CloseOrchestration", BindingFlags.Instance | BindingFlags.NonPublic)!
-                .Invoke(workspace, null);
+            workspace.CloseOrchestration();
             engine.Dispose();
             fixture.Delete(recursive: true);
         }
@@ -103,7 +100,6 @@ internal static partial class ChatControlChecks
         }
 
         static (int Offset, int Length)[] Spans(FindTextBlock block) =>
-            ((int Offset, int Length)[])typeof(FindTextBlock)
-                .GetMethod("FindSpans", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(block, [])!;
+            block.FindSpans();
     }
 }

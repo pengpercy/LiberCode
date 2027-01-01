@@ -1,4 +1,3 @@
-using System.Reflection;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
@@ -19,7 +18,6 @@ internal static partial class ChatControlChecks
 {
     internal static async Task NativeAuthoredStrikeCopy()
     {
-        const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
         const string rawDisplay = "/review Cost ~5 and ~~gone~~ in an answer. Then ~~gone~~ again.\r\n" +
             "Do not transform `~~inline~~`, ~single~, or [literal](./fixture.cs).\r\n" +
             "```sh\r\nprintf '~~fenced~~'\r\n```\r\nLast literal unmatched ~~remainder";
@@ -88,9 +86,7 @@ internal static partial class ChatControlChecks
             window.KeyTextInput("gone");
             WaitFor(() => !vm.IsThreadFindPending && vm.HasThreadFindMatches && vm.ThreadFindCount == "1/2",
                 "real thread Find counts two repeated struck labels");
-            var findSpans = typeof(FindTextBlock).GetMethod("FindSpans", hidden)!;
-            Require(findSpans.Invoke(block, null) is ValueTuple<int, int>[] spans &&
-                spans.SequenceEqual(new[] { (first, 4), (second, 4) }),
+            Require(block.FindSpans().SequenceEqual(new[] { (first, 4), (second, 4) }),
                 "the native painted Find offsets target the two exact displayed labels, not the hidden markers");
             window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
             window.KeyRelease(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);

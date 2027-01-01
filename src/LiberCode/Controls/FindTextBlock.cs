@@ -19,6 +19,7 @@ public sealed partial class FindTextBlock : SelectableTextBlock
     private (int Offset, int Length)[]? _findSpans;
     private List<(int Offset, string Label)>? _inlineLabels;
     private int? _dragStart;
+    private IPointer? _hardBreakSelectionPointer;
     private List<(int Offset, Func<bool> Active)>? _rawCitations;
     internal bool IsSelectingText => _dragStart is not null;
     private Control[]? _quoteActions;
@@ -76,6 +77,8 @@ public sealed partial class FindTextBlock : SelectableTextBlock
             _findSpans = null;
         if (change.Property == DataContextProperty || change.Property == TextProperty)
             _sourceSelectionMark = null;
+        if (change.Property == DataContextProperty && _authoredHardBreaks is not null)
+            RetireHardBreakSelection();
         base.OnPropertyChanged(change);
         if (change.Property == DataContextProperty || change.Property == TextProperty) RetireSourceSyntaxIfChanged();
         if (change.Property == ChatPlainTextProperty)
@@ -157,6 +160,8 @@ public sealed partial class FindTextBlock : SelectableTextBlock
             return fileCode.CopyRawRange(AuthoredDisplayOffset(start), AuthoredDisplayOffset(Math.Max(SelectionStart, SelectionEnd)));
         if (_authoredStrike is { } authored)
             return authored.CopyRawRange(AuthoredDisplayOffset(start), AuthoredDisplayOffset(Math.Max(SelectionStart, SelectionEnd)));
+        if (_authoredHardBreaks is { } hardBreaks)
+            return hardBreaks.CopyRawRange(start, Math.Max(SelectionStart, SelectionEnd));
         // The gutter isn't a selected character. Include the displayed item
         // marker only when the user selected from the start of this item.
         var marker = start == 0 ? SelectionListMarker : null;
@@ -208,6 +213,8 @@ public sealed partial class FindTextBlock : SelectableTextBlock
                 break;
             }
         }
+        if (_authoredHardBreaks is not null && isLeft && e.Pointer.Captured == this)
+            _hardBreakSelectionPointer = e.Pointer;
         _dragStart = isLeft && e.ClickCount == 1 && e.Pointer.Type == PointerType.Mouse ? SelectionStart : null;
         if (_dragStart is { } blankStart) SelectionOwner?.BeginExplicitBlankDrag(this, e.Pointer, blankStart);
     }
@@ -247,6 +254,7 @@ public sealed partial class FindTextBlock : SelectableTextBlock
             owner.ConfirmExplicitBlankRelease(this, start, e.Pointer, e.GetPosition(owner));
         else SelectionOwner?.LoseExplicitBlankCapture(this, e.Pointer);
         _dragStart = null;
+        if (ReferenceEquals(_hardBreakSelectionPointer, e.Pointer)) _hardBreakSelectionPointer = null;
         // Right-click opens the text menu without moving the selection.
         if (!IsSourceLine && e.InitialPressMouseButton == MouseButton.Right && e.Pointer.Captured == this)
             e.Pointer.Capture(null);
@@ -259,8 +267,20 @@ public sealed partial class FindTextBlock : SelectableTextBlock
 
     protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
     {
+        if (ReferenceEquals(_hardBreakSelectionPointer, e.Pointer)) _hardBreakSelectionPointer = null;
         SelectionOwner?.LoseExplicitBlankCapture(this, e.Pointer);
         base.OnPointerCaptureLost(e);
+    }
+
+    private void RetireHardBreakSelection()
+    {
+        var pointer = _hardBreakSelectionPointer;
+        _hardBreakSelectionPointer = null;
+        _dragStart = null;
+        if (pointer?.Captured == this) pointer.Capture(null);
+        SelectionStart = SelectionEnd = 0;
+        _findSpans = null;
+        MarkActiveFindOffset(null);
     }
 
     protected override void OnLostFocus(FocusChangedEventArgs e)
@@ -411,7 +431,7 @@ public sealed partial class FindTextBlock : SelectableTextBlock
             return;
         }
         if (SelectionOwner?.HasBlockSelection != true && _inlineLabels is null && _authoredStrike is null && _authoredContextLabels is null &&
-            SelectionListMarker is null)
+            _authoredHardBreaks is null && SelectionListMarker is null)
         {
             if (!CanCopy) return;
             WindowClipboardWrites.For(owner).NotifyStart();

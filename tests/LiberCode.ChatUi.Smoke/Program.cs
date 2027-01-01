@@ -4572,6 +4572,21 @@ if (only == "native-authored-plain-web-link")
     await ChatControlChecks.NativeAuthoredPlainWebLink();
     return 0;
 }
+if (only == "native-authored-hardbreak539")
+{
+    await ChatControlChecks.NativeAuthoredHardBreak539();
+    return 0;
+}
+if (only == "native-authored-hardbreak539-direct")
+{
+    ChatControlChecks.NativeAuthoredHardBreak539Direct();
+    return 0;
+}
+if (only == "native-authored-hardbreak539-rebind")
+{
+    await ChatControlChecks.NativeAuthoredHardBreak539Rebind();
+    return 0;
+}
 if (only == "native-authored-strike-copy")
 {
     await ChatControlChecks.NativeAuthoredStrikeCopy();
