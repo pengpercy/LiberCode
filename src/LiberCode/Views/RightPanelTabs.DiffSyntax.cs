@@ -338,14 +338,22 @@ public partial class RightPanelTabs
 
     private static Dictionary<DiffLine, IReadOnlyList<MarkdownCodeSpan>>? BuildDiffSyntaxMap(DiffFileGroupViewModel file)
     {
-        // Accept only the complete displayed replacement prefix in the
-        // immutable existing Git patch. No inferred context or EOF; each side
-        // starts at line 1 and is independent. Missing/non-contiguous/context/
-        // clipped/synthetic rows are deliberately left ordinary.
+        // Accept displayed prefixes starting at line 1 on each side, using
+        // only the immutable existing Git patch. A mixed hunk must also have
+        // an exact complete captured interval. Never infer context or EOF;
+        // missing/non-contiguous/clipped/synthetic rows stay ordinary.
         var raw = file.Lines;
         if (raw.Count is 0 or > MaximumDiffSyntaxRows || file.AddedLines <= 0 || file.RemovedLines <= 0 ||
             file.PresentedRows.Count != raw.Count ||
             !file.PresentedRows.Zip(raw).All(pair => ReferenceEquals(pair.First, pair.Second))) return null;
+
+        if (raw.Any(line => line.Marker == " "))
+        {
+            if (!TryReadMixedPrefix(file, out var oldPrefix, out var newPrefix)) return null;
+            var mixed = new Dictionary<DiffLine, IReadOnlyList<MarkdownCodeSpan>>(ReferenceEqualityComparer.Instance);
+            return AddSide(oldPrefix, mixed, paintContext: false) && AddSide(newPrefix, mixed) ? mixed : null;
+        }
+
         var oldLines = new List<DiffLine>();
         var newLines = new List<DiffLine>();
         var characters = 0;
@@ -366,7 +374,72 @@ public partial class RightPanelTabs
         var result = new Dictionary<DiffLine, IReadOnlyList<MarkdownCodeSpan>>(ReferenceEqualityComparer.Instance);
         return AddSide(oldLines, result) && AddSide(newLines, result) ? result : null;
 
-        static bool AddSide(List<DiffLine> rows, Dictionary<DiffLine, IReadOnlyList<MarkdownCodeSpan>> target)
+        static bool TryReadMixedPrefix(DiffFileGroupViewModel mixed, out List<DiffLine> before, out List<DiffLine> after)
+        {
+            before = [];
+            after = [];
+            var rows = mixed.Lines;
+            var entry = mixed.ReviewEntry;
+            var captured = mixed.ReviewSourceRows;
+            if (mixed.Status != "M" || mixed.IsBinary || mixed.PreviousPath is not null ||
+                mixed.IsNowExecutable is not null || mixed.FullVersions is not null ||
+                mixed.IsReadingFullVersions || mixed.IgnoreWhitespaceInPreview ||
+                entry.PathIsWorkingDirectoryRelative || entry.IsGitLink ||
+                entry.OmitsDisplayedLines || entry.LineCountsUnavailable ||
+                entry.ReviewHunks.Count != 1 || entry.ReviewHunks[0].FirstRow != 0 ||
+                entry.ReviewHunks[0].RowCount != rows.Count || captured.Count != rows.Count ||
+                rows[0].Marker != " " || rows[^1].Marker != " ") return false;
+
+            var distinct = new HashSet<DiffLine>(ReferenceEqualityComparer.Instance);
+            var removed = 0;
+            var added = 0;
+            var characters = 0;
+            for (var i = 0; i < rows.Count; i++)
+            {
+                var row = rows[i];
+                var source = captured[i];
+                if (!distinct.Add(row) || row.Source.Length > 1024 || row.CutNote is not null ||
+                    row.PreviousNumber is not null || row.HasMissingNewline ||
+                    row.Source.Any(c => char.IsControl(c) && c != '\t') ||
+                    row.Marker != source.Marker || row.Number != source.LineNumber ||
+                    row.Source != source.Content || row.MissingNewline != source.MissingNewline)
+                    return false;
+
+                // The captured context number belongs to the new side. An
+                // actual deletion anchors the independent old-side numbering
+                // to line 1 even if the first displayed row is shared.
+                var expected = (row.IsRemoval ? before.Count + 1 : after.Count + 1)
+                    .ToString(CultureInfo.InvariantCulture);
+                if (row.Number != expected) return false;
+
+                switch (row.Marker)
+                {
+                    case "-":
+                        before.Add(row);
+                        removed++;
+                        break;
+                    case "+":
+                        after.Add(row);
+                        added++;
+                        break;
+                    case " ":
+                        before.Add(row);
+                        after.Add(row);
+                        break;
+                    default:
+                        return false;
+                }
+
+                // Shared rows occupy both literal lexer inputs. Keep the
+                // original aggregate budget, including every separator.
+                characters += (row.Source.Length + 1) * (row.Marker == " " ? 2 : 1);
+                if (characters > MaximumDiffSyntaxCharacters) return false;
+            }
+            return removed == mixed.RemovedLines && added == mixed.AddedLines;
+        }
+
+        static bool AddSide(List<DiffLine> rows, Dictionary<DiffLine, IReadOnlyList<MarkdownCodeSpan>> target,
+            bool paintContext = true)
         {
             // Separators describe known boundaries between displayed patch
             // rows solely for the existing lexer's state, not a reconstructed
@@ -411,7 +484,10 @@ public partial class RightPanelTabs
                     if (finish > begin) local.Add(new(begin - start, finish - begin, token.Tone));
                     if (local.Count > 2048) return false;
                 }
-                if (local.Count > 0) target.Add(rows[index], local.ToArray());
+                // Shared rows participate in both lexer states, but their
+                // rendered spans belong to the new side only.
+                if (local.Count > 0 && (paintContext || rows[index].Marker != " "))
+                    target.Add(rows[index], local.ToArray());
             }
             return true;
         }

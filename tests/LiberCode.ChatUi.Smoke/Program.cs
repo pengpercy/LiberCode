@@ -1083,6 +1083,16 @@ if (only == "native-diff-word-mark")
     ChatControlChecks.NativeDiffWordMark();
     return 0;
 }
+if (only == "native-diff-mixed-typescript174")
+{
+    ChatControlChecks.NativeDiffMixedTypeScript174();
+    return 0;
+}
+if (only == "native-diff-mixed-offset174")
+{
+    ChatControlChecks.NativeDiffMixedOffset174();
+    return 0;
+}
 if (only == "native-diff-typescript-syntax")
 {
     ChatControlChecks.NativeDiffTypeScriptSyntax();
