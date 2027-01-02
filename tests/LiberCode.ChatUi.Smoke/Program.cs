@@ -5486,6 +5486,11 @@ if (only == "native-checkout-removal-preview")
     ChatControlChecks.NativeCheckoutRemovalPreview();
     return 0;
 }
+if (only == "native-project-action-metadata168")
+{
+    ChatControlChecks.NativeProjectActionMetadata168();
+    return 0;
+}
 if (only == "native-project-action-delete-review")
 {
     ChatControlChecks.NativeProjectActionDeleteReview();

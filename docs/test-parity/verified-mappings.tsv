@@ -3174,7 +3174,7 @@ f8a13fd665c51b23	packages/shared/src/serverSettings.test.ts	81	gap_confirmed		�
 67242f4623a48797	packages/shared/src/serverSettings.test.ts	91	gap_confirmed		没有 T3 机器聚合维护规则的逐字段 patch。
 ed7f9ae81e54f16b	packages/shared/src/serverSettings.test.ts	111	gap_confirmed		没有当批等同的 T3 来源 Host 凭据 patch。
 ddb5b94e79e2dc54	packages/shared/src/serverSettings.test.ts	129	gap_confirmed		已有原生项目动作选择，未移植 T3 聚合动作 patch。
-1edfb328ceb620f4	packages/shared/src/serverSettings.test.ts	168	gap_confirmed		原生项目分别保存，未移植 T3 跨项目 aggregate reset。
+1edfb328ceb620f4	packages/shared/src/serverSettings.test.ts	168	partial_verified	native-project-action-metadata168	Linux Headless 明暗实际 2/2：真实已注册于隔离内存桌面模型的两个本机字面项目元数据，通过现有 ProjectSettingsView 物理编辑/保存、删除确认形成显式空覆盖、恢复全局操作；对应冻结 npm test / npm run lint / npm run build 仅作为未执行的字面设置，保留操作 ID、原始配置、另一项目覆盖和全局设置，所有自动角色关闭且无批准。只验证原生内存项目元数据的隔离、清空与恢复；无实际项目文件读取、Shell/操作运行、导入、持久化或 T3 跨项目 aggregate patch 等价声明。
 f4f96b36dadfdfcf	packages/shared/src/serverSettings.test.ts	206	gap_confirmed		T3 服务型文本生成选择/选项深合并不存在。
 6ba2fe7262df0c9b	packages/shared/src/serverSettings.test.ts	235	gap_confirmed		无 T3 文本生成跨供方选项替换。
 68207e7ba31fcbb9	packages/shared/src/serverSettings.test.ts	261	gap_confirmed		无服务器源码撰写器供方候补。
