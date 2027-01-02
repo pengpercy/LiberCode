@@ -200,7 +200,7 @@ public sealed partial class MainWindowViewModel
     internal IReadOnlySet<string>? PalettePullRequestThreads(string query)
     {
         if (!query.StartsWith('#') && !query.StartsWith("https://github.com/", StringComparison.Ordinal)) return null;
-        try { return PersistentEngine?.FindLocalPullRequestThreadIds(query, CurrentProject?.Id); }
+        try { return PersistentEngine?.FindLocalPullRequestThreadIds(PalettePullRequestSearchReference(query), CurrentProject?.Id); }
         catch (DbException) { return null; }
     }
 }

@@ -23,6 +23,17 @@ public sealed partial class MainWindowViewModel
         row.PaletteObservation = new(project.Id, directory, _workspaceRequest, observed.Key);
     }
 
+    // A pasted Files-tab reference can search the existing local PR link in
+    // the palette. Only these passive palette reads use this spelling; the
+    // original strict store parser still validates the complete root and all
+    // link/dismissal/review authority paths continue to use their exact URLs.
+    private static string PalettePullRequestSearchReference(string query)
+    {
+        const string filesSuffix = "/files";
+        return query.Length <= 256 && query.StartsWith("https://github.com/", StringComparison.Ordinal) &&
+            query.EndsWith(filesSuffix, StringComparison.Ordinal) ? query[..^filesSuffix.Length] : query;
+    }
+
     internal IReadOnlyDictionary<string, string> PalettePullRequestBadges(string? query,
         IReadOnlyList<string> visibleThreadIds)
     {
@@ -31,7 +42,8 @@ public sealed partial class MainWindowViewModel
             PersistentEngine is not { } store) return output;
         try
         {
-            var links = store.ReadLocalPullRequestPaletteLinks(query, project.Id, visibleThreadIds);
+            var links = store.ReadLocalPullRequestPaletteLinks(
+                query is null ? null : PalettePullRequestSearchReference(query), project.Id, visibleThreadIds);
             // Only complete, current, trusted observations are indexed; a conflicting
             // duplicate snapshot becomes pending, not whichever entry arrived first.
             var snapshots = InspectorRecentPullRequests.Take(80)
