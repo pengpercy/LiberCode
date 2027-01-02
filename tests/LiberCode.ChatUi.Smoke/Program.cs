@@ -3000,6 +3000,16 @@ if (only == "native-zip-compact-tree")
     ChatControlChecks.NativeZipCompactTree();
     return 0;
 }
+if (only == "native-dmg13-bounds")
+{
+    ChatControlChecks.NativeDmg13Bounds();
+    return 0;
+}
+if (only == "native-disk-image13")
+{
+    ChatControlChecks.NativeDiskImage13();
+    return 0;
+}
 if (only == "native-archive-normalized-paths")
 {
     ChatControlChecks.NativeArchiveNormalizedPaths();

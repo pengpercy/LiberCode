@@ -38,6 +38,11 @@ public sealed partial class LocalArchivePreview
     {
         if (snapshot.Length is 0 or > MaximumArchiveBytes) throw InvalidArchive();
         if (name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)) return ReadZip((byte[])snapshot.Clone()); // validate and retain only our private snapshot
+        if (name.EndsWith(".dmg", StringComparison.OrdinalIgnoreCase))
+        {
+            var hfs = LocalHfsCatalog.Read(LocalUdifHfsImage.Decode(snapshot));
+            return new(hfs.Entries, hfs.Files);
+        }
         var gzip = name.EndsWith(".gz", StringComparison.OrdinalIgnoreCase)
             || name.EndsWith(".tgz", StringComparison.OrdinalIgnoreCase);
         if (!gzip) return ReadTar(snapshot);

@@ -45,7 +45,7 @@ public sealed partial class MainWindowViewModel
             PreviewFileKind.Odp => ExtendedInspectorFormat.Odp,
             PreviewFileKind.Pptx => ExtendedInspectorFormat.Pptx,
             PreviewFileKind.Epub => ExtendedInspectorFormat.Epub,
-            PreviewFileKind.Archive when Path.GetExtension(path).ToLowerInvariant() is ".zip" or ".tar" or ".gz" or ".tgz" => ExtendedInspectorFormat.Archive,
+            PreviewFileKind.Archive when Path.GetExtension(path).ToLowerInvariant() is ".zip" or ".tar" or ".gz" or ".tgz" or ".dmg" => ExtendedInspectorFormat.Archive,
             _ => null
         };
 
