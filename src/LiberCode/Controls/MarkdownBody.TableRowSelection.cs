@@ -28,7 +28,7 @@ public partial class MarkdownBody
         RetireExplicitBlankDrag();
         if (start != 0 || pointer.Type != PointerType.Mouse || !ReferenceEquals(pointer.Captured, anchor) ||
             _renderDirty || InertAttachment || !IsEffectivelyVisible ||
-            anchor.RichTableCell is not { Row: 0, Column: 0 } ||
+            anchor.RichTableCell is not { } origin || !IsExplicitBlankDragAnchor(anchor, origin) ||
             !ReferenceEquals(anchor.SelectionOwner, this) || !this.IsVisualAncestorOf(anchor)) return;
         _explicitBlankDrag = new(anchor, pointer);
     }
@@ -64,7 +64,7 @@ public partial class MarkdownBody
     private FindTextBlock? HitExplicitTrailingBlank(FindTextBlock anchor, int start, Point point)
     {
         if (start != 0 || _renderDirty || InertAttachment || !IsEffectivelyVisible ||
-            anchor.RichTableCell is not { Row: 0, Column: 0 } origin ||
+            anchor.RichTableCell is not { } origin || !IsExplicitBlankDragAnchor(anchor, origin) ||
             !ReferenceEquals(anchor.SelectionOwner, this) || !this.IsVisualAncestorOf(anchor) ||
             TopLevel.GetTopLevel(this) is not { } top || this.TranslatePoint(point, top) is not { } at ||
             top.InputHitTest(at) is not Visual hit) return null;
@@ -78,10 +78,38 @@ public partial class MarkdownBody
         };
         if (block is not { RichTableCell: { ExplicitTrailingBlank: true } target } ||
             !ReferenceEquals(origin.Grid, target.Grid) ||
+            origin.Row > 0 && target.Row != origin.Row ||
             !OwnsExplicitTrailingBlank(block, target) ||
             _findBlocks.IndexOf(block) <= _findBlocks.IndexOf(anchor)) return null;
         return block;
     }
+
+    // Preserve the original whole-table header anchor. The only additional
+    // anchor is a nonempty first cell of the final ordinary data row.
+    private bool IsExplicitBlankDragAnchor(FindTextBlock block, TableSelectionCell cell)
+    {
+        if (cell.Column != 0) return false;
+        if (cell.Row == 0) return true;
+        if (block.TextLength == 0 || !OwnsFinalDataRowCell(block, cell)) return false;
+
+        // Ordinary and ragged final rows must not even acquire this
+        // additional receipt. Check the exact existing mounted endpoint.
+        var index = _findBlocks.IndexOf(block);
+        var columns = cell.Grid.ColumnDefinitions.Count;
+        return index >= 0 && columns <= _findBlocks.Count - index &&
+            _findBlocks[index + columns - 1] is { RichTableCell: { } blank } target &&
+            ReferenceEquals(cell.Grid, blank.Grid) && blank.Row == cell.Row &&
+            OwnsExplicitTrailingBlank(target, blank);
+    }
+
+    private bool OwnsFinalDataRowCell(FindTextBlock block, TableSelectionCell cell) =>
+        cell.Grid.ColumnDefinitions.Count is >= 2 and <= 64 &&
+        cell.Row > 0 && cell.Row == cell.Grid.RowDefinitions.Count - 1 &&
+        cell.Column >= 0 && cell.Column < cell.Grid.ColumnDefinitions.Count &&
+        ReferenceEquals(block.SelectionOwner, this) && block.IsEffectivelyVisible &&
+        this.IsVisualAncestorOf(block) && block.GetVisualParent() is Border border &&
+        ReferenceEquals(border.Child, block) && ReferenceEquals(border.GetVisualParent(), cell.Grid) &&
+        Grid.GetRow(border) == cell.Row && Grid.GetColumn(border) == cell.Column;
 
     private bool OwnsExplicitTrailingBlank(FindTextBlock block, TableSelectionCell cell) =>
         cell.ExplicitTrailingBlank && cell.Row == cell.Grid.RowDefinitions.Count - 1 &&
@@ -151,10 +179,27 @@ public partial class MarkdownBody
         var last = cells[^1].Position;
         if (first.Row == last.Row)
         {
-            if (explicitTrailingBlank) return null;
             if (trailingParagraph is not null) return null;
             for (var i = 0; i < cells.Count; i++)
                 if (cells[i].Position.Row != first.Row || cells[i].Position.Column != first.Column + i) return null;
+
+            if (explicitTrailingBlank)
+            {
+                // The release witness admitted only the actual explicit
+                // last blank. Admit the complete final data row, never a
+                // guessed or partial row, another grid or a header slice.
+                if (_renderDirty || skippedEmptyEndpoint || first.Column != 0 ||
+                    cells.Count != first.Grid.ColumnDefinitions.Count || last.Column != cells.Count - 1 ||
+                    range.Last - range.First + 1 != cells.Count ||
+                    !IsExplicitBlankDragAnchor(_findBlocks[range.First], first)) return null;
+                for (var i = 0; i < cells.Count; i++)
+                    if (!OwnsFinalDataRowCell(_findBlocks[range.First + i], cells[i].Position)) return null;
+
+                return MarkdownTableSelectionClipboard.SerializeDataRowWithTrailingEmptyCell(
+                    cells.Select(cell => cell.Text).ToArray(),
+                    cells.Select(cell => cell.Position.Separator).ToArray());
+            }
+
             return MarkdownTableSelectionClipboard.SerializeRow(cells.Select(cell => cell.Text).ToArray(),
                 cells.Select(cell => cell.Position.Separator).ToArray(), isHeader: first.Row == 0);
         }

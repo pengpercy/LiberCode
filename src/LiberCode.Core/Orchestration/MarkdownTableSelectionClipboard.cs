@@ -17,6 +17,13 @@ public static class MarkdownTableSelectionClipboard
         rows.Count >= 2 && rows[^1].Count >= 2 && rows[^1][^1] == ""
             ? SerializeRows(rows, separators, isHeader: true, allowTrailingEmptyCell: true) : null;
 
+    // A complete data row with a physically witnessed literal last blank.
+    // The ordinary row serializer still rejects any empty cell.
+    public static (string Text, string Html)? SerializeDataRowWithTrailingEmptyCell(
+        IReadOnlyList<string> cells, IReadOnlyList<string> separators) =>
+        cells.Count >= 2 && cells[^1] == ""
+            ? SerializeRows([cells], separators, isHeader: false, allowTrailingEmptyCell: true) : null;
+
     public static (string Text, string Html)? SerializeWrappedDataRows(
         IReadOnlyList<IReadOnlyList<string>> rows, IReadOnlyList<string> separators) =>
         rows.Count >= 2 && rows[0].Count > 0 && rows[0][0] == "" && rows[0][^1] != ""

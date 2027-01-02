@@ -728,6 +728,11 @@ if (only == "native-markdown-table-png")
     ChatControlChecks.NativeMarkdownTablePng();
     return 0;
 }
+if (only == "native-table-row-trailing-empty-cell")
+{
+    ChatControlChecks.NativeTableRowTrailingEmptyCell();
+    return 0;
+}
 if (only == "native-table-trailing-empty-cell")
 {
     ChatControlChecks.NativeTableTrailingEmptyCell();
