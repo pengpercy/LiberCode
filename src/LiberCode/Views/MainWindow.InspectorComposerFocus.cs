@@ -11,7 +11,8 @@ namespace LiberCode.Views;
 public partial class MainWindow
 {
     private sealed record InspectorComposerClaim(MainWindowViewModel Workspace, string Context, long Visit,
-        TextBox Editor, string? EditorText, string DraftText, int Caret, int SelectionStart, int SelectionEnd);
+        TextBox Editor, string? EditorText, string DraftText, int Caret, int SelectionStart, int SelectionEnd,
+        Button? LastTabClose = null);
 
     private InspectorComposerClaim? _inspectorComposerOrigin;
     private InspectorComposerClaim? _pendingInspectorComposerReturn;
@@ -29,7 +30,18 @@ public partial class MainWindow
 
             if (_inspectorComposerOrigin is not { } origin || !origin.Workspace.IsRightPanelOpen) return;
             if (IsInspectorComposerReturnTarget(target))
+            {
                 _inspectorHeldComposerReturnFocus = true;
+                if (origin.LastTabClose is not null)
+                    _inspectorComposerOrigin = origin with { LastTabClose = null };
+            }
+            else if (target is Button close && IsOwnedLastFilesTabClose(origin, close))
+            {
+                // The exact selected last-tab close belongs to this Inspector
+                // visit, although its native control lives in the titlebar.
+                _inspectorHeldComposerReturnFocus = true;
+                _inspectorComposerOrigin = origin with { LastTabClose = close };
+            }
             else
             {
                 // Returning to the editor while the panel is still open is a
@@ -57,6 +69,22 @@ public partial class MainWindow
     private bool IsInspectorComposerReturnTarget(Visual target) =>
         ReferenceEquals(target, CloseInspectorButton) ||
         ReferenceEquals(target, Inspector) || Inspector.IsVisualAncestorOf(target);
+
+    private bool IsOwnedLastFilesTabClose(InspectorComposerClaim claim, Button close) =>
+        InspectorComposerScopeIsCurrent(claim) && claim.Workspace.IsRightPanelOpen &&
+        claim.Workspace.IsFilesTab && !claim.Workspace.IsInspectorTextEditing &&
+        claim.Workspace.InspectorTabs.Count == 1 &&
+        claim.Workspace.InspectorTabs[0] is { Id: "Files", IsSelected: true } tab &&
+        ReferenceEquals(close.DataContext, tab) &&
+        ReferenceEquals(close.Command, claim.Workspace.CloseInspectorTabCommand) &&
+        ReferenceEquals(close.CommandParameter, tab) && close.Classes.Contains("tabCloseBtn") &&
+        close.IsEffectivelyVisible && close.IsEffectivelyEnabled && close.IsAttachedToVisualTree() &&
+        InspectorTabScroll.IsEffectivelyVisible && InspectorTabScroll.IsVisualAncestorOf(close) &&
+        ReferenceEquals(TopLevel.GetTopLevel(close), this);
+
+    private static bool InspectorComposerLastTabRemoved(InspectorComposerClaim claim) =>
+        claim.LastTabClose is null ||
+        claim.Workspace.InspectorTabs.Count == 0 && claim.Workspace.ActiveRightPanelTab.Length == 0;
 
     private bool InspectorComposerScopeIsCurrent(InspectorComposerClaim claim) =>
         ReferenceEquals(_workspace, claim.Workspace) && IsActive && IsEffectivelyVisible &&
@@ -97,14 +125,16 @@ public partial class MainWindow
         // In that case only last focus observed inside this inspector qualifies.
         var closingFromInspector = focused is not null && IsInspectorComposerReturnTarget(focused) ||
             heldFocus && (focused is null || ReferenceEquals(focused, this));
-        if (claim is null || !closingFromInspector || !InspectorComposerScopeIsCurrent(claim)) return;
+        if (claim is null || !closingFromInspector || !InspectorComposerScopeIsCurrent(claim) ||
+            !InspectorComposerLastTabRemoved(claim)) return;
 
         _pendingInspectorComposerReturn = claim;
         Dispatcher.UIThread.Post(() =>
         {
             if (!ReferenceEquals(_pendingInspectorComposerReturn, claim)) return;
             _pendingInspectorComposerReturn = null;
-            if (workspace.IsRightPanelOpen || !InspectorComposerScopeIsCurrent(claim)) return;
+            if (workspace.IsRightPanelOpen || !InspectorComposerScopeIsCurrent(claim) ||
+                !InspectorComposerLastTabRemoved(claim)) return;
             var current = FocusManager?.GetFocusedElement() as Visual;
             if (current is not null && !ReferenceEquals(current, this) &&
                 !ReferenceEquals(current, claim.Editor) && !IsInspectorComposerReturnTarget(current))

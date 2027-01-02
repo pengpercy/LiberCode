@@ -4428,6 +4428,16 @@ if (only == "native-inspector-collapse-composer-focus")
     ChatControlChecks.NativeInspectorCollapseComposerFocus();
     return 0;
 }
+if (only == "native-inspector-last-tab-focus42")
+{
+    ChatControlChecks.NativeInspectorLastTabFocus42();
+    return 0;
+}
+if (only == "native-inspector-last-tab-focus42-guards")
+{
+    ChatControlChecks.NativeInspectorLastTabFocus42Guards();
+    return 0;
+}
 if (only is "native-workspace-focus-panel-removed" or "native-workspace-focus-timeline-removed" or "native-workspace-focus-timeline-disabled" or "native-workspace-focus-new-owner")
 {
     ChatControlChecks.NativeWorkspaceRemovedActionFocus(only);
