@@ -4582,6 +4582,11 @@ if (only == "native-pr-detail-reopen")
     ChatControlChecks.NativePrDetailReopen();
     return 0;
 }
+if (only == "native-pr-local-partial-word133")
+{
+    ChatControlChecks.NativePrLocalPartialWord133();
+    return 0;
+}
 if (only == "native-pr-list-query")
 {
     ChatControlChecks.NativePrListQuery();
