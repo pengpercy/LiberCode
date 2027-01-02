@@ -2818,6 +2818,11 @@ if (only == "native-inspector-terminal-pane-labels")
     ChatControlChecks.NativeInspectorTerminalSplitCycle(checkLabels: true);
     return 0;
 }
+if (only == "native-drawer-single-tab-cycle20")
+{
+    ChatControlChecks.NativeDrawerSingleTabCycle20();
+    return 0;
+}
 if (only == "native-drawer-split-cycle")
 {
     ChatControlChecks.NativeDrawerSplitCycle();

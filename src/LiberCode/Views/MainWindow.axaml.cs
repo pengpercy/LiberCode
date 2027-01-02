@@ -1743,7 +1743,8 @@ public partial class MainWindow : Window
                     _commandPalette is not { IsVisible: true } &&
                     !OpenedPopups.Any(popup => popup.IsLightDismissEnabled) && AddPanelButton.Flyout?.IsOpen != true &&
                     (Inspector.TryCycleInspectorSplitFocus(workspace, args, _heldInspectorSplitKeys) ||
-                     TryCycleOwnedDrawerSplitFocus(workspace, args)))
+                     TryCycleOwnedDrawerSplitFocus(workspace, args) ||
+                     TryCycleOwnedDrawerSingleSession(workspace, args)))
                 {
                     args.Handled = true;
                     return;

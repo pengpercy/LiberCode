@@ -58,11 +58,18 @@ public sealed partial class MainWindowViewModel
         ReferenceEquals(current.Active, offer.Active) && current.Sessions.SequenceEqual(offer.Sessions) &&
         current.Scripts.SequenceEqual(offer.Scripts);
 
-    internal void SelectOwnedDrawerSession(OwnedDrawerSessionMenu offer, TerminalTab tab)
+    internal void SelectOwnedDrawerSession(OwnedDrawerSessionMenu offer, TerminalTab tab) =>
+        TrySelectOwnedDrawerSession(offer, tab, requestFocus: true);
+
+    // A keyboard gesture already owns the mounted single canvas and does not
+    // request the menu's deferred focus. True means the offer was consumed,
+    // even if synchronous selection notifications subsequently retired it.
+    internal bool TrySelectOwnedDrawerSession(OwnedDrawerSessionMenu offer, TerminalTab tab, bool requestFocus)
     {
-        if (!OwnsDrawerSessionMenu(offer) || !offer.Sessions.Any(choice => ReferenceEquals(choice, tab))) return;
+        if (!OwnsDrawerSessionMenu(offer) || !offer.Sessions.Any(choice => ReferenceEquals(choice, tab))) return false;
         SelectTerminalCommand.Execute(tab);
-        if (ReferenceEquals(ActiveTerminal, tab)) DrawerFocusRequested?.Invoke(tab);
+        if (requestFocus && ReferenceEquals(ActiveTerminal, tab)) DrawerFocusRequested?.Invoke(tab);
+        return true;
     }
 
     internal void AddOwnedDrawerSession(OwnedDrawerSessionMenu offer)

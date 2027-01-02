@@ -414,9 +414,91 @@ internal static partial class ChatControlChecks
                 !AnyFocused(drawer) && NoTransportOrMutation(),
                 "direct target reveal preserves the exact original split and all independent durable state");
             Console.WriteLine("Native direct secondary reveal accepted: target-specific command reopens exact retained inspector split, secondary focus, no ordinary drawer/session mutation.");
-            Click(window, closeInspector);
-            WaitFor(() => !vm.IsRightPanelOpen && !panel.IsEffectivelyVisible && !vm.IsTerminalOpen &&
-                NoTransportOrMutation(), "directly revealed right inspector closes normally before retired-tab replay");
+            // The direct retained-pane route can focus its terminal before
+            // the titlebar finishes opening/layout. Require the existing
+            // close control to own a stable real pointer location first;
+            // never retry the actual click or invoke its command directly.
+            var readiness = System.Diagnostics.Stopwatch.StartNew();
+            Point? stableClosePoint = null;
+            long stableSince = 0;
+            var closeClicks = 0;
+            void WitnessClose(object? sender, Avalonia.Interactivity.RoutedEventArgs args)
+            {
+                if (ReferenceEquals(sender, closeInspector) && ReferenceEquals(args.Source, closeInspector))
+                    closeClicks++;
+            }
+            bool OwnsClosePoint(Point point) =>
+                window.IsActive && window.IsVisible && vm.IsRightPanelOpen && vm.ActiveRightPanelTab == "Terminal" &&
+                !vm.IsTerminalOpen && panel.IsEffectivelyVisible && closeInspector.IsAttachedToVisualTree() &&
+                closeInspector.IsEffectivelyVisible && closeInspector.IsEffectivelyEnabled &&
+                closeInspector.Bounds.Width > 0 && closeInspector.Bounds.Height > 0 &&
+                ReferenceEquals(window.FindControl<Button>("CloseInspectorButton"), closeInspector) &&
+                ReferenceEquals(TopLevel.GetTopLevel(closeInspector), window) &&
+                ReferenceEquals(closeInspector.Command, vm.ToggleRightPanelCommand) &&
+                closeInspector.Command?.CanExecute(closeInspector.CommandParameter) == true &&
+                Pane(panel, second) is { } mountedSecondary && SoleFocused(mountedSecondary, panel) &&
+                ReferenceEquals(window.FocusManager?.GetFocusedElement(), mountedSecondary) &&
+                window.InputHitTest(point) is Visual hit &&
+                (ReferenceEquals(hit, closeInspector) || closeInspector.IsVisualAncestorOf(hit)) &&
+                NoTransportOrMutation();
+            Point? CloseCenter() => closeInspector.TranslatePoint(
+                new Point(closeInspector.Bounds.Width / 2, closeInspector.Bounds.Height / 2), window);
+            bool ReadyToClose()
+            {
+                if (CloseCenter() is not { } point || !OwnsClosePoint(point))
+                {
+                    stableClosePoint = null;
+                    return false;
+                }
+                if (stableClosePoint != point)
+                {
+                    stableClosePoint = point;
+                    stableSince = readiness.ElapsedMilliseconds;
+                    return false;
+                }
+                return readiness.ElapsedMilliseconds - stableSince >= 100;
+            }
+            string CloseDiagnosis()
+            {
+                var center = CloseCenter();
+                var hit = center is { } point ? window.InputHitTest(point) : null;
+                var currentFocus = window.FocusManager?.GetFocusedElement();
+                return $"active={window.IsActive}, right={vm.IsRightPanelOpen}, tab={vm.ActiveRightPanelTab}, " +
+                    $"panelVisible={panel.IsEffectivelyVisible}, drawerOpen={vm.IsTerminalOpen}, " +
+                    $"closeAttached={closeInspector.IsAttachedToVisualTree()}, closeVisible={closeInspector.IsEffectivelyVisible}, " +
+                    $"closeEnabled={closeInspector.IsEffectivelyEnabled}, closeBounds={closeInspector.Bounds}, " +
+                    $"center={center}, hit={hit?.GetType().Name}, exactHit={hit is Visual visual && (ReferenceEquals(visual, closeInspector) || closeInspector.IsVisualAncestorOf(visual))}, " +
+                    $"closeCommand={ReferenceEquals(closeInspector.Command, vm.ToggleRightPanelCommand)}, " +
+                    $"canExecute={closeInspector.Command?.CanExecute(closeInspector.CommandParameter)}, clicks={closeClicks}, " +
+                    $"focus={currentFocus?.GetType().Name}, secondaryFocus={Pane(panel, second) is { } seat && SoleFocused(seat, panel) && ReferenceEquals(currentFocus, seat)}, " +
+                    $"sameTabs={vm.Terminals.SequenceEqual([first, second])}, activeRef={ReferenceEquals(vm.ActiveTerminal, first)}, " +
+                    $"secondaryRef={ReferenceEquals(vm.SecondaryTerminal, second)}, selected={(first.IsSelected, second.IsSelected)}/{(primarySelected, secondarySelected)}, " +
+                    $"routes={(Equals(routeProperty.GetValue(first), route), Equals(routeProperty.GetValue(second), route))}, " +
+                    $"backendsAbsent={(BackendAbsent(first), BackendAbsent(second))}, buffers={(Row(first) == firstText, Row(second) == secondText)}, " +
+                    $"draft={reader.ReadComposerDraft(owner.ThreadId) == draft}, queue={reader.ReadComposerQueue().Count}, turns={reader.GetThread(owner.ThreadId)?.Turns.Count}.";
+            }
+            try
+            {
+                WaitFor(ReadyToClose, "directly revealed right inspector close control owns stable exact physical hit");
+                var point = stableClosePoint!.Value;
+                window.MouseMove(point);
+                Pump(40);
+                Require(CloseCenter() == point && OwnsClosePoint(point),
+                    "directly revealed right inspector retains exact physical close hit after hover");
+                Console.WriteLine("Native direct secondary close preflight: " + CloseDiagnosis());
+                closeInspector.Click += WitnessClose;
+                try
+                {
+                    window.MouseDown(point, MouseButton.Left);
+                    window.MouseUp(point, MouseButton.Left);
+                    Pump(110);
+                    WaitFor(() => !vm.IsRightPanelOpen && !panel.IsEffectivelyVisible && !vm.IsTerminalOpen &&
+                        NoTransportOrMutation(), "directly revealed right inspector closes normally before retired-tab replay");
+                    Require(closeClicks == 1, "directly revealed right inspector closes by one exact physical button click");
+                }
+                finally { closeInspector.Click -= WitnessClose; }
+            }
+            finally { Console.WriteLine("Native direct secondary close post-state: " + CloseDiagnosis()); }
             using var removed = new TerminalTab("inert-removed-inspector-seat", "Retired exact terminal", "Retired");
             routeProperty.SetValue(removed, route);
             vm.Terminals.Add(removed);
