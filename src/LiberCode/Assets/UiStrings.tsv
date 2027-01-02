@@ -2834,7 +2834,7 @@ GitHub 动态观察超出安全读取范围或编码无效。	GitHub activity ob
 当前终端	Current terminal
 暂无项目脚本	No project scripts
 本机 Token 时段图	Local token chart
-仅完整本机根轮次已观测的输入与输出 Token（非费用或账户用量）。UTC 时段首尾可能不完整；空白不表示未观测用量为零。	Observed input and output tokens from complete local root turns only (not cost or account usage). UTC edge periods may be partial; blank periods do not imply unobserved usage is zero.
+仅完整本机根轮次已观测的输入与输出 Token（非费用或账户用量）。24 小时图从查询起点划分 24 个完整 UTC 小时；日图首尾可能不完整。空白不表示未观测用量为零。	Observed input and output tokens from complete local root turns only (not cost or account usage). The 24-hour chart has 24 full UTC-hour periods anchored to the query start; daily edge periods may be partial. Blank periods do not imply unobserved usage is zero.
 无完整本机 Token 观测	No complete local token observations
 已观测 Token 合计 {0:N0}；Codex {1:N0}（{2:N0} 条）；Claude {3:N0}（{4:N0} 条）	Observed token total {0:N0}; Codex {1:N0} ({2:N0} records); Claude {3:N0} ({4:N0} records)
 在已检查的完整原生 Token 候选中，有 {0:N0} 条因缺少必需字段、无效或不一致而跳过；统计可能不完整。{1}没有完整的本机 Token 观测；不把缺失或部分观测当作零。	Skipped {0:N0} inspected complete native token candidates with missing required fields, invalid or inconsistent values; totals may be incomplete.{1}No complete local token observations. Missing or partial observations are not treated as zero.

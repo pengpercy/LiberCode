@@ -293,13 +293,18 @@ internal static partial class ChatControlChecks
             var picker = mounted.GetVisualDescendants().OfType<ComboBox>().Single(control => control.IsEffectivelyVisible &&
                 control.DataContext is SettingRowViewModel row && row.Name == "本机统计时段");
             picker.SelectedIndex = 1;
-            WaitFor(() => Rows().Length == 25 && Rows().All(row => Height(row.DataContext!) == 0),
-                "24h minute-aligned 25 UTC hourly edge buckets contain only exact observed zero");
-            Require(Rows().Sum(row => Records(row.DataContext!)) == 1 &&
-                (DateTimeOffset)Property(Property(Rows()[0].DataContext, "Period"), "From")! == hourStart &&
-                (DateTimeOffset)Property(Property(Rows()[^1].DataContext, "Period"), "Through")! == hourEnd &&
-                Equals(Property(Property(Rows()[^1].DataContext, "Period"), "IncludeThrough"), false),
-                "exact half-open hourly bounds, no fabricated activity");
+            WaitFor(() => Rows().Length == 24 && Rows().All(row => Height(row.DataContext!) == 0),
+                "24h minute-aligned 24 complete UTC hourly buckets contain only exact observed zero");
+            var hourlyRows = Rows();
+            Require(hourlyRows.Sum(row => Records(row.DataContext!)) == 1 &&
+                Records(hourlyRows[0].DataContext!) == 1 && hourlyRows.Skip(1).All(row => Records(row.DataContext!) == 0) &&
+                hourlyRows.Select((row, index) => new { Row = row, Start = hourStart.AddHours(index) }).All(entry =>
+                    Date(entry.Row.DataContext!) == entry.Start &&
+                    (DateTimeOffset)Property(Property(entry.Row.DataContext, "Period"), "From")! == entry.Start &&
+                    (DateTimeOffset)Property(Property(entry.Row.DataContext, "Period"), "Through")! == entry.Start.AddHours(1) &&
+                    Equals(Property(Property(entry.Row.DataContext, "Period"), "IncludeThrough"), false)) &&
+                (DateTimeOffset)Property(Property(hourlyRows[^1].DataContext, "Period"), "Through")! == hourEnd,
+                "all 24 complete request-anchored half-open hourly bounds, no fabricated activity");
             picker.SelectedIndex = 0;
             WaitFor(() => Rows().Any(row => Date(row.DataContext!) == first && Height(row.DataContext!) == 80), "daily chart restored");
             Require(Events().SequenceEqual(initial), "interval switch and read-only projection preserve durable events exactly");

@@ -21,7 +21,7 @@
         <StackPanel Spacing="8">
             <TextBlock Text="{local:UiString '本机 Token 时段图'}" FontWeight="SemiBold" />
             <TextBlock Classes="muted" TextWrapping="Wrap"
-                       Text="{local:UiString '仅完整本机根轮次已观测的输入与输出 Token（非费用或账户用量）。UTC 时段首尾可能不完整；空白不表示未观测用量为零。'}" />
+                       Text="{local:UiString '仅完整本机根轮次已观测的输入与输出 Token（非费用或账户用量）。24 小时图从查询起点划分 24 个完整 UTC 小时；日图首尾可能不完整。空白不表示未观测用量为零。'}" />
             <StackPanel Orientation="Horizontal" Spacing="12">
                 <StackPanel Orientation="Horizontal" Spacing="5">
                     <Border Height="10" Width="10" Background="{DynamicResource AccentBrush}" />

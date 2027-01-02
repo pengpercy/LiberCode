@@ -27,10 +27,14 @@ internal sealed class LocalTokenChartBuilder
         _end = end;
         _includeThrough = includeThrough;
         _width = includeThrough ? TimeSpan.TicksPerDay : TimeSpan.TicksPerHour;
-        _first = start.UtcTicks / _width * _width;
-        var last = (end.UtcTicks - (includeThrough ? 0 : 1)) / _width * _width;
-        var count = (last - _first) / _width + 1;
-        if (count < 1 || count > (includeThrough ? 8 : 25))
+        // Keep daily UTC calendar boundaries. The existing half-open 24-hour
+        // query has an exact minute-aligned start: its hourly chart is 24
+        // complete periods anchored there, not 25 partial wall-hour edges.
+        _first = includeThrough ? start.UtcTicks / _width * _width : start.UtcTicks;
+        var count = includeThrough
+            ? (end.UtcTicks / _width * _width - _first) / _width + 1
+            : end.UtcTicks - _first == TimeSpan.TicksPerDay ? 24 : 0;
+        if (count < 1 || count > (includeThrough ? 8 : 24))
         {
             _periods = [];
             _invalid = true;

@@ -291,6 +291,11 @@ if (only == "native-local-token-chart")
     ChatControlChecks.NativeLocalTokenChart();
     return 0;
 }
+if (only == "native-usage-exact-hourly152")
+{
+    ChatControlChecks.NativeUsageExactHourly152();
+    return 0;
+}
 if (only == "native-local-response-fork-group-1639")
 {
     ChatControlChecks.NativeLocalResponseForkGroup();
