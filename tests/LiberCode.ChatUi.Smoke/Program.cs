@@ -5865,6 +5865,11 @@ if (only == "native-large-markdown-table-section")
     ChatControlChecks.NativeLargeMarkdownTableSection();
     return 0;
 }
+if (only == "native-large-markdown-source-find-ime")
+{
+    ChatControlChecks.NativeLargeMarkdownSourceFindIme();
+    return 0;
+}
 if (only == "native-large-markdown-find")
 {
     ChatControlChecks.NativeLargeMarkdownFind();

@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Presenters;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
@@ -35,6 +36,21 @@ public partial class RightPanelTabs
         InspectorMarkdownSourceFind.KeyDown += (_, args) =>
         {
             if (args.Handled || !InspectorMarkdownSourceBar.IsEffectivelyVisible) return;
+            // Like rendered Markdown Find, the exact focused source query
+            // leaves candidate confirmation/cancellation to the input method.
+            // Do not consume the key or mutate the current preedit.
+            if ((args.Key == Key.Escape && args.KeyModifiers == KeyModifiers.None ||
+                 args.Key == Key.Enter && args.KeyModifiers is KeyModifiers.None or KeyModifiers.Shift) &&
+                MarkdownSourceSections is not null &&
+                InspectorMarkdownSourceFind is { IsFocused: true, IsEffectivelyVisible: true, IsEffectivelyEnabled: true } query &&
+                query.IsAttachedToVisualTree() && TopLevel.GetTopLevel(this) is { } host &&
+                ReferenceEquals(host.FocusManager?.GetFocusedElement(), query) &&
+                args.Source is Visual source &&
+                (ReferenceEquals(source, query) || query.IsVisualAncestorOf(source)) &&
+                query.GetVisualDescendants().OfType<TextPresenter>().Any(presenter =>
+                    presenter.IsAttachedToVisualTree() && ReferenceEquals(TopLevel.GetTopLevel(presenter), host) &&
+                    presenter.PreeditText is { Length: > 0 }))
+                return;
             if (args.Key == Key.Escape && args.KeyModifiers == KeyModifiers.None)
             {
                 args.Handled = true;
