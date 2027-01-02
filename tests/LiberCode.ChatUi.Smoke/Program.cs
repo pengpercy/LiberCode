@@ -5860,6 +5860,11 @@ if (only == "native-html-literal-png")
     ChatControlChecks.NativeHtmlLiteralPng();
     return 0;
 }
+if (only == "native-static-html-heading748")
+{
+    ChatControlChecks.NativeStaticHtmlHeading748();
+    return 0;
+}
 if (only == "native-html-static-table-safety")
 {
     ChatControlChecks.NativeHtmlStaticTableSafety();

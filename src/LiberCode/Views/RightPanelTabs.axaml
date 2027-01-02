@@ -1379,7 +1379,7 @@
                                                                          WholeSheetOwner="{Binding InspectorOdsWholeSheetOwnerToken}" />
                                             </StackPanel>
                                             <StackPanel IsVisible="{Binding HasInspectorHtmlDocument}" Spacing="4">
-                                                <TextBlock Classes="muted" Margin="6,4" Text="{local:UiString '静态 HTML 表格预览（保留原始源码）'}" />
+                                                <TextBlock Classes="muted" Margin="6,4" Text="{local:UiString '静态 HTML 预览（保留原始源码）'}" />
                                                 <local:InspectorStaticHtml x:Name="InspectorHtmlStaticPreview" Document="{Binding InspectorHtmlDocument}" />
                                             </StackPanel>
                                             <StackPanel>

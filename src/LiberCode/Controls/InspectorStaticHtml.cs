@@ -1,4 +1,5 @@
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Media;
 using LiberCode.Core.Preview;
@@ -38,6 +39,16 @@ public sealed class InspectorStaticHtml : UserControl
             }
             else if (block is StaticHtmlOrderedList list)
                 foreach (var item in list.Items) body.Children.Add(Text(item));
+            else if (block is StaticHtmlHeading heading)
+            {
+                var title = Text(heading.Text);
+                title.FontSize = 18;
+                title.FontWeight = FontWeight.SemiBold;
+                title.Classes.Add("static-html-heading");
+                AutomationProperties.SetHeadingLevel(title, 1);
+                AutomationProperties.SetName(title, heading.Text);
+                body.Children.Add(title);
+            }
             else if (block is StaticHtmlText text) body.Children.Add(Text(text.Text));
             else if (block is StaticHtmlPng png)
                 body.Children.Add(new InspectorDocxPngImage

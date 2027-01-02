@@ -8,6 +8,7 @@ public abstract record StaticHtmlBlock;
 public sealed record StaticHtmlTable(IReadOnlyList<IReadOnlyList<string>> Rows) : StaticHtmlBlock;
 public sealed record StaticHtmlOrderedList(IReadOnlyList<string> Items) : StaticHtmlBlock;
 public sealed record StaticHtmlText(string Text) : StaticHtmlBlock;
+public sealed record StaticHtmlHeading(string Text) : StaticHtmlBlock;
 public sealed record StaticHtmlPng(DocxEmbeddedPngPreview Image) : StaticHtmlBlock;
 
 /// <summary>Recognizes only a bounded, narrow static fragment. No DOM, browser, URI,
@@ -19,8 +20,35 @@ public sealed record StaticHtmlDocument(IReadOnlyList<StaticHtmlBlock> Blocks)
     public static StaticHtmlDocument? Parse(string source)
     {
         if (source.Length is 0 or > MaximumCharacters) return null;
+        if (ParseStandaloneHeading(source) is { } heading)
+            return new(Array.AsReadOnly<StaticHtmlBlock>([heading]));
         var reader = new Reader(source);
         return reader.Parse();
+    }
+
+    // A separate, literal H1-only subset. Do not extend the table/list grammar
+    // or decode an entity, attribute, nested tag, resource or surrounding markup.
+    private static StaticHtmlHeading? ParseStandaloneHeading(string source)
+    {
+        const string opening = "<h1>", closing = "</h1>";
+        if (source.Length <= opening.Length + closing.Length ||
+            source.Length > opening.Length + closing.Length + 512 ||
+            !source.StartsWith(opening, StringComparison.Ordinal) ||
+            !source.EndsWith(closing, StringComparison.Ordinal))
+            return null;
+        var label = source.AsSpan(opening.Length, source.Length - opening.Length - closing.Length);
+        if (char.IsWhiteSpace(label[0]) || char.IsWhiteSpace(label[^1]) || label.IndexOfAny('<', '>', '&') >= 0)
+            return null;
+        var remaining = label;
+        while (!remaining.IsEmpty)
+        {
+            if (Rune.DecodeFromUtf16(remaining, out var rune, out var consumed) != System.Buffers.OperationStatus.Done ||
+                rune == Rune.ReplacementChar || Rune.GetUnicodeCategory(rune) is UnicodeCategory.Control or
+                    UnicodeCategory.Format or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator)
+                return null;
+            remaining = remaining[consumed..];
+        }
+        return new(label.ToString());
     }
 
     // The notebook plot admits only one exact literal, attr-free table
