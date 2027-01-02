@@ -4753,6 +4753,11 @@ if (only == "native-pr-duplicate-workflow-check76")
     ChatControlChecks.NativePrDuplicateWorkflowCheck76();
     return 0;
 }
+if (only == "native-pr-review-before-commit40")
+{
+    ChatControlChecks.NativePrReviewBeforeCommit40();
+    return 0;
+}
 if (only == "native-pr-individual-check-status")
 {
     ChatControlChecks.NativePrIndividualCheckStatus();

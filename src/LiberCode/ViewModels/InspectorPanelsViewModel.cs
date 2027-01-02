@@ -209,9 +209,17 @@ public sealed partial class PullRequestItemViewModel : ObservableObject
         OnPropertyChanged(nameof(CommentsNewestFirst));
         return true;
     }
-    public IReadOnlyList<string> ReviewVerdictLabels => (Model.ReviewVerdicts ?? []).Select(review =>
-        $"{(review.Reviewer.Length == 0 ? UiText.T("已删除的审查者") : review.Reviewer)} · " +
-        UiText.T(review.Approved ? "已批准" : "要求修改")).ToArray();
+    public IReadOnlyList<string> ReviewVerdictLabels
+    {
+        get
+        {
+            var beforeObservedCommit = PullRequestReviewDisplayEvidence.ApprovalsBeforeObservedCommit(Model);
+            return (Model.ReviewVerdicts ?? []).Select(review =>
+                $"{(review.Reviewer.Length == 0 ? UiText.T("已删除的审查者") : review.Reviewer)} · " +
+                UiText.T(!review.Approved ? "要求修改" : beforeObservedCommit.Contains(review.Reviewer)
+                    ? "已批准（早于已加载提交）" : "已批准")).ToArray();
+        }
+    }
     public bool HasReviewVerdicts => Model.ReviewVerdicts is { Count: > 0 };
     public string ReviewersSummary => Reviewers.Count == 0 ? UiText.T("无") : string.Join(", ", Reviewers);
     public string LabelsSummary => Labels.Count == 0 ? UiText.T("无") : string.Join(", ", Labels);

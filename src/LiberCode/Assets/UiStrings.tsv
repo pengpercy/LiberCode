@@ -1011,6 +1011,7 @@ Git 仓库	Git repository
 批准	Approve
 撤销批准	Revoke approval
 已批准	Approved
+已批准（早于已加载提交）	Approved (before an observed commit)
 等待批准	Needs approval
 检出与分组	Checkouts and grouping
 分组规则	Grouping rule
