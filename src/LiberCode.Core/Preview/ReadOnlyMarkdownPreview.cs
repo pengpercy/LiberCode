@@ -52,6 +52,23 @@ public sealed record ReadOnlyMarkdownPreview(string Source, bool Literal)
                 TryReadBoundedTable(source, offset, token, out var tableEnd, out var tableLines) &&
                 (tableEnd - start > SectionLength || lines + tableLines > SectionLines))
                 Flush(offset);
+            // A complete top-level math block can be cut by the ordinary blank
+            // or size threshold before its closing marker. Only repair the
+            // first source section after independently classified prose; a
+            // later section might begin inside an untracked containing block.
+            if (start == 0 && offset > 0 && fence is null && !continued && priorBlank &&
+                line.SequenceEqual("$$") && IsIndependentProse(source.AsSpan(0, offset)) &&
+                TryReadBoundedDisplayMath(source, offset, lines, token, out var mathEnd, out var mathLines))
+            {
+                Flush(offset);
+                // The existing literal-math parser has admitted this whole
+                // bounded span. Do not reinterpret an interior blank as a
+                // prose section boundary; retain all original source characters.
+                lines = mathLines;
+                priorBlank = false;
+                offset = mathEnd;
+                continue;
+            }
             var body = line;
             if (fence.HasValue && TranscriptMarkdown.ReadQuotePrefixes(ref body, quoteDepth) != quoteDepth)
             {
@@ -97,6 +114,51 @@ public sealed record ReadOnlyMarkdownPreview(string Source, bool Literal)
         }
         Flush(source.Length);
         return sections;
+    }
+
+    private static bool TryReadBoundedDisplayMath(string source, int start, int prefixLines,
+        CancellationToken token, out int end, out int lines)
+    {
+        end = start;
+        lines = 0;
+        var rows = new List<string>(SectionLines);
+        var offset = start;
+        var internalBlank = false;
+        var wouldSplit = false;
+        while (rows.Count < SectionLines && TryReadLine(source, offset, out var row, out var next))
+        {
+            token.ThrowIfCancellationRequested();
+            // The preview's budget includes both delimiters and original CR/LF,
+            // which is stricter than the parser's normalized formula body.
+            if (next - start > SectionLength) return false;
+            if (rows.Count > 0 && (next > SectionLength || prefixLines + rows.Count >= SectionLines))
+                wouldSplit = true;
+            rows.Add(row);
+            if (rows.Count > 1)
+            {
+                if (row.AsSpan().Trim().SequenceEqual("$$"))
+                {
+                    // Only exact unindented standalone markers. The parser,
+                    // not a second formula grammar, admits the complete body.
+                    if (row != "$$" || !internalBlank || !wouldSplit ||
+                        !TranscriptMarkdown.TryReadNativeDisplayMath(rows.ToArray(), 0, out _, out var after) ||
+                        after != rows.Count) return false;
+                    end = next;
+                    lines = rows.Count;
+                    return true;
+                }
+                // Preserve the sectioner's existing quoted or top-level fence
+                // behavior even if a formula-body parser would accept it.
+                if (TranscriptMarkdown.ReadFenceBlockStart(row, out _) is not null) return false;
+                if (row.Length == 0)
+                {
+                    internalBlank = true;
+                    if (prefixLines + rows.Count >= 16 || next >= SectionLength / 2) wouldSplit = true;
+                }
+            }
+            offset = next;
+        }
+        return false;
     }
 
     private static bool TryReadBoundedTable(string source, int start, CancellationToken token,

@@ -5875,6 +5875,16 @@ if (only == "native-large-markdown-table-wrap")
     ChatControlChecks.NativeLocalMarkdownTableWrap(large: true);
     return 0;
 }
+if (only == "native-large-markdown-math-section91")
+{
+    ChatControlChecks.NativeLargeMarkdownMathSection91();
+    return 0;
+}
+if (only == "native-large-markdown-math-bounds91")
+{
+    ChatControlChecks.NativeLargeMarkdownMathBounds91();
+    return 0;
+}
 if (only == "native-large-markdown-table-section")
 {
     ChatControlChecks.NativeLargeMarkdownTableSection();
