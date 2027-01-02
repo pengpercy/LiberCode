@@ -1810,7 +1810,7 @@
                                                                   Classes.prCheckDanger="{Binding Converter={StaticResource PrCheckStatus}, ConverterParameter=Danger}"
                                                                   IconKey="{Binding Converter={StaticResource PrCheckStatus}, ConverterParameter=Icon}"
                                                                   Width="12" Height="12" VerticalAlignment="Center" />
-                                                <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Grid.Column="1" Text="{Binding DisplayName}" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                                                 <TextBlock Grid.Column="2" Text="{Binding Converter={StaticResource PrCheckStatus}}"
                                                            ToolTip.Tip="{Binding Converter={StaticResource PrCheckStatus}, ConverterParameter=Raw}"
                                                            Classes="muted mono" FontSize="11" VerticalAlignment="Center" />

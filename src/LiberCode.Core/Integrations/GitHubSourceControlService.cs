@@ -8,7 +8,15 @@ using System.Text.RegularExpressions;
 namespace LiberCode.Core.Integrations;
 
 public sealed record PullRequestSummary(int Number, string Title, string State, string Url, string HeadRefName);
-public sealed record PullRequestCheckItem(string Name, string Status, string Conclusion);
+public sealed record PullRequestCheckItem(string Name, string Status, string Conclusion)
+{
+    // Only the passive, currently observed native label can be qualified.
+    // Keep the raw check evidence and offline representation unchanged.
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string DisplayName => QualifiedDisplayName ?? Name;
+    [System.Text.Json.Serialization.JsonIgnore]
+    internal string? QualifiedDisplayName { get; init; }
+}
 public sealed record PullRequestReviewVerdict(string Reviewer, bool Approved, DateTimeOffset SubmittedAt);
 public sealed record PullRequestBodyReview(string Id, string Body, DateTimeOffset SubmittedAt);
 public sealed record PullRequestCommentItem(string Author, string Body, DateTimeOffset? CreatedAt)
@@ -449,13 +457,20 @@ public sealed partial class GitHubSourceControlService(ProjectMachine? machine =
                 var checks = new List<PullRequestCheckItem>();
                 if (Property(pr, "statusCheckRollup") is { ValueKind: JsonValueKind.Array } chkArr)
                 {
+                    // Very large observations keep their existing raw labels.
+                    // Bound the additional display-only metadata, not the
+                    // original check collection, status or order.
+                    var workflows = chkArr.GetArrayLength() <= 256 ? new List<string?>() : null;
                     foreach (var chk in chkArr.EnumerateArray())
                     {
-                        var name = Value(chk, "name") ?? Value(chk, "context") ?? "Check";
+                        var explicitName = Value(chk, "name");
+                        var name = explicitName ?? Value(chk, "context") ?? "Check";
                         var st = Value(chk, "status") ?? Value(chk, "state") ?? "";
                         var conc = Value(chk, "conclusion") ?? "";
                         checks.Add(new PullRequestCheckItem(name, st, conc));
+                        workflows?.Add(ReadCheckDisplayWorkflow(chk, explicitName));
                     }
+                    if (workflows is not null) QualifyDuplicateCheckDisplayNames(checks, workflows);
                 }
 
                 var comments = new List<PullRequestCommentItem>();
@@ -1011,6 +1026,77 @@ public sealed partial class GitHubSourceControlService(ProjectMachine? machine =
             labels.Add(name);
         }
         return labels;
+    }
+
+    // A direct CheckRun workflow name is only display metadata. Do not
+    // infer it from URLs, fallbacks, commit statuses or other fields.
+    private static string? ReadCheckDisplayWorkflow(JsonElement check, string? explicitName)
+    {
+        if (!IsLiteralCheckDisplayPart(explicitName)) return null;
+        try
+        {
+            if (Value(check, "__typename") != "CheckRun" ||
+                Property(check, "context").ValueKind != JsonValueKind.Undefined ||
+                Property(check, "state").ValueKind != JsonValueKind.Undefined)
+                return null;
+
+            // A repeated JSON field is ambiguous even though the original
+            // parser retains its existing raw-name fallback semantics.
+            var seen = 0;
+            var fields = 0;
+            foreach (var property in check.EnumerateObject())
+            {
+                if (++fields > 64) return null;
+                var field = property.NameEquals("name") ? 1 : property.NameEquals("workflowName") ? 2 :
+                    property.NameEquals("__typename") ? 4 : 0;
+                if ((seen & field) != 0) return null;
+                seen |= field;
+            }
+
+            var workflow = Value(check, "workflowName");
+            return IsLiteralCheckDisplayPart(workflow) ? workflow : null;
+        }
+        catch (Exception error) when (error is InvalidOperationException or ArgumentException)
+        {
+            // Optional escaped metadata may be malformed. The original
+            // parsed name/status/conclusion remains usable and unqualified.
+            return null;
+        }
+    }
+
+    private static bool IsLiteralCheckDisplayPart(string? value) =>
+        value is { Length: > 0 and <= 128 } && value == value.Trim() &&
+        !value.Any(character => character is '/' or '\uFFFD' || char.IsWhiteSpace(character) && character != ' ') &&
+        IsLiteralActivityText(value, multiline: false);
+
+    private static void QualifyDuplicateCheckDisplayNames(List<PullRequestCheckItem> checks,
+        IReadOnlyList<string?> workflows)
+    {
+        // Only bounded literal parts can yield a new label or collide with
+        // one, so avoid hashing unbounded raw names for this optional view.
+        var rawNames = checks.Where(check => check.Name.Length <= 259)
+            .Select(check => check.Name).ToHashSet(StringComparer.Ordinal);
+        foreach (var group in Enumerable.Range(0, checks.Count).Where(index => checks[index].Name.Length <= 128)
+                     .GroupBy(index => checks[index].Name, StringComparer.Ordinal))
+        {
+            if (group.Count() < 2) continue;
+            var distinct = new HashSet<string>(StringComparer.Ordinal);
+            var qualified = new List<(int Index, string Label)>();
+            foreach (var index in group)
+            {
+                if (workflows[index] is not { } workflow || !distinct.Add(workflow)) break;
+                var label = workflow + " / " + checks[index].Name;
+                if (rawNames.Contains(label)) break;
+                qualified.Add((index, label));
+            }
+            // Without all distinct literal workflow observations, keep the
+            // whole name group intact. Never merge, sort or remove runs.
+            // Neither part can contain '/', so qualified labels from other
+            // name groups cannot collide with these labels.
+            if (qualified.Count != group.Count()) continue;
+            foreach (var (index, label) in qualified)
+                checks[index] = checks[index] with { QualifiedDisplayName = label };
+        }
     }
 
     private static JsonElement Property(JsonElement element, string key) =>

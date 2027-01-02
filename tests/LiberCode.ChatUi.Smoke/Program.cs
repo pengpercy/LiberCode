@@ -4723,6 +4723,11 @@ if (only == "native-pr-copy-link")
     ChatControlChecks.NativePrCopyLink();
     return 0;
 }
+if (only == "native-pr-duplicate-workflow-check76")
+{
+    ChatControlChecks.NativePrDuplicateWorkflowCheck76();
+    return 0;
+}
 if (only == "native-pr-individual-check-status")
 {
     ChatControlChecks.NativePrIndividualCheckStatus();
